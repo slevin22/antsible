@@ -1,0 +1,73 @@
+- name: Free run
+  hosts: app
+  strategy: free
+  gather_facts: false
+  vars:
+    delay: "{{ {'web1': 1.5, 'web2': 0.2, 'web3': 0.8, 'web4': 0.1}[inventory_hostname] }}"
+    short_password: hunter22
+  environment:
+    APP_TOKEN: canary-environment-token
+  pre_tasks:
+    - name: Wait a little
+      ansible.builtin.command: sleep {{ delay }}
+      changed_when: false
+
+  roles:
+    - web
+
+  tasks:
+    - name: Include more work
+      ansible.builtin.include_tasks: more.yml
+
+    - name: Loop over things
+      ansible.builtin.command: echo {{ item }}
+      loop: [alpha, beta]
+
+    - name: Try and recover
+      block:
+        - name: Fails on one host
+          ansible.builtin.command: test {{ inventory_hostname }} != web3
+
+        - name: Only where the block went well
+          ansible.builtin.command: sleep 0.1
+      rescue:
+        - name: Recover
+          ansible.builtin.debug:
+            msg: recovered
+
+    - name: Ignored failure
+      ansible.builtin.command: /bin/false
+      ignore_errors: true
+
+    - name: Print everything secret
+      ansible.builtin.command:
+        argv: [echo, "{{ vaulted_word }}", "{{ inline_word }}", "{{ short_password }}", "{{ vaulted_word | b64encode }}"]
+
+    - name: Hidden by no_log
+      ansible.builtin.command: echo canary-no-log-value
+      no_log: true
+
+    - name: Hidden loop by no_log
+      ansible.builtin.command: echo canary-no-log-value-{{ item }}
+      loop: [one, two]
+      no_log: true
+
+    - name: Read a private key
+      ansible.builtin.command:
+        argv: [cat, key.pem]
+
+    - name: Retry until it works
+      ansible.builtin.shell: 'test -e /tmp/alv-{{ inventory_hostname }} || { touch /tmp/alv-{{ inventory_hostname }}; exit 1; }'
+      register: attempt
+      until: attempt.rc == 0
+      retries: 3
+      delay: 0
+
+    - name: Fail for good on one host
+      ansible.builtin.fail:
+        msg: "web4 cannot continue, token={{ vaulted_word }}"
+      when: inventory_hostname == 'web4'
+
+    - name: Final task
+      ansible.builtin.debug:
+        msg: done

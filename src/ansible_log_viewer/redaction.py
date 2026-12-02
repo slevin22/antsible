@@ -1,0 +1,243 @@
+"""Remove secrets from event data before it is written anywhere.
+
+Three independent layers are applied, because each one misses cases the others catch:
+
+1. Keys:     a value stored under a secret-looking key is masked.
+2. Values:   strings known to be secret (vault contents, passwords) are masked wherever
+             they appear, including base64, URL-quoted, and JSON-escaped forms.
+3. Patterns: text shaped like a credential (private keys, bearer tokens, URLs with a
+             password, ``--password x``) is masked even when the value is unknown.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import base64
+import json
+import re
+import urllib.parse
+
+from collections.abc import Iterable
+from typing          import Any
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+MASK                = "********"
+MIN_KNOWN_LENGTH    = 4
+MIN_LEARNED_LENGTH  = 8
+MIN_NUMBER_LENGTH   = 6
+MIN_LINE_LENGTH     = 16
+
+# Strings too common to mask globally; doing so would make a log unreadable.
+COMMON_WORDS = frozenset({
+    "true", "false", "none", "null", "always", "never", "present", "absent",
+    "default", "enabled", "disabled", "localhost", "on_create",
+})
+
+# Ansible replaces module no_log arguments with this; it is not itself a secret.
+ANSIBLE_PLACEHOLDER = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
+
+SENSITIVE_KEY = re.compile(
+    r"password|passwd|passphrase"
+    r"|(?:^|_)(?:pass|pwd|secrets?|tokens?|credentials?|psk|cookies?|authorization|apikey)(?:_|$)"
+    r"|(?:api|private|access|secret|auth|encryption|signing|master)_key(?:_|$)"
+)
+
+# Settings that mention a secret without holding one.
+SAFE_KEY = re.compile(
+    r"^(?:update_password|no_log|password_lock|token_type)$"
+    r"|_(?:file|path|dir|name|policy|length|expires?|expiry|expire_\w+|age|type)$"
+)
+
+CREDENTIAL_TERM = (
+    r"(?:password|passwd|passphrase|secret|token|credential"
+    r"|api[_-]?key|access[_-]?key|private[_-]?key|become[_-]?pass)"
+)
+
+# Each pattern's replacement keeps surrounding context so the log stays readable.
+TEXT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
+                r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S), MASK),
+    (re.compile(r"\$ANSIBLE_VAULT;[^\n]*(?:\s+[0-9a-f]{20,})*"),                  MASK),
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"),                rf"\1 {MASK}"),
+    (re.compile(r"(://[^\s/:@]*:)[^\s/@]+(@)"),                                   rf"\1{MASK}\2"),
+    (re.compile(r"(?i)(--[\w-]*" + CREDENTIAL_TERM + r"[\w-]*\s+)(?!-)\S+"),          rf"\1{MASK}"),
+    (re.compile(r"(?i)([\w.-]*" + CREDENTIAL_TERM + r"[\w.-]*\\?[\"']?\s*[=:]\s*)"
+                r"(\\?\"[^\"\\\n]*\\?\"|\\?'[^'\\\n]*\\?'|[^\s,;\"'&}\]]+)"),      rf"\1{MASK}"),
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),                                MASK),
+    (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}"
+                r"|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|sk-[\w-]{20,})"),       MASK),
+    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"),                            MASK),
+    (re.compile(r"\$(?:1|5|6|2[aby]|y|apr1|argon2\w*)\$[^\s:\"']{8,}"),           MASK),
+)
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def normalize_key(key: str) -> str:
+    """Return a snake_case form so ``apiKey``, ``api-key`` and ``API_KEY`` compare equal."""
+    snake = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key)
+    return re.sub(r"[^a-z0-9]+", "_", snake.lower()).strip("_")
+
+
+def encoded_forms(secret: str) -> set[str]:
+    """Return the representations in which a secret commonly turns up in output."""
+    encoded = base64.b64encode(secret.encode("utf-8", "surrogateescape")).decode("ascii")
+    return {
+        secret,
+        encoded,
+        encoded.rstrip("="),
+        urllib.parse.quote(secret, safe=""),
+        urllib.parse.quote_plus(secret),
+        json.dumps(secret)[1:-1],
+        repr(secret)[1:-1],
+    }
+
+
+def leaf_values(value: Any) -> Iterable[Any]:
+    """Yield every scalar inside nested dicts and lists."""
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from leaf_values(child)
+    elif isinstance(value, (list, tuple, set)):
+        for child in value:
+            yield from leaf_values(child)
+    else:
+        yield value
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class Redactor:
+    """Masks secrets in arbitrary JSON-like data and remembers secrets it is told about."""
+
+    def __init__(
+        self,
+        extra_keys    : Iterable[str] = (),
+        extra_patterns: Iterable[str] = (),
+        safe_keys     : Iterable[str] = (),
+    ) -> None:
+        self._extra_keys     = {normalize_key(key) for key in extra_keys}
+        self._safe_keys      = {normalize_key(key) for key in safe_keys}
+        self._extra_patterns = [re.compile(pattern) for pattern in extra_patterns]
+        self._known          : set[str] = set()
+        self._known_regex    : re.Pattern[str] | None = None
+
+    # -- learning -------------------------------------------------------------
+
+    def learn(self, value: Any, minimum: int = MIN_KNOWN_LENGTH) -> None:
+        """Mask this value, and every scalar inside it, wherever it appears from now on."""
+        for leaf in leaf_values(value):
+            self._learn_scalar(leaf, minimum)
+
+    def learn_sensitive_keys(self, variables: dict[str, Any]) -> None:
+        """Learn values stored under secret-looking names in a variable mapping."""
+        for key, value in variables.items():
+            if self.is_sensitive_key(str(key)):
+                self.learn(value, MIN_LEARNED_LENGTH)
+            elif isinstance(value, dict):
+                self.learn_sensitive_keys(value)
+
+    def _learn_scalar(self, leaf: Any, minimum: int) -> None:
+        if isinstance(leaf, bool) or leaf is None:
+            return
+
+        text = str(leaf).strip()
+        if isinstance(leaf, (int, float)):
+            minimum = max(minimum, MIN_NUMBER_LENGTH)
+
+        if len(text) < minimum or text.lower() in COMMON_WORDS:
+            return
+        if "{{" in text or text == MASK or text == ANSIBLE_PLACEHOLDER:
+            return
+
+        candidates = {text}
+        if "\n" in text:
+            lines       = (line.strip() for line in text.splitlines())
+            candidates |= {line for line in lines if len(line) >= MIN_LINE_LENGTH}
+
+        new = set().union(*(encoded_forms(item) for item in candidates)) - self._known
+        if new:
+            self._known       |= new
+            self._known_regex  = None
+
+    # -- masking --------------------------------------------------------------
+
+    def is_sensitive_key(self, key: str) -> bool:
+        """Return whether a value under this key should always be masked."""
+        name = normalize_key(key)
+        if name in self._safe_keys:
+            return False
+        if name in self._extra_keys:
+            return True
+        return bool(SENSITIVE_KEY.search(name)) and not SAFE_KEY.search(name)
+
+    def text(self, text: str) -> str:
+        """Return text with known secrets and credential patterns masked."""
+        regex = self._compiled_known()
+        if regex is not None:
+            text = regex.sub(MASK, text)
+        for pattern, replacement in TEXT_PATTERNS:
+            text = pattern.sub(replacement, text)
+        for pattern in self._extra_patterns:
+            text = pattern.sub(MASK, text)
+        return text
+
+    def redact(self, value: Any) -> Any:
+        """Return a masked, JSON-serializable copy of a value.
+
+        Values under sensitive keys are learned first, so the same secret is also masked
+        where it appears elsewhere in the same structure.
+        """
+        if isinstance(value, dict):
+            self.learn_sensitive_keys(value)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                if isinstance(child, dict):
+                    self.learn_sensitive_keys(child)
+        return self._mask(value)
+
+    def _mask(self, value: Any) -> Any:
+        if value is None or isinstance(value, (bool, int, float)):
+            return self._mask_number(value)
+        if isinstance(value, dict):
+            return {self.text(str(key)): self._mask_entry(str(key), child)
+                    for key, child in value.items()}
+        if isinstance(value, (list, tuple, set)):
+            return self._mask_list(list(value))
+        return self.text(str(value))
+
+    def _mask_number(self, value: Any) -> Any:
+        if value is None or isinstance(value, bool) or not self._known:
+            return value
+        return MASK if str(value) in self._known else value
+
+    def _mask_entry(self, key: str, value: Any) -> Any:
+        if not self.is_sensitive_key(key):
+            return self._mask(value)
+        if value is None or isinstance(value, bool) or value in ("", [], {}):
+            return value
+        return MASK
+
+    def _mask_list(self, items: list[Any]) -> list[Any]:
+        # Secrets such as private keys span lines, and stdout_lines holds one line per item,
+        # so a list of strings is masked as one block of text.
+        if items and all(isinstance(item, str) for item in items):
+            joined = "\n".join(items)
+            masked = self.text(joined)
+            return items if masked == joined else masked.split("\n")
+        return [self._mask(item) for item in items]
+
+    def _compiled_known(self) -> re.Pattern[str] | None:
+        if self._known_regex is None and self._known:
+            longest_first     = sorted(self._known, key=len, reverse=True)
+            self._known_regex = re.compile("|".join(map(re.escape, longest_first)))
+        return self._known_regex

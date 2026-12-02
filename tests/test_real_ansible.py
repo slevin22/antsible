@@ -1,0 +1,169 @@
+"""End-to-end behavior under whichever ansible-core is installed."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import re
+import stat
+import subprocess
+import time
+
+from pathlib import Path
+
+import pytest
+
+from conftest import PlaybookRun, prepare, settings
+
+from ansible_log_viewer.events import EventReader
+from ansible_log_viewer.model  import RunModel
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+EXPECTED_ORDER = [
+    "Wait a little",
+    "web : Write configuration",
+    "Include more work",
+    "Included first",
+    "Included second",
+    "Loop over things",
+    "Fails on one host",
+    "Only where the block went well",
+    "Recover",
+    "Ignored failure",
+    "Print everything secret",
+    "Hidden by no_log",
+    "Hidden loop by no_log",
+    "Read a private key",
+    "Retry until it works",
+    "Fail for good on one host",
+    "Final task",
+    "web : Restart service",
+]
+
+CANARIES = ["canary-vault-file-value", "canary-vault-inline-value", "canary-no-log-value",
+            "canary-environment-token", "canarykeyline0001", "hunter22",
+            "Y2FuYXJ5LXZhdWx0LWZpbGUtdmFsdWU"]
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def headings(log: str) -> list[str]:
+    return re.findall(r"^(?:TASK|RUNNING HANDLER) \[(.*)\] \*+$", log, re.M)
+
+
+def model_of(run: PlaybookRun) -> RunModel:
+    model = RunModel()
+    for event in run.events:
+        model.apply(event)
+    return model
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_plugin_reports_no_problems(playbook_run: PlaybookRun) -> None:
+    assert "log_viewer:" not in playbook_run.output
+    assert "Callback dispatch" not in playbook_run.output
+    assert not [event for event in playbook_run.events if "withheld" in event]
+
+
+def test_each_task_has_one_heading_in_playbook_order(playbook_run: PlaybookRun) -> None:
+    assert headings(playbook_run.log)[:len(EXPECTED_ORDER) - 1] == EXPECTED_ORDER[:-1]
+    assert set(headings(playbook_run.log)[len(EXPECTED_ORDER) - 1:]) == {EXPECTED_ORDER[-1]}
+
+
+def test_hosts_are_in_inventory_order_under_each_heading(playbook_run: PlaybookRun) -> None:
+    section = playbook_run.log.split("TASK [Wait a little]")[1].split("\nTASK")[0]
+    assert re.findall(r"ok: \[(\w+)\]", section) == ["web1", "web2", "web3", "web4"]
+
+
+def test_the_run_really_was_interleaved(playbook_run: PlaybookRun) -> None:
+    starts = [event["host"] for event in playbook_run.events if event["type"] == "host_start"]
+    assert starts != sorted(starts)
+    model  = model_of(playbook_run)
+    first  = model.plays[0].ordered_tasks()[0]
+    second = model.plays[0].ordered_tasks()[1]
+    assert second.cells["web4"].started < (first.cells["web1"].ended or 0)
+
+
+def test_no_secret_reaches_disk(playbook_run: PlaybookRun) -> None:
+    for path in playbook_run.run_dir.iterdir():
+        text  = path.read_text(encoding="utf-8")
+        found = [secret for secret in CANARIES if secret in text]
+        assert not found, f"{path.name}: {found}"
+
+
+def test_masking_leaves_ordinary_output_alone(playbook_run: PlaybookRun) -> None:
+    assert "recovered" in playbook_run.log
+    assert "(item=alpha)" in playbook_run.log
+    assert "web4 cannot continue" in playbook_run.log
+
+
+def test_debug_output_and_arguments_are_kept_for_details(playbook_run: PlaybookRun) -> None:
+    task = model_of(playbook_run).plays[0].ordered_tasks()[0]
+    assert any("EXEC" in line for line in task.cells["web1"].debug)
+    assert "invocation" in task.cells["web1"].result
+
+
+def test_no_log_tasks_record_no_debug_output(playbook_run: PlaybookRun) -> None:
+    hidden = [task for task in model_of(playbook_run).tasks() if task.name.startswith("Hidden")]
+    assert len(hidden) == 2
+    assert not [cell for task in hidden for cell in task.cells.values() if cell.debug]
+
+
+def test_debug_capture_does_not_make_the_terminal_verbose(playbook_run: PlaybookRun) -> None:
+    assert "EXEC" not in playbook_run.output
+
+
+def test_retries_failures_and_recap_are_in_the_log(playbook_run: PlaybookRun) -> None:
+    assert "FAILED - RETRYING: [web1]: Retry until it works (2 retries left)." in playbook_run.log \
+        or "FAILED - RETRYING: [web1]: Retry until it works (3 retries left)." in playbook_run.log
+    assert "fatal: [web4]: FAILED!" in playbook_run.log
+    assert "...ignoring" in playbook_run.log
+    assert re.search(r"^web3 +: ok=\d+ .*rescued=1", playbook_run.log, re.M)
+
+
+def test_recorded_files_are_private(playbook_run: PlaybookRun) -> None:
+    for path in [playbook_run.run_dir, *playbook_run.run_dir.iterdir()]:
+        assert stat.S_IMODE(path.stat().st_mode) & 0o077 == 0, path
+
+
+@pytest.mark.parametrize("extra", [["--syntax-check"], ["--list-tasks"]])
+def test_commands_that_run_nothing_record_nothing(tmp_path: Path, extra: list[str]) -> None:
+    prepare(tmp_path / "work")
+    subprocess.run(
+        ["ansible-playbook", "-i", "inventory.ini", "site.yml",
+         "--vault-password-file", "vault-pass", *extra],
+        cwd=tmp_path / "work", env=settings(tmp_path / "runs"), check=True, capture_output=True,
+    )
+    assert not (tmp_path / "runs").exists()
+
+
+def test_interrupted_run_still_gets_a_log(tmp_path: Path) -> None:
+    prepare(tmp_path / "work")
+    process = subprocess.Popen(
+        ["ansible-playbook", "-i", "inventory.ini", "site.yml",
+         "--vault-password-file", "vault-pass"],
+        cwd=tmp_path / "work", env=settings(tmp_path / "runs"),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not list(tmp_path.glob("runs/*/events.jsonl")):
+        time.sleep(0.1)
+    time.sleep(1.5)
+    process.send_signal(2)
+    process.wait(timeout=30)
+
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    log        = (run_dir / "ordered.log").read_text(encoding="utf-8")
+    ends       = [event for event in EventReader(run_dir).read_new() if event["type"] == "run_end"]
+    assert [event["outcome"] for event in ends] == ["interrupted"]
+    assert "run interrupted" in log
+    assert "unfinished: [web1]" in log or "ok: [web1]" in log

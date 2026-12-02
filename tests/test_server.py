@@ -1,0 +1,102 @@
+"""The web server's behavior over real HTTP."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import threading
+import urllib.error
+import urllib.request
+
+from collections.abc import Iterator
+from pathlib         import Path
+from typing          import Any
+
+import pytest
+
+from ansible_log_viewer.events    import EventWriter
+from ansible_log_viewer.redaction import Redactor
+from ansible_log_viewer.runs      import RunStore
+from ansible_log_viewer.server    import ViewerServer
+
+
+# =============================================================================
+# Fixtures
+# =============================================================================
+
+@pytest.fixture
+def writer(tmp_path: Path) -> EventWriter:
+    writer = EventWriter(tmp_path / "run-1", Redactor())
+    writer.write_start("site.yml", "2.21")
+    writer.write("play_start", uuid="p", name="play", hosts=["a", "b"])
+    writer.write("task", uuid="t", name="task", action="command", path="site.yml:3", chain=[])
+    writer.write("host_start",  uuid="t", host="a")
+    writer.write("host_result", uuid="t", host="a", status="ok", result={"stdout": "Needle"})
+    return writer
+
+
+@pytest.fixture
+def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def get(url: str) -> Any:
+    with urllib.request.urlopen(url, timeout=5) as response:
+        return json.load(response)
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_page_is_served_with_a_content_security_policy(address: str) -> None:
+    with urllib.request.urlopen(address, timeout=5) as response:
+        assert "default-src 'none'" in response.headers["Content-Security-Policy"]
+
+
+def test_only_changes_are_sent_after_the_first_request(address: str, writer: EventWriter) -> None:
+    first = get(f"{address}/api/runs/run-1/state?since=0")
+    writer.write("host_start", uuid="t", host="b")
+    second = get(f"{address}/api/runs/run-1/state?since={first['version']}")
+    assert [cell["host"] for cell in first["cells"]]  == ["a"]
+    assert [cell["host"] for cell in second["cells"]] == ["b"]
+
+
+def test_details_and_search_find_the_output(address: str) -> None:
+    (cell_id,) = get(f"{address}/api/runs/run-1/search?q=needle")
+    assert get(f"{address}/api/runs/run-1/cells/{cell_id}")["result"]["stdout"] == "Needle"
+
+
+def test_a_run_whose_process_is_gone_is_interrupted(tmp_path: Path, address: str) -> None:
+    path = tmp_path / "run-1" / "events.jsonl"
+    lines = path.read_text().splitlines()
+    start = {**json.loads(lines[0]), "pid": 999999999, "pid_started": "1"}
+    path.write_text("\n".join([json.dumps(start), *lines[1:]]) + "\n")
+    assert get(f"{address}/api/runs")[0]["outcome"] == "interrupted"
+
+
+@pytest.mark.parametrize("path", [
+    "/api/runs/../state", "/api/runs/..%2f..%2fetc/state", "/api/runs/none/log",
+    "/../cli.py", "/api/runs/run-1/cells/none", "/api",
+])
+def test_anything_else_is_not_found(address: str, path: str) -> None:
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(address + path, timeout=5)
+    assert error.value.code == 404
+
+
+def test_writing_is_refused(address: str) -> None:
+    request = urllib.request.Request(f"{address}/api/runs", data=b"{}", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=5)
+    assert error.value.code == 501

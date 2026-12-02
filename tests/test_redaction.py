@@ -1,0 +1,140 @@
+"""Secret masking."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import base64
+import json
+
+import pytest
+
+from ansible_log_viewer.events    import EventReader, EventWriter
+from ansible_log_viewer.redaction import MASK, Redactor
+
+
+# =============================================================================
+# Tests: keys
+# =============================================================================
+
+@pytest.mark.parametrize("key", [
+    "password", "db_password", "apiKey", "api-key", "API_TOKEN", "ansible_become_pass",
+    "secret_id", "clientSecret", "Authorization", "private_key", "cookies",
+])
+def test_values_under_secret_keys_are_masked(key: str) -> None:
+    assert Redactor().redact({key: "xyz"}) == {key: MASK}
+
+
+@pytest.mark.parametrize("key", [
+    "name", "update_password", "password_file", "token_type", "compass", "author",
+    "public_key", "bypass", "keyboard", "passive_mode",
+])
+def test_ordinary_keys_are_shown(key: str) -> None:
+    assert Redactor().redact({key: "visible"}) == {key: "visible"}
+
+
+def test_key_lists_can_be_extended_and_narrowed() -> None:
+    redactor = Redactor(extra_keys=["door_code"], safe_keys=["token"])
+    assert redactor.redact({"door_code": "1", "token": "shown"}) == {"door_code": MASK,
+                                                                      "token": "shown"}
+
+
+def test_whole_structures_under_secret_keys_are_masked() -> None:
+    assert Redactor().redact({"credentials": {"user": "a", "pw": "b"}}) == {"credentials": MASK}
+
+
+# =============================================================================
+# Tests: known values
+# =============================================================================
+
+def test_a_learned_value_is_masked_in_every_common_encoding() -> None:
+    secret   = 'p@ss "word"\\1'
+    redactor = Redactor()
+    redactor.learn(secret)
+    encoded  = base64.b64encode(secret.encode()).decode()
+    for text in (secret, encoded, json.dumps(secret), repr(secret)):
+        assert MASK in redactor.text(f"before {text} after")
+        assert "word" not in redactor.text(text)
+
+
+def test_a_secret_is_masked_where_it_repeats_outside_its_key() -> None:
+    result = Redactor().redact({"password": "longsecret1", "cmd": "login -u me longsecret1"})
+    assert "longsecret1" not in json.dumps(result)
+
+
+def test_learned_lines_of_a_multiline_secret_are_masked_separately() -> None:
+    redactor = Redactor()
+    redactor.learn("first-line-of-secret\nsecond-line-of-secret")
+    assert redactor.redact({"stdout_lines": ["x", "second-line-of-secret"]}) == {
+        "stdout_lines": ["x", MASK]}
+
+
+@pytest.mark.parametrize("value", ["abc", "", True, None, 8080, "present", "{{ lookup }}"])
+def test_values_too_common_to_mask_are_not_learned(value: object) -> None:
+    redactor = Redactor()
+    redactor.learn(value)
+    assert redactor.text("abc True None 8080 present {{ lookup }}") == \
+        "abc True None 8080 present {{ lookup }}"
+
+
+# =============================================================================
+# Tests: patterns
+# =============================================================================
+
+@pytest.mark.parametrize(("text", "secret"), [
+    ("curl -H 'Authorization: Bearer abcdef123456'",  "abcdef123456"),
+    ("git clone https://me:hunter22@example.test/x",  "hunter22"),
+    ("mysql --password hunter22 -u root",             "hunter22"),
+    ("DB_PASSWORD=hunter22 ./run",                    "hunter22"),
+    ('{"password": "two words"}',                     "two words"),
+    ('{\\"api_key\\": \\"hunter22\\"}',               "hunter22"),
+    ("AKIAABCDEFGHIJKLMNOP",                          "AKIAABCDEFGHIJKLMNOP"),
+    ("ghp_" + "a" * 36,                               "a" * 36),
+    ("eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl",        "c2lnbmF0dXJl"),
+    ("root:$6$salt$abcdefghijkl:19000",               "abcdefghijkl"),
+    ("-----BEGIN PRIVATE KEY-----\nMIIB\n",           "MIIB"),
+])
+def test_text_shaped_like_a_credential_is_masked(text: str, secret: str) -> None:
+    assert secret not in Redactor().text(text)
+
+
+def test_a_private_key_split_across_lines_is_masked() -> None:
+    lines  = ["-----BEGIN OPENSSH PRIVATE KEY-----", "b3Blb", "-----END OPENSSH PRIVATE KEY-----"]
+    result = Redactor().redact({"stdout_lines": ["before", *lines, "after"]})
+    assert result == {"stdout_lines": ["before", MASK, "after"]}
+
+
+def test_custom_patterns_are_masked() -> None:
+    assert Redactor(extra_patterns=[r"EMP-\d+"]).text("badge EMP-1234") == f"badge {MASK}"
+
+
+def test_ordinary_text_is_unchanged() -> None:
+    text = "web1 ok: installed nginx 1.2 from http://mirror.test:80/a@b in 3s"
+    assert Redactor().text(text) == text
+
+
+# =============================================================================
+# Tests: writing
+# =============================================================================
+
+def test_host_names_survive_even_when_they_match_a_secret(tmp_path) -> None:
+    redactor = Redactor()
+    redactor.learn("database1")
+    EventWriter(tmp_path / "run", redactor).write("host_start", uuid="u", host="database1",
+                                                  text="on database1")
+    (event,) = EventReader(tmp_path / "run").read_new()
+    assert (event["host"], event["text"]) == ("database1", f"on {MASK}")
+
+
+def test_content_is_withheld_when_masking_fails(tmp_path, monkeypatch) -> None:
+    redactor = Redactor()
+
+    def broken(value: object) -> None:
+        raise ValueError("secret detail")
+
+    monkeypatch.setattr(redactor, "redact", broken)
+    EventWriter(tmp_path / "run", redactor).write("host_result", uuid="u", host="h", status="ok",
+                                                  result={"stdout": "secret"})
+    text = (tmp_path / "run" / "events.jsonl").read_text()
+    assert "secret" not in text
+    assert "withheld" in text

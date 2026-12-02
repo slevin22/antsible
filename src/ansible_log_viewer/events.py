@@ -1,0 +1,140 @@
+"""Append-only event storage: one directory per run, one JSON object per line."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import os
+import re
+import socket
+import time
+
+from pathlib import Path
+from typing  import Any
+
+from ansible_log_viewer.redaction import Redactor
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+EVENTS_FILE    = "events.jsonl"
+LOG_FILE       = "ordered.log"
+SCHEMA_VERSION = 1
+MAX_TEXT       = 1_000_000
+PRIVATE_DIR    = 0o700
+PRIVATE_FILE   = 0o600
+
+# Identifiers the viewer needs intact to match events to hosts and tasks. They hold names
+# Ansible already shows, never task output.
+STRUCTURAL = frozenset({"uuid", "host", "hosts", "status", "totals"})
+
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$")
+
+DEFAULT_RUN_DIR = "~/.local/share/ansible-log-viewer/runs"
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def new_run_id(playbook: str) -> str:
+    """Return a sortable, filesystem-safe identifier for a run."""
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(playbook).stem).strip("-") or "playbook"
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{stem[:60]}-{os.getpid()}"
+
+
+def process_start_time(pid: int) -> str | None:
+    """Return the kernel's start time for a process, which tells reused PIDs apart."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return stat.rpartition(")")[2].split()[19]
+
+
+def shorten(value: Any) -> Any:
+    """Trim very long strings so one result cannot make a run unviewable."""
+    if isinstance(value, str) and len(value) > MAX_TEXT:
+        return f"{value[:MAX_TEXT]}\n[{len(value) - MAX_TEXT} more characters not kept]"
+    if isinstance(value, dict):
+        return {key: shorten(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [shorten(child) for child in value]
+    return value
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class EventWriter:
+    """Redacts events and appends each one with a single write.
+
+    Forked Ansible workers inherit the open descriptor. A single O_APPEND write per line
+    keeps their lines whole without any locking.
+    """
+
+    def __init__(self, run_dir: Path, redactor: Redactor) -> None:
+        run_dir.mkdir(mode=PRIVATE_DIR, parents=True, exist_ok=False)
+        self.run_dir  = run_dir
+        self.redactor = redactor
+        self._handle  = os.open(
+            run_dir / EVENTS_FILE,
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC,
+            PRIVATE_FILE,
+        )
+
+    def write(self, kind: str, **fields: Any) -> None:
+        """Append one event; the original values never reach the file."""
+        event = {"type": kind, "t": round(time.time(), 3), **self._safe(fields)}
+        line  = json.dumps(event, ensure_ascii=True, separators=(",", ":"))
+        data  = (line + "\n").encode("ascii")
+        while data:
+            data = data[os.write(self._handle, data):]
+
+    def write_start(self, playbook: str, ansible_version: str) -> None:
+        """Append the event that opens a run."""
+        pid = os.getpid()
+        self.write(
+            "run_start",
+            schema       = SCHEMA_VERSION,
+            playbook     = playbook,
+            ansible      = ansible_version,
+            machine      = socket.gethostname(),
+            pid          = pid,
+            pid_started  = process_start_time(pid),
+        )
+
+    def _safe(self, fields: dict[str, Any]) -> dict[str, Any]:
+        # If masking itself fails, the data is withheld rather than written unmasked.
+        structural = {key: value for key, value in fields.items() if key in STRUCTURAL}
+        content    = {key: value for key, value in fields.items() if key not in STRUCTURAL}
+        try:
+            return {**structural, **shorten(self.redactor.redact(content))}
+        except Exception as error:
+            return {**structural, "withheld": f"masking failed: {type(error).__name__}"}
+
+
+# =============================================================================
+# Reading
+# =============================================================================
+
+class EventReader:
+    """Reads complete lines from a growing event file, remembering its position."""
+
+    def __init__(self, run_dir: Path) -> None:
+        self._path   = run_dir / EVENTS_FILE
+        self._offset = 0
+
+    def read_new(self) -> list[dict[str, Any]]:
+        """Return events appended since the previous call."""
+        with self._path.open("rb") as handle:
+            handle.seek(self._offset)
+            data = handle.read()
+
+        complete      = data[:data.rfind(b"\n") + 1]
+        self._offset += len(complete)
+        return [json.loads(line) for line in complete.splitlines() if line.strip()]

@@ -1,0 +1,6 @@
+- name: Included first
+  ansible.builtin.command: sleep 0.1
+
+- name: Included second
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}"

@@ -1,0 +1,48 @@
+[build-system]
+requires      = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name            = "ansible-log-viewer"
+description     = "Live, task-grouped viewer and ordered log writer for ansible-core"
+readme          = "README.md"
+requires-python = ">=3.10"
+dependencies    = []
+dynamic         = ["version"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
+
+[project.scripts]
+ansible-log-viewer = "ansible_log_viewer.cli:main"
+
+[tool.hatch.version]
+path = "src/ansible_log_viewer/__init__.py"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths  = ["tests"]
+
+[tool.ruff]
+line-length    = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# E221, E241, E272, E203, E251 are off because the coding standard aligns columns.
+select = ["E4", "E5", "E7", "E9", "F", "W", "B", "UP", "S", "RUF"]
+# S104: listening on the LAN is the intended default. S110/BLE: see vault_secrets and events.
+ignore = ["S104", "E402", "UP037"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path      = "src"
+files          = ["src"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module                 = "ansible.*"
+ignore_missing_imports = true
+follow_imports         = "skip"

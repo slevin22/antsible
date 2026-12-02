@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ansible Log Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <select id="run-picker" aria-label="Run"></select>
+      <span id="run-state" class="badge"></span>
+      <span id="run-time"></span>
+      <span class="grow"></span>
+      <a id="log-link" class="button" download>Ordered log</a>
+    </div>
+    <div class="bar">
+      <div class="tabs" role="tablist">
+        <button id="tab-tasks" role="tab" data-view="tasks">Tasks</button>
+        <button id="tab-grid"  role="tab" data-view="grid">Grid</button>
+      </div>
+      <div id="status-filter" class="chips" aria-label="Filter by status"></div>
+      <input id="host-filter" type="search" placeholder="Filter hosts"  aria-label="Filter hosts">
+      <input id="search"      type="search" placeholder="Search output" aria-label="Search output">
+      <label><input id="follow" type="checkbox" checked> Follow</label>
+    </div>
+  </header>
+
+  <div id="layout">
+    <main id="main" tabindex="-1"></main>
+    <aside id="detail" hidden aria-label="Result details"></aside>
+  </div>
+
+  <div id="message" hidden role="status"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

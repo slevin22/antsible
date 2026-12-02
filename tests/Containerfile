@@ -1,0 +1,13 @@
+# Test image: one per supported ansible-core generation.
+# podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
+FROM docker.io/library/python:3.12-slim
+
+ARG ANSIBLE_VERSION
+
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+        "ansible-core==${ANSIBLE_VERSION}" \
+        "pytest==9.2.0"                    \
+        "ruff==0.17.6"                     \
+        "mypy==2.4.1"
+
+WORKDIR /work

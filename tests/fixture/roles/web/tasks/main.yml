@@ -1,0 +1,3 @@
+- name: Write configuration
+  ansible.builtin.command: echo configured
+  notify: Restart service

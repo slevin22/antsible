@@ -1,0 +1,2 @@
+- name: Restart service
+  ansible.builtin.command: echo restarted
