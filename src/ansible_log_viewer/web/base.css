@@ -5,7 +5,6 @@
 :root {
   color-scheme : dark;
   --gap        : 12px;
-  --outer      : 16px;
   --smooth     : 1;
   --halo       : 0 0 16px rgb(from var(--live) r g b / 40%);
   --sans       : Inter, system-ui, sans-serif;
@@ -196,7 +195,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    Frame: slim bar and floating panels
    ============================================================================= */
 
-.frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--outer); }
+.frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--gap); }
 .panel         { min-width: 0; border-radius: calc(12px * var(--smooth)); background: var(--panel); padding: 16px; }
 .slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 60px;
                  padding: 8px 6px 28px; border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth));
@@ -230,7 +229,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .color-menu .shape.brand { color: var(--brand); }
 
 @media (max-width: 56.19em) {
-  :root        { --gap: 8px; --outer: 8px; }
+  :root        { --gap: 8px; }
   .frame       { flex-direction: column-reverse; }
   .group       { flex-wrap: wrap; }
   .slim-bar    { flex-direction: row; width: auto; min-height: 56px; padding: 4px; gap: 3px;

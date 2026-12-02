@@ -21,6 +21,7 @@
         <button data-pane-button="log" aria-pressed="false">Log</button>
       </div>
 
+      <div id="left">
       <section id="summary" class="panel" aria-label="Summary">
         <button class="strip" data-fold-area="summary" data-fold-name="the summary"><span id="strip-headline">Summary</span></button>
         <div id="summary-body">
@@ -43,13 +44,15 @@
           <h2 class="section-title"><button id="attention-title" data-fold-area="attention" data-fold-name="this list">Needs attention</button></h2>
           <div id="attention" class="summary-list"></div>
         </section>
-        <section>
-          <h2 class="section-title"><button data-fold-area="totals" data-fold-name="totals">Totals</button></h2>
-          <div id="totals" class="summary-list"></div>
-        </section>
         <div id="ring-block" hidden></div>
         </div>
       </section>
+
+      <section id="totals-panel" class="panel" aria-label="Totals">
+        <h2 class="section-title"><button data-fold-area="totals" data-fold-name="totals">Totals</button></h2>
+        <div id="totals" class="summary-list"></div>
+      </section>
+      </div>
 
       <main id="log-pane" class="panel" aria-label="Log and results">
         <div class="toolbar">
