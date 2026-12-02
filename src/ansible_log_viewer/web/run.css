@@ -163,7 +163,10 @@ button.host:hover   { text-decoration: underline; }
 .ring               { display: block; width: 100%; max-width: 200px; margin: 0 auto; fill: none;
                       stroke-width: 40; }
 .ring path          { stroke: currentColor; }
+/* What needs attention, and the ring when there is one, sit at the foot of the summary. */
+#attention-section  { margin-top: auto; }
 #ring-block         { margin-top: auto; padding-top: 16px; }
+#attention-section:not([hidden]) ~ #ring-block { margin-top: 0; }
 #ring-block p       { margin-top: 8px; font-size: 0.75rem; text-align: center; color: var(--muted); }
 
 
