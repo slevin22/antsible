@@ -2,19 +2,20 @@
    Layout
    ============================================================================= */
 
-#layout { --summary-width: 18.75rem; --map-width: clamp(18rem, 27vw, 25rem);
+/* Spacing groups the panels: 12 px within the summary pair and the log pair, 20 px between them. */
+#layout { --summary-width: 18.75rem; --map-width: clamp(18rem, 27vw, 25rem); --pair-gap: 20px;
           flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--gap);
           grid-template: "summary log map" minmax(0, 1fr) "summary log time" auto
                          / var(--summary-width) minmax(0, 1fr) var(--map-width); }
 /* Scrolling happens inside the panel, clear of its curve, so that text never runs under it. */
 #summary { grid-area: summary; display: flex; flex-direction: column; min-height: 0;
-           padding: 12px 8px 24px 16px;
+           margin-right: calc(var(--pair-gap) - var(--gap)); padding: 16px 8px 24px 16px;
            border-radius: 12px 12px calc(56px * var(--smooth)) 12px; background: var(--raised); }
 #summary-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px;
            padding-right: 8px; }
 #log-pane{ grid-area: log; display: flex; flex-direction: column; container-type: inline-size; }
 #map     { grid-area: map; position: relative; display: flex; flex-direction: column;
-           border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); padding: 20px 24px 12px 12px; }
+           border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); padding: 16px 24px 16px 16px; }
 #time    { grid-area: time; min-height: 0; max-height: 45vh; display: flex; flex-direction: column; }
 #time-content { min-height: 0; overflow: auto; }
 
@@ -22,8 +23,14 @@
   grid-template: "summary map" minmax(0, 45fr) "summary log" minmax(0, 55fr) / var(--summary-width) minmax(0, 1fr); }
 [data-map="wide"] #time, [data-map="bars"] #time { display: none; }
 
+/* With room to spare, the summary ends where its content does. */
+@media (min-width: 80em) {
+  #summary { align-self: start; max-height: 100%; }
+  [data-folded~="summary"] #summary { align-self: stretch; }
+}
 @media (max-width: 79.94em) {
   #layout  { grid-template: "summary log" minmax(0, 1fr) "map log" minmax(0, 1fr) / var(--summary-width) minmax(0, 1fr); }
+  #map     { margin-right: calc(var(--pair-gap) - var(--gap)); }
   #time    { display: none; }
 }
 
@@ -37,10 +44,11 @@
 .fold:hover         { background: var(--panel); color: var(--text); }
 .fold::before       { content: ""; border: solid currentColor; border-width: 0 2px 2px 0; padding: 4px;
                       transform: translateX(2px) rotate(135deg); }
-#map > .fold        { position: absolute; left: 4px; top: 8px; z-index: 3; }
+/* The fold arrow and the play's name share the first row, level with the other panels' first rows. */
+#map > .fold        { position: absolute; left: 16px; top: 16px; z-index: 3; }
 #map > .fold:hover  { background: var(--raised); }
 #map > .fold::before{ transform: translateX(-2px) rotate(-45deg); }
-#map .lane-heads    { padding-left: 16px; }
+#map .lane-heads > .lane-name { align-self: start; padding: 4px 8px 0 32px; line-height: 16px; }
 
 .strip              { display: none; flex: 1; width: 100%; min-height: 24px; color: var(--muted);
                       font-size: 0.75rem; }
@@ -87,6 +95,7 @@
   .pane-switch > * { flex: 1; justify-content: center; }
   #layout, [data-map="wide"] #layout, [data-map="bars"] #layout {
     display: flex; flex-direction: column; overflow: auto; }
+  #summary, #map { margin-right: 0; }
   #summary     { overflow: visible; flex: none; border-bottom-right-radius: calc(44px * var(--smooth)); }
   #map         { flex: none; border-top-right-radius: calc(44px * var(--smooth)); }
   #log-pane    { flex: none; height: max(100%, 760px); }
@@ -136,7 +145,7 @@ button.host:hover   { text-decoration: underline; }
 .attention-line > svg { align-self: start; margin-top: 2px; }
 .attention-line > * { min-width: 0; overflow-wrap: anywhere; }
 .attention-line     { display: grid; grid-template-columns: 18px fit-content(12ch) minmax(0, 1fr); gap: 8px;
-                      align-items: first baseline; width: 100%; min-height: 26px; padding: 4px 0; }
+                      align-items: first baseline; width: 100%; min-height: 26px; padding: 4px; }
 .attention-line:hover   { background: var(--panel); }
 .attention-line.handled { color: var(--muted); }
 
@@ -161,7 +170,7 @@ button.host:hover   { text-decoration: underline; }
 .toolbar .field     { flex: 1 1 60px; }
 .toolbar #search    { flex: 2 1 100px; }
 #status-filter      { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
-.log-bar            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 8px; }
+.log-bar            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; }
 .log-bar .group > * { min-height: 24px; padding: 0 8px; }
 
 .track              { position: relative; height: 56px; margin: 0 8px; flex: none; }
@@ -185,7 +194,7 @@ button.host:hover   { text-decoration: underline; }
    ============================================================================= */
 
 /* The script keeps the reader's place itself; the browser doing so too would fight it. */
-#reading            { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#reading            { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .reading-part       { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 #result             { flex: 1 1 0; border-top: 1px solid var(--edge); }
 @container (min-width: 60rem) {
@@ -201,8 +210,11 @@ button.host:hover   { text-decoration: underline; }
 /* Opaque, with moving lines in front, so that a line sliding over a new one uncovers it. */
 .log-group, .log-line, .lane-row, .latest-line { background: var(--panel); }
 [data-carried]      { position: relative; z-index: 1; }
-.log-line           { display: grid; grid-template-columns: 5ch 14px minmax(0, 1fr) auto; gap: 8px;
-                      width: 100%; min-height: 20px; border-radius: calc(4px * var(--smooth));
+/* Fixed columns, so that lines of different sizes still line up. The number column fits the
+   highest number at the largest digit size the log uses. */
+.log-line           { --numbers: calc(var(--digits, 4) * .49rem);
+                      display: grid; grid-template-columns: var(--numbers) 14px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
+                      width: 100%; min-height: 20px; padding-inline: 4px; border-radius: calc(4px * var(--smooth));
                       font: 0.75rem/1.58 var(--mono); }
 .log-line:is(button):hover { background: var(--raised); }
 /* Centered on the first line of text, however many lines follow. */
@@ -220,7 +232,7 @@ button.host:hover   { text-decoration: underline; }
 
 /* The recap is a table, so it keeps its columns and scrolls sideways. */
 .log-group.recap    { overflow-x: auto; overflow-y: hidden; }
-.recap .table       { grid-template-columns: 5ch 14px max-content; }
+.recap .table       { grid-template-columns: var(--numbers) 14px max-content auto; }
 .recap .table .text-part { white-space: pre; }
 .log-line .words:is(.skipped, .quiet) { color: var(--muted); }
 .log-line .said     { margin-left: 1ch; color: var(--text); opacity: .8; }
@@ -228,7 +240,7 @@ button.host:hover   { text-decoration: underline; }
 .log-line.problem   { background: color-mix(in oklab, var(--failed) 10%, var(--panel)); }
 .log-line.problem .words { font-weight: 600; }
 .log-line .right    { color: var(--muted); white-space: nowrap; }
-.log-line.named     { font-family: var(--sans); font-size: .875rem; }
+.log-line.named     { font-size: .875rem; }
 .log-line.named .lead:not(:empty) { margin-right: 8px; font-size: .75rem; font-weight: 400; color: var(--muted); }
 .log-line.named .number, .log-line.named .right { font-size: .75rem; }
 .log-line.heading   { margin-top: 16px; min-height: 24px; line-height: 2; font-weight: 600;
@@ -256,7 +268,7 @@ button.host:hover   { text-decoration: underline; }
 .result .where      { flex-wrap: wrap; display: flex; gap: 8px; align-items: center; }
 .result details > summary { min-height: 24px; font-size: 0.75rem; color: var(--muted); cursor: pointer; }
 .peer               { display: grid; grid-template-columns: 14px minmax(6ch, 24ch) 12ch 1fr; gap: 8px;
-                      align-items: center; width: 100%; min-height: 24px; font: 0.75rem var(--mono);
+                      align-items: center; width: 100%; min-height: 24px; padding-inline: 4px; font: 0.75rem var(--mono);
                       border-top: 1px solid var(--line); }
 .peer:hover         { background: var(--raised); }
 
@@ -275,7 +287,7 @@ button.host:hover   { text-decoration: underline; }
 .lane-heads         { position: sticky; top: 0; z-index: 2; display: flex; align-items: end;
                       background: var(--panel); }
 .lane-name          { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-                      flex: 1; min-width: 0; padding: 4px 8px 4px 0; font-size: 0.75rem; line-height: 1.33; color: var(--muted);
+                      flex: 1; min-width: 0; padding: 4px 8px 4px 6px; font-size: 0.75rem; line-height: 1.33; color: var(--muted);
                       overflow-wrap: anywhere; }
 .lane-head          { text-overflow: ellipsis; white-space: nowrap; flex: none; width: 30px; min-height: 24px; max-height: 8rem; padding: 8px 0; overflow: hidden; writing-mode: vertical-rl; transform: rotate(180deg);
                       border-radius: 0 0 15px 15px; corner-shape: round; line-height: 30px;
@@ -325,7 +337,7 @@ button.host:hover   { text-decoration: underline; }
 [data-map="wide"] .lane-box .ant { display: none; }
 [data-map="bars"] .lane-name { flex: 0 0 38%; }
 .range              { flex: none; font: 0.75rem var(--mono); color: var(--muted); }
-.lane-count         { flex: none; width: 15ch; padding-left: 8px; text-align: right;
+.lane-count         { flex: none; width: 15ch; padding-inline: 8px 6px; text-align: right;
                       font: 0.75rem/1.92 var(--mono); color: var(--muted); }
 [data-map="slim"] .lane-count { display: none; }
 
@@ -358,7 +370,7 @@ button.host:hover   { text-decoration: underline; }
 .time-drawing       { display: block; width: 100%; max-height: 72px; margin: 4px 0; }
 .time-line > :last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .time-line          { display: grid; grid-template-columns: 7ch 1fr; gap: 8px; width: 100%;
-                      min-height: 24px; align-items: center; font-size: 0.75rem; }
+                      min-height: 24px; padding-inline: 4px; align-items: center; font-size: 0.75rem; }
 .time-line:hover    { background: var(--raised); }
 .time-line .mono    { text-align: right; }
 

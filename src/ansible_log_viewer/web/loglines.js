@@ -23,6 +23,12 @@ export function createLine(tag) {
   return line;
 }
 
+// The number column is as wide as the highest number needs, and no wider.
+export function fitNumbers(container, highest) {
+  const digits = String(Math.max(highest, 10)).length;
+  if (container.style.getPropertyValue("--digits") !== String(digits)) container.style.setProperty("--digits", String(digits));
+}
+
 // Ansible pads headings with asterisks, which carry nothing on a page that has headings.
 export function plainHeading(text) {
   return text.replace(/ \*+$/, "");

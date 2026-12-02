@@ -7,7 +7,7 @@
 import { element, formatSeconds, setText, syncChildren }  from "./dom.js";
 import { elapsed }                                        from "./format.js";
 import { longest, shownStatus, splitHeading }             from "./logic.js";
-import { createLine, plainHeading, updateLine }           from "./loglines.js";
+import { createLine, fitNumbers, plainHeading, updateLine } from "./loglines.js";
 import { cellsOfTask, isFiltering, serverNow, showsRow, showsTask, state } from "./state.js";
 
 
@@ -138,6 +138,7 @@ function updateRow(row, group, line) {
 }
 
 export function renderLog(container, log) {
+  fitNumbers(container, log.total);
   syncChildren(container, log.groups.map((group) => group.id), (id) => element("section", id === "end" ? "log-group recap" : "log-group"),
     (node, id) => {
       const group = log.groups.find((item) => item.id === id);

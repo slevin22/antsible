@@ -65,21 +65,13 @@
             <button id="toggle-all">Collapse all</button>
             <button data-fold-area="filters" data-fold-name="status filters">Filters</button>
           </div>
-        </div>
-        <div id="status-filter" role="group" aria-label="Filter by status"></div>
-        <div id="track" class="track" role="img" hidden></div>
-
-        <div class="log-bar" id="log-bar">
-          <button id="all-hosts" class="chip" hidden>← All hosts</button>
-          <span id="log-note" class="label grow"></span>
-          <span id="hits" class="mono" hidden></span>
           <div class="group toggles" role="group" aria-label="Order">
             <button data-order="playbook">Playbook order</button>
             <button data-order="arrival">As it happened</button>
           </div>
-          <a id="full-page" class="chip" href="log.html">Full page</a>
-          <a id="download"  class="chip" download>Download</a>
         </div>
+        <div id="status-filter" role="group" aria-label="Filter by status"></div>
+        <div id="track" class="track" role="img" hidden></div>
 
         <div id="reading">
           <div class="reading-part">
@@ -89,6 +81,13 @@
             <button id="new-below" class="chip" hidden></button>
           </div>
           <section id="result" class="scroller" tabindex="0" aria-label="Result" hidden></section>
+        </div>
+        <div class="log-bar" id="log-bar">
+          <button id="all-hosts" class="chip" hidden>← All hosts</button>
+          <span id="log-note" class="label grow"></span>
+          <span id="hits" class="mono" hidden></span>
+          <a id="full-page" class="chip" href="log.html">Full page</a>
+          <a id="download"  class="chip" download>Download</a>
         </div>
       </main>
 

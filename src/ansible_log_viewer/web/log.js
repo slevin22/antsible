@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { element, setText, syncChildren }       from "./dom.js";
-import { createLine, plainHeading, updateLine } from "./loglines.js";
+import { createLine, fitNumbers, plainHeading, updateLine } from "./loglines.js";
 import { drawNavbar, linkRun }                  from "./navbar.js";
 import { goToLogin }                            from "./session.js";
 
@@ -51,6 +51,7 @@ function drawLine(node, line, wanted) {
 function draw() {
   const wanted   = page.find.value.trim().toLowerCase();
   const groups   = readLines();
+  fitNumbers(page.log, groups.reduce((sum, group) => sum + group.lines.length, 0));
   const atBottom = page.log.scrollHeight - page.log.scrollTop - page.log.clientHeight < BOTTOM_MARGIN;
   const top      = page.log.scrollTop;
 
