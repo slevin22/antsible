@@ -4,9 +4,10 @@
 // Constants
 // =============================================================================
 
-const MOVING    = ".task, .row, .latest-line";
+const BLOCKS    = ".log-group, .lane-row, .latest-line";
+const PARTS     = ".log-line";
 const SHIFT_ID  = "shift";
-const SHIFT_MS  = 450;
+const SHIFT_MS  = 160;
 const CARRIED   = "data-carried";
 const UP_KEYS   = new Set(["ArrowUp", "PageUp", "Home"]);
 
@@ -19,6 +20,14 @@ const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function isInView(rect, view) {
   return rect.bottom > view.top && rect.top < view.bottom;
+}
+
+// Lines are measured only inside blocks that are in view, since a log can be very long.
+function movingNodes(container) {
+  const view   = container.getBoundingClientRect();
+  const blocks = [...container.querySelectorAll(BLOCKS)]
+    .filter((node) => isInView(node.getBoundingClientRect(), view));
+  return blocks.flatMap((node) => [node, ...node.querySelectorAll(PARTS)]);
 }
 
 function topsOf(container, nodes) {
@@ -59,7 +68,7 @@ function fadeIn(node) {
 // Note where lines appear to be, including any still sliding, then let them rest so that
 // layout can be measured.
 export function notePlaces(container) {
-  const nodes  = [...container.querySelectorAll(MOVING)];
+  const nodes  = movingNodes(container);
   const places = topsOf(container, nodes);
   stopShifting(nodes);
   return places;
@@ -73,12 +82,12 @@ export function slideFrom(container, places) {
 
   const distances = new Map();
   let previous    = 0;
-  for (const [node, after] of topsOf(container, [...container.querySelectorAll(MOVING)])) {
+  for (const [node, after] of topsOf(container, movingNodes(container))) {
     if (places.has(node)) previous = places.get(node) - after;
     distances.set(node, previous);
   }
   for (const [node, distance] of distances) {
-    const own = distance - (distances.get(node.parentElement.closest(".task")) ?? 0);
+    const own = distance - (distances.get(node.parentElement.closest(BLOCKS)) ?? 0);
     if (Math.abs(own) >= 1)     slide(node, own);
     else if (!places.has(node)) fadeIn(node);
   }

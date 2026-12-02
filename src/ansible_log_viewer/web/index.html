@@ -5,54 +5,95 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Antsible</title>
   <link rel="icon" href="ant.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="run.css">
+  <script src="theme.js"></script>
 </head>
-<body>
-  <header>
-    <div class="bar">
-      <h1 id="brand"><span class="ant" aria-hidden="true"></span>Antsible</h1>
-      <select id="run-picker" aria-label="Run"></select>
-      <span id="run-state" class="badge"></span>
-      <span id="run-time"></span>
-      <span class="grow"></span>
-      <a id="log-link" class="button" target="_blank" rel="noopener">Log</a>
-      <a class="button" href="settings.html">Settings</a>
-      <button id="sign-out" hidden>Sign out</button>
-    </div>
-    <div class="bar">
-      <input id="host-filter" type="search" placeholder="Filter hosts"  aria-label="Filter hosts">
-      <input id="search"      type="search" placeholder="Search output" aria-label="Search output">
-      <div id="status-filter" class="chips" aria-label="Filter by status"></div>
-      <div class="chips" role="group" aria-label="View">
-        <button data-view="tasks">Tasks</button>
-        <button data-view="latest">Latest output</button>
+<body data-map="slim" data-pane="overview">
+  <a class="skip-link" href="#log">Skip to the log</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <div id="layout">
+      <div class="group pane-switch" role="group" aria-label="Part of the run">
+        <button data-pane-button="overview" aria-pressed="true">Overview</button>
+        <button data-pane-button="log" aria-pressed="false">Log</button>
       </div>
-      <button id="toggle-all">Expand all</button>
-      <label><input id="follow" type="checkbox" checked> Follow</label>
-      <label><input id="show-skipped" type="checkbox"> <span id="skipped-label">Show skipped</span></label>
-    </div>
-  </header>
 
-  <div id="panels">
-    <section class="panel" aria-labelledby="now-title">
-      <h2 id="now-title">Now</h2>
-      <div id="now" class="panel-list"></div>
-    </section>
-    <section class="panel" aria-labelledby="attention-title">
-      <h2 id="attention-title">Needs attention</h2>
-      <div id="attention" class="panel-list"></div>
-    </section>
+      <section id="summary" class="panel" aria-label="Summary">
+        <div class="summary-top">
+          <span id="brand" class="brand"><span class="ant" aria-hidden="true"></span>Antsible</span>
+          <select id="run-picker" class="field" aria-label="Run"></select>
+        </div>
+        <div>
+          <p id="state-line"><b id="run-state"></b><span id="run-version" class="muted"></span></p>
+          <h1 id="headline" role="status"></h1>
+          <p id="reason" class="mono" hidden></p>
+          <button id="main-button" class="button-primary" hidden>Show in the log</button>
+        </div>
+        <section>
+          <h2 class="label">Now</h2>
+          <div id="now" class="summary-list"></div>
+        </section>
+        <section>
+          <h2 class="label">Needs attention <span id="attention-count" class="failed"></span></h2>
+          <div id="attention" class="summary-list"></div>
+        </section>
+        <div id="totals" class="summary-list"></div>
+        <div id="ring-block" hidden></div>
+      </section>
+
+      <main id="log-pane" class="panel" aria-label="Log and results">
+        <div class="toolbar">
+          <div class="group" role="group" aria-label="View">
+            <button data-tab="log">Log</button>
+            <button data-tab="result">Result</button>
+            <button data-tab="latest">Latest output</button>
+          </div>
+          <input id="search"      class="field" type="search" placeholder="Search output" aria-label="Search output">
+          <input id="host-filter" class="field" type="search" placeholder="Hosts"         aria-label="Filter hosts">
+          <div class="group">
+            <button id="follow"     aria-pressed="true">Follow</button>
+            <button id="skipped"    aria-pressed="false">Skipped</button>
+            <button id="toggle-all">Collapse all</button>
+          </div>
+        </div>
+        <div id="status-filter" role="group" aria-label="Filter by status"></div>
+        <div id="track" class="track" role="img" hidden></div>
+
+        <div class="log-bar" id="log-bar">
+          <button id="all-hosts" class="chip" hidden>← All hosts</button>
+          <span id="log-note" class="label grow"></span>
+          <span id="hits" class="mono" hidden></span>
+          <div class="group" role="group" aria-label="Order">
+            <button data-order="playbook">Playbook order</button>
+            <button data-order="arrival">As it happened</button>
+          </div>
+          <a id="full-page" class="chip" href="log.html">Full page</a>
+          <a id="download"  class="chip" download>Download</a>
+        </div>
+
+        <div id="log" class="scroller" tabindex="0" role="region" aria-label="Log"></div>
+        <p id="log-empty" class="empty" hidden></p>
+        <div id="result" class="scroller" tabindex="0" role="region" aria-label="Result" hidden></div>
+        <div id="latest" class="scroller" tabindex="0" role="region" aria-label="Latest output" hidden></div>
+        <button id="new-below" class="chip" hidden></button>
+      </main>
+
+      <aside id="map" class="panel" aria-label="Task map">
+        <div id="lanes" class="lane-scroll"></div>
+      </aside>
+
+      <section id="time" class="cradle" aria-label="Where the time went">
+        <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+        <h2 class="label">Where the time went</h2>
+        <div id="time-content"><div></div><div></div></div>
+      </section>
+    </div>
   </div>
 
-  <div id="layout">
-    <div id="list">
-      <main id="main" tabindex="-1"></main>
-      <button id="new-below" hidden></button>
-    </div>
-    <aside id="detail" hidden aria-label="Result details"></aside>
-  </div>
-
-  <div id="message" hidden role="status"></div>
+  <div id="message" hidden role="alert"></div>
   <script src="app.js" type="module"></script>
 </body>
 </html>

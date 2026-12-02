@@ -58,18 +58,23 @@ For a run that was killed outright, rebuild its log with
 
 ## Reading the page
 
-- **Now** shows what each host is doing. Above 12 hosts, hosts on the same task share a line.
+- The **log** is the main view. Choosing a box in the task map goes to its lines; choosing a
+  line opens its **Result**. Headings fold.
+- The **task map** has a lane for each host: slim beside the log, wide above it for many hosts,
+  and bars when even that does not fit. Choose a host's name to see it alone.
+- **Now** shows what each host is doing, with an arch for its place among the tasks seen so far.
+  Above 12 hosts, hosts on the same task share a line.
 - **Needs attention** collects failures, unreachable hosts, and tasks much slower than on
   other hosts. Failures a host carried on from are dimmed.
-- Each task is one line with a fixed place per host, or a bar when there is no room. Click a
-  task for its rows, a place for its details, or a host name for that host alone.
+- **Colors** (in the bar at the left) has 21 schemes, each dark and light. The choice is kept
+  in that browser.
 - **Latest output** shows the last line each host printed. Ansible reports output when a task
   or loop item finishes, so it does not change in the middle of one.
 - **Follow** keeps the view at the bottom during a run. Scrolling up or opening a task turns
   it off.
 - **Log** opens the run as text with a download button. *Order* switches between playbook
   order and as it happened, which is how Ansible prints free mode.
-- **Expand all** opens every task in view. **Show skipped** brings back skipped rows and tasks every host skipped.
+- **Skipped** brings back skipped rows and tasks every host skipped.
 
 ## Secrets
 
@@ -108,7 +113,10 @@ capture_debug         = True
 | `views.py`, `server.py`   | Web server and its data |
 | `request_info.py`, `auth_routes.py` | Which requests to trust; sign-in and settings routes |
 | `auth/`                   | Settings, sessions, access rules, PAM, LDAP, OIDC |
-| `web/logic.js`            | What a run's state means (tested) |
+| `web/logic.js`, `presets.js` | What a run's state means; filled-in settings (tested) |
+| `web/shapes.js`           | Drawings made from data |
+| `web/tokens.css`          | Every color, for each scheme |
+| `web/fonts/`              | Inter, with its license |
 | `web/*.js`                | Drawing the page |
 
 `model.py` knows nothing about the web, so a terminal front end can read it directly.
@@ -123,4 +131,5 @@ node --test tests/web/*.test.mjs
 ```
 
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain
-files with no build step.
+files with no build step. The look follows `GUI standards.md`, except that desktop controls
+and the slim bar (60 px) are smaller by request.

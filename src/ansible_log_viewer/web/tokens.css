@@ -1,0 +1,765 @@
+/* =============================================================================
+   Tokens. Nothing outside this file names a raw color.
+   Every scheme has a dark and a light form. An element may carry a scheme of its own, which is
+   how the color menu shows samples.
+   ============================================================================= */
+
+:root,
+[data-scheme="indigo"] {
+  --page        : #04050c;
+  --panel       : #090b16;
+  --raised      : #131627;
+  --line        : #24283a;
+  --edge        : #666d8c;
+  --text        : #f0f1f9;
+  --muted       : #abb0c5;
+  --brand       : #fca76c;
+  --live        : #60ecf3;
+  --ok          : #50a394;
+  --changed     : #cbbd96;
+  --failed      : #f85452;
+  --unreachable : #f385d1;
+  --skipped     : #9a9eab;
+  --ignored     : #a890d4;
+}
+
+:root[data-theme="light"],
+[data-scheme="indigo"][data-theme="light"] {
+  --page        : #eceef7;
+  --panel       : #fbfcff;
+  --raised      : #dee2f2;
+  --line        : #cacddb;
+  --edge        : #797f99;
+  --text        : #15192d;
+  --muted       : #4e546c;
+  --brand       : #984b16;
+  --live        : #056070;
+  --ok          : #136d5b;
+  --changed     : #73613a;
+  --failed      : #b31319;
+  --unreachable : #97176e;
+  --skipped     : #585d6f;
+  --ignored     : #673ba2;
+}
+
+[data-scheme="canvas"] {
+  --page        : #14110e;
+  --panel       : #1e1a16;
+  --raised      : #2d2821;
+  --line        : #433c34;
+  --edge        : #877f73;
+  --text        : #f5eedc;
+  --muted       : #c0b6a2;
+  --brand       : #b0adfb;
+  --live        : #5dadfc;
+  --ok          : #76bd97;
+  --changed     : #f4cd4b;
+  --failed      : #ff4f4f;
+  --unreachable : #f387c7;
+  --skipped     : #aaa49a;
+  --ignored     : #be95ec;
+}
+
+[data-scheme="canvas"][data-theme="light"] {
+  --page        : #f1e9d5;
+  --panel       : #fbf6eb;
+  --raised      : #e5d8bc;
+  --line        : #d0c3a7;
+  --edge        : #7e6f57;
+  --text        : #1d140d;
+  --muted       : #524536;
+  --brand       : #302e84;
+  --live        : #0052a8;
+  --ok          : #205943;
+  --changed     : #7a5103;
+  --failed      : #ac001e;
+  --unreachable : #8d1071;
+  --skipped     : #5c574f;
+  --ignored     : #62359c;
+}
+
+[data-scheme="carbon"] {
+  --page        : #000000;
+  --panel       : #070707;
+  --raised      : #1b1b1b;
+  --line        : #333333;
+  --edge        : #7a7a7a;
+  --text        : #ffffff;
+  --muted       : #b1b1b1;
+  --brand       : #cef934;
+  --live        : #cef934;
+  --ok          : #868686;
+  --changed     : #d1d1d1;
+  --failed      : #fe4c45;
+  --unreachable : #ff78be;
+  --skipped     : #838383;
+  --ignored     : #a4a4a4;
+}
+
+[data-scheme="carbon"][data-theme="light"] {
+  --page        : #ffffff;
+  --panel       : #f3f3f3;
+  --raised      : #dedede;
+  --line        : #c4c4c4;
+  --edge        : #717171;
+  --text        : #000000;
+  --muted       : #4d4d4d;
+  --brand       : #3e6200;
+  --live        : #3e6200;
+  --ok          : #5d5d5d;
+  --changed     : #2e2e2e;
+  --failed      : #bc0012;
+  --unreachable : #9d0367;
+  --skipped     : #5b5b5b;
+  --ignored     : #484848;
+}
+
+[data-scheme="hearth"] {
+  --page        : #241912;
+  --panel       : #2f2219;
+  --raised      : #413024;
+  --line        : #574336;
+  --edge        : #9a816a;
+  --text        : #f2e3c3;
+  --muted       : #cbb89b;
+  --brand       : #ee9c4e;
+  --live        : #74ddd0;
+  --ok          : #a2bd71;
+  --changed     : #ebc166;
+  --failed      : #fe6d5f;
+  --unreachable : #e694bb;
+  --skipped     : #b4a594;
+  --ignored     : #c499ce;
+}
+
+[data-scheme="hearth"][data-theme="light"] {
+  --page        : #f3e4cd;
+  --panel       : #fbf2e3;
+  --raised      : #e8d2b6;
+  --line        : #d6bc9e;
+  --edge        : #8e6d50;
+  --text        : #362014;
+  --muted       : #654935;
+  --brand       : #964101;
+  --live        : #00605c;
+  --ok          : #4a5e20;
+  --changed     : #7e5403;
+  --failed      : #a21b18;
+  --unreachable : #87305f;
+  --skipped     : #68574a;
+  --ignored     : #674078;
+}
+
+[data-scheme="cobalt"] {
+  --page        : #08205f;
+  --panel       : #0e2b78;
+  --raised      : #1b3f97;
+  --line        : #2e54ae;
+  --edge        : #7c9edd;
+  --text        : #f8fafe;
+  --muted       : #bccfef;
+  --brand       : #ffdd30;
+  --live        : #6cf7f7;
+  --ok          : #8fe6c1;
+  --changed     : #f6e8b3;
+  --failed      : #ffa194;
+  --unreachable : #feaddb;
+  --skipped     : #bac5d8;
+  --ignored     : #d9b7f4;
+}
+
+[data-scheme="cobalt"][data-theme="light"] {
+  --page        : #cddffe;
+  --panel       : #eef4ff;
+  --raised      : #b0cbfc;
+  --line        : #99b5e8;
+  --edge        : #446ab1;
+  --text        : #010f51;
+  --muted       : #1d3c86;
+  --brand       : #1a48bc;
+  --live        : #005182;
+  --ok          : #0a553d;
+  --changed     : #664b00;
+  --failed      : #9e0213;
+  --unreachable : #890163;
+  --skipped     : #41506c;
+  --ignored     : #5b2896;
+}
+
+[data-scheme="fog"] {
+  --page        : #28313b;
+  --panel       : #303a46;
+  --raised      : #3b4855;
+  --line        : #4a5764;
+  --edge        : #8794a1;
+  --text        : #dadee3;
+  --muted       : #b1bcc7;
+  --brand       : #e0ce89;
+  --live        : #92d4e4;
+  --ok          : #96c0a4;
+  --changed     : #dbb597;
+  --failed      : #f89c99;
+  --unreachable : #e1a6c6;
+  --skipped     : #adb5be;
+  --ignored     : #bdafd9;
+}
+
+[data-scheme="fog"][data-theme="light"] {
+  --page        : #cfd7df;
+  --panel       : #dae2eb;
+  --raised      : #c1cad4;
+  --line        : #b0b8c2;
+  --edge        : #687078;
+  --text        : #2e363f;
+  --muted       : #4a545d;
+  --brand       : #5d5316;
+  --live        : #175675;
+  --ok          : #365c44;
+  --changed     : #6e4d32;
+  --failed      : #893130;
+  --unreachable : #78395f;
+  --skipped     : #4e555c;
+  --ignored     : #594878;
+}
+
+[data-scheme="neon"] {
+  --page        : #05010f;
+  --panel       : #0d041a;
+  --raised      : #1a0f2b;
+  --line        : #322745;
+  --edge        : #7f7494;
+  --text        : #f9f7fe;
+  --muted       : #c2b7da;
+  --brand       : #ff57d2;
+  --live        : #14fdfd;
+  --ok          : #4ff041;
+  --changed     : #fbdf0a;
+  --failed      : #ff4044;
+  --unreachable : #ca7bff;
+  --skipped     : #9d9abc;
+  --ignored     : #8d90ff;
+}
+
+[data-scheme="neon"][data-theme="light"] {
+  --page        : #f6eefc;
+  --panel       : #fdfbff;
+  --raised      : #eae0f1;
+  --line        : #d6cddd;
+  --edge        : #7e7784;
+  --text        : #1a0825;
+  --muted       : #5a406e;
+  --brand       : #ae017e;
+  --live        : #005f75;
+  --ok          : #016517;
+  --changed     : #735601;
+  --failed      : #b6011c;
+  --unreachable : #8613ac;
+  --skipped     : #5a5770;
+  --ignored     : #552fca;
+}
+
+[data-scheme="moss"] {
+  --page        : #0d1b10;
+  --panel       : #132417;
+  --raised      : #1f3223;
+  --line        : #314434;
+  --edge        : #6d8070;
+  --text        : #dbeede;
+  --muted       : #a6bfaa;
+  --brand       : #c8d563;
+  --live        : #84f1c4;
+  --ok          : #75ae81;
+  --changed     : #cdc87a;
+  --failed      : #f57050;
+  --unreachable : #f693a3;
+  --skipped     : #95a798;
+  --ignored     : #7db7ba;
+}
+
+[data-scheme="moss"][data-theme="light"] {
+  --page        : #d9ebd5;
+  --panel       : #e5f9e0;
+  --raised      : #c4dabf;
+  --line        : #b0c5ab;
+  --edge        : #63745f;
+  --text        : #152411;
+  --muted       : #394e35;
+  --brand       : #3a5713;
+  --live        : #015463;
+  --ok          : #265e2b;
+  --changed     : #64590d;
+  --failed      : #a12915;
+  --unreachable : #8d2e4b;
+  --skipped     : #4a5a4d;
+  --ignored     : #0e5a65;
+}
+
+[data-scheme="rose"] {
+  --page        : #28171f;
+  --panel       : #321f27;
+  --raised      : #422b35;
+  --line        : #543d48;
+  --edge        : #967e89;
+  --text        : #f3e3ea;
+  --muted       : #d3b4c1;
+  --brand       : #fea6c1;
+  --live        : #87d7f7;
+  --ok          : #8ac3a9;
+  --changed     : #edc793;
+  --failed      : #fe6c61;
+  --unreachable : #e8a0ec;
+  --skipped     : #b8a5ad;
+  --ignored     : #c3aeec;
+}
+
+[data-scheme="rose"][data-theme="light"] {
+  --page        : #f8e3ec;
+  --panel       : #fff1f7;
+  --raised      : #ebd1dc;
+  --line        : #d8bfca;
+  --edge        : #88747d;
+  --text        : #3b192a;
+  --muted       : #6c4557;
+  --brand       : #952755;
+  --live        : #1c5293;
+  --ok          : #1b6047;
+  --changed     : #7b5117;
+  --failed      : #ad0010;
+  --unreachable : #762288;
+  --skipped     : #64565c;
+  --ignored     : #5f439c;
+}
+
+[data-scheme="arctic"] {
+  --page        : #010d16;
+  --panel       : #041420;
+  --raised      : #0d212f;
+  --line        : #213543;
+  --edge        : #697d8c;
+  --text        : #f9fcfe;
+  --muted       : #b3c7d6;
+  --brand       : #7cbdff;
+  --live        : #a1ecfe;
+  --ok          : #61d19a;
+  --changed     : #f4d580;
+  --failed      : #ff5352;
+  --unreachable : #ff8acf;
+  --skipped     : #9aaebc;
+  --ignored     : #b89ffe;
+}
+
+[data-scheme="arctic"][data-theme="light"] {
+  --page        : #f0f8fe;
+  --panel       : #fffffe;
+  --raised      : #dfe9f1;
+  --line        : #ccd6dd;
+  --edge        : #6e767c;
+  --text        : #000712;
+  --muted       : #234155;
+  --brand       : #0047cc;
+  --live        : #04617c;
+  --ok          : #035f3d;
+  --changed     : #735103;
+  --failed      : #bc0012;
+  --unreachable : #9b0070;
+  --skipped     : #3e5667;
+  --ignored     : #6725c2;
+}
+
+[data-scheme="clay"] {
+  --page        : #4b1f14;
+  --panel       : #5a281c;
+  --raised      : #703527;
+  --line        : #83483a;
+  --edge        : #c38778;
+  --text        : #ffede9;
+  --muted       : #e7c5bc;
+  --brand       : #fed48c;
+  --live        : #67f1e9;
+  --ok          : #8bdcb1;
+  --changed     : #eed592;
+  --failed      : #fe9fa6;
+  --unreachable : #feaddb;
+  --skipped     : #d5bfb3;
+  --ignored     : #cdb7f6;
+}
+
+[data-scheme="clay"][data-theme="light"] {
+  --page        : #f7cfc1;
+  --panel       : #fee3d9;
+  --raised      : #ecbaa9;
+  --line        : #d7a898;
+  --edge        : #886154;
+  --text        : #361307;
+  --muted       : #613425;
+  --brand       : #005656;
+  --live        : #004982;
+  --ok          : #26572a;
+  --changed     : #6c4701;
+  --failed      : #970818;
+  --unreachable : #811e5f;
+  --skipped     : #5c4840;
+  --ignored     : #573289;
+}
+
+[data-scheme="grape"] {
+  --page        : #2c0a4f;
+  --panel       : #381461;
+  --raised      : #4b227b;
+  --line        : #5d388f;
+  --edge        : #a182d7;
+  --text        : #f9f7fe;
+  --muted       : #d0c2ed;
+  --brand       : #baed3f;
+  --live        : #5de8f6;
+  --ok          : #71df9c;
+  --changed     : #ffd16b;
+  --failed      : #ff8f90;
+  --unreachable : #fea2d7;
+  --skipped     : #c1b8d4;
+  --ignored     : #afbdfe;
+}
+
+[data-scheme="grape"][data-theme="light"] {
+  --page        : #e3d6fe;
+  --panel       : #f2edff;
+  --raised      : #d3c3f3;
+  --line        : #bdaedc;
+  --edge        : #776a90;
+  --text        : #28014b;
+  --muted       : #512f7f;
+  --brand       : #6213ab;
+  --live        : #00566e;
+  --ok          : #035a31;
+  --changed     : #6c4c02;
+  --failed      : #a20118;
+  --unreachable : #8d0166;
+  --skipped     : #544a67;
+  --ignored     : #3735b1;
+}
+
+[data-scheme="signal"] {
+  --page        : #000000;
+  --panel       : #000000;
+  --raised      : #141414;
+  --line        : #555555;
+  --edge        : #aeaeae;
+  --text        : #ffffff;
+  --muted       : #dedede;
+  --brand       : #ffe815;
+  --live        : #8ef9ff;
+  --ok          : #6ef278;
+  --changed     : #ffefb3;
+  --failed      : #fe8a88;
+  --unreachable : #feaddb;
+  --skipped     : #c4c4c4;
+  --ignored     : #d3bdfe;
+}
+
+[data-scheme="signal"][data-theme="light"] {
+  --page        : #ffffff;
+  --panel       : #ffffff;
+  --raised      : #ebebeb;
+  --line        : #808080;
+  --edge        : #555555;
+  --text        : #000000;
+  --muted       : #292929;
+  --brand       : #04258a;
+  --live        : #013c4d;
+  --ok          : #003f18;
+  --changed     : #4d3100;
+  --failed      : #820008;
+  --unreachable : #6b004c;
+  --skipped     : #3d3d3d;
+  --ignored     : #460d8b;
+}
+
+/* Based on published terminal themes; a color too faint for text has its lightness shifted. */
+
+[data-scheme="dracula"] {
+  --page        : #1e202c;
+  --panel       : #282a36;
+  --raised      : #373a4a;
+  --line        : #44475a;
+  --edge        : #7384b7;
+  --text        : #f8f8f2;
+  --muted       : #adb5cb;
+  --brand       : #ff79c6;
+  --live        : #8be9fd;
+  --ok          : #50fa7b;
+  --changed     : #f1fa8c;
+  --failed      : #ff7f79;
+  --unreachable : #ffb86c;
+  --skipped     : #99a4c2;
+  --ignored     : #bd93f9;
+}
+
+[data-scheme="dracula"][data-theme="light"] {
+  --page        : #f2eede;
+  --panel       : #fffbeb;
+  --raised      : #dddce2;
+  --line        : #cfcfde;
+  --edge        : #6c664b;
+  --text        : #1f1f1f;
+  --muted       : #666046;
+  --brand       : #a3144d;
+  --live        : #026792;
+  --ok          : #14710a;
+  --changed     : #746003;
+  --failed      : #b92719;
+  --unreachable : #9e490d;
+  --skipped     : #666046;
+  --ignored     : #644ac9;
+}
+
+[data-scheme="catppuccin"] {
+  --page        : #11111b;
+  --panel       : #1e1e2e;
+  --raised      : #313244;
+  --line        : #45475a;
+  --edge        : #7f849c;
+  --text        : #cdd6f4;
+  --muted       : #a6adc8;
+  --brand       : #cba6f7;
+  --live        : #89dceb;
+  --ok          : #a6e3a1;
+  --changed     : #f9e2af;
+  --failed      : #f38ba8;
+  --unreachable : #fab387;
+  --skipped     : #a6adc8;
+  --ignored     : #89b4fa;
+}
+
+[data-scheme="catppuccin"][data-theme="light"] {
+  --page        : #dce0e8;
+  --panel       : #eff1f5;
+  --raised      : #ccd0da;
+  --line        : #bcc0cc;
+  --edge        : #707384;
+  --text        : #4c4f69;
+  --muted       : #555870;
+  --brand       : #771dda;
+  --live        : #025f85;
+  --ok          : #186700;
+  --changed     : #804d00;
+  --failed      : #b3002d;
+  --unreachable : #9b3901;
+  --skipped     : #56586d;
+  --ignored     : #004bd8;
+}
+
+[data-scheme="nord"] {
+  --page        : #252b37;
+  --panel       : #2e3440;
+  --raised      : #3b4252;
+  --line        : #4c566a;
+  --edge        : #838da2;
+  --text        : #eceff4;
+  --muted       : #d8dee9;
+  --brand       : #e89d85;
+  --live        : #88c0d0;
+  --ok          : #a3be8c;
+  --changed     : #ebcb8b;
+  --failed      : #f6929a;
+  --unreachable : #c9a2c2;
+  --skipped     : #a6aebc;
+  --ignored     : #90b1d1;
+}
+
+[data-scheme="nord"][data-theme="light"] {
+  --page        : #e5e9f0;
+  --panel       : #eceff4;
+  --raised      : #d8dee9;
+  --line        : #c5cbd5;
+  --edge        : #4c566a;
+  --text        : #2e3440;
+  --muted       : #434c5e;
+  --brand       : #924f3a;
+  --live        : #42648d;
+  --ok          : #51693b;
+  --changed     : #7a5d1b;
+  --failed      : #9f454f;
+  --unreachable : #795773;
+  --skipped     : #4c566a;
+  --ignored     : #466481;
+}
+
+[data-scheme="gruvbox"] {
+  --page        : #1d2021;
+  --panel       : #282828;
+  --raised      : #3c3836;
+  --line        : #504945;
+  --edge        : #8e8175;
+  --text        : #ebdbb2;
+  --muted       : #bdae93;
+  --brand       : #fe8019;
+  --live        : #88aa9d;
+  --ok          : #b8bb26;
+  --changed     : #fabd2f;
+  --failed      : #fe7a66;
+  --unreachable : #da8ca1;
+  --skipped     : #afa090;
+  --ignored     : #8ec07c;
+}
+
+[data-scheme="gruvbox"][data-theme="light"] {
+  --page        : #f4eac1;
+  --panel       : #fbf1c7;
+  --raised      : #ebdbb2;
+  --line        : #d5c4a1;
+  --edge        : #7c6f64;
+  --text        : #282828;
+  --muted       : #504945;
+  --brand       : #ad3800;
+  --live        : #076678;
+  --ok          : #676200;
+  --changed     : #885600;
+  --failed      : #9d0006;
+  --unreachable : #8f3f71;
+  --skipped     : #665c54;
+  --ignored     : #336c4a;
+}
+
+[data-scheme="tokyo"] {
+  --page        : #16161e;
+  --panel       : #1a1b26;
+  --raised      : #292e42;
+  --line        : #3b4261;
+  --edge        : #737aa2;
+  --text        : #c0caf5;
+  --muted       : #a9b1d6;
+  --brand       : #ff9e64;
+  --live        : #7dcfff;
+  --ok          : #9ece6a;
+  --changed     : #e0af68;
+  --failed      : #f7768e;
+  --unreachable : #fe5a90;
+  --skipped     : #8c94bd;
+  --ignored     : #bb9af7;
+}
+
+[data-scheme="tokyo"][data-theme="light"] {
+  --page        : #d6deff;
+  --panel       : #ecf0ff;
+  --raised      : #c6d0fc;
+  --line        : #a9b1d6;
+  --edge        : #6c739a;
+  --text        : #1a1b26;
+  --muted       : #3b4261;
+  --brand       : #924300;
+  --live        : #3a569e;
+  --ok          : #3f6300;
+  --changed     : #7c5200;
+  --failed      : #af1c27;
+  --unreachable : #b30055;
+  --skipped     : #4f5881;
+  --ignored     : #6a489f;
+}
+
+[data-scheme="everforest"] {
+  --page        : #242c32;
+  --panel       : #2d353b;
+  --raised      : #3d484d;
+  --line        : #475258;
+  --edge        : #88958c;
+  --text        : #d3c6aa;
+  --muted       : #b7b4a0;
+  --brand       : #f0a17e;
+  --live        : #84c0b8;
+  --ok          : #a7c080;
+  --changed     : #dbbc7f;
+  --failed      : #fe9798;
+  --unreachable : #e0a2c0;
+  --skipped     : #aab7ae;
+  --ignored     : #85c294;
+}
+
+[data-scheme="everforest"][data-theme="light"] {
+  --page        : #f4f0d9;
+  --panel       : #fdf6e3;
+  --raised      : #e6e2cc;
+  --line        : #d6d2bc;
+  --edge        : #788476;
+  --text        : #3b4950;
+  --muted       : #58666e;
+  --brand       : #a24b00;
+  --live        : #016b98;
+  --ok          : #5d6b01;
+  --changed     : #845d01;
+  --failed      : #c41b26;
+  --unreachable : #a93688;
+  --skipped     : #5b675f;
+  --ignored     : #027351;
+}
+
+[data-scheme="kanagawa"] {
+  --page        : #16161d;
+  --panel       : #1f1f28;
+  --raised      : #2a2a37;
+  --line        : #363646;
+  --edge        : #72728c;
+  --text        : #dcd7ba;
+  --muted       : #c8c093;
+  --brand       : #ffa066;
+  --live        : #7fb4ca;
+  --ok          : #98bb6c;
+  --changed     : #e6c384;
+  --failed      : #ff5d62;
+  --unreachable : #d27e99;
+  --skipped     : #939289;
+  --ignored     : #9e88c2;
+}
+
+[data-scheme="kanagawa"][data-theme="light"] {
+  --page        : #e5ddb0;
+  --panel       : #f2ecbc;
+  --raised      : #dcd5ac;
+  --line        : #d5cea3;
+  --edge        : #78776e;
+  --text        : #43436c;
+  --muted       : #545464;
+  --brand       : #8d4a00;
+  --live        : #226377;
+  --ok          : #4b6329;
+  --changed     : #6c5834;
+  --failed      : #ae253e;
+  --unreachable : #943f5e;
+  --skipped     : #5e5c4f;
+  --ignored     : #624c83;
+}
+
+[data-scheme="solarized"] {
+  --page        : #00222b;
+  --panel       : #002b36;
+  --raised      : #073642;
+  --line        : #1b4652;
+  --edge        : #687e85;
+  --text        : #eee8d5;
+  --muted       : #93a1a1;
+  --brand       : #f57243;
+  --live        : #35a9a0;
+  --ok          : #8ea219;
+  --changed     : #bf921a;
+  --failed      : #fe695e;
+  --unreachable : #fc5ea5;
+  --skipped     : #8a9c9e;
+  --ignored     : #8a91e7;
+}
+
+[data-scheme="solarized"][data-theme="light"] {
+  --page        : #eee8d5;
+  --panel       : #fdf6e3;
+  --raised      : #e6e0cd;
+  --line        : #d7d1be;
+  --edge        : #748181;
+  --text        : #073642;
+  --muted       : #51676e;
+  --brand       : #b13a01;
+  --live        : #0168a5;
+  --ok          : #5c6a02;
+  --changed     : #7d5e01;
+  --failed      : #c6131a;
+  --unreachable : #bc196f;
+  --skipped     : #51676e;
+  --ignored     : #575bab;
+}

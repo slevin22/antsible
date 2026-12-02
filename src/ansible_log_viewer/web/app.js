@@ -1,21 +1,22 @@
-// Connects the page's parts: fetches updates, redraws, and responds to the viewer.
+// Connects the run page's parts: fetches updates, redraws, and responds to the viewer.
 
 // =============================================================================
 // Imports
 // =============================================================================
 
-import { detailNodes }                from "./detail.js";
-import { element, setClass, setText } from "./dom.js";
-import { renderLatest }               from "./latest.js";
-import { STATUSES }                   from "./logic.js";
+import { element, flash, setClass, setText }  from "./dom.js";
+import { chooseMap, renderMap }               from "./lanemap.js";
+import { renderLatest }                       from "./latest.js";
+import { STATUSES, countStatuses }            from "./logic.js";
+import { countHits, describeLog, emptyText, readLog, renderLog } from "./logpane.js";
 import { notePlaces, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
-import { renderAttention, renderNow } from "./panels.js";
-import { elapsed }                    from "./rows.js";
-import { goToLogin, readSession, signOut } from "./session.js";
-import { renderSolo }                 from "./solo.js";
-import { allOpen, applyUpdate, resetRun, runPath, shownTaskIds, skippedTaskCount, state }
-  from "./state.js";
-import { renderTasks }                from "./tasks.js";
+import { drawNavbar, linkRun }                from "./navbar.js";
+import { resultNodesFor }                     from "./result.js";
+import { goToLogin, readSession }             from "./session.js";
+import { statusShape }                        from "./shapes.js";
+import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
+         skippedTaskCount, state } from "./state.js";
+import { renderSummary }                      from "./summary.js";
 
 
 // =============================================================================
@@ -24,21 +25,30 @@ import { renderTasks }                from "./tasks.js";
 
 const POLL_IDLE_MS    = 5000;
 const SEARCH_DELAY_MS = 250;
+const GLIDE_MS        = 900;
+const READING_LINE    = 0.3;
+const SUMMARY_WIDTH   = 320;
+const TABS            = ["log", "result", "latest"];
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
 const page = Object.fromEntries(
-  ["brand", "sign-out", "run-picker", "run-state", "run-time", "log-link", "status-filter", "host-filter", "search",
-   "show-skipped", "skipped-label", "toggle-all", "follow", "now", "attention", "attention-title", "main", "new-below", "detail", "message"]
-    .map((id) => [id, document.getElementById(id)]));
+  ["brand", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
+   "attention", "attention-count", "totals", "ring-block", "search", "host-filter", "follow",
+   "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
+   "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
+   "time-content", "message"].map((id) => [id, document.getElementById(id)]));
 
-const unseen   = new Set();
-let runListKey = "";
+const unseen    = new Set();
+let runListKey  = "";
+let follow      = true;
+let liveRefresh = 800;
 
 // Whether the run was going at the last update. Finished runs open at the top, but a run that
 // finishes while being followed is still followed to its last line.
 let wasLive = false;
 
-let liveRefresh = 800;
+// While a jump is gliding to its target, redrawing must not put the old place back.
+let glidingUntil = 0;
 
 
 // =============================================================================
@@ -61,6 +71,19 @@ function report(action) {
   return (...values) => Promise.resolve(action(...values)).catch((error) => showMessage(error.message));
 }
 
+function setFollow(value) {
+  follow = value;
+  page.follow.setAttribute("aria-pressed", String(value));
+}
+
+function isFollowing() {
+  return follow && (wasLive || state.run.outcome === "running");
+}
+
+function scroller() {
+  return page[state.tab];
+}
+
 
 // =============================================================================
 // Keeping the reader's place
@@ -68,33 +91,49 @@ function report(action) {
 
 // The line at the top of the view, and where it sits, so it can be put back there after
 // lines are inserted above it.
-function readingPosition() {
-  const top  = page.main.getBoundingClientRect().top;
-  const line = [...page.main.querySelectorAll(".task, .solo .row")]
+function readingPosition(container) {
+  const top  = container.getBoundingClientRect().top;
+  const line = [...container.querySelectorAll(".log-line, .lane-row, .latest-line")]
     .find((node) => node.getBoundingClientRect().bottom > top);
   return line ? { line, offset: line.getBoundingClientRect().top } : null;
 }
 
-function restorePosition(position) {
+function restorePosition(container, position) {
   if (!position?.line.isConnected) return;
-  page.main.scrollTop += position.line.getBoundingClientRect().top - position.offset;
+  const moved = position.line.getBoundingClientRect().top - position.offset;
+  if (Math.abs(moved) >= 1) container.scrollTop += moved;
+}
+
+// Redraw one scrolling area without sudden jumps.
+function redraw(container, draw, atEnd) {
+  const places   = notePlaces(container);
+  const position = atEnd || Date.now() < glidingUntil ? null : readingPosition(container);
+  draw();
+  if (atEnd) scrollToEnd(container);
+  else       restorePosition(container, position);
+  slideFrom(container, places);
+}
+
+function groupNode(taskId) {
+  return page.log.querySelector(`[data-fold="${CSS.escape(taskId)}"]`);
 }
 
 function updateNewBelow() {
-  const bottom = page.main.getBoundingClientRect().bottom;
+  const bottom = page.log.getBoundingClientRect().bottom;
   for (const id of unseen) {
-    const node = page.main.querySelector(`.task[data-key="${CSS.escape(id)}"]`);
+    const node = groupNode(id);
     if (!node || node.getBoundingClientRect().top < bottom) unseen.delete(id);
   }
-  page["new-below"].hidden = !unseen.size;
+  page["new-below"].hidden = !unseen.size || isFollowing() || state.tab !== "log";
   setText(page["new-below"], `${unseen.size} new task${unseen.size === 1 ? "" : "s"} below ↓`);
 }
 
-function showFirstUnseen() {
-  const [id] = unseen;
-  page.main.querySelector(`.task[data-key="${CSS.escape(id)}"]`)
-    ?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
-  updateNewBelow();
+function bringIntoView(node) {
+  if (!node) return;
+  const view   = page.log.getBoundingClientRect();
+  const target = page.log.scrollTop + node.getBoundingClientRect().top - view.top - view.height * READING_LINE;
+  glidingUntil = Date.now() + GLIDE_MS;
+  page.log.scrollTo({ top: target, behavior: scrollBehavior() });
 }
 
 
@@ -102,70 +141,87 @@ function showFirstUnseen() {
 // Rendering
 // =============================================================================
 
-function renderHeader() {
-  const outcome = state.run.outcome ?? "";
-  setText(page["run-state"],  outcome);
-  setClass(page["run-state"], `badge ${outcome}`);
-  setClass(page.brand,        outcome === "running" ? "walking" : "");
-  setText(page["run-time"],   elapsed(state.run, outcome));
-
-  const showingTasks = state.view === "tasks" && !state.soloHost;
-  page["toggle-all"].hidden = !showingTasks;
-  setText(page["toggle-all"], allOpen() ? "Collapse all" : "Expand all");
-
-  const skipped = skippedTaskCount();
-  setText(page["skipped-label"], skipped ? `Show skipped (${skipped} task${skipped === 1 ? "" : "s"})`
-                                         : "Show skipped");
-  for (const button of document.querySelectorAll("[data-view]")) {
-    button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
-  }
+function renderFilters() {
+  const counts = countStatuses([...state.cells.values()], state.run.outcome);
   for (const chip of page["status-filter"].children) {
-    chip.setAttribute("aria-pressed", String(state.filters.statuses.has(chip.dataset.status)));
+    const { status } = chip.dataset;
+    const count = counts[status];
+    chip.setAttribute("aria-pressed", String(state.filters.statuses.has(status)));
+    setText(chip.lastElementChild, String(count));
+    chip.hidden = count === 0 && !state.filters.statuses.has(status);
   }
+  const skipped = skippedTaskCount();
+  setText(page.skipped, skipped ? `Skipped ${skipped}` : "Skipped");
+  page.skipped.title = "Show skipped results and tasks that every host skipped";
+  page.skipped.setAttribute("aria-pressed", String(state.filters.showSkipped));
+  setText(page["toggle-all"], allOpen() ? "Collapse all" : "Expand all");
 }
 
-function renderMain() {
-  if (state.soloHost)                renderSolo(page.main);
-  else if (state.view === "latest")  renderLatest(page.main);
-  else                               renderTasks(page.main);
+function renderTabs() {
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.tab === state.tab));
+  }
+  for (const button of document.querySelectorAll("[data-order]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.order === state.log.order));
+  }
+  for (const tab of TABS) page[tab].hidden = tab !== state.tab;
+  page["log-bar"].hidden   = state.tab === "result";
+  page["all-hosts"].hidden = !state.soloHost;
 }
 
-function isFollowing() {
-  return page.follow.checked && (wasLive || state.run.outcome === "running");
+function renderLogPane() {
+  const log = readLog();
+  redraw(page.log, () => renderLog(page.log, log), isFollowing());
+  describeLog(page["log-note"], log);
+  setText(page["log-empty"], emptyText(log));
+  page["log-empty"].hidden = !page["log-empty"].textContent;
+  page.hits.hidden         = !state.filters.text;
+  if (state.filters.text) setText(page.hits, `${countHits(log)} matching`);
+}
+
+function renderMapPane() {
+  const kind = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH);
+  document.body.dataset.map = kind;
+  redraw(page.lanes, () => renderMap(page.lanes, kind), false);
 }
 
 function render() {
-  const places   = notePlaces(page.main);
-  const position = isFollowing() ? null : readingPosition();
-  renderHeader();
-  renderNow(page.now);
-  renderAttention(page.attention, page["attention-title"]);
-  renderMain();
-  if (isFollowing()) scrollToEnd(page.main);
-  else               restorePosition(position);
-  slideFrom(page.main, places);
+  const walking = state.run.outcome === "running" ? "brand walking" : "brand";
+  setClass(page.brand, walking);
+  renderTabs();
+  renderFilters();
+  renderSummary(page);
+  renderMapPane();
+  if (state.tab === "latest") redraw(page.latest, () => renderLatest(page.latest), isFollowing());
+  if (state.tab === "log")    renderLogPane();
   updateNewBelow();
 }
 
-async function showDetail(cellId) {
+async function renderResult() {
+  if (state.selected === null) {
+    page.result.replaceChildren(element("p", "empty", "Choose a box in the map or a line in the log."));
+    return;
+  }
+  const cellId = state.selected;
   const detail = await fetchJson(runPath(`cells/${encodeURIComponent(cellId)}`));
   if (state.selected !== cellId) return;
 
-  const opened = new Set([...page.detail.querySelectorAll("details[open] > summary")]
-    .map((node) => node.textContent));
-  const scroll = page.detail.scrollTop;
-  page.detail.replaceChildren(...detailNodes(detail));
-  for (const node of page.detail.querySelectorAll("details > summary")) {
-    if (opened.has(node.textContent)) node.parentElement.open = true;
+  const folds  = new Map([...page.result.querySelectorAll("details > summary")]
+    .map((node) => [node.textContent, node.parentElement.open]));
+  const same   = page.result.dataset.cell === cellId;
+  const scroll = page.result.scrollTop;
+  const body   = element("div", "result");
+  body.append(...resultNodesFor(detail));
+  page.result.replaceChildren(body);
+  page.result.dataset.cell = cellId;
+  if (!same) {
+    page.result.scrollTop = 0;
+    return;
   }
-  page.detail.hidden    = false;
-  page.detail.scrollTop = scroll;
-}
-
-function closeDetail() {
-  state.selected     = null;
-  page.detail.hidden = true;
-  page.detail.replaceChildren();
+  for (const node of page.result.querySelectorAll("details > summary")) {
+    if (folds.has(node.textContent)) node.parentElement.open = folds.get(node.textContent);
+  }
+  page.result.scrollTop = scroll;
 }
 
 
@@ -173,21 +229,30 @@ function closeDetail() {
 // Data
 // =============================================================================
 
+function updateLinks() {
+  linkRun(state.runId);
+  page["full-page"].href = `log.html#${encodeURIComponent(state.runId)}`;
+  page.download.href     = runPath(`log?order=${state.log.order}`);
+  page.download.download = `${state.runId}${state.log.order === "arrival" ? "-as-it-happened" : ""}.log`;
+}
+
 function openRun(runId) {
   resetRun(runId);
   unseen.clear();
-  closeDetail();
-  page.main.replaceChildren();
-  page.main.scrollTop   = 0;
-  wasLive               = false;
-  page.search.value     = "";
-  page["log-link"].href = `log.html#${encodeURIComponent(runId)}`;
-  location.hash         = runId;
+  page.log.replaceChildren();
+  page.lanes.replaceChildren();
+  page.search.value  = "";
+  page.log.scrollTop = 0;
+  wasLive            = false;
+  if (state.tab === "result") state.tab = "log";
+  location.hash      = runId;
+  updateLinks();
 }
 
-function noteNewTasks(update, isFirst) {
-  if (isFirst) return;
-  for (const task of update.tasks) unseen.add(task.id);
+async function refreshLog() {
+  const { runId, log } = state;
+  const update = await fetchJson(runPath(`lines?order=${log.order}&since=${log.version}`));
+  if (runId === state.runId && log === state.log) applyLog(update);
 }
 
 async function refreshRun() {
@@ -196,12 +261,13 @@ async function refreshRun() {
   const update = await fetchJson(runPath(`state?since=${before}`));
   if (runId !== state.runId) return;
 
-  noteNewTasks(update, before === 0);
+  if (before !== 0) for (const task of update.tasks) unseen.add(task.id);
   wasLive = state.run.outcome === "running";
   applyUpdate(update);
-  if (update.version !== before && page.search.value.trim()) await runSearch();
+  if (state.log.version !== state.version) await refreshLog();
+  if (update.version !== before && state.filters.text) await runSearch();
   render();
-  if (update.cells.some((cell) => cell.id === state.selected)) await showDetail(state.selected);
+  if (state.tab === "result" && update.cells.some((cell) => cell.id === state.selected)) await renderResult();
 }
 
 async function refreshRunList() {
@@ -210,7 +276,7 @@ async function refreshRunList() {
   if (key !== runListKey) {
     runListKey = key;
     page["run-picker"].replaceChildren(...runs.map((run) => {
-      const when   = new Date(run.started * 1000).toLocaleString();
+      const when   = new Date(run.started * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
       const option = element("option", "", `${run.playbook} · ${when} · ${run.outcome}`);
       option.value = run.id;
       return option;
@@ -226,7 +292,8 @@ async function refreshRunList() {
 }
 
 async function runSearch() {
-  const text = page.search.value.trim();
+  const text          = page.search.value.trim();
+  state.filters.text    = text.toLowerCase();
   state.filters.matches = text
     ? new Set(await fetchJson(runPath(`search?q=${encodeURIComponent(text)}`))) : null;
 }
@@ -235,66 +302,111 @@ async function poll() {
   try {
     await refreshRunList();
     if (state.runId) await refreshRun();
+    else             render();
     showMessage(null);
   } catch (error) {
-    showMessage(`Cannot reach the viewer: ${error.message}`);
+    showMessage(`Cannot reach the viewer: ${error.message}. Trying again.`);
   }
   setTimeout(poll, state.run.outcome === "running" ? liveRefresh : POLL_IDLE_MS);
 }
 
 
 // =============================================================================
-// Events
+// Actions
 // =============================================================================
 
-function selectCell(cellId) {
+function showPane(pane) {
+  document.body.dataset.pane = pane;
+  for (const button of document.querySelectorAll("[data-pane-button]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.paneButton === pane));
+  }
+}
+
+async function showTab(tab) {
+  state.tab = tab;
+  showPane("log");
+  render();
+  if (tab === "result") await renderResult();
+}
+
+// Show a result's lines in the log, or its details when those are already open.
+async function showCell(cellId, tab) {
+  const cell = state.cells.get(cellId);
+  if (!cell) return;
   state.selected = cellId;
-  render();
-  return showDetail(cellId);
+  state.shut.delete(cell.task);
+  if (state.soloHost && state.soloHost !== cell.host) state.soloHost = null;
+  setFollow(false);
+  await showTab(tab);
+  if (tab !== "log") return;
+  const line = page.log.querySelector(`[data-line="${CSS.escape(cellId)}"]`);
+  bringIntoView(line ?? groupNode(cell.task));
+  if (line) flash(line);
 }
 
-function showView(view) {
-  Object.assign(state, { view, soloHost: null });
-  page.main.scrollTop = 0;
+async function showTask(taskId) {
+  state.shut.delete(taskId);
+  setFollow(false);
+  await showTab("log");
+  bringIntoView(groupNode(taskId));
+}
+
+function foldTask(taskId) {
+  setFollow(false);
+  if (!state.shut.delete(taskId)) state.shut.add(taskId);
   render();
 }
 
-function toggleTask(taskId) {
-  page.follow.checked = false;
-  if (!state.open.delete(taskId)) state.open.add(taskId);
-  render();
-}
-
-function toggleAll() {
-  if (allOpen()) state.open.clear();
-  else           for (const id of shownTaskIds()) state.open.add(id);
+function foldAll() {
+  if (allOpen()) for (const id of shownTaskIds()) state.shut.add(id);
+  else           state.shut.clear();
   render();
 }
 
 function showHost(host) {
-  state.soloHost = host;
-  page.main.scrollTop = 0;
+  state.soloHost = state.soloHost === host ? null : host;
+  if (state.tab === "result") state.tab = "log";
   render();
 }
 
-function handleClick(event) {
-  const target = event.target.closest("[data-cell], [data-task], [data-host], [data-back], [data-close], [data-view]");
-  if (!target) return undefined;
-
-  const { cell, task, host, back, close, view } = target.dataset;
-  if (cell)  return selectCell(cell);
-  if (task)  return toggleTask(task);
-  if (host)  return showHost(host);
-  if (back)  return showHost(null);
-  if (view)  return showView(view);
-  if (close) closeDetail();
-  return render();
+async function showOrder(order) {
+  resetLog(order);
+  updateLinks();
+  await refreshLog();
+  render();
 }
+
+const ACTIONS = {
+  box       : (id) => showCell(id, state.tab === "result" ? "result" : "log"),
+  line      : (id) => showCell(id, "result"),
+  goto      : (id) => showCell(id, "log"),
+  jump      : showTask,
+  fold      : foldTask,
+  host      : showHost,
+  tab       : showTab,
+  order     : showOrder,
+  paneButton: showPane,
+};
+
+function handleClick(event) {
+  const selector = Object.keys(ACTIONS)
+    .map((name) => `[data-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}]`).join();
+  const target   = event.target.closest(selector);
+  if (!target || target.disabled) return undefined;
+  const name = Object.keys(ACTIONS).find((key) => target.dataset[key] !== undefined);
+  return ACTIONS[name](target.dataset[name]);
+}
+
+
+// =============================================================================
+// Controls
+// =============================================================================
 
 function connectFilters() {
   for (const status of FILTER_STATUSES) {
-    const chip = element("button", status, status);
+    const chip = element("button", "chip");
     chip.dataset.status = status;
+    chip.append(statusShape(status), `${status} `, element("b"));
     chip.addEventListener("click", () => {
       if (!state.filters.statuses.delete(status)) state.filters.statuses.add(status);
       render();
@@ -305,8 +417,8 @@ function connectFilters() {
     state.filters.host = page["host-filter"].value.trim().toLowerCase();
     render();
   });
-  page["show-skipped"].addEventListener("change", () => {
-    state.filters.showSkipped = page["show-skipped"].checked;
+  page.skipped.addEventListener("click", () => {
+    state.filters.showSkipped = !state.filters.showSkipped;
     render();
   });
 
@@ -320,16 +432,17 @@ function connectFilters() {
 function connectControls() {
   connectFilters();
   document.body.addEventListener("click", report(handleClick));
-  page["toggle-all"].addEventListener("click", toggleAll);
-  page.follow.addEventListener("change", render);
-  onScrollUp(page.main, () => { page.follow.checked = false; });
-  page["new-below"].addEventListener("click", showFirstUnseen);
-  page.main.addEventListener("scroll", updateNewBelow);
+  page["toggle-all"].addEventListener("click", foldAll);
+  page["all-hosts"].addEventListener("click", () => showHost(state.soloHost));
+  page.follow.addEventListener("click", () => { setFollow(!follow); render(); });
+  page["new-below"].addEventListener("click", () => { const [id] = unseen; bringIntoView(groupNode(id)); });
+  for (const tab of TABS) onScrollUp(page[tab], () => setFollow(false));
+  page.log.addEventListener("scroll", updateNewBelow);
   page["run-picker"].addEventListener("change", report(async () => {
     openRun(page["run-picker"].value);
     await refreshRun();
   }));
-  new ResizeObserver(render).observe(page.main);
+  new ResizeObserver(() => render()).observe(page.layout);
 }
 
 
@@ -338,16 +451,12 @@ function connectControls() {
 // =============================================================================
 
 async function start() {
-  const { display, user } = await readSession();
-  liveRefresh                  = display.refresh_ms;
-  state.view                   = display.view;
-  state.filters.showSkipped    = display.show_skipped;
-  page["show-skipped"].checked = display.show_skipped;
-  page.follow.checked          = display.follow;
-
-  page["sign-out"].hidden = !user;
-  page["sign-out"].title  = `Signed in as ${user}`;
-  page["sign-out"].addEventListener("click", report(signOut));
+  drawNavbar("run");
+  const { display } = await readSession();
+  liveRefresh               = display.refresh_ms;
+  state.tab                 = display.view;
+  state.filters.showSkipped = display.show_skipped;
+  setFollow(display.follow);
   connectControls();
   poll();
 }

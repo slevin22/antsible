@@ -1,24 +1,20 @@
-// The latest-output view: one line per host, in a fixed order, holding the last thing it
-// printed. Ansible reports output when a task or loop item finishes, not while it runs.
+// The last line each host printed, in a fixed order. Ansible reports output when a task or loop
+// item finishes, not while it runs.
 
 // =============================================================================
 // Imports
 // =============================================================================
 
-import { element, flash, formatSeconds, hostButton, setClass, setText, syncChildren }
-  from "./dom.js";
-import { hostActivity, latestOutput, shownStatus }                       from "./logic.js";
-import { cellsOfHost, currentPlay, hostMatches, passesFilters, serverNow, state }
+import { element, formatSeconds, hostButton, setText, syncChildren } from "./dom.js";
+import { hostActivity, latestOutput, shownStatus }                   from "./logic.js";
+import { setStatusShape, statusShape }                               from "./shapes.js";
+import { cellsOfHost, currentPlay, hostMatches, passesFilters, serverNow, state, taskName }
   from "./state.js";
 
 
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function taskName(cell) {
-  return state.tasks.get(cell?.task)?.name ?? "";
-}
 
 function nowText(host) {
   const { state: doing, cell } = hostActivity(cellsOfHost(host), state.run);
@@ -28,6 +24,7 @@ function nowText(host) {
 
 function shownHosts() {
   return (currentPlay()?.hosts ?? []).filter((host) => hostMatches(host)
+    && (!state.soloHost || host === state.soloHost)
     && (cellsOfHost(host).some(passesFilters) || !cellsOfHost(host).length));
 }
 
@@ -37,33 +34,29 @@ function shownHosts() {
 // =============================================================================
 
 function createLine(host) {
-  const line = element("div", "latest-line");
-  line.append(hostButton(host), element("span", "now"), element("button", "output"),
-              element("span", "from"));
+  const line   = element("div", "latest-line");
+  const about  = element("div");
+  const output = element("button", "output");
+  output.append(statusShape(null), element("span"));
+  about.append(hostButton(host), element("span", "muted grow cut"), element("span", "muted"));
+  line.append(about, output);
   return line;
 }
 
 function updateLine(line, host) {
-  const [, now, output, from] = line.children;
-  const cell   = latestOutput(cellsOfHost(host).filter(passesFilters));
-  const before = output.textContent;
+  const [about, output] = line.children;
+  const [, now, from]   = about.children;
+  const cell = latestOutput(cellsOfHost(host).filter(passesFilters));
   setText(now, nowText(host));
-  setText(output, cell?.latest ?? "");
-  setClass(output, cell ? `output ${shownStatus(cell, state.run.outcome)}` : "output");
+  setText(output.lastElementChild, cell?.latest ?? "no output yet");
+  setStatusShape(output.firstElementChild, cell ? shownStatus(cell, state.run.outcome) : null);
   output.disabled = !cell;
-  if (!cell) {
-    setText(from, "");
-    return;
-  }
+  if (cell) output.dataset.line = cell.id;
 
-  output.dataset.cell = cell.id;
-  output.title        = cell.latest;
-  const age = formatSeconds(Math.max(0, serverNow() - cell.latestAt));
-  setText(from, state.run.outcome === "running" ? `${taskName(cell)} · ${age} ago` : taskName(cell));
-  if (before && before !== cell.latest) flash(output);
+  const age = cell ? formatSeconds(Math.max(0, serverNow() - cell.latestAt)) : "";
+  setText(from, !cell ? "" : state.run.outcome === "running" ? `${taskName(cell)} · ${age} ago` : taskName(cell));
 }
 
 export function renderLatest(container) {
-  syncChildren(container, ["latest"], () => element("section", "latest"), (section) =>
-    syncChildren(section, shownHosts(), createLine, updateLine));
+  syncChildren(container, shownHosts(), createLine, updateLine);
 }

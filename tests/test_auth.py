@@ -294,6 +294,11 @@ def test_settings_are_private_and_survive_a_restart(tmp_path: Path, auth: AuthSe
     assert again.settings["access"]["require_sign_in"] is True
 
 
+def test_settings_with_renamed_values_still_load(tmp_path: Path) -> None:
+    (tmp_path / "settings.json").write_text('{"display": {"view": "tasks"}}')
+    assert AuthService(tmp_path, loopback_only=True).settings["display"]["view"] == "log"
+
+
 def test_damaged_settings_stop_the_server_instead_of_opening_it(tmp_path: Path) -> None:
     (tmp_path / "settings.json").write_text("{")
     with pytest.raises(InvalidSettings):

@@ -9,8 +9,9 @@ import json
 import os
 import tempfile
 
-from pathlib import Path
-from typing  import Any
+from dataclasses import dataclass, replace
+from pathlib     import Path
+from typing      import Any
 
 from ansible_log_viewer.events import LOG_FILE, PRIVATE_FILE, EventReader
 from ansible_log_viewer.model  import RUNNING, Cell, Play, RunModel, TaskGroup
@@ -42,13 +43,37 @@ INCLUDE_ACTIONS = frozenset({"include_tasks", "include_role", "import_tasks", "i
 
 
 # =============================================================================
+# Types
+# =============================================================================
+
+@dataclass(frozen=True)
+class LogLine:
+    """One line of the log, and the result it came from when there is one."""
+
+    text  : str
+    kind  : str        = "line"
+    cell  : str | None = None
+    status: str | None = None
+
+
+@dataclass(frozen=True)
+class LogGroup:
+    """A heading and the lines beneath it. ``version`` is the model version it last changed."""
+
+    id     : str
+    lines  : list[LogLine]
+    task   : str | None = None
+    version: int        = 0
+
+
+# =============================================================================
 # Helpers
 # =============================================================================
 
-def banner(text: str) -> str:
-    """Return a heading padded with asterisks as Ansible prints it."""
+def heading(text: str) -> list[LogLine]:
+    """Return a blank line and a heading padded with asterisks as Ansible prints it."""
     stars = max(BANNER_WIDTH - len(text), MINIMUM_STARS)
-    return f"\n{text} {'*' * stars}"
+    return [LogLine("", "blank"), LogLine(f"{text} {'*' * stars}", "heading")]
 
 
 def dump(result: dict[str, Any]) -> str:
@@ -65,15 +90,15 @@ def host_label(cell: Cell) -> str:
     return f"[{cell.host}]"
 
 
-def diff_lines(result: dict[str, Any]) -> list[str]:
+def diff_text(result: dict[str, Any]) -> list[str]:
     """Return any diff in a result as text lines."""
     diffs = result.get("diff") or []
-    lines = []
+    lines: list[str] = []
     for diff in diffs if isinstance(diffs, list) else [diffs]:
         if not isinstance(diff, dict):
             continue
         if "prepared" in diff:
-            lines.append(str(diff["prepared"]).rstrip())
+            lines += str(diff["prepared"]).rstrip().splitlines()
         elif "before" in diff and "after" in diff and diff["before"] != diff["after"]:
             lines += [f"--- before: {diff.get('before_header', '')}".rstrip(),
                       f"+++ after: {diff.get('after_header', '')}".rstrip()]
@@ -83,25 +108,26 @@ def diff_lines(result: dict[str, Any]) -> list[str]:
 
 
 # =============================================================================
-# Core Logic
+# Results
 # =============================================================================
 
-def item_lines(cell: Cell, label: str) -> list[str]:
+def item_lines(cell: Cell, label: str) -> list[LogLine]:
     """Return the lines for each loop iteration."""
     lines = []
     for item in cell.items:
         suffix = f"(item={item['label']})"
-        lines += diff_lines(item["result"])
+        lines += [LogLine(text) for text in diff_text(item["result"])]
         if item["status"] == "failed":
-            lines.append(f"failed: {label} {suffix} => {dump(item['result'])}")
+            text = f"failed: {label} {suffix} => {dump(item['result'])}"
         elif item["status"] == "skipped":
-            lines.append(f"skipping: {label} => {suffix}")
+            text = f"skipping: {label} => {suffix}"
         else:
-            lines.append(f"{item['status']}: {label} => {suffix}")
+            text = f"{item['status']}: {label} => {suffix}"
+        lines.append(LogLine(text, status=item["status"]))
     return lines
 
 
-def outcome_lines(cell: Cell, label: str) -> list[str]:
+def outcome_text(cell: Cell, label: str) -> list[str]:
     """Return the line for the result as a whole."""
     if cell.status == RUNNING:
         return [f"unfinished: {label}"]
@@ -119,82 +145,102 @@ def outcome_lines(cell: Cell, label: str) -> list[str]:
     return [f"{cell.status}: {label}{detail}"]
 
 
-def cell_lines(cell: Cell, task: TaskGroup) -> list[str]:
+def cell_lines(cell: Cell, task: TaskGroup) -> list[LogLine]:
     """Return every line one host contributes to a task."""
     label = host_label(cell)
-    lines = [f"FAILED - RETRYING: {label}: {task.name} ({left} retries left)."
+    lines = [LogLine(f"FAILED - RETRYING: {label}: {task.name} ({left} retries left).")
              for left in cell.retries]
     lines += item_lines(cell, label)
     if not cell.items:
-        lines += diff_lines(cell.result)
+        lines += [LogLine(text) for text in diff_text(cell.result)]
 
     is_include = task.action.rpartition(".")[2] in INCLUDE_ACTIONS
     if not (is_include and cell.status == "ok"):
-        lines += outcome_lines(cell, label)
-    return lines
+        lines += [LogLine(text, status=cell.status) for text in outcome_text(cell, label)]
+    return [replace(line, cell=cell.id) for line in lines]
 
 
-def include_lines(cells: list[Cell]) -> list[str]:
+def include_lines(cells: list[Cell]) -> list[LogLine]:
     """Return one line per included file, naming every host that included it."""
-    hosts: dict[str, list[str]] = {}
+    found: dict[str, list[Cell]] = {}
     for cell in cells:
         for file_name in cell.included:
-            hosts.setdefault(file_name, []).append(cell.host)
-    return [f"included: {name} for {', '.join(names)}" for name, names in hosts.items()]
+            found.setdefault(file_name, []).append(cell)
+    return [LogLine(f"included: {name} for {', '.join(cell.host for cell in including)}",
+                    cell=including[0].id, status="ok")
+            for name, including in found.items()]
 
 
-def task_lines(task: TaskGroup, cells: list[Cell]) -> list[str]:
+# =============================================================================
+# Groups
+# =============================================================================
+
+def task_group(task: TaskGroup, cells: list[Cell], group_id: str) -> LogGroup:
     """Return a task's heading and the given results."""
     kind  = "RUNNING HANDLER" if task.handler else "TASK"
-    lines = [banner(f"{kind} [{task.name}]")]
+    lines = heading(f"{kind} [{task.name}]")
     for cell in cells:
         lines += cell_lines(cell, task)
-    return lines + include_lines(cells)
+    lines  += include_lines(cells)
+    version = max([task.version, *(cell.version for cell in cells)])
+    return LogGroup(group_id, lines, task.id, version)
 
 
-def playbook_order_lines(play: Play) -> list[str]:
+def playbook_order_groups(play: Play) -> list[LogGroup]:
     """Return a play's tasks in playbook order, each once, with hosts in inventory order."""
-    lines: list[str] = []
-    for task in play.ordered_tasks():
-        lines += task_lines(task, play.ordered_cells(task))
-    return lines
+    return [task_group(task, play.ordered_cells(task), task.id) for task in play.ordered_tasks()]
 
 
-def arrival_order_lines(play: Play) -> list[str]:
+def arrival_order_groups(play: Play) -> list[LogGroup]:
     """Return a play's results in the order they finished, unfinished ones last."""
     cells = [cell for task in play.tasks.values() for cell in task.cells.values()]
     cells.sort(key=lambda cell: (cell.ended is None, cell.ended or cell.started))
-
-    lines: list[str] = []
-    for task_id, group in itertools.groupby(cells, key=lambda cell: cell.task_id):
-        lines += task_lines(play.tasks[task_id], list(group))
-    return lines
+    runs  = itertools.groupby(cells, key=lambda cell: cell.task_id)
+    return [task_group(play.tasks[task_id], list(group), f"{play.id}a{index}")
+            for index, (task_id, group) in enumerate(runs)]
 
 
-def recap_lines(totals: dict[str, dict[str, int]]) -> list[str]:
+def recap_lines(totals: dict[str, dict[str, int]]) -> list[LogLine]:
     """Return the closing recap."""
-    lines = [banner("PLAY RECAP")]
+    lines = heading("PLAY RECAP")
     for host, counts in totals.items():
         columns = "    ".join(f"{name}={counts.get(source, 0):<4}"
                               for name, source in RECAP_FIELDS.items())
-        lines.append(f"{host:<26} : {columns}".rstrip())
+        lines.append(LogLine(f"{host:<26} : {columns}".rstrip(), "note"))
     return lines
 
 
-def render(model: RunModel, order: str = PLAYBOOK_ORDER) -> str:
-    """Return the whole run as text, with secrets already masked when it was recorded."""
-    play_lines = arrival_order_lines if order == ARRIVAL_ORDER else playbook_order_lines
-    lines: list[str] = []
-    for play in model.plays:
-        lines.append(banner(f"PLAY [{play.name}]"))
-        lines += play_lines(play)
-        lines += play.notices
-
-    if model.totals:
-        lines += recap_lines(model.totals)
+def ending_lines(model: RunModel) -> list[LogLine]:
+    """Return what follows the last play."""
+    lines = recap_lines(model.totals) if model.totals else []
     if model.outcome != "finished":
         state  = "not finished" if model.outcome == RUNNING else model.outcome
-        lines += ["", f"[run {state}; this log covers everything up to that point]"]
+        lines += [LogLine("", "blank"),
+                  LogLine(f"[run {state}; this log covers everything up to that point]", "note")]
+    return lines
+
+
+def log_groups(model: RunModel, order: str = PLAYBOOK_ORDER) -> list[LogGroup]:
+    """Return the whole run as groups, with secrets already masked when it was recorded."""
+    make   = arrival_order_groups if order == ARRIVAL_ORDER else playbook_order_groups
+    groups = []
+    for play in model.plays:
+        groups.append(LogGroup(play.id, heading(f"PLAY [{play.name}]"), version=play.version))
+        groups += make(play)
+        if play.notices:
+            notices = [LogLine(text, "note") for text in play.notices]
+            groups.append(LogGroup(f"{play.id}n", notices, version=play.version))
+    groups.append(LogGroup("end", ending_lines(model), version=model.version))
+    return groups
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+def render(model: RunModel, order: str = PLAYBOOK_ORDER) -> str:
+    """Return the whole run as text."""
+    lines = [line.text for group in log_groups(model, order) for line in group.lines]
     return "\n".join(lines).lstrip("\n") + "\n"
 
 

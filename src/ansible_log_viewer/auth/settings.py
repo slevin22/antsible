@@ -29,8 +29,12 @@ PRIVATE_DIR     = 0o700
 PRIVATE_FILE    = 0o600
 MAX_TEXT        = 2000
 SERVICE_NAME    = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-LOOPBACK_NAMES  = frozenset({"localhost", "127.0.0.1", "::1"})
-NEEDS_RESTART   = ("certificate", "key")
+
+# Stored values that now go by another name.
+RENAMED = {("display", "view", "tasks"): "log"}
+
+LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+NEEDS_RESTART  = ("certificate", "key")
 
 
 # =============================================================================
@@ -78,7 +82,7 @@ SECTIONS: dict[str, str] = {
 
 FIELDS: dict[str, dict[str, Field]] = {
     "display": {
-        "view"        : Field("First view", "tasks", choices=("tasks", "latest")),
+        "view"        : Field("First view", "log", choices=("log", "latest")),
         "follow"      : Field("Follow new lines", True),
         "show_skipped": Field("Show skipped", False),
         "refresh_ms"  : Field("Refresh during a run (ms)", 800, limits=(250, 60000)),
@@ -146,6 +150,15 @@ def defaults() -> Settings:
     """Return settings with every field at its default."""
     return {section: {name: copy.copy(field.default) for name, field in fields.items()}
             for section, fields in FIELDS.items()}
+
+
+def with_current_names(stored: Any) -> Any:
+    """Return stored settings with renamed values brought up to date."""
+    for (section, name, old), new in RENAMED.items():
+        values = stored.get(section) if isinstance(stored, dict) else None
+        if isinstance(values, dict) and values.get(name) == old:
+            values[name] = new
+    return stored
 
 
 def is_loopback_url(url: str) -> bool:
@@ -347,6 +360,7 @@ def schema() -> list[dict[str, Any]]:
             "id"     : name,
             "label"  : field.label,
             "help"   : field.help,
+            "default": None if field.secret else field.default,
             "kind"   : "secret" if field.secret else type(field.default).__name__,
             "choices": field.choices,
             "limits" : field.limits,
@@ -368,7 +382,7 @@ class SettingsFile:
             return defaults()
         except ValueError as error:
             raise InvalidSettings([f"{self._path} is not valid JSON: {error}"]) from error
-        return merged(defaults(), stored)
+        return merged(defaults(), with_current_names(stored))
 
     def save(self, settings: Settings) -> None:
         """Replace the stored settings in one step."""

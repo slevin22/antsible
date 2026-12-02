@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Antsible Setup Guide</title>
   <link rel="icon" href="ant.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
 </head>
 <body>
-  <header>
-    <div class="bar">
-      <a class="button" href="./">← Viewer</a>
-      <h1 id="brand"><span class="ant" aria-hidden="true"></span>Setup guide</h1>
-      <span class="grow"></span>
-      <a class="button" href="settings.html">Settings</a>
-    </div>
-  </header>
-  <main class="sheet guide">
-    <nav>
-      <a href="#first">First steps</a> · <a href="#rules">Access rules</a> · <a href="#https">HTTPS</a> ·
-      <a href="#authentik">Authentik</a> · <a href="#keycloak">Keycloak</a> · <a href="#authelia">Authelia</a> ·
-      <a href="#entra">Microsoft Entra ID</a> · <a href="#google">Google</a> · <a href="#okta">Okta</a> ·
-      <a href="#ad">Active Directory</a> · <a href="#ldap">LDAP</a> · <a href="#pam">PAM</a> · <a href="#trouble">Problems</a>
+  <a class="skip-link" href="#first">Skip to the guide</a>
+  <div class="frame">
+  <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+  <main class="panel sheet">
+  <div class="sheet-inner guide">
+    <h1>Setup guide</h1>
+    <nav aria-label="On this page">
+      <a class="chip" href="#first">First steps</a> <a class="chip" href="#rules">Access rules</a> <a class="chip" href="#https">HTTPS</a>
+      <a class="chip" href="#authentik">Authentik</a> <a class="chip" href="#keycloak">Keycloak</a> <a class="chip" href="#authelia">Authelia</a>
+      <a class="chip" href="#entra">Microsoft Entra ID</a> <a class="chip" href="#google">Google</a> <a class="chip" href="#okta">Okta</a>
+      <a class="chip" href="#ad">Active Directory</a> <a class="chip" href="#ldap">LDAP</a> <a class="chip" href="#pam">PAM</a> <a class="chip" href="#trouble">Problems</a>
     </nav>
 
     <section id="first">
@@ -214,6 +214,9 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
         <li><strong>Too many attempts:</strong> wait five minutes, or use the setup code.</li>
       </ul>
     </section>
+  </div>
   </main>
+  </div>
+  <script src="help.js" type="module"></script>
 </body>
 </html>

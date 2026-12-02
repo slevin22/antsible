@@ -22,11 +22,13 @@ export const state = {
   cellsByTask : new Map(),
   cellsByHost : new Map(),
 
-  filters  : { host: "", statuses: new Set(), matches: null, showSkipped: false },
-  open     : new Set(),
+  log      : { order: "playbook", version: 0, sequence: [], groups: new Map() },
+
+  filters  : { host: "", text: "", statuses: new Set(), matches: null, showSkipped: false },
+  shut     : new Set(),
   selected : null,
   soloHost : null,
-  view     : "tasks",
+  tab      : "log",
 };
 
 
@@ -67,6 +69,10 @@ export function runPath(suffix) {
   return `api/runs/${encodeURIComponent(state.runId)}/${suffix}`;
 }
 
+export function taskName(cell) {
+  return state.tasks.get(cell?.task)?.name ?? "";
+}
+
 export function hostMatches(host) {
   return host.toLowerCase().includes(state.filters.host);
 }
@@ -103,8 +109,7 @@ export function shownTaskIds() {
 
 // Whether every task in view is expanded.
 export function allOpen() {
-  const shown = shownTaskIds();
-  return shown.length > 0 && shown.every((id) => state.open.has(id));
+  return shownTaskIds().every((id) => !state.shut.has(id));
 }
 
 export function skippedTaskCount() {
@@ -117,10 +122,21 @@ export function skippedTaskCount() {
 // =============================================================================
 
 export function resetRun(runId) {
-  const { plays, tasks, cells, cellsByTask, cellsByHost, open } = state;
-  for (const collection of [plays, tasks, cells, cellsByTask, cellsByHost, open]) collection.clear();
+  const { plays, tasks, cells, cellsByTask, cellsByHost, shut } = state;
+  for (const collection of [plays, tasks, cells, cellsByTask, cellsByHost, shut]) collection.clear();
   Object.assign(state, { runId, run: {}, version: 0, selected: null, soloHost: null });
-  state.filters.matches = null;
+  Object.assign(state.filters, { matches: null, text: "" });
+  resetLog(state.log.order);
+}
+
+export function resetLog(order) {
+  state.log = { order, version: 0, sequence: [], groups: new Map() };
+}
+
+export function applyLog(update) {
+  state.log.version  = update.version;
+  state.log.sequence = update.order;
+  for (const group of update.groups) state.log.groups.set(group.id, group);
 }
 
 export function applyUpdate(update) {

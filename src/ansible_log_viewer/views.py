@@ -9,8 +9,17 @@ import time
 
 from typing import Any
 
-from ansible_log_viewer.model import Cell, Play, RunModel, TaskGroup, summarize
-from ansible_log_viewer.runs  import Run
+from ansible_log_viewer.log_writer import ARRIVAL_ORDER, LogGroup, log_groups
+from ansible_log_viewer.model      import Cell, Play, RunModel, TaskGroup, summarize
+from ansible_log_viewer.runs       import Run
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# A longer line is cut in the log pane. Its result still holds all of it.
+MAX_LINE = 2000
 
 
 # =============================================================================
@@ -57,6 +66,16 @@ def cell_view(cell: Cell) -> dict[str, Any]:
     }
 
 
+def group_view(group: LogGroup) -> dict[str, Any]:
+    """Return one log group; a line is [text, kind, cell, status] to keep it small."""
+    return {
+        "id"   : group.id,
+        "task" : group.task,
+        "lines": [[line.text[:MAX_LINE], line.kind, line.cell, line.status]
+                  for line in group.lines if line.kind != "blank"],
+    }
+
+
 def searchable_text(cell: Cell, task: TaskGroup) -> str:
     """Return everything about a result that a search should look through."""
     parts = [task.name, cell.host, cell.result, cell.items, cell.debug]
@@ -99,6 +118,23 @@ def detail_view(model: RunModel, cell_id: str) -> dict[str, Any] | None:
         "loop"     : cell.items,
         "debug"    : cell.debug,
         "included" : cell.included,
+    }
+
+
+def log_view(model: RunModel, order: str, since: int) -> dict[str, Any]:
+    """Return the log in an order, with only the groups that changed after a version.
+
+    Groups in arrival order shift as results come in, so any change sends all of them.
+    """
+    groups = log_groups(model, order)
+    if order == ARRIVAL_ORDER:
+        changed = groups if model.version > since else []
+    else:
+        changed = [group for group in groups if group.version > since]
+    return {
+        "version": model.version,
+        "order"  : [group.id for group in groups],
+        "groups" : [group_view(group) for group in changed],
     }
 
 

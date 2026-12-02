@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { attentionItems, groupActivities, hostActivity, hostContinued, hasOnlySkips, isQuiet, isSkippedEverywhere, latestOutput,
-         isSlow, shownStatus, slotCapacity } from "../../src/ansible_log_viewer/web/logic.js";
+import { attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
+         hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
+         longestTasks, mapKind, markers, ringParts, shortNames, shownStatus } from "../../src/ansible_log_viewer/web/logic.js";
 
 
 // =============================================================================
@@ -125,9 +126,58 @@ test("the latest output is the newest result that printed anything", () => {
   assert.equal(latestOutput([]), null);
 });
 
-test("slots give way to a bar when they would not fit", () => {
-  const sizes = { slotWidth: 20, nameWidth: 320, maximum: 40 };
-  assert.equal(slotCapacity(1000, sizes), 34);
-  assert.equal(slotCapacity(5000, sizes), 40);
-  assert.equal(slotCapacity(340, sizes),  8);
+test("the map is slim for few hosts, wide for many, and bars beyond that", () => {
+  const sizes = { slimHosts: 5, nameWidth: 180, boxWidth: 11, gapWidth: 6 };
+  assert.equal(mapKind(5,   1000, sizes), "slim");
+  assert.equal(mapKind(60,  1000, sizes), "wide");
+  assert.equal(mapKind(200, 1000, sizes), "bars");
+});
+
+test("short names keep what differs, or fall back to numbers", () => {
+  assert.deepEqual(shortNames(["web1", "web2"]),       ["1", "2"]);
+  assert.deepEqual(shortNames(["node09", "node10"]),   ["09", "10"]);
+  assert.deepEqual(shortNames(["database", "proxy"]),  ["1", "2"]);
+  assert.deepEqual(shortNames(["web", "web2"]),        ["1", "2"]);
+  assert.deepEqual(shortNames(["only"]),               ["1"]);
+});
+
+test("progress counts the tasks seen so far", () => {
+  const cells = [cell("a", "t1", "ok", 1, 2), cell("a", "t3", "running", 3)];
+  assert.deepEqual(hostProgress(cells, ["t1", "t2", "t3", "t4"]), { done: 3, total: 4 });
+  assert.deepEqual(hostProgress([], ["t1"]),                      { done: 0, total: 1 });
+});
+
+test("hosts at the same place share a marker unless one has stopped", () => {
+  const groups = markers([{ name: "a", done: 3, state: "waiting" }, { name: "b", done: 3, state: "waiting" },
+                          { name: "c", done: 3, state: "stopped" }, { name: "d", done: 1, state: "running" }]);
+  assert.deepEqual(groups.map((group) => group.hosts), [["d"], ["a", "b"], ["c"]]);
+});
+
+test("ring parts add up to the hosts", () => {
+  const parts = ringParts([{ state: "running" }, { state: "done" }, { state: "done" }]);
+  assert.deepEqual(parts, [{ state: "running", count: 1 }, { state: "done", count: 2 }]);
+});
+
+test("the headline names the most serious thing", () => {
+  const failed = { kind: "failed", cell: cell("a", "t", "failed", 1, 2) };
+  const slow   = { kind: "slow",   cell: cell("b", "t", "running", 1) };
+  assert.equal(headline(RUNNING, [failed, slow], 4).text, "One host stopped");
+  assert.equal(headline(RUNNING, [failed, { ...failed, cell: cell("b", "t", "failed", 1, 2) }], 2).text,
+               "Every host stopped");
+  assert.equal(headline(RUNNING, [slow], 4).text,                    "One task is slow");
+  assert.equal(headline(RUNNING, [], 4).text,                        "Running well");
+  assert.equal(headline(DONE, [], 4).text,                           "Finished, no failures");
+  assert.equal(headline({ outcome: "interrupted" }, [], 4).text,     "Run interrupted");
+});
+
+test("longest tasks use the slowest host and leave out skips", () => {
+  const cells = { t1: [cell("a", "t1", "ok", 0, 2), cell("b", "t1", "running", 0)],
+                  t2: [cell("a", "t2", "ok", 0, 3)], t3: [cell("a", "t3", "skipped", 0, 9)] };
+  const found = longestTasks([{ id: "t1" }, { id: "t2" }, { id: "t3" }], (id) => cells[id], 5, 5);
+  assert.deepEqual(found.map(({ task, seconds }) => [task.id, seconds]), [["t1", 5], ["t2", 3]]);
+});
+
+test("statuses are counted as they are shown", () => {
+  const counts = countStatuses([cell("a", "t", "running", 1), cell("b", "t", "ok", 1, 2)], "interrupted");
+  assert.deepEqual([counts.running, counts.interrupted, counts.ok], [0, 1, 1]);
 });

@@ -14,6 +14,8 @@ const QUIET            = new Set(["ok", "changed", "skipped"]);
 const DECIDING_SECONDS = 2;
 const SLOW_SECONDS     = 30;
 const SLOW_MULTIPLE    = 3;
+const TEN              = 10;
+const SHORT_NAME       = 3;
 const ATTENTION_RANK   = { unreachable: 0, failed: 0, interrupted: 0, slow: 1, continued: 2,
                            ignored: 3 };
 
@@ -134,8 +136,82 @@ export function hasOnlySkips(cells) {
   return cells.length > 0 && cells.every((cell) => cell.status === "skipped");
 }
 
-// How many per-host slots fit beside the task names; more hosts than this get a bar.
-export function slotCapacity(width, { slotWidth, nameWidth, maximum }) {
-  const reserved = Math.min(nameWidth, width * 0.5);
-  return Math.max(0, Math.min(maximum, Math.floor((width - reserved) / slotWidth)));
+// How the task map is drawn: a slim strip beside the log, a wide map above it, or bars.
+export function mapKind(hostCount, wideWidth, { slimHosts, nameWidth, boxWidth, gapWidth }) {
+  if (hostCount <= slimHosts) return "slim";
+  const needed = nameWidth + hostCount * boxWidth + Math.floor(hostCount / TEN) * gapWidth;
+  return needed <= wideWidth ? "wide" : "bars";
+}
+
+// Short column names: what differs between host names when that is brief, else numbers.
+export function shortNames(hosts) {
+  const numbers = hosts.map((_, index) => String(index + 1));
+  if (hosts.length < 2) return numbers;
+
+  let start = 0;
+  while (hosts.every((host) => start < host.length && host[start] === hosts[0][start])) start += 1;
+  const names = hosts.map((host) => host.slice(start));
+  return names.every((name) => name.length > 0 && name.length <= SHORT_NAME) ? names : numbers;
+}
+
+// How many results of each status a list holds.
+export function countStatuses(cells, outcome) {
+  const counts = Object.fromEntries(STATUSES.map((status) => [status, 0]));
+  for (const cell of cells) counts[shownStatus(cell, outcome)] += 1;
+  return counts;
+}
+
+// Where a host is along the tasks seen so far. More tasks may still appear.
+export function hostProgress(hostCells, order) {
+  const places   = new Map(order.map((id, index) => [id, index]));
+  const reached  = hostCells.filter((cell) => places.has(cell.task)).sort(byStart).at(-1);
+  return { done: reached ? places.get(reached.task) + 1 : 0, total: order.length };
+}
+
+// Hosts gathered by where they are, for the marker bar.
+export function markers(hosts) {
+  const groups = new Map();
+  for (const host of hosts) {
+    const key = `${host.done} ${host.state}`;
+    if (!groups.has(key)) groups.set(key, { key, done: host.done, state: host.state, hosts: [] });
+    groups.get(key).hosts.push(host.name);
+  }
+  return [...groups.values()].sort((a, b) => a.done - b.done);
+}
+
+// The parts of the half ring, leaving out empty ones.
+export function ringParts(activities) {
+  return ["running", "waiting", "done", "stopped"]
+    .map((state) => ({ state, count: activities.filter((item) => item.state === state).length }))
+    .filter((part) => part.count > 0);
+}
+
+// The sentence at the top, with the result it is about when there is one.
+export function headline(run, attention, hostCount) {
+  const stopped = attention.filter(({ kind }) => kind === "failed" || kind === "unreachable");
+  const hosts   = new Set(stopped.map(({ cell }) => cell.host)).size;
+  if (hosts) {
+    const text = hostCount === hosts && hosts > 1 ? "Every host stopped"
+      : `${hosts === 1 ? "One host" : `${hosts} hosts`} stopped`;
+    return { text, cell: stopped[0].cell };
+  }
+  if (run.outcome === "interrupted") return { text: "Run interrupted", cell: attention[0]?.cell ?? null };
+
+  const slow = attention.find(({ kind }) => kind === "slow");
+  if (slow)                          return { text: "One task is slow", cell: slow.cell };
+  return { text: run.outcome === "running" ? "Running well" : "Finished, no failures", cell: null };
+}
+
+// The tasks that took longest on any host, longest first.
+export function longestTasks(tasks, cellsOfTask, now, count) {
+  return tasks
+    .map((task) => ({ task, seconds: longest(cellsOfTask(task.id), now) }))
+    .filter((item) => item.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, count);
+}
+
+export function longest(cells, now) {
+  return Math.max(0, ...cells.filter((cell) => cell.status !== "skipped")
+    .map((cell) => (cell.ended ?? now) - cell.started));
 }

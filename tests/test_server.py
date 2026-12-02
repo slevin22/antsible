@@ -68,6 +68,29 @@ def test_page_is_served_with_a_content_security_policy(address: str) -> None:
         assert "default-src 'none'" in response.headers["Content-Security-Policy"]
 
 
+def test_log_lines_are_linked_to_results_and_sent_once(address: str, writer: EventWriter) -> None:
+    first = get(f"{address}/api/runs/run-1/lines?since=0")
+    task  = next(group for group in first["groups"] if group["task"])
+    assert [line[0] for line in task["lines"]][1:] == ["ok: [a]"]
+    assert get(f"{address}/api/runs/run-1/cells/{task['lines'][1][2]}")["host"] == "a"
+
+    writer.write("task", uuid="t2", name="next", action="command", path="site.yml:9", chain=[])
+    writer.write("host_start", uuid="t2", host="a")
+    second = get(f"{address}/api/runs/run-1/lines?since={first['version']}")
+    sent   = [group["id"] for group in second["groups"]]
+    assert task["id"] not in sent
+    assert task["id"] in second["order"]
+
+
+def test_lines_and_text_log_say_the_same(address: str) -> None:
+    for order in ("playbook", "arrival"):
+        with urllib.request.urlopen(f"{address}/api/runs/run-1/log?order={order}") as response:
+            text = [line for line in response.read().decode().splitlines() if line]
+        view  = get(f"{address}/api/runs/run-1/lines?order={order}")
+        lines = [line[0] for group in view["groups"] for line in group["lines"]]
+        assert lines == text
+
+
 def test_the_icon_is_served_as_an_image(address: str) -> None:
     with urllib.request.urlopen(f"{address}/ant.svg", timeout=5) as response:
         assert response.headers["Content-Type"] == "image/svg+xml"
@@ -108,7 +131,9 @@ def test_a_run_whose_process_is_gone_is_interrupted(tmp_path: Path, address: str
 
 @pytest.mark.parametrize("path", [
     "/api/runs/../state", "/api/runs/..%2f..%2fetc/state", "/api/runs/none/log",
-    "/../cli.py", "/api/runs/run-1/log?order=other", "/api/runs/run-1/cells/none", "/api",
+    "/../cli.py", "/api/runs/run-1/log?order=other",
+    "/api/runs/run-1/lines?order=other", "/../server.py", "/fonts/../../server.py",
+    "/api/runs/run-1/cells/none", "/api",
 ])
 def test_anything_else_is_not_found(address: str, path: str) -> None:
     with pytest.raises(urllib.error.HTTPError) as error:

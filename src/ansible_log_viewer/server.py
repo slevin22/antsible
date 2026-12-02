@@ -20,7 +20,7 @@ from ansible_log_viewer.auth_routes  import AuthRoutes, Reply
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.runs         import Run, RunStore
-from ansible_log_viewer.views        import detail_view, search_view, state_view
+from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
 
 
 # =============================================================================
@@ -29,25 +29,20 @@ from ansible_log_viewer.views        import detail_view, search_view, state_view
 
 WEB_DIR = Path(__file__).parent / "web"
 
-SCRIPTS = ("app.js", "detail.js", "dom.js", "latest.js", "log.js", "logic.js",
-           "login.js", "motion.js", "panels.js", "presets.js", "rows.js", "session.js",
-           "settings.js", "solo.js", "state.js", "tasks.js")
-
-STATIC_FILES = {
-    "/"             : ("index.html",    "text/html; charset=utf-8"),
-    "/log.html"     : ("log.html",      "text/html; charset=utf-8"),
-    "/login.html"   : ("login.html",    "text/html; charset=utf-8"),
-    "/settings.html": ("settings.html", "text/html; charset=utf-8"),
-    "/help.html"    : ("help.html",     "text/html; charset=utf-8"),
-    "/style.css"    : ("style.css",     "text/css; charset=utf-8"),
-    "/ant.svg"      : ("ant.svg",       "image/svg+xml"),
-    **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in SCRIPTS},
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js"  : "text/javascript; charset=utf-8",
+    ".css" : "text/css; charset=utf-8",
+    ".svg" : "image/svg+xml",
+    ".ttf" : "font/ttf",
+    ".txt" : "text/plain; charset=utf-8",
 }
 
 # Task output is untrusted text. Only the page's own files may run or be loaded.
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-                               "img-src 'self'; connect-src 'self'; base-uri 'none'; "
+                               "img-src 'self'; font-src 'self'; connect-src 'self'; "
+                               "base-uri 'none'; "
                                "form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options" : "nosniff",
     "Referrer-Policy"        : "no-referrer",
@@ -55,7 +50,7 @@ SECURITY_HEADERS = {
 }
 
 # Pages that show run data. The others hold nothing private until they call the API.
-PRIVATE_PAGES = frozenset({"/", "/log.html"})
+PRIVATE_PAGES = frozenset({"/", "/index.html", "/log.html"})
 
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
@@ -71,6 +66,26 @@ LOGGER = logging.getLogger(__name__)
 
 class NotFound(Exception):
     """The requested thing does not exist."""
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def since(query: dict[str, str]) -> int:
+    """Return the version a page already has."""
+    value = query.get("since", "")
+    return int(value) if value.isdigit() else 0
+
+
+def static_files() -> dict[str, tuple[Path, str]]:
+    """Return every file the server may send, found once so that no request names a path."""
+    found = {f"/{path.relative_to(WEB_DIR).as_posix()}": (path, CONTENT_TYPES[path.suffix])
+             for path in WEB_DIR.rglob("*") if path.suffix in CONTENT_TYPES}
+    return {**found, "/": found["/index.html"]}
+
+
+STATIC_FILES = static_files()
 
 
 # =============================================================================
@@ -188,6 +203,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_detail(run_id, cell_id)
             case ["api", "runs", run_id, "search"]:
                 self._send_search(run_id, query.get("q", ""))
+            case ["api", "runs", run_id, "lines"]:
+                self._send_lines(run_id, query)
             case ["api", "runs", run_id, "log"]:
                 self._send_log(run_id, query.get("order", PLAYBOOK_ORDER))
             case _:
@@ -200,11 +217,20 @@ class ViewerHandler(BaseHTTPRequestHandler):
         return run
 
     def _send_state(self, run_id: str, query: dict[str, str]) -> None:
-        since = query.get("since", "0")
-        run   = self._run(run_id)
+        run = self._run(run_id)
         with run.lock:
             run.refresh()
-            view = state_view(run, int(since) if since.isdigit() else 0)
+            view = state_view(run, since(query))
+        self._send_json(view)
+
+    def _send_lines(self, run_id: str, query: dict[str, str]) -> None:
+        order = query.get("order", PLAYBOOK_ORDER)
+        if order not in LOG_ORDERS:
+            raise NotFound
+        run = self._run(run_id)
+        with run.lock:
+            run.refresh()
+            view = log_view(run.model, order, since(query))
         self._send_json(view)
 
     def _send_detail(self, run_id: str, cell_id: str) -> None:
@@ -235,8 +261,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
     # -- responses ------------------------------------------------------------
 
     def _send_static(self, path: str) -> None:
-        name, content_type = STATIC_FILES[path]
-        self._send(HTTPStatus.OK, (WEB_DIR / name).read_bytes(), content_type)
+        file, content_type = STATIC_FILES[path]
+        self._send(HTTPStatus.OK, file.read_bytes(), content_type)
 
     def _send_json(self, value: Any) -> None:
         self._send_reply(Reply(value))

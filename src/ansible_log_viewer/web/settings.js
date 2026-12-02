@@ -4,9 +4,10 @@
 // Imports
 // =============================================================================
 
-import { element }         from "./dom.js";
-import { activeDirectory } from "./presets.js";
-import { goToLogin, send } from "./session.js";
+import { element, setText } from "./dom.js";
+import { drawNavbar }       from "./navbar.js";
+import { activeDirectory }  from "./presets.js";
+import { goToLogin, send }  from "./session.js";
 
 
 // =============================================================================
@@ -17,6 +18,7 @@ const TESTABLE = new Set(["ldap", "oidc"]);
 
 const form    = document.getElementById("form");
 const outcome = document.getElementById("outcome");
+const saved   = document.getElementById("saved");
 let schema    = [];
 
 
@@ -24,22 +26,31 @@ let schema    = [];
 // Drawing
 // =============================================================================
 
-function control(field, value) {
-  if (field.choices.length) {
-    const select = element("select");
-    select.append(...field.choices.map((choice) => element("option", "", choice)));
-    select.value = value;
-    return select;
+function choices(name, field, value) {
+  const set = element("div", "choices");
+  set.setAttribute("role", "radiogroup");
+  for (const choice of field.choices) {
+    const label = element("label");
+    const input = element("input");
+    input.type    = "radio";
+    input.name    = name;
+    input.value   = choice;
+    input.checked = choice === value;
+    label.append(input, choice);
+    set.append(label);
   }
-  if (field.kind === "list") {
-    const area = element("textarea");
-    area.rows  = 3;
-    area.value = value.join("\n");
-    return area;
-  }
+  return set;
+}
 
-  const input = element("input");
-  if (field.kind === "bool") {
+function control(name, field, value) {
+  if (field.choices.length) return choices(name, field, value);
+
+  const input = element(field.kind === "list" ? "textarea" : "input", field.kind === "bool" ? "" : "field");
+  input.name  = name;
+  if (field.kind === "list") {
+    input.rows  = 3;
+    input.value = value.join("\n");
+  } else if (field.kind === "bool") {
     input.type    = "checkbox";
     input.checked = value;
   } else if (field.kind === "int") {
@@ -57,12 +68,20 @@ function control(field, value) {
   return input;
 }
 
+function helpText(field) {
+  const usual = { bool: field.default ? "on" : "off", int: field.default, str: field.default }[field.kind];
+  const words = usual === undefined || usual === "" ? "" : `Default: ${usual}.`;
+  return [field.help, words].filter(Boolean).join(" ");
+}
+
 function fieldNode(section, field, value) {
-  const node  = element("label", `field ${field.kind}`);
-  const input = control(field, value);
-  input.name  = `${section}.${field.id}`;
-  node.append(element("span", "field-label", field.label), input);
-  if (field.help) node.append(element("span", "notice", field.help));
+  const node  = element(field.choices.length ? "div" : "label", `form-field ${field.kind}`);
+  const input = control(`${section}.${field.id}`, field, value);
+  const name  = element("span", "name", field.label);
+  if (field.choices.length)  input.setAttribute("aria-label", field.label);
+  if (field.kind === "bool") node.append(input, name);
+  else                       node.append(name, input);
+  if (helpText(field)) node.append(element("span", "help", helpText(field)));
   return node;
 }
 
@@ -72,7 +91,7 @@ function sectionNode(section, values) {
               ...(section.id === "ldap" ? [activeDirectoryNode()] : []),
               ...section.fields.map((field) => fieldNode(section.id, field, values[field.id])));
   if (TESTABLE.has(section.id)) {
-    const button = element("button", "", "Test saved connection");
+    const button = element("button", "button", "Test saved connection");
     button.type  = "button";
     button.addEventListener("click", () => test(section.id));
     node.append(button);
@@ -86,10 +105,10 @@ function sectionNode(section, values) {
 // =============================================================================
 
 function question(label, placeholder) {
-  const node  = element("label", "field");
-  const input = element("input");
-  input.placeholder = placeholder;
-  node.append(element("span", "", label), input);
+  const node  = element("label", "form-field");
+  const input = element("input", "field");
+  input.placeholder = `For example ${placeholder}`;
+  node.append(element("span", "name", label), input);
   return { node, read: () => input.value.trim() };
 }
 
@@ -105,12 +124,13 @@ function activeDirectoryNode() {
   const domain     = question("Domain",                           "example.com");
   const controller = question("Domain controller",                "dc1.example.com");
   const account    = question("Search account (any domain user)", "antsible-search");
-  const button     = element("button", "", "Fill in");
+  const button     = element("button", "button", "Fill in");
   button.type      = "button";
   button.addEventListener("click", () => {
     try {
       fillSection("ldap", activeDirectory({
         domain: domain.read(), controller: controller.read(), account: account.read() }));
+      markChanged();
       report("ok", ["Filled in below. Enter the search account's password, then Save and test."]);
     } catch (error) {
       report("failed", [error.message]);
@@ -142,6 +162,10 @@ function readForm() {
     section.fields.map((field) => [field.id, readField(section.id, field)]))]));
 }
 
+function markChanged() {
+  setText(saved, "Unsaved changes");
+}
+
 function report(className, lines) {
   outcome.replaceChildren(...lines.map((line) => element("p", className, line)));
   outcome.scrollIntoView({ block: "nearest" });
@@ -165,7 +189,8 @@ async function save() {
     return;
   }
   await load();
-  report("ok", ["Saved.", ...(result.body.restart ? ["Restart the server to use the new certificate."] : [])]);
+  setText(saved, "All changes saved");
+  report("ok", ["Saved, and in effect now.", ...(result.body.restart ? ["Restart the server to use the new certificate."] : [])]);
 }
 
 async function test(method) {
@@ -179,6 +204,8 @@ async function test(method) {
 // Entry Point
 // =============================================================================
 
+drawNavbar("settings");
+form.addEventListener("input", markChanged);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   save();

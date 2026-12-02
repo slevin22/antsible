@@ -1,0 +1,273 @@
+/* =============================================================================
+   Layout
+   ============================================================================= */
+
+#layout { flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--gap);
+          grid-template: "summary log map" minmax(0, 1fr) "summary log time" auto
+                         / 284px minmax(0, 1fr) 280px; }
+#summary { grid-area: summary; overflow: auto; display: flex; flex-direction: column; gap: 14px;
+           border-radius: 12px 12px 56px 12px; background: var(--raised); }
+#summary { --bar-start: 12px; --bar-end: 56px; }
+.lane-scroll { --bar-start: 44px; }
+#log-pane{ grid-area: log; position: relative; display: flex; flex-direction: column; }
+#map     { grid-area: map; display: flex; flex-direction: column;
+           border-radius: 12px 56px 12px 12px; padding: 12px 14px; }
+#time    { grid-area: time; }
+
+[data-map="wide"] #layout, [data-map="bars"] #layout {
+  grid-template: "summary map" minmax(0, 45fr) "summary log" minmax(0, 55fr) / 284px minmax(0, 1fr); }
+[data-map="wide"] #time, [data-map="bars"] #time { display: none; }
+
+@media (max-width: 1279px) {
+  #layout  { grid-template: "summary log" minmax(0, 1fr) "map log" minmax(0, 1fr) / 284px minmax(0, 1fr); }
+  #time    { display: none; }
+  [data-map="wide"] #layout, [data-map="bars"] #layout {
+    grid-template: "summary map" minmax(0, 45fr) "summary log" minmax(0, 55fr) / 264px minmax(0, 1fr); }
+}
+
+.pane-switch { display: none; }
+@media (max-width: 899px) {
+  .frame       { height: 100dvh; }
+  .pane-switch { display: flex; }
+  .pane-switch > * { flex: 1; justify-content: center; }
+  #layout, [data-map="wide"] #layout, [data-map="bars"] #layout {
+    display: flex; flex-direction: column; overflow: auto; }
+  #summary     { overflow: visible; flex: none; border-bottom-right-radius: 44px; }
+  #map         { flex: none; border-top-right-radius: 44px; }
+  #log-pane    { flex: none; height: max(100%, 760px); }
+  [data-pane="overview"] #log-pane, [data-pane="log"] #summary, [data-pane="log"] #map { display: none; }
+}
+
+
+/* =============================================================================
+   Summary
+   ============================================================================= */
+
+.summary-top        { display: flex; align-items: center; gap: 10px; }
+#run-picker         { flex: 1; min-width: 0; padding: 0 4px; }
+#state-line b       { font-weight: 500; }
+#headline           { font-size: 24px; }
+#reason             { margin: 4px 0 8px; color: var(--muted); overflow-wrap: anywhere; }
+.summary-list       { display: grid; }
+.summary-list > *   { border-top: 1px solid var(--line); }
+
+.now-line           { display: grid; grid-template-columns: 34px fit-content(9ch) minmax(0, 1fr) auto;
+                      gap: 10px; align-items: center; min-height: 36px; }
+.now-line.grouped   { grid-template-columns: minmax(7ch, auto) 1fr auto; min-height: 24px; }
+.now-line .two      { min-width: 0; line-height: 1.25; }
+.now-line .two > *  { display: block; width: 100%; }
+.now-line .what      { display: flex; gap: 5px; align-items: center; min-height: 24px; }
+.now-line.running .what { color: var(--live); }
+.now-line.done    .what { color: var(--ok); }
+.now-line.stopped .what { color: var(--failed); }
+.now-line.waiting .what { color: var(--muted); }
+.host               { font-family: var(--mono); font-size: 12px; min-height: 24px; }
+button.host:hover   { text-decoration: underline; }
+
+.arch               { fill: none; stroke-width: 6; }
+.arch .rail         { stroke: var(--line); }
+.arch .value        { stroke: currentColor; }
+.arch .running, .ring .running { color: var(--live); }
+.arch .done,    .ring .done    { color: var(--ok); }
+.arch .waiting, .ring .waiting { color: var(--muted); }
+.arch .stopped, .ring .stopped { color: var(--failed); }
+
+.attention-line     { display: grid; grid-template-columns: 18px fit-content(9ch) minmax(0, 1fr); gap: 10px;
+                      align-items: center; width: 100%; min-height: 26px; }
+.attention-line:hover   { background: var(--panel); }
+.attention-line.handled { color: var(--muted); }
+
+.totals             { display: grid; grid-template-columns: minmax(4ch, 1fr) repeat(5, 32px);
+                      align-items: center; min-height: 22px; text-align: right;
+                      font: 12px var(--mono); }
+.totals > :first-child { text-align: left; }
+.totals .none       { color: var(--edge); }
+
+.ring               { display: block; width: 100%; max-width: 200px; margin: 0 auto; fill: none;
+                      stroke-width: 40; }
+.ring path          { stroke: currentColor; }
+#ring-block         { margin-top: auto; padding-bottom: 8px; }
+#ring-block p       { margin-top: 6px; font-size: 12px; text-align: center; color: var(--muted); }
+
+
+/* =============================================================================
+   Log pane: toolbar
+   ============================================================================= */
+
+.toolbar            { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.toolbar .field     { flex: 1 1 60px; }
+.toolbar #search    { flex: 2 1 100px; }
+#status-filter      { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.log-bar            { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0 6px; }
+.log-bar .group > * { min-height: 24px; padding: 0 7px; }
+
+.track              { position: relative; height: 56px; margin: 0 8px; flex: none; }
+.track::before      { content: ""; position: absolute; left: 0; right: 0; top: 29px; height: 3px;
+                      background: var(--edge); box-shadow: 0 6px 0 var(--line); }
+.mark               { position: absolute; top: 24px; width: 10px; height: 19px; margin-left: -5px;
+                      border-radius: 2px; background: var(--text); transition: left .15s ease-out; }
+.mark.running       { background: var(--live); }
+.mark.stopped       { background: var(--failed); }
+.mark b             { position: absolute; bottom: 21px; left: 50%; transform: translateX(-50%);
+                      max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                      font: 500 12px/16px var(--mono); color: var(--muted); }
+.mark.at-start b    { left: 0; transform: none; }
+.mark.at-end b      { left: auto; right: 0; transform: none; }
+.mark.crowded b     { bottom: auto; top: 20px; background: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
+
+
+/* =============================================================================
+   Log pane: lines
+   ============================================================================= */
+
+/* The script keeps the reader's place itself; the browser doing so too would fight it. */
+.scroller           { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; padding-right: 8px;
+                      outline-offset: -2px; }
+.log-group          { position: relative; overflow-x: visible; overflow-y: clip; }
+
+/* Opaque, with moving lines in front, so that a line sliding over a new one uncovers it. */
+.log-group, .log-line, .lane-row, .latest-line { background: var(--panel); }
+[data-carried]      { position: relative; z-index: 1; }
+.log-line           { display: grid; grid-template-columns: 5ch 14px minmax(0, 1fr) auto; gap: 10px;
+                      width: 100%; min-height: 20px; border-radius: 4px;
+                      font: 12px/19px var(--mono); }
+.log-line:is(button):hover { background: var(--raised); }
+.log-line .number   { text-align: right; color: var(--edge); }
+.log-line .words    { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-line .right    { color: var(--muted); white-space: nowrap; }
+.log-line.heading   { margin-top: 6px; min-height: 24px; line-height: 24px; font-weight: 700;
+                      border-top: 1px solid var(--line); }
+.log-line.heading .right { font-weight: 400; }
+.log-line.here      { background: var(--raised); box-shadow: inset 3px 0 0 var(--text); }
+.log-line.hit .words{ text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+.empty              { padding: 12px 0; font-size: 12px; color: var(--muted); }
+#new-below          { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+                      background: var(--text); color: var(--page); }
+@media (max-width: 899px) { .log-line { grid-template-columns: 14px minmax(0, 1fr) auto; }
+                            .log-line .number { display: none; }
+                            .log-line:is(button) { min-height: 44px; align-items: center; } }
+
+
+/* =============================================================================
+   Result and latest output
+   ============================================================================= */
+
+.result             { display: grid; gap: 8px; align-content: start; padding-top: 4px; }
+.result-head        { display: flex; gap: 10px; align-items: start; }
+.result .where      { display: flex; gap: 10px; align-items: center; }
+.result details > summary { min-height: 24px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.peer               { display: grid; grid-template-columns: 14px minmax(6ch, 24ch) 12ch 1fr; gap: 10px;
+                      align-items: center; width: 100%; min-height: 24px; font: 12px var(--mono);
+                      border-top: 1px solid var(--line); }
+.peer:hover         { background: var(--raised); }
+
+.latest-line        { padding: 8px 0; border-top: 1px solid var(--line); }
+.latest-line > div  { display: flex; gap: 10px; align-items: center; font-size: 12px; }
+.latest-line .output{ display: flex; gap: 8px; width: 100%; min-height: 24px; font: 14px var(--mono);
+                      overflow-wrap: anywhere; }
+
+
+/* =============================================================================
+   Lane map
+   ============================================================================= */
+
+.lane-scroll        { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; }
+.lane-heads         { position: sticky; top: 0; z-index: 2; display: flex; align-items: end;
+                      background: var(--panel); }
+.lane-name          { flex: 1; min-width: 0; padding-right: 8px; font-size: 12px; color: var(--muted); }
+.lane-head          { flex: none; width: 30px; height: 24px; border-radius: 15px 15px 0 0;
+                      text-align: center; font: 12px var(--mono); color: var(--muted); }
+.lane-head.is-current { background: var(--raised); color: var(--text); font-weight: 600; }
+.lane-head:hover    { color: var(--text); }
+
+.lane-row           { position: relative; display: flex; height: 24px; border-top: 1px solid var(--line); }
+.lane-row:nth-child(5n+1) { border-top-color: var(--edge); }
+.lane-row:hover     { background: var(--raised); }
+.lane-row .lane-name{ min-height: 24px; }
+.lane-row.active    .lane-name { color: var(--text); }
+.lane-row.problem   .lane-name { color: var(--text); font-weight: 600; }
+.lane-row.quiet     .lane-name { opacity: .8; }
+
+.lane-boxes         { flex: none; display: flex; }
+.lane-cell          { position: relative; flex: none; display: grid; place-items: center; width: 30px;
+                      height: 23px; padding: 0; }
+.lane-cell.is-current { background: var(--raised); }
+.lane-cell.is-dimmed{ opacity: .2; }
+.lane-cell.is-linked::before { content: ""; position: absolute; left: 14px; top: -3px; width: 2px;
+                      height: 6px; background: var(--edge); }
+.lane-box           { display: grid; place-items: center; width: 22px; height: 17px; border-radius: 4px;
+                      font: 600 12px/1 var(--mono); color: var(--page); }
+.lane-box.ok        { background: var(--ok); }
+.lane-box.changed   { background: var(--changed); }
+.lane-box.failed    { background: var(--failed); }
+.lane-box.interrupted { background: none; border: 2px solid var(--failed); color: var(--failed); }
+.lane-box.unreachable { color: var(--page); border-radius: 2px;
+                      background: linear-gradient(var(--unreachable) 0 0) top / 100% 7px no-repeat,
+                                  linear-gradient(var(--unreachable) 0 0) bottom / 100% 7px no-repeat; }
+.lane-box.ignored   { border: 2px solid var(--ignored); color: var(--ignored); }
+.lane-box.skipped   { border: 1px solid var(--line); color: var(--skipped); }
+.lane-box.pending   { color: var(--edge); }
+.lane-box.running   { background: var(--live); box-shadow: var(--halo); }
+.lane-cell.is-picked .lane-box { outline: 2px solid var(--text); outline-offset: 1px; }
+
+[data-map="wide"] .lane-name { flex: 0 0 180px; }
+[data-map="wide"] .lane-head { display: none; }
+[data-map="wide"] .lane-cell { width: 11px; }
+[data-map="wide"] .lane-cell.tenth { margin-left: 6px; }
+[data-map="wide"] .lane-cell.is-linked::before { left: 4px; }
+[data-map="wide"] .lane-box  { width: 8px; height: 16px; border-radius: 2px; font-size: 0; }
+[data-map="wide"] .lane-box.changed { height: 10px; }
+[data-map="wide"] .lane-box.unreachable { background-size: 100% 6px; }
+[data-map="wide"] .lane-box .ant { display: none; }
+[data-map="bars"] .lane-name { flex: 0 0 38%; }
+.range              { flex: none; font: 12px var(--mono); color: var(--muted); }
+.lane-count         { flex: none; width: 15ch; padding-left: 10px; text-align: right;
+                      font: 12px/23px var(--mono); color: var(--muted); }
+[data-map="slim"] .lane-count { display: none; }
+
+.lane-bar           { flex: 1; display: flex; gap: 2px; align-self: center; height: 12px; }
+.lane-bar > *       { flex: 0 1 0; min-width: 0; border-radius: 2px; background: currentColor; }
+.lane-bar .pending  { background: var(--line); }
+.lane-bar .changed  { height: 8px; align-self: end; }
+
+
+/* =============================================================================
+   Where the time went, in the one cradle
+   ============================================================================= */
+
+.cradle             { position: relative; padding: 14px 18px 16px 24px; }
+.cradle > i         { position: absolute; border: 0 solid var(--edge); pointer-events: none; }
+.cradle > .tl       { left: 0;  top: 0;    width: 46%; height: 34px; border-width: 6px 0 0 10px; border-top-left-radius: 28px; }
+.cradle > .tr       { right: 0; top: 0;    width: 22%; height: 22px; border-width: 3px 6px 0 0;  border-top-right-radius: 6px; }
+.cradle > .bl       { left: 0;  bottom: 0; width: 20%; height: 44px; border-width: 0 0 3px 10px; border-bottom-left-radius: 6px; }
+.cradle > .br       { right: 0; bottom: 0; width: 52%; height: 38px; border-width: 0 6px 10px 0; border-bottom-right-radius: 6px; }
+.time-drawing       { display: block; width: 100%; max-height: 120px; margin: 4px 0; }
+.time-line          { display: grid; grid-template-columns: 7ch 1fr; gap: 10px; width: 100%;
+                      min-height: 24px; align-items: center; font-size: 12px; }
+.time-line:hover    { background: var(--raised); }
+.time-line .mono    { text-align: right; }
+
+
+/* =============================================================================
+   Ants on this page
+   ============================================================================= */
+
+.lane-box .ant      { animation: walk .5s steps(2, jump-none) infinite alternate; }
+.now-line .ant      { animation: walk .5s steps(2, jump-none) infinite alternate; }
+.lane-row[data-carried]::before { content: ""; position: absolute; left: -13px; top: 4px; width: 14px;
+                      height: 14px; background: var(--brand);
+                      -webkit-mask: url("ant.svg") center / contain no-repeat;
+                      mask: url("ant.svg") center / contain no-repeat; }
+@media (prefers-reduced-motion: reduce) { .lane-box .ant, .now-line .ant { animation: none; } }
+
+
+/* =============================================================================
+   Phone: one-line strips that scroll sideways within themselves
+   ============================================================================= */
+
+@media (max-width: 899px) {
+  #status-filter, .log-bar { flex-wrap: nowrap; overflow-x: auto; flex: none; padding: 3px; }
+  .log-bar .label          { flex: none; order: 1; }
+  .log-bar .group > *      { min-height: 44px; }
+}

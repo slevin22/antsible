@@ -1,0 +1,212 @@
+/* =============================================================================
+   Shared settings. Colors are in tokens.css.
+   ============================================================================= */
+
+:root {
+  color-scheme : dark;
+  --gap        : 12px;
+  --halo       : 0 0 16px rgb(from var(--live) r g b / 40%);
+  --sans       : Inter, system-ui, sans-serif;
+  --mono       : ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme : light;
+  --halo       : none;
+}
+
+
+/* =============================================================================
+   Type and ground
+   ============================================================================= */
+
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url("fonts/Inter-Regular.ttf"); }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url("fonts/Inter-500.ttf"); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url("fonts/Inter-600.ttf"); }
+
+* { box-sizing: border-box; }
+
+body {
+  margin     : 0;
+  background : var(--page);
+  color      : var(--text);
+  font       : 14px/1.5 var(--sans);
+  font-variant-numeric : tabular-nums;
+}
+
+h1, h2, h3, p { margin: 0; }
+h1            { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
+h2            { font-size: 18px; line-height: 1.25; font-weight: 600; }
+a             { color: var(--live); text-underline-offset: 3px; }
+pre, code, .mono { font-family: var(--mono); font-size: 12px; }
+pre           { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--raised);
+                line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.label        { font-size: 12px; font-weight: 500; color: var(--muted); }
+.muted        { color: var(--muted); }
+.small        { font-size: 12px; }
+.cut          { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow         { flex: 1; min-width: 0; }
+[hidden]      { display: none !important; }
+
+.skip-link    { position: absolute; left: 12px; top: -60px; z-index: 20; padding: 8px 14px;
+                border-radius: 8px; background: var(--text); color: var(--page); }
+.skip-link:focus { top: 12px; }
+.has-unseen   { position: relative; }
+.unseen       { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.ok          { color: var(--ok); }
+.changed     { color: var(--changed); }
+.failed      { color: var(--failed); }
+.unreachable { color: var(--unreachable); }
+.skipped     { color: var(--skipped); }
+.ignored     { color: var(--ignored); }
+.running     { color: var(--live); }
+.interrupted { color: var(--failed); }
+.slow        { color: var(--brand); }
+.finished    { color: var(--ok); }
+.pending     { color: var(--edge); }
+
+
+/* =============================================================================
+   Shapes
+   ============================================================================= */
+
+.shape            { flex: none; align-self: center; overflow: visible; }
+.shape.solid path { fill: currentColor; }
+.shape.line  path { fill: none; stroke: currentColor; stroke-width: 2; }
+.fill             { fill: currentColor; }
+.stroke           { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.fill.brand       { color: var(--brand); }
+.fill.muted       { color: var(--muted); }
+.text             { color: var(--text); }
+.edge             { color: var(--edge); }
+.blend            { opacity: .75; }
+.faint            { opacity: .2; }
+
+
+/* =============================================================================
+   Controls
+   ============================================================================= */
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button         { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+button:disabled{ cursor: default; }
+:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+
+.field         { min-width: 0; height: 26px; padding: 0 9px; font-size: 12px; border: 1px solid var(--edge);
+                 border-radius: 8px; background: none; }
+select.field   { background: var(--panel); }
+
+.button        { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; font-size: 12px;
+                 border: 1px solid var(--edge); border-radius: 8px; color: var(--text);
+                 text-decoration: none; white-space: nowrap; }
+.button:hover  { background: var(--raised); }
+.button-primary{ display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+                 min-height: 26px; padding: 0 12px; font-size: 12px; border-radius: 6px 6px 14px 6px;
+                 background: var(--brand); color: var(--page); font-weight: 600;
+                 text-decoration: none; }
+
+.group                { display: flex; gap: 3px; }
+.group > *            { display: flex; align-items: center; min-height: 26px; padding: 0 9px; font-size: 12px;
+                        border-radius: 5px; background: var(--raised); white-space: nowrap; }
+.group > :first-child { border-radius: 10px 5px 5px 10px; }
+.group > :last-child  { border-radius: 5px 10px 10px 5px; }
+.group > :only-child  { border-radius: 10px; }
+.group > [aria-pressed="true"],
+.group > [aria-selected="true"] { background: var(--text); color: var(--page); font-weight: 500; }
+
+.chip          { display: inline-flex; align-items: center; gap: 4px; min-height: 24px;
+                 padding: 0 6px; border-radius: 6px; background: var(--raised); color: var(--muted);
+                 font-size: 12px; text-decoration: none; white-space: nowrap; }
+.chip b        { font-weight: 600; color: var(--text); }
+.chip[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: -2px; }
+
+#message       { position: fixed; right: 24px; bottom: 24px; z-index: 10; max-width: 420px;
+                 padding: 10px 14px; border-radius: 12px; border: 1px solid var(--failed);
+                 background: var(--raised); }
+
+
+/* =============================================================================
+   Scroll bars: a rounded bar with no track or arrows. Browsers that know the first form would
+   ignore it if they were also given the second, so each gets only one.
+   ============================================================================= */
+
+::-webkit-scrollbar             { width: 12px; height: 12px; background: transparent; }
+::-webkit-scrollbar-button      { display: none; }
+::-webkit-scrollbar-corner      { background: transparent; }
+::-webkit-scrollbar-track       { background: transparent; }
+::-webkit-scrollbar-thumb       { min-height: 32px; border: 3px solid transparent; border-radius: 6px;
+                                  background: var(--edge) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+
+/* A bar ends where its panel's corner begins to curve. Panels set these to their own corners. */
+::-webkit-scrollbar-track       { margin-block: var(--bar-start, 4px) var(--bar-end, 4px); }
+::-webkit-scrollbar-track:horizontal { margin-block: 0; margin-inline: 6px; }
+pre                             { --bar-start: 8px;  --bar-end: 8px; }
+.color-menu                     { --bar-start: 12px; --bar-end: 12px; }
+
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+}
+
+
+/* =============================================================================
+   Frame: slim bar and floating panels
+   ============================================================================= */
+
+.frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--gap); }
+.panel         { min-width: 0; border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 60px;
+                 padding: 8px 4px 20px; border-radius: 12px 12px 12px 32px;
+                 background: var(--raised); }
+.slim-bar > *  { display: flex; flex-direction: column; align-items: center; justify-content: center;
+                 gap: 0; width: 100%; height: 44px; border-radius: 8px; color: var(--muted);
+                 font-size: 12px; text-align: center; text-decoration: none; }
+.slim-bar > :hover           { color: var(--text); background: var(--panel); }
+.slim-bar > [aria-current]   { background: var(--text); color: var(--page); }
+.slim-bar .spring            { height: auto; flex: 1; pointer-events: none; }
+.slim-bar svg                { width: 17px; height: 17px; fill: none; stroke: currentColor;
+                               stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.color-menu    { position: absolute; left: 80px; bottom: 24px; z-index: 12; width: 290px; max-height: calc(100vh - 48px); overflow: auto;
+                 padding: 14px 16px; border-radius: 12px 12px 12px 4px;
+                 border: 1px solid var(--edge); background: var(--panel);
+                 display: grid; gap: 10px; }
+.color-menu .scheme { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px;
+                      margin-top: 3px; padding: 0 10px; border-radius: 8px;
+                      border: 1px solid var(--edge); background: var(--panel); color: var(--text); }
+.color-menu .scheme > :first-child { flex: 1; line-height: 1.2; }
+.color-menu .note   { display: block; font-size: 12px; color: var(--muted); }
+.color-menu .scheme[aria-pressed="true"] { outline: 2px solid var(--live); outline-offset: 2px; }
+.color-menu .shape.brand { color: var(--brand); }
+
+@media (max-width: 899px) {
+  :root        { --gap: 8px; }
+  .frame       { flex-direction: column-reverse; }
+  .slim-bar    { flex-direction: row; width: auto; min-height: 56px; padding: 4px; gap: 3px;
+                 border-radius: 12px 12px 12px 32px; }
+  .slim-bar > *{ height: 48px; border-radius: 6px; }
+  .slim-bar .spring { display: none; }
+  .color-menu  { left: 8px; right: 8px; bottom: 76px; width: auto; }
+  .field, .button, .button-primary, .chip, .group > * { min-height: 44px; font-size: 14px; }
+}
+
+
+/* =============================================================================
+   Ants and motion
+   ============================================================================= */
+
+.ant           { display: inline-block; flex: none; width: 16px; height: 16px;
+                 background: currentColor;
+                 -webkit-mask: url("ant.svg") center / contain no-repeat;
+                 mask: url("ant.svg") center / contain no-repeat; }
+.brand         { display: flex; gap: 8px; align-items: center; font-size: 18px; font-weight: 600;
+                 color: var(--brand); }
+.brand .ant    { width: 24px; height: 24px; }
+
+@keyframes walk  { from { transform: rotate(-9deg); } to { transform: translateX(1px) rotate(9deg); } }
+@keyframes flash { from { background-color: var(--raised); box-shadow: 0 0 0 2px var(--text); } }
+.walking .ant    { animation: walk .5s steps(2, jump-none) infinite alternate; }
+.flash           { animation: flash .45s ease-out; }
+@media (prefers-reduced-motion: reduce) { .walking .ant, .flash { animation: none; } }
