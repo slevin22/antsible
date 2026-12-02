@@ -15,6 +15,8 @@ from typing          import Any
 
 import pytest
 
+import ansible_log_viewer.server as server_module
+
 from ansible_log_viewer.events    import EventWriter
 from ansible_log_viewer.redaction import Redactor
 from ansible_log_viewer.runs      import RunStore
@@ -64,6 +66,17 @@ def test_page_is_served_with_a_content_security_policy(address: str) -> None:
         assert "default-src 'none'" in response.headers["Content-Security-Policy"]
 
 
+def test_the_icon_is_served_as_an_image(address: str) -> None:
+    with urllib.request.urlopen(f"{address}/ant.svg", timeout=5) as response:
+        assert response.headers["Content-Type"] == "image/svg+xml"
+
+
+def test_every_script_on_disk_is_served(address: str) -> None:
+    for script in (Path(server_module.__file__).parent / "web").glob("*.js"):
+        with urllib.request.urlopen(f"{address}/{script.name}", timeout=5) as response:
+            assert response.status == 200
+
+
 def test_only_changes_are_sent_after_the_first_request(address: str, writer: EventWriter) -> None:
     first = get(f"{address}/api/runs/run-1/state?since=0")
     writer.write("host_start", uuid="t", host="b")
@@ -77,6 +90,12 @@ def test_details_and_search_find_the_output(address: str) -> None:
     assert get(f"{address}/api/runs/run-1/cells/{cell_id}")["result"]["stdout"] == "Needle"
 
 
+@pytest.mark.parametrize("order", ["", "?order=playbook", "?order=arrival"])
+def test_the_log_is_available_in_each_order(address: str, order: str) -> None:
+    with urllib.request.urlopen(f"{address}/api/runs/run-1/log{order}", timeout=5) as response:
+        assert "ok: [a]" in response.read().decode()
+
+
 def test_a_run_whose_process_is_gone_is_interrupted(tmp_path: Path, address: str) -> None:
     path = tmp_path / "run-1" / "events.jsonl"
     lines = path.read_text().splitlines()
@@ -87,7 +106,7 @@ def test_a_run_whose_process_is_gone_is_interrupted(tmp_path: Path, address: str
 
 @pytest.mark.parametrize("path", [
     "/api/runs/../state", "/api/runs/..%2f..%2fetc/state", "/api/runs/none/log",
-    "/../cli.py", "/api/runs/run-1/cells/none", "/api",
+    "/../cli.py", "/api/runs/run-1/log?order=other", "/api/runs/run-1/cells/none", "/api",
 ])
 def test_anything_else_is_not_found(address: str, path: str) -> None:
     with pytest.raises(urllib.error.HTTPError) as error:

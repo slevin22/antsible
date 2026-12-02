@@ -1,9 +1,10 @@
-"""Write a run as plain text in playbook order, in Ansible's own output format."""
+"""Write a run as plain text in Ansible's own output format."""
 
 # =============================================================================
 # Imports
 # =============================================================================
 
+import itertools
 import json
 import os
 import tempfile
@@ -18,6 +19,12 @@ from ansible_log_viewer.model  import RUNNING, Cell, Play, RunModel, TaskGroup
 # =============================================================================
 # Constants
 # =============================================================================
+
+# Playbook order reads as a normal linear run would. Arrival order is what Ansible itself
+# prints: results as they finish, with a heading each time the task changes.
+PLAYBOOK_ORDER = "playbook"
+ARRIVAL_ORDER  = "arrival"
+LOG_ORDERS     = (PLAYBOOK_ORDER, ARRIVAL_ORDER)
 
 BANNER_WIDTH  = 79
 MINIMUM_STARS = 3
@@ -136,14 +143,32 @@ def include_lines(cells: list[Cell]) -> list[str]:
     return [f"included: {name} for {', '.join(names)}" for name, names in hosts.items()]
 
 
-def task_lines(play: Play, task: TaskGroup) -> list[str]:
-    """Return a task's heading and results."""
-    cells = play.ordered_cells(task)
+def task_lines(task: TaskGroup, cells: list[Cell]) -> list[str]:
+    """Return a task's heading and the given results."""
     kind  = "RUNNING HANDLER" if task.handler else "TASK"
     lines = [banner(f"{kind} [{task.name}]")]
     for cell in cells:
         lines += cell_lines(cell, task)
     return lines + include_lines(cells)
+
+
+def playbook_order_lines(play: Play) -> list[str]:
+    """Return a play's tasks in playbook order, each once, with hosts in inventory order."""
+    lines: list[str] = []
+    for task in play.ordered_tasks():
+        lines += task_lines(task, play.ordered_cells(task))
+    return lines
+
+
+def arrival_order_lines(play: Play) -> list[str]:
+    """Return a play's results in the order they finished, unfinished ones last."""
+    cells = [cell for task in play.tasks.values() for cell in task.cells.values()]
+    cells.sort(key=lambda cell: (cell.ended is None, cell.ended or cell.started))
+
+    lines: list[str] = []
+    for task_id, group in itertools.groupby(cells, key=lambda cell: cell.task_id):
+        lines += task_lines(play.tasks[task_id], list(group))
+    return lines
 
 
 def recap_lines(totals: dict[str, dict[str, int]]) -> list[str]:
@@ -156,13 +181,13 @@ def recap_lines(totals: dict[str, dict[str, int]]) -> list[str]:
     return lines
 
 
-def render(model: RunModel) -> str:
-    """Return the whole run as text in playbook order."""
+def render(model: RunModel, order: str = PLAYBOOK_ORDER) -> str:
+    """Return the whole run as text, with secrets already masked when it was recorded."""
+    play_lines = arrival_order_lines if order == ARRIVAL_ORDER else playbook_order_lines
     lines: list[str] = []
     for play in model.plays:
         lines.append(banner(f"PLAY [{play.name}]"))
-        for task in play.ordered_tasks():
-            lines += task_lines(play, task)
+        lines += play_lines(play)
         lines += play.notices
 
     if model.totals:

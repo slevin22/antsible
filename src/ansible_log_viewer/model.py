@@ -8,6 +8,8 @@ it, and any other front end can do the same.
 # Imports
 # =============================================================================
 
+import json
+
 from collections.abc import Iterator
 from dataclasses     import dataclass, field
 from typing          import Any
@@ -22,6 +24,10 @@ from ansible_log_viewer.ordering import TaskOrder
 RUNNING        = "running"
 MAX_SUMMARY    = 240
 SUMMARY_FIELDS = ("msg", "stderr", "stdout", "skip_reason", "reason")
+OUTPUT_FIELDS  = ("stdout", "msg", "stderr")
+FAILURE_FIELDS = ("stderr", "stdout", "msg")
+PROBLEMS       = frozenset({"failed", "ignored", "unreachable"})
+NOT_OUTPUT     = frozenset({"changed", "failed", "skipped", "censored", "results"})
 
 
 # =============================================================================
@@ -46,6 +52,8 @@ class Cell:
     included  : list[str]            = field(default_factory=list)
     delegated : str | None           = None
     verbose   : bool                 = False
+    latest    : str                  = ""
+    latest_at : float | None         = None
     version   : int                  = 0
 
 
@@ -99,6 +107,34 @@ def summarize(result: dict[str, Any]) -> str:
         if isinstance(text, str) and text.strip():
             return text.strip().splitlines()[0][:MAX_SUMMARY]
     return ""
+
+
+def last_line(value: Any) -> str:
+    """Return the last non-empty line of a value, shortened for display."""
+    text  = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1][:MAX_SUMMARY] if lines else ""
+
+
+def output_line(result: dict[str, Any], status: str, verbose: bool = False) -> str:
+    """Return the last line a result printed, or nothing when it printed nothing.
+
+    ``verbose`` marks results Ansible prints in full, such as ``debug`` with ``var``, whose
+    output sits under a name of its own.
+    """
+    if status == "skipped":
+        return ""
+    if "censored" in result:
+        return "(hidden by no_log)"
+
+    for name in FAILURE_FIELDS if status in PROBLEMS else OUTPUT_FIELDS:
+        if result.get(name):
+            return last_line(result[name])
+    if not verbose:
+        return ""
+    printed = {key: value for key, value in result.items()
+               if key not in NOT_OUTPUT and not key.startswith("_ansible_")}
+    return last_line(printed) if printed else ""
 
 
 # =============================================================================
@@ -187,6 +223,8 @@ class RunModel:
         cell.delegated = event.get("delegated")
         cell.verbose   = event.get("verbose", False)
         cell.result    = event.get("result") or {"msg": event.get("withheld", "")}
+        if not cell.items:
+            self._note_output(cell, cell.result, cell.status, event["t"])
         self._touch(cell)
         del self._open[(cell.host, cell.uuid)]
 
@@ -194,11 +232,13 @@ class RunModel:
         cell = self._cell_for(event)
         if cell is None:
             return
+        result = event.get("result") or {"msg": event.get("withheld", "")}
         cell.items.append({
             "label" : event.get("label"),
             "status": event["status"],
-            "result": event.get("result") or {"msg": event.get("withheld", "")},
+            "result": result,
         })
+        self._note_output(cell, result, event["status"], event["t"])
         self._touch(cell)
 
     def _on_retry(self, event: dict[str, Any]) -> None:
@@ -221,6 +261,13 @@ class RunModel:
             self._touch(cell)
 
     # -- grouping -------------------------------------------------------------
+
+    @staticmethod
+    def _note_output(cell: Cell, result: dict[str, Any], status: str, time: float) -> None:
+        line = output_line(result, status, cell.verbose)
+        if line:
+            cell.latest    = line
+            cell.latest_at = time
 
     def _touch(self, cell: Cell) -> None:
         cell.version = self.version

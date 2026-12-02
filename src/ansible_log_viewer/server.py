@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.log_writer import render
+from ansible_log_viewer.log_writer import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.runs       import Run, RunStore
 from ansible_log_viewer.views      import detail_view, search_view, state_view
 
@@ -24,16 +24,22 @@ from ansible_log_viewer.views      import detail_view, search_view, state_view
 
 WEB_DIR = Path(__file__).parent / "web"
 
+SCRIPTS = ("app.js", "detail.js", "dom.js", "latest.js", "log.js", "logic.js", "motion.js",
+           "panels.js", "rows.js", "solo.js", "state.js", "tasks.js")
+
 STATIC_FILES = {
     "/"         : ("index.html", "text/html; charset=utf-8"),
-    "/app.js"   : ("app.js",     "text/javascript; charset=utf-8"),
+    "/log.html" : ("log.html",   "text/html; charset=utf-8"),
     "/style.css": ("style.css",  "text/css; charset=utf-8"),
+    "/ant.svg"  : ("ant.svg",    "image/svg+xml"),
+    **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in SCRIPTS},
 }
 
 # Task output is untrusted text. Only the page's own files may run or be loaded.
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-                               "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+                               "img-src 'self'; connect-src 'self'; base-uri 'none'; "
+                               "frame-ancestors 'none'",
     "X-Content-Type-Options" : "nosniff",
     "Referrer-Policy"        : "no-referrer",
     "Cache-Control"          : "no-store",
@@ -90,7 +96,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             case ["api", "runs", run_id, "search"]:
                 self._send_search(run_id, query.get("q", ""))
             case ["api", "runs", run_id, "log"]:
-                self._send_log(run_id)
+                self._send_log(run_id, query.get("order", PLAYBOOK_ORDER))
             case _:
                 raise NotFound
 
@@ -124,11 +130,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
             matches = search_view(run.model, text)
         self._send_json(matches)
 
-    def _send_log(self, run_id: str) -> None:
+    def _send_log(self, run_id: str, order: str) -> None:
+        if order not in LOG_ORDERS:
+            raise NotFound
         run = self._run(run_id)
         with run.lock:
             run.refresh()
-            text = render(run.model)
+            text = render(run.model, order)
         self._send(HTTPStatus.OK, text.encode("utf-8", "replace"), "text/plain; charset=utf-8")
 
     # -- responses ------------------------------------------------------------

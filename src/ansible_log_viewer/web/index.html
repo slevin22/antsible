@@ -3,32 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ansible Log Viewer</title>
+  <title>Antsible</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <div class="bar">
+      <h1 id="brand"><span class="ant" aria-hidden="true"></span>Antsible</h1>
       <select id="run-picker" aria-label="Run"></select>
       <span id="run-state" class="badge"></span>
       <span id="run-time"></span>
       <span class="grow"></span>
-      <a id="log-link" class="button" download>Ordered log</a>
+      <a id="log-link" class="button" target="_blank" rel="noopener">Log</a>
     </div>
     <div class="bar">
-      <div class="tabs" role="tablist">
-        <button id="tab-tasks" role="tab" data-view="tasks">Tasks</button>
-        <button id="tab-grid"  role="tab" data-view="grid">Grid</button>
-      </div>
-      <div id="status-filter" class="chips" aria-label="Filter by status"></div>
       <input id="host-filter" type="search" placeholder="Filter hosts"  aria-label="Filter hosts">
       <input id="search"      type="search" placeholder="Search output" aria-label="Search output">
+      <div id="status-filter" class="chips" aria-label="Filter by status"></div>
+      <div class="chips" role="group" aria-label="View">
+        <button data-view="tasks">Tasks</button>
+        <button data-view="latest">Latest output</button>
+      </div>
+      <button id="toggle-all">Expand all</button>
       <label><input id="follow" type="checkbox" checked> Follow</label>
+      <label><input id="show-skipped" type="checkbox"> <span id="skipped-label">Show skipped</span></label>
     </div>
   </header>
 
+  <div id="panels">
+    <section class="panel" aria-labelledby="now-title">
+      <h2 id="now-title">Now</h2>
+      <div id="now" class="panel-list"></div>
+    </section>
+    <section class="panel" aria-labelledby="attention-title">
+      <h2 id="attention-title">Needs attention</h2>
+      <div id="attention" class="panel-list"></div>
+    </section>
+  </div>
+
   <div id="layout">
-    <main id="main" tabindex="-1"></main>
+    <div id="list">
+      <main id="main" tabindex="-1"></main>
+      <button id="new-below" hidden></button>
+    </div>
     <aside id="detail" hidden aria-label="Result details"></aside>
   </div>
 

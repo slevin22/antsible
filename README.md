@@ -1,4 +1,4 @@
-# Ansible Log Viewer
+# Antsible
 
 Watch `ansible-playbook` runs in a web page. Results are grouped under their task even in
 free mode, and each run ends with a log in playbook order. Works with plain ansible-core.
@@ -38,6 +38,21 @@ and has no login; use `--host 127.0.0.1` to keep it local, `--port` to change th
 For a run that was killed outright, rebuild its log with
 `python3 -m ansible_log_viewer log <run>`.
 
+## Reading the page
+
+- **Now** shows what each host is doing. Above 12 hosts, hosts on the same task share a line.
+- **Needs attention** collects failures, unreachable hosts, and tasks much slower than on
+  other hosts. Failures a host carried on from are dimmed.
+- Each task is one line with a fixed place per host, or a bar when there is no room. Click a
+  task for its rows, a place for its details, or a host name for that host alone.
+- **Latest output** shows the last line each host printed. Ansible reports output when a task
+  or loop item finishes, so it does not change in the middle of one.
+- **Follow** keeps the view at the bottom during a run. Scrolling up or opening a task turns
+  it off.
+- **Log** opens the run as text with a download button. *Order* switches between playbook
+  order and as it happened, which is how Ansible prints free mode.
+- **Expand all** opens every task in view. **Show skipped** brings back skipped rows and tasks every host skipped.
+
 ## Secrets
 
 Data is masked before it is written, so files, page, search, and log never hold the
@@ -72,7 +87,9 @@ capture_debug         = True
 | `events.py`, `runs.py` | Event files and the folder of runs |
 | `model.py`, `ordering.py` | Events to grouped tasks in playbook order |
 | `log_writer.py` | Ordered text log |
-| `views.py`, `server.py`, `web/` | Web page |
+| `views.py`, `server.py`   | Web server and its data |
+| `web/logic.js`            | What a run's state means (tested) |
+| `web/*.js`                | Drawing the page |
 
 `model.py` knows nothing about the web, so a terminal front end can read it directly.
 
@@ -82,6 +99,7 @@ capture_debug         = True
 podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
 podman run --rm --init -v "$PWD":/work:ro,z alv-test:2.21 pytest -q -p no:cacheprovider
 podman run --rm -v "$PWD":/work:ro,z alv-test:2.21 sh -c 'ruff check --no-cache . && mypy --cache-dir=/tmp/m'
+node --test tests/web/logic.test.mjs
 ```
 
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain

@@ -15,8 +15,9 @@ import pytest
 
 from conftest import PlaybookRun, prepare, settings
 
-from ansible_log_viewer.events import EventReader
-from ansible_log_viewer.model  import RunModel
+from ansible_log_viewer.events    import EventReader
+from ansible_log_viewer.model     import RunModel
+from ansible_log_viewer.redaction import MASK
 
 
 # =============================================================================
@@ -35,6 +36,9 @@ EXPECTED_ORDER = [
     "Recover",
     "Ignored failure",
     "Print everything secret",
+    "Secrets demo, open me to see what is masked",
+    "Skipped on every host",
+    "Skipped on some hosts",
     "Hidden by no_log",
     "Hidden loop by no_log",
     "Read a private key",
@@ -46,7 +50,8 @@ EXPECTED_ORDER = [
 
 CANARIES = ["canary-vault-file-value", "canary-vault-inline-value", "canary-no-log-value",
             "canary-environment-token", "canarykeyline0001", "hunter22",
-            "Y2FuYXJ5LXZhdWx0LWZpbGUtdmFsdWU"]
+            "Y2FuYXJ5LXZhdWx0LWZpbGUtdmFsdWU", "canary-under-secret-name",
+            "canary-bearer-value", "canary-url-value", "canary-flag-value"]
 
 
 # =============================================================================
@@ -98,6 +103,26 @@ def test_no_secret_reaches_disk(playbook_run: PlaybookRun) -> None:
         text  = path.read_text(encoding="utf-8")
         found = [secret for secret in CANARIES if secret in text]
         assert not found, f"{path.name}: {found}"
+
+
+def test_the_secrets_demo_masks_values_but_keeps_their_surroundings(
+    playbook_run: PlaybookRun,
+) -> None:
+    task = next(task for task in model_of(playbook_run).tasks()
+                if task.name.startswith("Secrets demo"))
+    shown = task.cells["web1"].result["msg"]
+    assert shown == {
+        "ordinary_value"         : "this value stays readable",
+        "from_vault_file"        : MASK,
+        "from_inline_vault"      : MASK,
+        "vault_value_in_base64"  : MASK,
+        "known_value_inside_text": f"logging in with {MASK} now",
+        "api_key"                : MASK,
+        "bearer_header"          : shown["bearer_header"],
+        "link"                   : f"https://me:{MASK}@example.test/path",
+        "command_line"           : f"tool --password {MASK} --verbose",
+    }
+    assert shown["bearer_header"].startswith("Authorization: ")
 
 
 def test_masking_leaves_ordinary_output_alone(playbook_run: PlaybookRun) -> None:

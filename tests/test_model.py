@@ -6,8 +6,10 @@
 
 from typing import Any
 
-from ansible_log_viewer.log_writer import render
-from ansible_log_viewer.model      import RunModel
+import pytest
+
+from ansible_log_viewer.log_writer import ARRIVAL_ORDER, render
+from ansible_log_viewer.model      import RunModel, output_line
 
 
 # =============================================================================
@@ -97,6 +99,40 @@ def test_log_lists_hosts_in_inventory_order() -> None:
     script.run("a", ("one", 1))
     text = render(script.model)
     assert text.index("ok: [a]") < text.index("ok: [b]")
+
+
+def test_arrival_order_repeats_headings_as_hosts_finish() -> None:
+    script = Script("a", "b")
+    script.run("b", ("one", 1), ("two", 2))
+    script.run("a", ("one", 1))
+    lines = [line.rstrip(" *") for line in render(script.model, ARRIVAL_ORDER).splitlines() if line]
+    assert lines[1:7] == ["TASK [one]", "ok: [b]", "TASK [two]", "ok: [b]", "TASK [one]", "ok: [a]"]
+
+
+@pytest.mark.parametrize(("result", "status", "verbose", "expected"), [
+    ({"stdout": "one\ntwo\n\n", "msg": "x"},              "changed", False, "two"),
+    ({"stdout": "o", "stderr": "bad\nworse", "msg": "x"},  "failed",  False, "worse"),
+    ({"msg": ["a", "b"]},                                   "ok",      True,  '["a", "b"]'),
+    ({"changed": False, "my_var": 5},                       "ok",      True,  '{"my_var": 5}'),
+    ({"changed": True},                                     "changed", False, ""),
+    ({"msg": "why"},                                        "skipped", False, ""),
+    ({"censored": "long text"},                             "ok",      False, "(hidden by no_log)"),
+])
+def test_output_line_is_the_last_thing_printed(
+    result: dict[str, Any], status: str, verbose: bool, expected: str,
+) -> None:
+    assert output_line(result, status, verbose) == expected
+
+
+def test_a_loop_shows_its_newest_item_while_it_runs() -> None:
+    script = Script("a")
+    uuid   = script.start("a", "loop", 1)
+    script.send("item_result", uuid=uuid, host="a", status="ok", label="x", result={"stdout": "x"})
+    (cell,) = script.model.cells.values()
+    assert (cell.status, cell.latest) == ("running", "x")
+    script.send("host_result", uuid=uuid, host="a", status="ok",
+                result={"msg": "All items completed"})
+    assert cell.latest == "x"
 
 
 def test_unfinished_work_is_marked_in_the_log() -> None:

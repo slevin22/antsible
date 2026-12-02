@@ -43,6 +43,29 @@
       ansible.builtin.command:
         argv: [echo, "{{ vaulted_word }}", "{{ inline_word }}", "{{ short_password }}", "{{ vaulted_word | b64encode }}"]
 
+    - name: Secrets demo, open me to see what is masked
+      ansible.builtin.debug:
+        msg:
+          ordinary_value: this value stays readable
+          from_vault_file: "{{ vaulted_word }}"
+          from_inline_vault: "{{ inline_word }}"
+          vault_value_in_base64: "{{ vaulted_word | b64encode }}"
+          known_value_inside_text: "logging in with {{ short_password }} now"
+          api_key: canary-under-secret-name
+          bearer_header: "Authorization: Bearer canary-bearer-value"
+          link: "https://me:canary-url-value@example.test/path"
+          command_line: "tool --password canary-flag-value --verbose"
+
+    - name: Skipped on every host
+      ansible.builtin.debug:
+        msg: never printed
+      when: false
+
+    - name: Skipped on some hosts
+      ansible.builtin.debug:
+        msg: only on the first two
+      when: inventory_hostname in ['web1', 'web2']
+
     - name: Hidden by no_log
       ansible.builtin.command: echo canary-no-log-value
       no_log: true

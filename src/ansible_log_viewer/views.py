@@ -51,7 +51,9 @@ def cell_view(cell: Cell) -> dict[str, Any]:
         "ended"  : cell.ended,
         "items"  : len(cell.items),
         "retries": len(cell.retries),
-        "summary": summarize(cell.result),
+        "summary" : summarize(cell.result),
+        "latest"  : cell.latest,
+        "latestAt": cell.latest_at,
     }
 
 
