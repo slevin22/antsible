@@ -68,10 +68,12 @@ For a run that was killed outright, rebuild its log with
   other hosts. Failures a host carried on from are dimmed.
 - **Colors** (in the bar at the left) has 21 schemes, each dark and light. The choice is kept
   in that browser.
+- Most areas fold away (the arrows, **Filters**, **Hide**); the headline and log stay. The choice is
+  kept in that browser. Results open beside the log, and a finished run opens at its first failure.
 - **Latest output** shows the last line each host printed. Ansible reports output when a task
   or loop item finishes, so it does not change in the middle of one.
-- **Follow** keeps the view at the bottom during a run. Scrolling up or opening a task turns
-  it off.
+- **Follow** keeps the view at the bottom at all times. Scrolling up or opening a task turns it
+  off, as does opening a finished run at its failure.
 - **Log** opens the run as text with a download button. *Order* switches between playbook
   order and as it happened, which is how Ansible prints free mode.
 - **Skipped** brings back skipped rows and tasks every host skipped.
@@ -116,7 +118,7 @@ capture_debug         = True
 | `web/logic.js`, `presets.js` | What a run's state means; filled-in settings (tested) |
 | `web/shapes.js`           | Drawings made from data |
 | `web/tokens.css`          | Every color, for each scheme |
-| `web/fonts/`              | Inter, with its license |
+| `web/fonts/`              | Inter and JetBrains Mono (Latin subsets, no ligatures), with their license |
 | `web/*.js`                | Drawing the page |
 
 `model.py` knows nothing about the web, so a terminal front end can read it directly.

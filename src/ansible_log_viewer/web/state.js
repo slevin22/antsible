@@ -29,6 +29,7 @@ export const state = {
   selected : null,
   soloHost : null,
   tab      : "log",
+  result   : false,
 };
 
 
@@ -124,7 +125,7 @@ export function skippedTaskCount() {
 export function resetRun(runId) {
   const { plays, tasks, cells, cellsByTask, cellsByHost, shut } = state;
   for (const collection of [plays, tasks, cells, cellsByTask, cellsByHost, shut]) collection.clear();
-  Object.assign(state, { runId, run: {}, version: 0, selected: null, soloHost: null });
+  Object.assign(state, { runId, run: {}, version: 0, selected: null, soloHost: null, result: false });
   Object.assign(state.filters, { matches: null, text: "" });
   resetLog(state.log.order);
 }

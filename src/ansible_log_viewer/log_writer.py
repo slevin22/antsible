@@ -14,7 +14,7 @@ from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer.events import LOG_FILE, PRIVATE_FILE, EventReader
-from ansible_log_viewer.model  import RUNNING, Cell, Play, RunModel, TaskGroup
+from ansible_log_viewer.model  import RUNNING, Cell, Play, RunModel, TaskGroup, output_line
 
 
 # =============================================================================
@@ -48,12 +48,17 @@ INCLUDE_ACTIONS = frozenset({"include_tasks", "include_role", "import_tasks", "i
 
 @dataclass(frozen=True)
 class LogLine:
-    """One line of the log, and the result it came from when there is one."""
+    """One line of the log, and the result it came from when there is one.
+
+    ``output`` is what the result printed, for showing beside a line that leaves it out. It is
+    not part of the log's text.
+    """
 
     text  : str
     kind  : str        = "line"
     cell  : str | None = None
     status: str | None = None
+    output: str        = ""
 
 
 @dataclass(frozen=True)
@@ -111,6 +116,11 @@ def diff_text(result: dict[str, Any]) -> list[str]:
 # Results
 # =============================================================================
 
+def with_output(text: str, status: str, output: str) -> LogLine:
+    """Return a line for a result, with its output when the line does not already show it."""
+    return LogLine(text, status=status, output="" if " => {" in text else output)
+
+
 def item_lines(cell: Cell, label: str) -> list[LogLine]:
     """Return the lines for each loop iteration."""
     lines = []
@@ -123,7 +133,7 @@ def item_lines(cell: Cell, label: str) -> list[LogLine]:
             text = f"skipping: {label} => {suffix}"
         else:
             text = f"{item['status']}: {label} => {suffix}"
-        lines.append(LogLine(text, status=item["status"]))
+        lines.append(with_output(text, item["status"], output_line(item["result"], item["status"])))
     return lines
 
 
@@ -156,7 +166,7 @@ def cell_lines(cell: Cell, task: TaskGroup) -> list[LogLine]:
 
     is_include = task.action.rpartition(".")[2] in INCLUDE_ACTIONS
     if not (is_include and cell.status == "ok"):
-        lines += [LogLine(text, status=cell.status) for text in outcome_text(cell, label)]
+        lines += [with_output(text, cell.status, cell.latest) for text in outcome_text(cell, label)]
     return [replace(line, cell=cell.id) for line in lines]
 
 

@@ -67,11 +67,12 @@ def cell_view(cell: Cell) -> dict[str, Any]:
 
 
 def group_view(group: LogGroup) -> dict[str, Any]:
-    """Return one log group; a line is [text, kind, cell, status] to keep it small."""
+    """Return one log group; a line is [text, kind, cell, status, output] to keep it
+    small."""
     return {
         "id"   : group.id,
         "task" : group.task,
-        "lines": [[line.text[:MAX_LINE], line.kind, line.cell, line.status]
+        "lines": [[line.text[:MAX_LINE], line.kind, line.cell, line.status, line.output]
                   for line in group.lines if line.kind != "blank"],
     }
 

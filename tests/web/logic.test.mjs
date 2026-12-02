@@ -7,7 +7,8 @@ import test   from "node:test";
 
 import { attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
          hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
-         longestTasks, mapKind, markers, ringParts, shortNames, shownStatus } from "../../src/ansible_log_viewer/web/logic.js";
+         longestTasks, mapKind, markers, ringParts, shortHosts, shownStatus, splitHeading,
+         splitLine } from "../../src/ansible_log_viewer/web/logic.js";
 
 
 // =============================================================================
@@ -133,12 +134,30 @@ test("the map is slim for few hosts, wide for many, and bars beyond that", () =>
   assert.equal(mapKind(200, 1000, sizes), "bars");
 });
 
-test("short names keep what differs, or fall back to numbers", () => {
-  assert.deepEqual(shortNames(["web1", "web2"]),       ["1", "2"]);
-  assert.deepEqual(shortNames(["node09", "node10"]),   ["09", "10"]);
-  assert.deepEqual(shortNames(["database", "proxy"]),  ["1", "2"]);
-  assert.deepEqual(shortNames(["web", "web2"]),        ["1", "2"]);
-  assert.deepEqual(shortNames(["only"]),               ["1"]);
+test("short host names drop only the domain every host shares", () => {
+  const short = (hosts) => [...shortHosts(hosts).values()];
+  assert.deepEqual(short(["a.x.com", "b.x.com"]),       ["a", "b"]);
+  assert.deepEqual(short(["a.x.com", "a.y.com"]),       ["a.x", "a.y"]);
+  assert.deepEqual(short(["web1", "web2"]),             ["web1", "web2"]);
+  assert.deepEqual(short(["only.x.com"]),               ["only.x.com"]);
+  assert.deepEqual(short(["10.0.0.1", "10.0.0.2"]),     ["10.0.0.1", "10.0.0.2"]);
+});
+
+test("a line splits around its host and joins back unchanged", () => {
+  for (const [text, host] of [["ok: [web1]", "[web1]"], ["fatal: [a -> b]: FAILED! => {\"x\": [1]}", "[a -> b]"],
+                              ["FAILED - RETRYING: [w]: Task [x] (2 left).", "[w]"], ["...ignoring", ""],
+                              ["{\"list\": [1]}", ""]]) {
+    const parts = splitLine(text);
+    assert.equal(parts.host, host);
+    assert.equal(parts.lead + parts.host + parts.rest, text);
+  }
+});
+
+test("headings split into kind and name", () => {
+  assert.deepEqual(splitHeading("TASK [web : Copy [x]]"),          { kind: "",        name: "web : Copy [x]" });
+  assert.deepEqual(splitHeading("RUNNING HANDLER [Restart]"),      { kind: "Handler", name: "Restart" });
+  assert.deepEqual(splitHeading("PLAY [Free run]"),                { kind: "Play",    name: "Free run" });
+  assert.deepEqual(splitHeading("PLAY RECAP"),                     { kind: "",        name: "PLAY RECAP" });
 });
 
 test("progress counts the tasks seen so far", () => {

@@ -54,7 +54,7 @@
     <section id="https">
       <h2>HTTPS</h2>
       <p><strong>Built in:</strong> set the certificate and key files, then restart Antsible.</p>
-      <p><strong>Behind a reverse proxy:</strong> list the proxy's address under <em>Trusted reverse proxies</em>.
+      <p><strong>Behind a reverse proxy:</strong> list the proxy’s address under <em>Trusted reverse proxies</em>.
         It must keep the original <code>Host</code> header, set <code>X-Forwarded-Proto</code>, and append to
         <code>X-Forwarded-For</code>. With nginx:</p>
       <pre>proxy_pass http://127.0.0.1:8765;
@@ -70,7 +70,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
         with this redirect address:</p>
       <pre>https://antsible.example.com/auth/oidc/callback</pre>
       <p>Menu names change between provider versions. The issuer must match the <code>issuer</code> value on
-        the provider's <code>/.well-known/openid-configuration</code> page exactly, including any final slash.</p>
+        the provider’s <code>/.well-known/openid-configuration</code> page exactly, including any final slash.</p>
     </section>
 
     <section id="authentik">
@@ -96,7 +96,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
         <li>In your realm, Clients → Create client, type OpenID Connect. Turn on <em>Client authentication</em>
           and the standard flow, and add the redirect address.</li>
         <li>Copy the secret from the Credentials tab.</li>
-        <li>For group rules, add a <em>Group Membership</em> mapper to the client's dedicated scope: claim name
+        <li>For group rules, add a <em>Group Membership</em> mapper to the client’s dedicated scope: claim name
           <code>groups</code>, full group path off, added to the ID token.</li>
       </ol>
       <table>
@@ -133,7 +133,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
         <li>Token configuration → Add groups claim → groups assigned to the application.</li>
       </ol>
       <table>
-        <tr><td>Issuer</td><td><code>https://login.microsoftonline.com/TENANT-ID/v2.0</code> (your tenant's ID, not "common")</td></tr>
+        <tr><td>Issuer</td><td><code>https://login.microsoftonline.com/TENANT-ID/v2.0</code> (your tenant’s ID, not "common")</td></tr>
         <tr><td>Username / groups claim</td><td><code>preferred_username</code> / <code>groups</code></td></tr>
       </table>
       <p>Groups arrive as object IDs, so write <code>oidc:@</code> followed by the ID. People in very many
@@ -155,7 +155,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
     <section id="okta">
       <h2>Okta</h2>
       <p>Create an OIDC <em>Web Application</em> with the redirect address, and assign people to it. For group
-        rules, add a groups claim filter on the application's Sign On tab and add <code>groups</code> to the scopes.</p>
+        rules, add a groups claim filter on the application’s Sign On tab and add <code>groups</code> to the scopes.</p>
       <table>
         <tr><td>Issuer</td><td><code>https://ORG.okta.com</code></td></tr>
         <tr><td>Username / groups claim</td><td><code>preferred_username</code> / <code>groups</code></td></tr>
@@ -167,9 +167,9 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
       <ol>
         <li>Install <code>python3-ldap</code> on the Antsible server.</li>
         <li>In Settings, under LDAP, open <em>Set up for Active Directory</em>. Enter the domain, a domain
-          controller's full name, and a search account. An ordinary domain user with no special rights will do.</li>
-        <li>Press <em>Fill in</em>, enter the search account's password, then Save and <em>Test saved connection</em>.</li>
-        <li>If the certificate is refused, export your domain's root certificate as PEM (Base-64) to the server
+          controller’s full name, and a search account. An ordinary domain user with no special rights will do.</li>
+        <li>Press <em>Fill in</em>, enter the search account’s password, then Save and <em>Test saved connection</em>.</li>
+        <li>If the certificate is refused, export your domain’s root certificate as PEM (Base-64) to the server
           and set it as the CA file. The controller must accept LDAPS, on port 636.</li>
         <li>Under Access, add rules such as <code>ldap:sam</code> or <code>ldap:@Antsible Admins</code>.</li>
       </ol>
@@ -197,7 +197,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
 
     <section id="pam">
       <h2>PAM</h2>
-      <p>Uses the server's own accounts. Antsible does not need to be root, and should not be: then
+      <p>Uses the server’s own accounts. Antsible does not need to be root, and should not be: then
         <code>pam_unix</code> can check only the account Antsible runs as. Accounts from SSSD (FreeIPA, Active
         Directory) do not have that limit. To choose the rules yourself, create <code>/etc/pam.d/antsible</code>
         and set the service to <code>antsible</code>. Accounts that need a one-time code cannot sign in this way;
@@ -207,7 +207,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
     <section id="trouble">
       <h2>Problems</h2>
       <ul>
-        <li><strong>Sign-in failed:</strong> the reason is in the server's output, not on the page.</li>
+        <li><strong>Sign-in failed:</strong> the reason is in the server’s output, not on the page.</li>
         <li><strong>The provider calls itself something else:</strong> copy that text into the issuer setting.</li>
         <li><strong>Cross-site request refused:</strong> the proxy is not passing the original <code>Host</code>
           or <code>X-Forwarded-Proto</code>.</li>

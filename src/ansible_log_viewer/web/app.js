@@ -9,8 +9,9 @@ import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
 import { STATUSES, countStatuses }            from "./logic.js";
 import { countHits, describeLog, emptyText, readLog, renderLog } from "./logpane.js";
-import { notePlaces, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
+import { notePlaces, onResize, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
 import { drawNavbar, linkRun }                from "./navbar.js";
+import { applyFolding, toggleArea }            from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
 import { goToLogin, readSession }             from "./session.js";
 import { statusShape }                        from "./shapes.js";
@@ -27,25 +28,22 @@ const POLL_IDLE_MS    = 5000;
 const SEARCH_DELAY_MS = 250;
 const GLIDE_MS        = 900;
 const READING_LINE    = 0.3;
-const SUMMARY_WIDTH   = 320;
-const TABS            = ["log", "result", "latest"];
+const SUMMARY_WIDTH   = 312;
+const TABS            = ["log", "latest"];
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
 const page = Object.fromEntries(
-  ["brand", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
-   "attention", "attention-count", "totals", "ring-block", "search", "host-filter", "follow",
+  ["brand", "strip-headline", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
+   "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
    "time-content", "message"].map((id) => [id, document.getElementById(id)]));
 
-const unseen    = new Set();
-let runListKey  = "";
-let follow      = true;
-let liveRefresh = 800;
-
-// Whether the run was going at the last update. Finished runs open at the top, but a run that
-// finishes while being followed is still followed to its last line.
-let wasLive = false;
+const unseen        = new Set();
+let runListKey      = "";
+let follow          = true;
+let followByDefault = true;
+let liveRefresh     = 800;
 
 // While a jump is gliding to its target, redrawing must not put the old place back.
 let glidingUntil = 0;
@@ -77,7 +75,12 @@ function setFollow(value) {
 }
 
 function isFollowing() {
-  return follow && (wasLive || state.run.outcome === "running");
+  return follow;
+}
+
+// Following means being at the end, always, whatever changed and whenever it did.
+function holdEnd() {
+  if (follow && !scroller().hidden) scrollToEnd(scroller());
 }
 
 function scroller() {
@@ -128,12 +131,12 @@ function updateNewBelow() {
   setText(page["new-below"], `${unseen.size} new task${unseen.size === 1 ? "" : "s"} below ↓`);
 }
 
-function bringIntoView(node) {
+function bringIntoView(node, behavior = scrollBehavior()) {
   if (!node) return;
   const view   = page.log.getBoundingClientRect();
   const target = page.log.scrollTop + node.getBoundingClientRect().top - view.top - view.height * READING_LINE;
   glidingUntil = Date.now() + GLIDE_MS;
-  page.log.scrollTo({ top: target, behavior: scrollBehavior() });
+  page.log.scrollTo({ top: target, behavior });
 }
 
 
@@ -165,7 +168,8 @@ function renderTabs() {
     button.setAttribute("aria-pressed", String(button.dataset.order === state.log.order));
   }
   for (const tab of TABS) page[tab].hidden = tab !== state.tab;
-  page["log-bar"].hidden   = state.tab === "result";
+  page.result.hidden         = !state.result;
+  document.body.dataset.result = String(state.result);
   page["all-hosts"].hidden = !state.soloHost;
 }
 
@@ -195,13 +199,10 @@ function render() {
   if (state.tab === "latest") redraw(page.latest, () => renderLatest(page.latest), isFollowing());
   if (state.tab === "log")    renderLogPane();
   updateNewBelow();
+  holdEnd();
 }
 
 async function renderResult() {
-  if (state.selected === null) {
-    page.result.replaceChildren(element("p", "empty", "Choose a box in the map or a line in the log."));
-    return;
-  }
   const cellId = state.selected;
   const detail = await fetchJson(runPath(`cells/${encodeURIComponent(cellId)}`));
   if (state.selected !== cellId) return;
@@ -243,8 +244,7 @@ function openRun(runId) {
   page.lanes.replaceChildren();
   page.search.value  = "";
   page.log.scrollTop = 0;
-  wasLive            = false;
-  if (state.tab === "result") state.tab = "log";
+  setFollow(followByDefault);
   location.hash      = runId;
   updateLinks();
 }
@@ -262,12 +262,12 @@ async function refreshRun() {
   if (runId !== state.runId) return;
 
   if (before !== 0) for (const task of update.tasks) unseen.add(task.id);
-  wasLive = state.run.outcome === "running";
   applyUpdate(update);
   if (state.log.version !== state.version) await refreshLog();
   if (update.version !== before && state.filters.text) await runSearch();
   render();
-  if (state.tab === "result" && update.cells.some((cell) => cell.id === state.selected)) await renderResult();
+  if (before === 0 && state.run.outcome !== "running") showProblem();
+  if (state.result && update.cells.some((cell) => cell.id === state.selected)) await renderResult();
 }
 
 async function refreshRunList() {
@@ -322,32 +322,58 @@ function showPane(pane) {
   }
 }
 
-async function showTab(tab) {
+function showTab(tab) {
   state.tab = tab;
   showPane("log");
   render();
-  if (tab === "result") await renderResult();
 }
 
-// Show a result's lines in the log, or its details when those are already open.
-async function showCell(cellId, tab) {
+// A finished run opens at what went wrong, rather than at its first line.
+function showProblem() {
+  const cell = state.cells.get(page["main-button"].hidden ? null : page["main-button"].dataset.goto);
+  if (!cell || state.tab !== "log") return;
+  setFollow(false);
+  state.selected = cell.id;
+  render();
+  bringIntoView(lineNode(cell.id), "auto");
+}
+
+function lineNode(cellId) {
+  return page.log.querySelector(`[data-line="${CSS.escape(cellId)}"]`);
+}
+
+function isInView(node) {
+  const view = page.log.getBoundingClientRect();
+  const line = node.getBoundingClientRect();
+  return line.top >= view.top && line.bottom <= view.bottom;
+}
+
+function closeResult() {
+  state.result = false;
+  render();
+}
+
+// Show a result's lines in the log and, when asked, its details beside them.
+async function showCell(cellId, withResult) {
   const cell = state.cells.get(cellId);
   if (!cell) return;
   state.selected = cellId;
   state.shut.delete(cell.task);
   if (state.soloHost && state.soloHost !== cell.host) state.soloHost = null;
+  state.result = withResult;
   setFollow(false);
-  await showTab(tab);
-  if (tab !== "log") return;
-  const line = page.log.querySelector(`[data-line="${CSS.escape(cellId)}"]`);
-  bringIntoView(line ?? groupNode(cell.task));
+  showTab("log");
+  const line = lineNode(cellId);
+  if (!line)                 bringIntoView(groupNode(cell.task));
+  else if (!isInView(line))  bringIntoView(line);
   if (line) flash(line);
+  if (withResult) await renderResult();
 }
 
-async function showTask(taskId) {
+function showTask(taskId) {
   state.shut.delete(taskId);
   setFollow(false);
-  await showTab("log");
+  showTab("log");
   bringIntoView(groupNode(taskId));
 }
 
@@ -365,7 +391,6 @@ function foldAll() {
 
 function showHost(host) {
   state.soloHost = state.soloHost === host ? null : host;
-  if (state.tab === "result") state.tab = "log";
   render();
 }
 
@@ -377,9 +402,11 @@ async function showOrder(order) {
 }
 
 const ACTIONS = {
-  box       : (id) => showCell(id, state.tab === "result" ? "result" : "log"),
-  line      : (id) => showCell(id, "result"),
-  goto      : (id) => showCell(id, "log"),
+  box       : (id) => showCell(id, state.result),
+  line      : (id) => showCell(id, true),
+  goto      : (id) => showCell(id, state.result),
+  close     : closeResult,
+  foldArea  : (name) => { toggleArea(name); render(); },
   jump      : showTask,
   fold      : foldTask,
   host      : showHost,
@@ -436,7 +463,11 @@ function connectControls() {
   page["all-hosts"].addEventListener("click", () => showHost(state.soloHost));
   page.follow.addEventListener("click", () => { setFollow(!follow); render(); });
   page["new-below"].addEventListener("click", () => { const [id] = unseen; bringIntoView(groupNode(id)); });
-  for (const tab of TABS) onScrollUp(page[tab], () => setFollow(false));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && state.result) closeResult(); });
+  for (const tab of TABS) {
+    onScrollUp(page[tab], () => setFollow(false));
+    onResize(page[tab], holdEnd);
+  }
   page.log.addEventListener("scroll", updateNewBelow);
   page["run-picker"].addEventListener("change", report(async () => {
     openRun(page["run-picker"].value);
@@ -452,11 +483,13 @@ function connectControls() {
 
 async function start() {
   drawNavbar("run");
+  applyFolding();
   const { display } = await readSession();
   liveRefresh               = display.refresh_ms;
   state.tab                 = display.view;
   state.filters.showSkipped = display.show_skipped;
-  setFollow(display.follow);
+  followByDefault           = display.follow;
+  setFollow(followByDefault);
   connectControls();
   poll();
 }

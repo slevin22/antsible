@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { element }              from "./dom.js";
+import { applyFolding, toggleArea } from "./folding.js";
 import { readSession, signOut } from "./session.js";
 import { statusShape, svg }     from "./shapes.js";
 
@@ -20,6 +21,7 @@ const ICONS = {
   guide   : "M6 4h12v16H6zM9 9h6M9 13h4",
   colors  : "M9 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10M15 19a5 5 0 1 1 0-10 5 5 0 0 1 0 10",
   signOut : "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
+  hide    : "M14 6l-6 6 6 6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
 
@@ -162,17 +164,30 @@ function colorButton(menu) {
   return button;
 }
 
+// The bar shrinks to a strip that brings it back.
+function hideButton(bar) {
+  const button = entry("button", "hide", "Hide");
+  button.classList.add("hide-bar");
+  button.dataset.foldArea = "bar";
+  button.dataset.foldName = "the page bar";
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleArea("bar");
+  });
+  return button;
+}
+
 async function accountEntry(bar) {
   const { user, required, methods, oidc } = await readSession();
   if (user) {
     const button = entry("button", "signOut", "Sign out");
     button.title = `Signed in as ${user}`;
     button.addEventListener("click", signOut);
-    bar.append(button);
+    bar.insertBefore(button, bar.querySelector(".hide-bar"));
   } else if (required || methods.length || oidc) {
     const link = entry("a", "signIn", "Sign in");
     link.href  = "login.html";
-    bar.append(link);
+    bar.insertBefore(link, bar.querySelector(".hide-bar"));
   }
 }
 
@@ -181,8 +196,9 @@ export function drawNavbar(current) {
   const menu   = colorMenu();
   const spring = element("span", "spring");
   spring.setAttribute("aria-hidden", "true");
-  bar.append(...PAGES.map((page) => pageLink(page, current)), spring, colorButton(menu));
+  bar.append(...PAGES.map((page) => pageLink(page, current)), spring, colorButton(menu), hideButton(bar));
   document.body.append(menu);
+  applyFolding();
   accountEntry(bar).catch(() => {});
 }
 

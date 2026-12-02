@@ -48,6 +48,7 @@ function updateLine(line, host) {
   const [, now, from]   = about.children;
   const cell = latestOutput(cellsOfHost(host).filter(passesFilters));
   setText(now, nowText(host));
+  now.title = now.textContent;
   setText(output.lastElementChild, cell?.latest ?? "no output yet");
   setStatusShape(output.firstElementChild, cell ? shownStatus(cell, state.run.outcome) : null);
   output.disabled = !cell;

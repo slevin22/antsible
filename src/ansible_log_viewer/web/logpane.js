@@ -6,7 +6,7 @@
 
 import { element, formatSeconds, setText, syncChildren }  from "./dom.js";
 import { elapsed }                                        from "./format.js";
-import { longest, shownStatus }                           from "./logic.js";
+import { longest, shownStatus, splitHeading }             from "./logic.js";
 import { createLine, plainHeading, updateLine }           from "./loglines.js";
 import { cellsOfTask, isFiltering, serverNow, showsRow, showsTask, state } from "./state.js";
 
@@ -17,6 +17,9 @@ import { cellsOfTask, isFiltering, serverNow, showsRow, showsTask, state } from 
 
 // Enough for a very long read, and few enough to stay quick. The full page has every line.
 const MAX_LINES = 4000;
+
+// A recap row keeps its columns; other closing lines wrap as usual.
+const RECAP_ROW = / : ok=\d/;
 
 
 // =============================================================================
@@ -31,10 +34,10 @@ function showsLine(line) {
 
 function readGroup(group, firstNumber) {
   const seen  = new Map();
-  const lines = group.lines.map(([text, kind, cell, status], index) => {
+  const lines = group.lines.map(([text, kind, cell, status, output], index) => {
     const count = seen.get(cell ?? kind) ?? 0;
     seen.set(cell ?? kind, count + 1);
-    return { text, kind, cell, status, first: count === 0, number: firstNumber + index,
+    return { text, kind, cell, status, output, first: count === 0, number: firstNumber + index,
              key: `${group.id}|${cell ?? kind}|${count}` };
   });
   return { id: group.id, task: group.task, lines };
@@ -106,13 +109,16 @@ function updateRow(row, group, line) {
   if (line.kind === "heading" && group.task) {
     const open = !state.shut.has(group.task);
     row.setAttribute("aria-expanded", String(open));
-    updateLine(row, { number: line.number, text: plainHeading(line.text), shape: open ? "open" : "closed",
-                      right: headingRight(group.task), className: "heading" });
+    const { kind, name } = splitHeading(plainHeading(line.text));
+    updateLine(row, { number: line.number, text: name, kind, shape: open ? "open" : "closed",
+                      right: headingRight(group.task), className: "heading named" });
     return;
   }
   if (line.kind === "heading" || !line.cell) {
-    updateLine(row, { number: line.number, text: plainHeading(line.text),
-                      className: line.kind === "heading" ? "heading" : "" });
+    const heading        = line.kind === "heading";
+    const { kind, name } = splitHeading(plainHeading(line.text));
+    updateLine(row, { number: line.number, text: heading ? name : line.text, kind: heading ? kind : undefined,
+                      className: heading ? "heading named" : RECAP_ROW.test(line.text) ? "table" : "" });
     return;
   }
 
@@ -123,15 +129,16 @@ function updateRow(row, group, line) {
   updateLine(row, {
     number   : line.number,
     text     : line.text,
+    output   : line.output,
     shape    : status,
-    status,
+    status   : status ?? "quiet",
     right    : line.first && cell.status !== "skipped" ? elapsed(cell) : "",
     className: `${line.cell === state.selected ? "here" : ""} ${hit ? "hit" : ""}`.trim(),
   });
 }
 
 export function renderLog(container, log) {
-  syncChildren(container, log.groups.map((group) => group.id), () => element("section", "log-group"),
+  syncChildren(container, log.groups.map((group) => group.id), (id) => element("section", id === "end" ? "log-group recap" : "log-group"),
     (node, id) => {
       const group = log.groups.find((item) => item.id === id);
       const lines = new Map(group.lines.map((line) => [line.key, line]));

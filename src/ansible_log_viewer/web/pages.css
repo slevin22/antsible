@@ -3,7 +3,7 @@
    ============================================================================= */
 
 .log-page .panel    { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px;
-                      border-radius: 12px 56px 12px 12px; }
+                      border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .log-page .toolbar  { padding-right: 40px; }
 .log-page .field    { max-width: 280px; }
 
@@ -13,41 +13,42 @@
    ============================================================================= */
 
 .sheet              { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 40px;
-                      border-radius: 12px 56px 12px 12px; }
-.sheet              { --bar-start: 56px; --bar-end: 12px; }
-.sheet-inner        { max-width: 760px; display: grid; gap: 20px; }
+                      border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
+.sheet              { --bar-start: calc(56px * var(--smooth)); --bar-end: calc(12px * var(--smooth)); }
+.sheet-inner        { max-width: 760px; display: grid; gap: 16px; }
 .sheet-head         { display: flex; gap: 12px; align-items: center; }
 .sheet form         { display: grid; gap: 16px; }
-.sheet fieldset     { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 18px 20px 20px;
-                      border: 0; border-radius: 12px; background: var(--raised); }
-.sheet fieldset:nth-of-type(2) { border-bottom-right-radius: 56px; }
-.sheet legend       { float: left; width: 100%; padding: 0; font-size: 18px; font-weight: 600; }
+.sheet fieldset     { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 16px 16px 16px;
+                      border: 0; border-radius: calc(12px * var(--smooth)); background: var(--raised); }
+.sheet fieldset:nth-of-type(2) { border-bottom-right-radius: calc(56px * var(--smooth)); }
+.sheet legend       { float: left; width: 100%; padding: 0; font-size: 1.125rem; font-weight: 600; }
 .sheet legend + *   { clear: both; }
 .form-field         { display: grid; gap: 4px; }
-.form-field .name   { font-weight: 500; }
+.form-field .name   { font-weight: 600; }
 .form-field .field  { width: 100%; background: var(--panel); min-height: 34px; }
-.form-field textarea.field { height: auto; padding: 8px 12px; font: 12px/1.5 var(--mono); }
-.form-field.bool    { grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; }
+.form-field textarea.field { height: auto; padding: 8px 12px; font: 0.75rem/1.5 var(--mono); }
+.form-field.bool    { grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
 .form-field.bool .help { grid-column: 2; }
 .form-field input[type="checkbox"], .choices input { width: 18px; height: 18px; accent-color: var(--live); }
-.choices            { display: flex; gap: 18px; margin: 0; padding: 0; border: 0; }
+.choices            { display: flex; gap: 16px; margin: 0; padding: 0; border: 0; }
 .choices label      { display: flex; gap: 8px; align-items: center; min-height: 24px; }
-.help               { font-size: 12px; color: var(--muted); }
-.preset             { padding: 10px 14px; border: 1px solid var(--edge); border-radius: 12px; }
-.preset summary     { min-height: 24px; cursor: pointer; font-weight: 500; }
+.help               { font-size: 0.75rem; color: var(--muted); }
+.preset             { padding: 8px 12px; border: 1px solid var(--edge); border-radius: calc(12px * var(--smooth)); }
+.preset summary     { min-height: 24px; cursor: pointer; font-weight: 600; }
 .preset[open]       { display: grid; gap: 12px; }
 .sheet fieldset > .button, .preset .button { justify-self: start; }
 #outcome            { display: grid; gap: 4px; }
 #outcome:empty      { display: none; }
 
-.guide              { display: grid; gap: 28px; }
-.guide section      { display: grid; gap: 10px; }
+.guide              { display: grid; gap: 24px; }
+.guide section      { display: grid; gap: 8px; }
 .guide nav          { display: flex; flex-wrap: wrap; gap: 3px; }
-.guide ol, .guide ul{ margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.guide p, .guide li { max-width: 60ch; }
+.guide ol, .guide ul{ margin: 0; padding-left: 24px; display: grid; gap: 8px; }
 .guide table        { width: 100%; border-collapse: collapse; }
-.guide td, .guide th{ padding: 7px 10px; border-top: 1px solid var(--line); text-align: left;
+.guide td, .guide th{ padding: 8px 8px; border-top: 1px solid var(--line); text-align: left;
                       vertical-align: top; overflow-wrap: anywhere; }
-.guide th           { font-size: 12px; font-weight: 500; color: var(--muted); }
+.guide th           { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 
 
 /* =============================================================================
@@ -55,12 +56,12 @@
    ============================================================================= */
 
 .sign-in            { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-.sign-in .panel     { position: relative; width: min(100%, 400px); display: grid; gap: 18px;
-                      padding: 32px 32px 40px; border-radius: 12px 12px 56px 12px;
+.sign-in .panel     { position: relative; width: min(100%, 400px); display: grid; gap: 16px;
+                      padding: 32px 32px 40px; border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth));
                       background: var(--raised); }
-.sign-in form       { display: grid; gap: 14px; }
+.sign-in form       { display: grid; gap: 12px; }
 .sign-in .field     { width: 100%; background: var(--panel); min-height: 38px; }
-.sign-in .brand     { font-size: 28px; }
+.sign-in .brand     { font-size: 1.75rem; }
 .sign-in .brand .ant{ width: 40px; height: 40px; }
 .sign-in summary    { min-height: 24px; cursor: pointer; color: var(--muted); }
 .sign-in details[open] { display: grid; gap: 12px; }

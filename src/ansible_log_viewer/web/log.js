@@ -33,9 +33,9 @@ function readLines() {
   let number = 0;
   return log.sequence.map((id) => ({
     id,
-    lines: (log.groups.get(id)?.lines ?? []).map(([text, kind, , status]) => {
+    lines: (log.groups.get(id)?.lines ?? []).map(([text, kind, , status, output]) => {
       number += 1;
-      return { text: kind === "heading" ? plainHeading(text) : text, kind, status, number };
+      return { text: kind === "heading" ? plainHeading(text) : text, kind, status, output, number };
     }),
   }));
 }
@@ -43,7 +43,7 @@ function readLines() {
 function drawLine(node, line, wanted) {
   const heading = line.kind === "heading";
   const hit     = wanted && line.text.toLowerCase().includes(wanted);
-  updateLine(node, { number: line.number, text: line.text, shape: line.status, status: line.status,
+  updateLine(node, { number: line.number, text: line.text, output: line.output, shape: line.status, status: line.status,
                      className: `${heading ? "heading" : ""} ${hit ? "hit" : ""}`.trim() });
 }
 

@@ -7,7 +7,7 @@
 import { element, formatSeconds, hostButton, setClass, setText, syncChildren } from "./dom.js";
 import { elapsed }                                                             from "./format.js";
 import { attentionItems, countStatuses, groupActivities, headline, hostActivity, hostProgress,
-         latestOutput, longestTasks, markers, ringParts } from "./logic.js";
+         latestOutput, longestTasks, markers, ringParts, shortHosts } from "./logic.js";
 import { arch, attentionShape, halfRing, setArch, statusShape, timeDrawing }   from "./shapes.js";
 import { cellsOfHost, cellsOfTask, currentPlay, serverNow, state, taskName }   from "./state.js";
 
@@ -36,9 +36,10 @@ const TOTAL_COLUMNS    = [["ok", ["ok"]], ["changed", ["changed"]],
 
 function readHosts() {
   const play = currentPlay();
+  const short = shortHosts(play?.hosts ?? []);
   return (play?.hosts ?? []).map((host) => {
     const cells = cellsOfHost(host).filter((cell) => cell.play === play.id);
-    return { name: host, host, cells, ...hostActivity(cellsOfHost(host), state.run),
+    return { name: short.get(host), host, short: short.get(host), cells, ...hostActivity(cellsOfHost(host), state.run),
              ...hostProgress(cells, play.order) };
   });
 }
@@ -71,10 +72,12 @@ function renderHeadline(page, attention, hosts) {
   setClass(page["run-state"], outcome ?? "");
   setText(page["run-version"], ansible ? ` · ansible-core ${ansible}` : "");
   setText(page.headline, state.runId ? found.text : "No runs yet");
+  setText(page["strip-headline"], page.headline.textContent);
   setText(page.reason, found.cell ? found.cell.summary || taskName(found.cell) : "");
   page.reason.hidden         = !found.cell;
   page["main-button"].hidden = !found.cell;
   if (found.cell) page["main-button"].dataset.goto = found.cell.id;
+  return found.cell;
 }
 
 
@@ -85,15 +88,16 @@ function renderHeadline(page, attention, hosts) {
 function createHostLine(host) {
   const line = element("div", "now-line");
   const two  = element("span", "two");
-  const what = element("button", "what cut");
-  what.append(element("span", "ant"), element("span", "cut"));
-  two.append(what, element("span", "output mono muted cut"));
+  const what = element("button", "what");
+  what.append(element("span", "ant"), element("span"));
+  two.append(what, element("span", "output mono muted"));
   line.append(arch(), hostButton(host, "host cut"), two, element("span", "mono muted"));
   return line;
 }
 
 function updateHostLine(line, item) {
-  const [progress, , two, time] = line.children;
+  const [progress, host, two, time] = line.children;
+  setText(host, item.short);
   const [what, output]          = two.children;
   const running                 = item.state === "running";
   const text = running ? taskName(item.cell) : `${STATE_MARK[item.state]} ${STATE_TEXT[item.state]}`;
@@ -105,7 +109,9 @@ function updateHostLine(line, item) {
   what.title    = taskName(item.cell);
   what.disabled = !item.cell;
   if (item.cell) what.dataset.goto = item.cell.id;
-  setText(output, latestOutput(item.cells)?.latest ?? "no output yet");
+  // A stopped host's reason is its failure, which the headline or the list below gives in full.
+  setText(output, item.state === "stopped" ? taskName(item.cell)
+    : latestOutput(item.cells)?.latest ?? "no output yet");
   setText(time, running ? elapsed(item.cell) : "");
 }
 
@@ -150,20 +156,22 @@ function renderNow(container, hosts) {
 
 function createAttentionLine(line) {
   const node = element("button", "attention-line");
-  node.append(attentionShape(line.kind), element("span", "mono cut"), element("span", "cut"));
+  node.append(attentionShape(line.kind), element("span", "mono"), element("span"));
   return node;
 }
 
-function renderAttention(container, count, items) {
-  const lines   = new Map(attentionLines(items).map((line) => [line.key, line]));
-  const serious = items.filter(({ kind }) => !HANDLED.has(kind)).length;
-  setText(count, serious ? String(serious) : "");
+// The result in the headline is already as prominent as it can be, so it is not repeated here.
+function renderAttention(section, title, container, items, headlineCell) {
+  const rest  = items.filter(({ cell }) => cell !== headlineCell);
+  const lines = new Map(attentionLines(rest).map((line) => [line.key, line]));
+  section.hidden = !lines.size;
+  setText(title, headlineCell ? "Also worth a look" : "Needs attention");
   syncChildren(container, [...lines.keys()], (key) => createAttentionLine(lines.get(key)), (node, key) => {
     const { cell, kind, count: hosts } = lines.get(key);
     const [, host, text]               = node.children;
     const note = kind === "slow" ? `${elapsed(cell)} so far` : KIND_TEXT[kind] ?? kind;
     setClass(node, HANDLED.has(kind) ? "attention-line handled" : "attention-line");
-    setText(host, hosts > 1 ? `${hosts} hosts` : cell.host);
+    setText(host, hosts > 1 ? `${hosts} hosts` : shortHosts(currentPlay()?.hosts ?? []).get(cell.host) ?? cell.host);
     setText(text, `${taskName(cell)}, ${note}`);
     node.title        = text.textContent;
     node.dataset.goto = cell.id;
@@ -177,7 +185,7 @@ function renderAttention(container, count, items) {
 
 function createTotalsHead() {
   const head = element("div", "totals");
-  head.append(element("span", "label", "Totals"));
+  head.append(element("span", "unseen", "Host"));
   for (const [name] of TOTAL_COLUMNS) {
     const column = element("span", "has-unseen");
     column.title = name;
@@ -194,7 +202,8 @@ function createTotalsLine() {
 }
 
 function renderTotals(container, hosts) {
-  const rows = new Map(hosts.length <= MAX_LISTED_HOSTS
+  const short = new Map(hosts.map((item) => [item.host, item.short]));
+  const rows  = new Map(hosts.length <= MAX_LISTED_HOSTS
     ? hosts.map((item) => [item.host, cellsOfHost(item.host)])
     : [[`${hosts.length} hosts`, [...state.cells.values()]]]);
   syncChildren(container, ["head", ...rows.keys()].map((key) => `total ${key}`),
@@ -204,7 +213,8 @@ function renderTotals(container, hosts) {
       const name   = key.slice("total ".length);
       const counts = countStatuses(rows.get(name), state.run.outcome);
       const [label, ...columns] = line.children;
-      setText(label, name);
+      setText(label, short.get(name) ?? name);
+      label.title = name;
       TOTAL_COLUMNS.forEach(([column, statuses], index) => {
         const count = statuses.reduce((sum, status) => sum + counts[status], 0);
         setText(columns[index], String(count));
@@ -217,8 +227,8 @@ function renderRing(block, hosts) {
   const parts = ringParts(hosts);
   const text  = parts.map(({ state: name, count }) => `${STATE_MARK[name]} ${count} ${STATE_TEXT[name]}`).join(", ");
   const title = `${hosts.length} host${hosts.length === 1 ? "" : "s"}`;
-  block.hidden = !hosts.length;
-  if (!hosts.length || block.dataset.drawn === text) return;
+  block.hidden = hosts.length <= MAX_LISTED_HOSTS;
+  if (block.hidden || block.dataset.drawn === text) return;
   block.dataset.drawn = text;
   const words = element("p");
   words.append(element("b", "text", title), element("br"), text);
@@ -235,7 +245,7 @@ function renderTrack(track, hosts) {
   const groups = new Map(markers(hosts).map((group) => [group.key, group]));
   const few    = hosts.length <= MAX_LABELLED;
   let previous = null;
-  track.hidden = !total;
+  track.hidden = !total || hosts.length <= MAX_LISTED_HOSTS;
   syncChildren(track, [...groups.keys()], () => {
     const mark = element("span", "mark");
     mark.append(element("b"));
@@ -262,7 +272,7 @@ function renderTrack(track, hosts) {
 
 function createTimeLine() {
   const line = element("button", "time-line");
-  line.append(element("span", "mono"), element("span", "cut"));
+  line.append(element("span", "mono"), element("span"));
   return line;
 }
 
@@ -292,9 +302,10 @@ export function renderTime(container) {
 export function renderSummary(page) {
   const hosts     = readHosts();
   const attention = readAttention();
-  renderHeadline(page, attention, hosts);
+  const headlineCell = renderHeadline(page, attention, hosts);
   renderNow(page.now, hosts);
-  renderAttention(page.attention, page["attention-count"], attention);
+  renderAttention(page["attention-section"], page["attention-title"], page.attention, attention,
+                  headlineCell);
   renderTotals(page.totals, hosts);
   renderRing(page["ring-block"], hosts);
   renderTrack(page.track, hosts);

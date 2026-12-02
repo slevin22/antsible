@@ -30,12 +30,12 @@ from ansible_log_viewer.views        import detail_view, log_view, search_view, 
 WEB_DIR = Path(__file__).parent / "web"
 
 CONTENT_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".js"  : "text/javascript; charset=utf-8",
-    ".css" : "text/css; charset=utf-8",
-    ".svg" : "image/svg+xml",
-    ".ttf" : "font/ttf",
-    ".txt" : "text/plain; charset=utf-8",
+    ".html" : "text/html; charset=utf-8",
+    ".js"   : "text/javascript; charset=utf-8",
+    ".css"  : "text/css; charset=utf-8",
+    ".svg"  : "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".txt"  : "text/plain; charset=utf-8",
 }
 
 # Task output is untrusted text. Only the page's own files may run or be loaded.

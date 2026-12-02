@@ -15,7 +15,6 @@ const DECIDING_SECONDS = 2;
 const SLOW_SECONDS     = 30;
 const SLOW_MULTIPLE    = 3;
 const TEN              = 10;
-const SHORT_NAME       = 3;
 const ATTENTION_RANK   = { unreachable: 0, failed: 0, interrupted: 0, slow: 1, continued: 2,
                            ignored: 3 };
 
@@ -143,15 +142,28 @@ export function mapKind(hostCount, wideWidth, { slimHosts, nameWidth, boxWidth, 
   return needed <= wideWidth ? "wide" : "bars";
 }
 
-// Short column names: what differs between host names when that is brief, else numbers.
-export function shortNames(hosts) {
-  const numbers = hosts.map((_, index) => String(index + 1));
-  if (hosts.length < 2) return numbers;
+// Host names without the domain they all share, which would otherwise fill every label.
+export function shortHosts(hosts) {
+  const parts  = hosts.map((host) => host.split("."));
+  let   shared = 0;
+  while (hosts.length > 1 && parts.every((part) => part.length - shared > 1
+    && part.at(-1 - shared) === parts[0].at(-1 - shared))) shared += 1;
+  return new Map(hosts.map((host, index) => [host, parts[index].slice(0, parts[index].length - shared).join(".")]));
+}
 
-  let start = 0;
-  while (hosts.every((host) => start < host.length && host[start] === hosts[0][start])) start += 1;
-  const names = hosts.map((host) => host.slice(start));
-  return names.every((name) => name.length > 0 && name.length <= SHORT_NAME) ? names : numbers;
+// A result's line in three parts, so that the host, which people scan for, can stand out. The
+// parts always join up to the line exactly as it was.
+export function splitLine(text) {
+  const match = /^([^[\]{}]*)(\[[^\]]+\])/.exec(text);
+  return match ? { lead: match[1], host: match[2], rest: text.slice(match[0].length) }
+    : { lead: "", host: "", rest: text };
+}
+
+// A heading as its kind and its name, such as "Handler" and "Restart service".
+export function splitHeading(text) {
+  const match = /^(TASK|RUNNING HANDLER|PLAY) \[(.*)\]$/s.exec(text);
+  if (!match) return { kind: "", name: text };
+  return { kind: { TASK: "", "RUNNING HANDLER": "Handler", PLAY: "Play" }[match[1]], name: match[2] };
 }
 
 // How many results of each status a list holds.

@@ -131,7 +131,7 @@ function activeDirectoryNode() {
       fillSection("ldap", activeDirectory({
         domain: domain.read(), controller: controller.read(), account: account.read() }));
       markChanged();
-      report("ok", ["Filled in below. Enter the search account's password, then Save and test."]);
+      report("ok", ["Filled in below. Enter the search account’s password, then Save and test."]);
     } catch (error) {
       report("failed", [error.message]);
     }

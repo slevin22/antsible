@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ansible_log_viewer.log_writer import ARRIVAL_ORDER, render
+from ansible_log_viewer.log_writer import ARRIVAL_ORDER, log_groups, render
 from ansible_log_viewer.model      import RunModel, output_line
 
 
@@ -133,6 +133,16 @@ def test_a_loop_shows_its_newest_item_while_it_runs() -> None:
     script.send("host_result", uuid=uuid, host="a", status="ok",
                 result={"msg": "All items completed"})
     assert cell.latest == "x"
+
+
+def test_output_goes_beside_lines_that_leave_it_out() -> None:
+    script = Script("a", "b")
+    for host, status in (("a", "ok"), ("b", "failed")):
+        uuid = script.start(host, "one", 1)
+        script.send("host_result", uuid=uuid, host=host, status=status, result={"stdout": "said"})
+    lines = [line for group in log_groups(script.model) for line in group.lines if line.cell]
+    assert [line.output for line in lines] == ["said", ""]
+    assert "said" not in render(script.model).split("fatal")[0]
 
 
 def test_unfinished_work_is_marked_in_the_log() -> None:

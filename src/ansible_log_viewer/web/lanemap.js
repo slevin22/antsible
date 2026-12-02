@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { element, flash, formatSeconds, setClass, setText, syncChildren } from "./dom.js";
-import { MARKS, STATUSES, countStatuses, isQuiet, longest, mapKind, shortNames, shownStatus }
+import { MARKS, STATUSES, countStatuses, isQuiet, longest, mapKind, shortHosts, shownStatus }
   from "./logic.js";
 import { cellsOfTask, hostMatches, passesFilters, serverNow, showsTask, state }
   from "./state.js";
@@ -15,7 +15,7 @@ import { cellsOfTask, hostMatches, passesFilters, serverNow, showsTask, state }
 // Constants
 // =============================================================================
 
-const SIZES    = { slimHosts: 5, nameWidth: 300, boxWidth: 11, gapWidth: 6 };
+const SIZES    = { slimHosts: 5, nameWidth: 328, boxWidth: 11, gapWidth: 6 };
 const TEN      = 10;
 const PROBLEMS = new Set(["failed", "unreachable"]);
 const ACTIVE   = new Set(["running", "failed", "unreachable", "interrupted"]);
@@ -56,9 +56,9 @@ function createHead(host) {
 function updateHeads(node, play, kind) {
   const hosts = shownHosts(play);
   if (kind === "slim") {
-    const names = shortNames(hosts);
+    const names = shortHosts(play.hosts);
     syncChildren(node, hosts, createHead, (head, host) => {
-      setText(head, names[hosts.indexOf(host)]);
+      setText(head, names.get(host));
       setClass(head, host === currentHost() ? "lane-head is-current" : "lane-head");
     });
     return;
@@ -132,7 +132,7 @@ function updateBar(bar, play, cells) {
 
 function createRow(taskId) {
   const row  = element("div", "lane-row");
-  const name = element("button", "lane-name cut");
+  const name = element("button", "lane-name");
   name.dataset.jump = taskId;
   row.append(name, element("div", "lane-boxes"), element("span", "lane-count"));
   return row;
@@ -189,6 +189,7 @@ function updatePlay(node, play, kind) {
   const [head, rows] = node.children;
   const [name, heads] = head.children;
   setText(name, `Play: ${play.name}`);
+  name.title = play.name;
   updateHeads(heads, play, kind);
 
   const shown = play.order.filter((id) => state.tasks.has(id) && showsTask(id));

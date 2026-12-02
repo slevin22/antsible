@@ -16,6 +16,7 @@ import { cellsOfTask, state }  from "./state.js";
 // =============================================================================
 
 const OUTPUT_FIELDS = ["msg", "stdout", "stderr", "exception"];
+const TITLES        = { msg: "Message", stdout: "Output", stderr: "Error output", exception: "Exception" };
 const DUPLICATES    = new Set(["stdout_lines", "stderr_lines", "invocation", "diff", "results"]);
 const FOLDED        = new Set(["Module arguments", "Debug output"]);
 
@@ -49,7 +50,7 @@ function statusWords(status) {
 function resultNodes(result) {
   const nodes = document.createDocumentFragment();
   for (const name of OUTPUT_FIELDS) {
-    if (result[name]) nodes.append(block(name, asText(result[name])));
+    if (result[name]) nodes.append(block(TITLES[name], asText(result[name])));
   }
   if (result.diff && Object.keys(result.diff).length) nodes.append(block("Diff", diffText(result.diff)));
 
@@ -71,6 +72,7 @@ function peerNode(cell) {
   const status = shownStatus(cell, state.run.outcome);
   const node   = element("button", "peer");
   node.dataset.line = cell.id;
+  node.title = cell.host;
   node.append(statusShape(status), element("span", "cut", cell.host), element("span", status, status),
               element("span", "muted", elapsed(cell)));
   return node;
@@ -85,8 +87,8 @@ export function resultNodesFor(detail) {
   const task   = state.tasks.get(detail.task);
   const status = shownStatus(detail, state.run.outcome);
   const head   = element("div", "result-head");
-  const close  = element("button", "chip", "Back to the log");
-  close.dataset.tab = "log";
+  const close  = element("button", "chip", "Close");
+  close.dataset.close = "result";
   head.append(element("h2", "grow", task?.name ?? ""), close);
 
   const where = element("p", "where");
@@ -99,7 +101,7 @@ export function resultNodesFor(detail) {
 
   if (detail.included.length) nodes.push(block("Included files", detail.included.join("\n")));
   if (detail.loop.length) {
-    nodes.push(element("p", "label", `Loop items (${detail.loop.length})`), ...detail.loop.map(loopNode));
+    nodes.push(element("h3", "section-title", `Loop items (${detail.loop.length})`), ...detail.loop.map(loopNode));
   }
   nodes.push(resultNodes(detail.result));
   if (detail.status === "running" && !detail.loop.length) {
@@ -108,7 +110,8 @@ export function resultNodesFor(detail) {
   if (detail.debug.length) {
     nodes.push(block("Debug output", detail.debug.join("\n"), ` (${detail.debug.length} lines)`));
   }
-  const peers = cellsOfTask(detail.task);
-  nodes.push(element("p", "label", "This task on every host"), ...peers.map(peerNode));
+  const hosts = state.plays.get(task?.play)?.hosts ?? [];
+  const peers = cellsOfTask(detail.task).sort((a, b) => hosts.indexOf(a.host) - hosts.indexOf(b.host));
+  nodes.push(element("h3", "section-title", "This task on every host"), ...peers.map(peerNode));
   return nodes;
 }

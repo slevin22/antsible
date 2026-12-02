@@ -9,6 +9,7 @@ const PARTS     = ".log-line";
 const SHIFT_ID  = "shift";
 const SHIFT_MS  = 160;
 const CARRIED   = "data-carried";
+const EDGE      = 2;
 const UP_KEYS   = new Set(["ArrowUp", "PageUp", "Home"]);
 
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -108,13 +109,29 @@ export function scrollToEnd(container) {
   container.scrollTop = container.scrollHeight;
 }
 
-// Call back when the viewer scrolls upward by any means.
+// Call back when the viewer scrolls upward by any means. Wheel and keys are noticed at once, so
+// that a redraw cannot pull the view back first; everything else is noticed as it scrolls. A
+// view that only became shorter or longer has not been scrolled.
 export function onScrollUp(container, action) {
-  container.addEventListener("wheel", (event) => { if (event.deltaY < 0) action(); }, { passive: true });
-  container.addEventListener("touchmove", action, { passive: true });
-  container.addEventListener("keydown", (event) => { if (UP_KEYS.has(event.key)) action(); });
-  container.addEventListener("pointerdown", (event) => {
-    const onScrollbar = event.target === container && event.offsetX >= container.clientWidth;
-    if (onScrollbar) action();
+  const canScroll = () => container.scrollHeight - container.clientHeight > EDGE && container.scrollTop > 0;
+  container.addEventListener("wheel", (event) => {
+    if (event.deltaY < 0 && canScroll()) action();
+  }, { passive: true });
+  container.addEventListener("keydown", (event) => {
+    if (UP_KEYS.has(event.key) && canScroll()) action();
   });
+
+  let last = container.scrollTop;
+  container.addEventListener("scroll", () => {
+    const top    = container.scrollTop;
+    const below  = container.scrollHeight - container.clientHeight - top;
+    const wentUp = top < last - 1 && below > EDGE;
+    last = top;
+    if (wentUp) action();
+  });
+}
+
+// Call back whenever the visible area changes size, for whatever reason.
+export function onResize(container, action) {
+  new ResizeObserver(action).observe(container);
 }

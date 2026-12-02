@@ -26,10 +26,13 @@ export function hostButton(host, className = "host") {
   return button;
 }
 
+// Numbers and units are joined by a space that does not break.
 export function formatSeconds(seconds) {
-  if (seconds < 60)   return `${seconds.toFixed(1)}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  const unit = (value, name) => `${value}\u00a0${name}`;
+  if (seconds < 0.1)  return unit("<0.1", "s");
+  if (seconds < 60)   return unit(seconds.toFixed(1), "s");
+  if (seconds < 3600) return `${unit(Math.floor(seconds / 60), "min")} ${unit(Math.floor(seconds % 60), "s")}`;
+  return `${unit(Math.floor(seconds / 3600), "h")} ${unit(Math.floor((seconds % 3600) / 60), "min")}`;
 }
 
 

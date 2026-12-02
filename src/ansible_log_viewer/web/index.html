@@ -22,9 +22,12 @@
       </div>
 
       <section id="summary" class="panel" aria-label="Summary">
+        <button class="strip" data-fold-area="summary" data-fold-name="the summary"><span id="strip-headline">Summary</span></button>
+        <div id="summary-body">
         <div class="summary-top">
           <span id="brand" class="brand"><span class="ant" aria-hidden="true"></span>Antsible</span>
           <select id="run-picker" class="field" aria-label="Run"></select>
+          <button class="fold" data-fold-area="summary" data-fold-name="the summary"></button>
         </div>
         <div>
           <p id="state-line"><b id="run-state"></b><span id="run-version" class="muted"></span></p>
@@ -33,30 +36,34 @@
           <button id="main-button" class="button-primary" hidden>Show in the log</button>
         </div>
         <section>
-          <h2 class="label">Now</h2>
+          <h2 class="section-title"><button data-fold-area="now" data-fold-name="what each host is doing">Now</button></h2>
           <div id="now" class="summary-list"></div>
         </section>
-        <section>
-          <h2 class="label">Needs attention <span id="attention-count" class="failed"></span></h2>
+        <section id="attention-section" hidden>
+          <h2 class="section-title"><button id="attention-title" data-fold-area="attention" data-fold-name="this list">Needs attention</button></h2>
           <div id="attention" class="summary-list"></div>
         </section>
-        <div id="totals" class="summary-list"></div>
+        <section>
+          <h2 class="section-title"><button data-fold-area="totals" data-fold-name="totals">Totals</button></h2>
+          <div id="totals" class="summary-list"></div>
+        </section>
         <div id="ring-block" hidden></div>
+        </div>
       </section>
 
       <main id="log-pane" class="panel" aria-label="Log and results">
         <div class="toolbar">
           <div class="group" role="group" aria-label="View">
             <button data-tab="log">Log</button>
-            <button data-tab="result">Result</button>
             <button data-tab="latest">Latest output</button>
           </div>
           <input id="search"      class="field" type="search" placeholder="Search output" aria-label="Search output">
           <input id="host-filter" class="field" type="search" placeholder="Hosts"         aria-label="Filter hosts">
-          <div class="group">
+          <div class="group toggles">
             <button id="follow"     aria-pressed="true">Follow</button>
             <button id="skipped"    aria-pressed="false">Skipped</button>
             <button id="toggle-all">Collapse all</button>
+            <button data-fold-area="filters" data-fold-name="status filters">Filters</button>
           </div>
         </div>
         <div id="status-filter" role="group" aria-label="Filter by status"></div>
@@ -66,7 +73,7 @@
           <button id="all-hosts" class="chip" hidden>← All hosts</button>
           <span id="log-note" class="label grow"></span>
           <span id="hits" class="mono" hidden></span>
-          <div class="group" role="group" aria-label="Order">
+          <div class="group toggles" role="group" aria-label="Order">
             <button data-order="playbook">Playbook order</button>
             <button data-order="arrival">As it happened</button>
           </div>
@@ -74,20 +81,26 @@
           <a id="download"  class="chip" download>Download</a>
         </div>
 
-        <div id="log" class="scroller" tabindex="0" role="region" aria-label="Log"></div>
-        <p id="log-empty" class="empty" hidden></p>
-        <div id="result" class="scroller" tabindex="0" role="region" aria-label="Result" hidden></div>
-        <div id="latest" class="scroller" tabindex="0" role="region" aria-label="Latest output" hidden></div>
-        <button id="new-below" class="chip" hidden></button>
+        <div id="reading">
+          <div class="reading-part">
+            <div id="log" class="scroller" tabindex="0" role="region" aria-label="Log"></div>
+            <p id="log-empty" class="empty" hidden></p>
+            <div id="latest" class="scroller" tabindex="0" role="region" aria-label="Latest output" hidden></div>
+            <button id="new-below" class="chip" hidden></button>
+          </div>
+          <section id="result" class="scroller" tabindex="0" aria-label="Result" hidden></section>
+        </div>
       </main>
 
       <aside id="map" class="panel" aria-label="Task map">
+        <button class="strip" data-fold-area="map" data-fold-name="the task map"><span>Task map</span></button>
+        <button class="fold" data-fold-area="map" data-fold-name="the task map"></button>
         <div id="lanes" class="lane-scroll"></div>
       </aside>
 
       <section id="time" class="cradle" aria-label="Where the time went">
-        <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
-        <h2 class="label">Where the time went</h2>
+        <i class="tl"></i><i class="br"></i>
+        <h2 class="section-title"><button data-fold-area="time" data-fold-name="where the time went">Where the time went</button></h2>
         <div id="time-content"><div></div><div></div></div>
       </section>
     </div>
