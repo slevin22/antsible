@@ -63,6 +63,7 @@
           <button id="toggle-all" class="chip">Collapse all</button>
           <input id="search"      class="field" type="search" placeholder="Search output" aria-label="Search output">
           <input id="host-filter" class="field" type="search" placeholder="Hosts"         aria-label="Filter hosts">
+          <button id="all-hosts" class="chip" hidden>Show all hosts</button>
           <div class="group toggles">
             <button id="follow"     aria-pressed="true">Follow</button>
             <button id="skipped"    aria-pressed="false">Skipped</button>
@@ -86,7 +87,6 @@
           <section id="result" class="scroller" tabindex="0" aria-label="Result" hidden></section>
         </div>
         <div class="log-bar" id="log-bar">
-          <button id="all-hosts" class="chip" hidden>← All hosts</button>
           <span id="log-note" class="label grow"></span>
           <span id="hits" class="mono" hidden></span>
           <a id="full-page" class="chip" href="log.html">Full page</a>

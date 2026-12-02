@@ -170,7 +170,7 @@ function renderTabs() {
   for (const tab of TABS) page[tab].hidden = tab !== state.tab;
   page.result.hidden         = !state.result;
   document.body.dataset.result = String(state.result);
-  page["all-hosts"].hidden = !state.soloHost;
+  page["all-hosts"].hidden = !state.soloHost && !state.filters.host;
 }
 
 function renderLogPane() {
@@ -399,6 +399,14 @@ function showHost(host) {
   render();
 }
 
+// Clears every way of narrowing the hosts: one host picked, and the Hosts box.
+function showAllHosts() {
+  state.soloHost            = null;
+  state.filters.host        = "";
+  page["host-filter"].value = "";
+  render();
+}
+
 async function showOrder(order) {
   resetLog(order);
   updateLinks();
@@ -465,7 +473,7 @@ function connectControls() {
   connectFilters();
   document.body.addEventListener("click", report(handleClick));
   page["toggle-all"].addEventListener("click", foldAll);
-  page["all-hosts"].addEventListener("click", () => showHost(state.soloHost));
+  page["all-hosts"].addEventListener("click", showAllHosts);
   page.follow.addEventListener("click", () => { setFollow(!follow); render(); });
   page["new-below"].addEventListener("click", () => { const [id] = unseen; bringIntoView(groupNode(id)); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && state.result) closeResult(); });

@@ -149,7 +149,10 @@ export function renderLog(container, log) {
 }
 
 export function describeLog(node, log) {
-  const parts = [state.soloHost ? `${state.soloHost} only` : "All hosts", `${log.total} lines`];
+  const hosts = state.soloHost     ? `${state.soloHost} only`
+              : state.filters.host ? `Hosts matching “${state.filters.host}”`
+              : "All hosts";
+  const parts = [hosts, `${log.total} lines`];
   if (log.hidden) parts.push(`${log.hidden} hidden`);
   const drawn = log.groups.reduce((sum, group) => sum + group.lines.length, 0);
   if (drawn < log.total - log.hidden) parts.push(`showing ${drawn}`);
