@@ -353,21 +353,26 @@ function closeResult() {
   render();
 }
 
-// Show a result's lines in the log and, when asked, its details beside them.
+// Show a result's lines in the log and, when asked, its details beside them. Following carries on
+// when the line was already in view, since nothing had to move to show it.
 async function showCell(cellId, withResult) {
   const cell = state.cells.get(cellId);
   if (!cell) return;
+  const shown = state.tab === "log" ? lineNode(cellId) : null;
+  const stay  = isFollowing() && shown !== null && isInView(shown);
   state.selected = cellId;
   state.shut.delete(cell.task);
   if (state.soloHost && state.soloHost !== cell.host) state.soloHost = null;
   state.result = withResult;
-  setFollow(false);
+  if (!stay) setFollow(false);
   showTab("log");
   const line = lineNode(cellId);
-  if (!line)                 bringIntoView(groupNode(cell.task));
+  if (stay)                  holdEnd();
+  else if (!line)            bringIntoView(groupNode(cell.task));
   else if (!isInView(line))  bringIntoView(line);
   if (line) flash(line);
   if (withResult) await renderResult();
+  if (stay) holdEnd();
 }
 
 function showTask(taskId) {
