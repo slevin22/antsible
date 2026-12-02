@@ -11,6 +11,7 @@ import { STATUSES }                   from "./logic.js";
 import { notePlaces, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
 import { renderAttention, renderNow } from "./panels.js";
 import { elapsed }                    from "./rows.js";
+import { goToLogin, readSession, signOut } from "./session.js";
 import { renderSolo }                 from "./solo.js";
 import { allOpen, applyUpdate, resetRun, runPath, shownTaskIds, skippedTaskCount, state }
   from "./state.js";
@@ -21,13 +22,12 @@ import { renderTasks }                from "./tasks.js";
 // Constants
 // =============================================================================
 
-const POLL_LIVE_MS    = 800;
 const POLL_IDLE_MS    = 5000;
 const SEARCH_DELAY_MS = 250;
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
 const page = Object.fromEntries(
-  ["brand", "run-picker", "run-state", "run-time", "log-link", "status-filter", "host-filter", "search",
+  ["brand", "sign-out", "run-picker", "run-state", "run-time", "log-link", "status-filter", "host-filter", "search",
    "show-skipped", "skipped-label", "toggle-all", "follow", "now", "attention", "attention-title", "main", "new-below", "detail", "message"]
     .map((id) => [id, document.getElementById(id)]));
 
@@ -38,6 +38,8 @@ let runListKey = "";
 // finishes while being followed is still followed to its last line.
 let wasLive = false;
 
+let liveRefresh = 800;
+
 
 // =============================================================================
 // Helpers
@@ -45,6 +47,7 @@ let wasLive = false;
 
 async function fetchJson(path) {
   const response = await fetch(path);
+  if (response.status === 401) goToLogin();
   if (!response.ok) throw new Error(`${response.status} for ${path}`);
   return response.json();
 }
@@ -236,7 +239,7 @@ async function poll() {
   } catch (error) {
     showMessage(`Cannot reach the viewer: ${error.message}`);
   }
-  setTimeout(poll, state.run.outcome === "running" ? POLL_LIVE_MS : POLL_IDLE_MS);
+  setTimeout(poll, state.run.outcome === "running" ? liveRefresh : POLL_IDLE_MS);
 }
 
 
@@ -334,5 +337,19 @@ function connectControls() {
 // Entry Point
 // =============================================================================
 
-connectControls();
-poll();
+async function start() {
+  const { display, user } = await readSession();
+  liveRefresh                  = display.refresh_ms;
+  state.view                   = display.view;
+  state.filters.showSkipped    = display.show_skipped;
+  page["show-skipped"].checked = display.show_skipped;
+  page.follow.checked          = display.follow;
+
+  page["sign-out"].hidden = !user;
+  page["sign-out"].title  = `Signed in as ${user}`;
+  page["sign-out"].addEventListener("click", report(signOut));
+  connectControls();
+  poll();
+}
+
+start().catch((error) => showMessage(error.message));

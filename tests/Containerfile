@@ -1,13 +1,24 @@
-# Test image: one per supported ansible-core generation.
+# Test image: one per supported ansible-core generation, plus real sign-in servers.
 # podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
+FROM ghcr.io/dexidp/dex:v2.43.1 AS dex
+
 FROM docker.io/library/python:3.12-slim
 
 ARG ANSIBLE_VERSION
 
+# slapd is the LDAP server under test; the rest builds python-ldap and checks PAM passwords.
+RUN apt-get update -qq \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
+        slapd ldap-utils gcc libc6-dev libldap-dev libsasl2-dev login passwd openssl >/dev/null
+
 RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
         "ansible-core==${ANSIBLE_VERSION}" \
+        "PyJWT==2.15.1"                    \
+        "python-ldap==3.4.8"                  \
         "pytest==9.2.0"                    \
         "ruff==0.17.6"                     \
         "mypy==2.4.1"
+
+COPY --from=dex /usr/local/bin/dex /usr/local/bin/dex
 
 WORKDIR /work

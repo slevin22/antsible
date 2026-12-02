@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Settings</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a class="button" href="./">← Viewer</a>
+      <h1 id="brand"><span class="ant" aria-hidden="true"></span>Settings</h1>
+      <span class="grow"></span>
+      <a class="button" href="help.html">Setup guide</a>
+      <button id="save" form="form">Save</button>
+    </div>
+  </header>
+  <main class="sheet">
+    <div id="outcome" role="status"></div>
+    <form id="form" autocomplete="off"></form>
+  </main>
+  <script src="settings.js" type="module"></script>
+</body>
+</html>

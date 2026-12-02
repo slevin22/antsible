@@ -32,8 +32,26 @@ As the same user that runs playbooks (recorded files are readable only by that u
 cd /path/to/ansible_log_viewer/src && python3 -m ansible_log_viewer serve
 ```
 
-Then open `http://<control node>:8765/`. The server listens on every interface by default
-and has no login; use `--host 127.0.0.1` to keep it local, `--port` to change the port.
+Then open `http://<control node>:8765/`. The server listens on every interface by default;
+use `--host 127.0.0.1` to keep it local, `--port` to change the port. Anyone who can reach it
+can read runs until sign-in is turned on.
+
+## Sign-in
+
+Off until configured. Open **Settings** over HTTPS, or as `localhost` on the server itself,
+and enter the setup code the server prints when it starts. PAM, LDAP and OpenID Connect can be
+used together. The **Setup guide** page covers HTTPS, access rules, Authentik, Keycloak,
+Authelia, Entra ID, Google, Okta, Active Directory, FreeIPA and OpenLDAP.
+
+| Method         | Needs on the server |
+|----------------|---------------------|
+| PAM            | Nothing more |
+| LDAP           | `python3-ldap` (or `pip install .[ldap]`) |
+| OpenID Connect | `python3-jwt` and `python3-cryptography` (or `pip install .[oidc]`) |
+
+Settings, including the LDAP password and OIDC client secret, are kept in
+`~/.config/antsible/settings.json`, readable only by the user running the server. If they
+become unusable the server refuses to start rather than opening up.
 
 For a run that was killed outright, rebuild its log with
 `python3 -m ansible_log_viewer log <run>`.
@@ -88,6 +106,8 @@ capture_debug         = True
 | `model.py`, `ordering.py` | Events to grouped tasks in playbook order |
 | `log_writer.py` | Ordered text log |
 | `views.py`, `server.py`   | Web server and its data |
+| `request_info.py`, `auth_routes.py` | Which requests to trust; sign-in and settings routes |
+| `auth/`                   | Settings, sessions, access rules, PAM, LDAP, OIDC |
 | `web/logic.js`            | What a run's state means (tested) |
 | `web/*.js`                | Drawing the page |
 
@@ -99,7 +119,7 @@ capture_debug         = True
 podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
 podman run --rm --init -v "$PWD":/work:ro,z alv-test:2.21 pytest -q -p no:cacheprovider
 podman run --rm -v "$PWD":/work:ro,z alv-test:2.21 sh -c 'ruff check --no-cache . && mypy --cache-dir=/tmp/m'
-node --test tests/web/logic.test.mjs
+node --test tests/web/*.test.mjs
 ```
 
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain

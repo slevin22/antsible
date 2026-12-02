@@ -4,7 +4,8 @@
 // Imports
 // =============================================================================
 
-import { setText } from "./dom.js";
+import { setText }   from "./dom.js";
+import { goToLogin } from "./session.js";
 
 
 // =============================================================================
@@ -42,6 +43,7 @@ function showText(text) {
 async function refresh() {
   const wanted   = order;
   const response = await fetch(logPath());
+  if (response.status === 401) goToLogin();
   if (!response.ok) throw new Error(`${response.status} for this run's log`);
   const text = await response.text();
   if (wanted === order) showText(text);

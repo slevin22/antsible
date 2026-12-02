@@ -10,19 +10,23 @@ import os
 
 from pathlib import Path
 
-from ansible_log_viewer.events     import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
-from ansible_log_viewer.log_writer import write_ordered_log
-from ansible_log_viewer.runs       import RunStore
-from ansible_log_viewer.server     import ViewerServer
+from ansible_log_viewer.auth.service  import AuthService
+from ansible_log_viewer.auth.settings import InvalidSettings, tls_context
+from ansible_log_viewer.events        import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
+from ansible_log_viewer.log_writer    import write_ordered_log
+from ansible_log_viewer.runs          import RunStore
+from ansible_log_viewer.server        import ViewerServer
 
 
 # =============================================================================
 # Constants
 # =============================================================================
 
-DEFAULT_HOST = "0.0.0.0"
-DEFAULT_PORT = 8765
-PLUGIN_DIR   = Path(__file__).resolve().parent / "callback_plugins"
+DEFAULT_HOST   = "0.0.0.0"
+DEFAULT_PORT   = 8765
+DEFAULT_CONFIG = "~/.config/antsible"
+LOOPBACK       = frozenset({"localhost", "127.0.0.1", "::1"})
+PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
 
 
 # =============================================================================
@@ -40,6 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help="start the web page")
     serve.add_argument("--host", default=DEFAULT_HOST,            help="address to listen on")
     serve.add_argument("--port", default=DEFAULT_PORT, type=int,  help="port to listen on")
+    serve.add_argument("--config-dir", type=Path, default=Path(DEFAULT_CONFIG),
+                       help="folder for settings")
 
     log = commands.add_parser("log", help="rewrite a run's ordered log")
     log.add_argument("run_id")
@@ -52,10 +58,20 @@ def build_parser() -> argparse.ArgumentParser:
 # Core Logic
 # =============================================================================
 
-def serve(run_dir: Path, host: str, port: int) -> int:
+def serve(run_dir: Path, host: str, port: int, config_dir: Path) -> int:
     """Serve runs until interrupted."""
-    server = ViewerServer((host, port), RunStore(run_dir))
-    logging.info("Serving %s on http://%s:%d/", run_dir, host, port)
+    try:
+        auth    = AuthService(config_dir, loopback_only=host in LOOPBACK)
+        context = tls_context(auth.settings)
+    except InvalidSettings as error:
+        for problem in error.problems:
+            logging.error("%s", problem)
+        logging.error("Not starting: fix or remove the settings in %s", config_dir)
+        return 1
+
+    server = ViewerServer((host, port), RunStore(run_dir), auth, context)
+    scheme = "https" if context else "http"
+    logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -85,7 +101,8 @@ def main() -> int:
     run_dir   = arguments.run_dir.expanduser()
 
     if arguments.command == "serve":
-        return serve(run_dir, arguments.host, arguments.port)
+        return serve(run_dir, arguments.host, arguments.port,
+                     arguments.config_dir.expanduser())
     if arguments.command == "log":
         return rewrite_log(run_dir, arguments.run_id)
 

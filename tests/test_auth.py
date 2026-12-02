@@ -1,0 +1,300 @@
+"""Sign-in, sessions, access rules, and settings, without external servers."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import logging
+import stat
+import threading
+import urllib.error
+import urllib.request
+
+from collections.abc import Iterator
+from email.message   import Message
+from pathlib         import Path
+from typing          import Any
+
+import pytest
+
+from ansible_log_viewer.auth           import service as service_module
+from ansible_log_viewer.auth.identity  import Identity, SignInFailed, rule_matches
+from ansible_log_viewer.auth.service   import AuthService, TooManyAttempts
+from ansible_log_viewer.auth.sessions  import MAX_FAILURES, SessionStore
+from ansible_log_viewer.auth.settings  import InvalidSettings, defaults, merged, validate
+from ansible_log_viewer.request_info   import describe
+from ansible_log_viewer.runs           import RunStore
+from ansible_log_viewer.server         import ViewerServer
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PASSWORD = "right password"
+SIGN_IN  = {
+    "access": {"require_sign_in": True, "admins": ["pam:root"], "allow": ["pam:@ops"]},
+    "pam"   : {"enabled": True},
+}
+
+
+# =============================================================================
+# Fixtures and helpers
+# =============================================================================
+
+def fake_pam(_settings: dict[str, Any], username: str, password: str) -> Identity:
+    if password != PASSWORD:
+        raise SignInFailed("wrong")
+    return Identity("pam", username, frozenset({"ops"} if username == "olga" else ()))
+
+
+@pytest.fixture
+def auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuthService:
+    monkeypatch.setitem(service_module.PASSWORDS, "pam", fake_pam)
+    auth = AuthService(tmp_path / "config", loopback_only=True)
+    auth.change_settings(SIGN_IN, Identity("setup", "setup"))
+    return auth
+
+
+@pytest.fixture
+def address(tmp_path: Path, auth: AuthService) -> Iterator[str]:
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any, **__: Any) -> None:
+        return None
+
+
+def request(url: str, body: Any = None, **headers: str) -> tuple[int, Any, Message]:
+    origin = "/".join(url.split("/")[:3])
+    sent   = {"Origin": origin, "X-Antsible": "1"} if body is not None else {}
+    data   = json.dumps(body).encode() if body is not None else None
+    sent  |= {name.replace("_", "-"): value for name, value in headers.items()}
+    call   = urllib.request.Request(url, data=data, headers=sent)
+    try:
+        with urllib.request.build_opener(Stay).open(call, timeout=5) as response:
+            return response.status, response.read(), response.headers
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), error.headers
+
+
+def cookie_for(address: str, username: str) -> str:
+    status, _, headers = request(f"{address}/api/login", {
+        "method": "pam", "username": username, "password": PASSWORD})
+    assert status == 200
+    return headers["Set-Cookie"].split(";")[0]
+
+
+def setup_code(auth: AuthService) -> str:
+    return auth._setup_code
+
+
+# =============================================================================
+# Tests: access rules
+# =============================================================================
+
+@pytest.mark.parametrize(("rule", "expected"), [
+    ("pam:sam", True), ("pam:@ops", True), ("pam:*", True),
+    ("ldap:sam", False), ("oidc:*", False), ("pam:ops", False), ("pam:@sam", False),
+    ("sam", False), ("pam:SAM", False),
+])
+def test_rules_match_only_their_own_method_and_kind(rule: str, expected: bool) -> None:
+    assert rule_matches(rule, Identity("pam", "sam", frozenset({"ops"}))) is expected
+
+
+def test_directory_names_ignore_capitals() -> None:
+    sam = Identity("ldap", "Sam", frozenset({"Antsible Admins"}))
+    assert rule_matches("ldap:sam", sam)
+    assert rule_matches("ldap:@antsible admins", sam)
+
+
+def test_a_user_named_like_a_group_rule_gains_nothing() -> None:
+    assert not rule_matches("pam:@ops", Identity("pam", "@ops"))
+
+
+def test_rules_apply_to_sessions_already_open(auth: AuthService) -> None:
+    olga = auth.identify(auth.sign_in("pam", "olga", PASSWORD, "c"))
+    assert auth.may_view(olga)
+    auth.change_settings({"access": {"allow": []}}, Identity("setup", "setup"))
+    assert not auth.may_view(olga)
+
+
+# =============================================================================
+# Tests: what needs sign-in
+# =============================================================================
+
+@pytest.mark.parametrize("path", ["/api/runs", "/api/runs/x/state", "/api/runs/x/log", "/api/x"])
+def test_run_data_needs_sign_in(address: str, path: str) -> None:
+    assert request(address + path)[0] == 401
+
+
+@pytest.mark.parametrize("path", ["/", "/log.html"])
+def test_pages_lead_to_sign_in(address: str, path: str) -> None:
+    status, _, headers = request(address + path)
+    assert (status, headers["Location"]) == (302, "/login.html")
+
+
+def test_a_viewer_can_read_runs_but_not_settings(address: str) -> None:
+    cookie = cookie_for(address, "olga")
+    assert request(f"{address}/api/runs",     Cookie=cookie)[0] == 200
+    assert request(f"{address}/api/settings", Cookie=cookie)[0] == 401
+    assert request(f"{address}/api/settings", {}, Cookie=cookie)[0] == 401
+    assert request(f"{address}/api/settings/test", {"method": "ldap"}, Cookie=cookie)[0] == 401
+
+
+def test_an_account_no_rule_covers_is_refused(address: str) -> None:
+    assert request(f"{address}/api/login", {
+        "method": "pam", "username": "stranger", "password": PASSWORD})[0] == 401
+
+
+def test_signing_out_ends_the_session_on_the_server(address: str) -> None:
+    cookie = cookie_for(address, "olga")
+    assert request(f"{address}/api/logout", {}, Cookie=cookie)[0] == 200
+    assert request(f"{address}/api/runs", Cookie=cookie)[0] == 401
+
+
+def test_an_expired_session_is_refused() -> None:
+    store = SessionStore()
+    assert store.find(store.create(Identity("pam", "sam"), -1)) is None
+
+
+# =============================================================================
+# Tests: requests
+# =============================================================================
+
+@pytest.mark.parametrize("headers", [
+    {"Origin": "https://evil.test"}, {"Origin": "null"}, {"X_Antsible": ""},
+])
+def test_changes_from_other_sites_are_refused(address: str, headers: dict[str, str]) -> None:
+    body = {"method": "pam", "username": "olga", "password": PASSWORD}
+    assert request(f"{address}/api/login", body, **headers)[0] == 403
+
+
+def test_passwords_are_refused_over_an_unencrypted_proxy(address: str) -> None:
+    body = {"method": "pam", "username": "olga", "password": PASSWORD}
+    assert request(f"{address}/api/login", body, X_Forwarded_For="10.0.0.9")[0] == 403
+
+
+def headers_of(**values: str) -> Message:
+    message = Message()
+    for name, value in values.items():
+        message[name.replace("_", "-")] = value
+    return message
+
+
+def test_forwarding_headers_count_only_from_a_trusted_proxy() -> None:
+    headers = headers_of(Host="a.test", X_Forwarded_Proto="https",
+                         X_Forwarded_For="6.6.6.6, 7.7.7.7")
+    trusted = describe("10.0.0.2", headers, False, ["10.0.0.2"])
+    other   = describe("10.0.0.3", headers, False, ["10.0.0.2"])
+    assert (trusted.secure, trusted.client) == (True,  "7.7.7.7")
+    assert (other.secure,   other.client)   == (False, "10.0.0.3")
+
+
+def test_a_rebound_name_is_not_local() -> None:
+    assert not describe("127.0.0.1", headers_of(Host="evil.test:8765"), False, []).secure
+    assert describe("127.0.0.1", headers_of(Host="localhost:8765"), False, []).secure
+
+
+def test_session_cookies_are_out_of_reach_of_scripts_and_plain_http() -> None:
+    info = describe("10.0.0.9", headers_of(Host="a.test"), True, [])
+    for part in ("__Host-antsible=", "HttpOnly", "SameSite=Lax", "Secure", "Path=/"):
+        assert part in info.set_session("t", 60)
+
+
+# =============================================================================
+# Tests: guessing
+# =============================================================================
+
+def test_guessing_is_paused_even_for_the_right_password(auth: AuthService) -> None:
+    for _ in range(MAX_FAILURES):
+        with pytest.raises(SignInFailed):
+            auth.sign_in("pam", "olga", "guess", "c")
+    with pytest.raises(TooManyAttempts):
+        auth.sign_in("pam", "olga", PASSWORD, "elsewhere")
+
+
+def test_successful_sign_ins_are_not_counted(auth: AuthService) -> None:
+    for _ in range(MAX_FAILURES + 5):
+        auth.sign_in("pam", "olga", PASSWORD, "c")
+
+
+def test_the_setup_code_works_once(auth: AuthService) -> None:
+    code = setup_code(auth)
+    assert auth.is_admin(auth.identify(auth.use_setup_code(code, "c")))
+    with pytest.raises(SignInFailed):
+        auth.use_setup_code(code, "c")
+
+
+def test_passwords_are_never_logged(auth: AuthService, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(SignInFailed):
+        auth.sign_in("pam", "olga", "mistyped-password", "c")
+    assert "mistyped-password" not in caplog.text
+
+
+# =============================================================================
+# Tests: settings
+# =============================================================================
+
+LOGIN_ONLY = {"access": {"require_sign_in": True}}
+
+
+@pytest.mark.parametrize(("update", "expected"), [
+    (LOGIN_ONLY,                                                      "enabled sign-in method"),
+    ({**SIGN_IN, "access": {"require_sign_in": True}},                "needs an admin"),
+    ({"access": {"admins": ["pam:*"]}},                               "everyone an admin"),
+    ({"access": {"allow": ["sam"]}},                                  "not a rule"),
+    ({"https": {"trusted_proxies": ["proxy"]}},                       "not an IP address"),
+    ({"https": {"certificate": "/x"}},                                "both the certificate"),
+    ({"pam": {"service": "../passwd"}},                               "plain file name"),
+    ({"ldap": {"enabled": True, "url": "ldap://d", "user_base": "x"}}, "unencrypted"),
+    ({"ldap": {"enabled": True, "url": "ldaps://d", "user_base": "x",
+               "user_filter": "(uid=x)"}},                            "{username}"),
+    ({"oidc": {"enabled": True, "issuer": "http://idp.test", "client_id": "c"}}, "https://"),
+    ({"oidc": {"enabled": True, "issuer": "https://idp.test"}},       "client ID"),
+    ({"access": {"session_hours": 0}},                                "from 1 to"),
+    ({"access": {"session_hours": True}},                             "must be int"),
+    ({"other": {}},                                                   "Unknown section"),
+])
+def test_unsafe_or_unusable_settings_are_refused(update: Any, expected: str) -> None:
+    with pytest.raises(InvalidSettings, match=expected.replace("{", r"\{")):
+        validate(merged(defaults(), update), loopback_only=True)
+
+
+def test_sign_in_on_the_network_needs_https() -> None:
+    with pytest.raises(InvalidSettings, match="certificate"):
+        validate(merged(defaults(), SIGN_IN), loopback_only=False)
+
+
+def test_secrets_are_never_sent_back_and_survive_saving(address: str, auth: AuthService) -> None:
+    auth.change_settings({"oidc": {"client_secret": "s3cret-value"}}, Identity("setup", "setup"))
+    cookie       = cookie_for(address, "root")
+    _, body, _   = request(f"{address}/api/settings", Cookie=cookie)
+    values       = json.loads(body)["values"]
+    assert b"s3cret-value" not in body
+    assert values["oidc"]["client_secret"] is True
+
+    values["oidc"]["client_secret"] = None
+    values["ldap"]["bind_password"] = None
+    assert request(f"{address}/api/settings", values, Cookie=cookie)[0] == 200
+    assert auth.settings["oidc"]["client_secret"] == "s3cret-value"
+
+
+def test_settings_are_private_and_survive_a_restart(tmp_path: Path, auth: AuthService) -> None:
+    path = tmp_path / "config" / "settings.json"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    again = AuthService(tmp_path / "config", loopback_only=True)
+    assert again.settings["access"]["require_sign_in"] is True
+
+
+def test_damaged_settings_stop_the_server_instead_of_opening_it(tmp_path: Path) -> None:
+    (tmp_path / "settings.json").write_text("{")
+    with pytest.raises(InvalidSettings):
+        AuthService(tmp_path, loopback_only=True)

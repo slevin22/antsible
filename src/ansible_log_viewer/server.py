@@ -1,4 +1,4 @@
-"""Read-only web server for the viewer."""
+"""Web server for the viewer. Runs are read-only; only sign-in and settings change anything."""
 
 # =============================================================================
 # Imports
@@ -6,16 +6,21 @@
 
 import json
 import logging
+import ssl
 import urllib.parse
 
+from collections.abc import Callable
 from http        import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.log_writer import LOG_ORDERS, PLAYBOOK_ORDER, render
-from ansible_log_viewer.runs       import Run, RunStore
-from ansible_log_viewer.views      import detail_view, search_view, state_view
+from ansible_log_viewer.auth.service import AuthService
+from ansible_log_viewer.auth_routes  import AuthRoutes, Reply
+from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
+from ansible_log_viewer.request_info import RequestInfo, describe
+from ansible_log_viewer.runs         import Run, RunStore
+from ansible_log_viewer.views        import detail_view, search_view, state_view
 
 
 # =============================================================================
@@ -24,14 +29,18 @@ from ansible_log_viewer.views      import detail_view, search_view, state_view
 
 WEB_DIR = Path(__file__).parent / "web"
 
-SCRIPTS = ("app.js", "detail.js", "dom.js", "latest.js", "log.js", "logic.js", "motion.js",
-           "panels.js", "rows.js", "solo.js", "state.js", "tasks.js")
+SCRIPTS = ("app.js", "detail.js", "dom.js", "latest.js", "log.js", "logic.js",
+           "login.js", "motion.js", "panels.js", "presets.js", "rows.js", "session.js",
+           "settings.js", "solo.js", "state.js", "tasks.js")
 
 STATIC_FILES = {
-    "/"         : ("index.html", "text/html; charset=utf-8"),
-    "/log.html" : ("log.html",   "text/html; charset=utf-8"),
-    "/style.css": ("style.css",  "text/css; charset=utf-8"),
-    "/ant.svg"  : ("ant.svg",    "image/svg+xml"),
+    "/"             : ("index.html",    "text/html; charset=utf-8"),
+    "/log.html"     : ("log.html",      "text/html; charset=utf-8"),
+    "/login.html"   : ("login.html",    "text/html; charset=utf-8"),
+    "/settings.html": ("settings.html", "text/html; charset=utf-8"),
+    "/help.html"    : ("help.html",     "text/html; charset=utf-8"),
+    "/style.css"    : ("style.css",     "text/css; charset=utf-8"),
+    "/ant.svg"      : ("ant.svg",       "image/svg+xml"),
     **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in SCRIPTS},
 }
 
@@ -39,11 +48,19 @@ STATIC_FILES = {
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
                                "img-src 'self'; connect-src 'self'; base-uri 'none'; "
-                               "frame-ancestors 'none'",
+                               "form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options" : "nosniff",
     "Referrer-Policy"        : "no-referrer",
     "Cache-Control"          : "no-store",
 }
+
+# Pages that show run data. The others hold nothing private until they call the API.
+PRIVATE_PAGES = frozenset({"/", "/log.html"})
+
+HSTS_SECONDS    = 31536000
+IDLE_SECONDS    = 30
+MAX_BODY_BYTES  = 65536
+OWN_PAGE_HEADER = "X-Antsible"
 
 LOGGER = logging.getLogger(__name__)
 
@@ -61,23 +78,99 @@ class NotFound(Exception):
 # =============================================================================
 
 class ViewerHandler(BaseHTTPRequestHandler):
-    """Serves the page and its data. Only GET is implemented."""
+    """Serves the pages and their data."""
 
     server: "ViewerServer"
 
+    # Ends connections that send nothing, so they cannot pile up.
+    timeout = IDLE_SECONDS
+
     def do_GET(self) -> None:
-        """Answer one request."""
+        """Answer one request for a page or data."""
         url   = urllib.parse.urlsplit(self.path)
         query = dict(urllib.parse.parse_qsl(url.query))
+        self._guarded(lambda: self._get(url.path, query))
+
+    def do_POST(self) -> None:
+        """Answer one request to sign in, sign out, or change settings."""
+        self._guarded(lambda: self._post(urllib.parse.urlsplit(self.path).path))
+
+    def _guarded(self, answer: Callable[[], None]) -> None:
         try:
-            if url.path in STATIC_FILES:
-                self._send_static(url.path)
-            else:
-                self._send_data(url.path.strip("/").split("/"), query)
+            answer()
         except NotFound:
             self._send(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, ssl.SSLError):
             LOGGER.debug("client went away")
+
+    def _info(self) -> RequestInfo:
+        return describe(
+            peer            = self.client_address[0],
+            headers         = self.headers,
+            own_tls         = self.server.has_tls,
+            trusted_proxies = self.server.auth.settings["https"]["trusted_proxies"],
+        )
+
+    # -- reading --------------------------------------------------------------
+
+    def _get(self, path: str, query: dict[str, str]) -> None:
+        info   = self._info()
+        auth   = self.server.auth
+        who    = auth.identify(info.session_token)
+        routes = self.server.auth_routes
+
+        if path == "/api/session":
+            self._send_reply(routes.session(info, who))
+        elif path == "/api/settings":
+            self._send_reply(routes.get_settings(who))
+        elif path == "/auth/oidc/start":
+            self._send_reply(routes.oidc_start(info))
+        elif path == "/auth/oidc/callback":
+            self._send_reply(routes.oidc_callback(info, query))
+        elif path in STATIC_FILES and path not in PRIVATE_PAGES:
+            self._send_static(path)
+        elif not auth.may_view(who):
+            self._refuse(path)
+        elif path in STATIC_FILES:
+            self._send_static(path)
+        else:
+            self._send_data(path.strip("/").split("/"), query)
+
+    def _refuse(self, path: str) -> None:
+        if path in PRIVATE_PAGES:
+            self._send_reply(Reply(status=HTTPStatus.FOUND, location="/login.html"))
+        else:
+            self._send_reply(Reply({"error": "Sign-in is required."}, HTTPStatus.UNAUTHORIZED))
+
+    # -- changing -------------------------------------------------------------
+
+    def _post(self, path: str) -> None:
+        info = self._info()
+        # A page on another site can neither set this header nor forge the Origin.
+        from_here = info.same_origin(self.headers.get("Origin"))
+        if not from_here or not self.headers.get(OWN_PAGE_HEADER):
+            self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
+            return
+
+        body = self._read_body()
+        if body is None:
+            self._send_reply(Reply({"error": "Malformed request."}, HTTPStatus.BAD_REQUEST))
+            return
+        who   = self.server.auth.identify(info.session_token)
+        reply = self.server.auth_routes.post(path, body, info, who)
+        if reply is None:
+            raise NotFound
+        self._send_reply(reply)
+
+    def _read_body(self) -> dict[str, Any] | None:
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+            return None
+        try:
+            body = json.loads(self.rfile.read(int(length)))
+        except ValueError:
+            return None
+        return body if isinstance(body, dict) else None
 
     def log_message(self, format: str, *args: Any) -> None:
         """Send access messages to the logging system instead of stderr."""
@@ -146,11 +239,22 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, (WEB_DIR / name).read_bytes(), content_type)
 
     def _send_json(self, value: Any) -> None:
-        body = json.dumps(value, separators=(",", ":")).encode("ascii")
-        self._send(HTTPStatus.OK, body, "application/json")
+        self._send_reply(Reply(value))
 
-    def _send(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
+    def _send_reply(self, reply: Reply) -> None:
+        body    = json.dumps(reply.body, separators=(",", ":")).encode("ascii")
+        headers = [("Set-Cookie", cookie) for cookie in reply.cookies]
+        if reply.location is not None:
+            headers.append(("Location", reply.location))
+        self._send(reply.status, body, "application/json", headers)
+
+    def _send(self, status: HTTPStatus, body: bytes, content_type: str,
+              extra: list[tuple[str, str]] | None = None) -> None:
         self.send_response(status)
+        for name, value in extra or []:
+            self.send_header(name, value)
+        if self.server.has_tls:
+            self.send_header("Strict-Transport-Security", f"max-age={HSTS_SECONDS}")
         for name, value in SECURITY_HEADERS.items():
             self.send_header(name, value)
         self.send_header("Content-Type",   content_type)
@@ -164,6 +268,15 @@ class ViewerServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], store: RunStore) -> None:
+    def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
+                 tls: ssl.SSLContext | None = None) -> None:
         super().__init__(address, ViewerHandler)
-        self.store = store
+        self.store       = store
+        self.auth        = auth
+        self.auth_routes = AuthRoutes(auth)
+        self.has_tls     = tls is not None
+        if tls is not None:
+            # The handshake happens in each connection's own thread, so that a client that
+            # stalls cannot hold up everyone else.
+            self.socket = tls.wrap_socket(self.socket, server_side=True,
+                                          do_handshake_on_connect=False)

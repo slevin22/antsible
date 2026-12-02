@@ -11,7 +11,9 @@ dependencies    = []
 dynamic         = ["version"]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
+ldap = ["python-ldap==3.4.8"]
+oidc = ["PyJWT[crypto]==2.15.1"]
+dev  = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [project.scripts]
 ansible-log-viewer = "ansible_log_viewer.cli:main"
@@ -43,6 +45,6 @@ files          = ["src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module                 = "ansible.*"
+module                 = ["ansible.*", "ldap.*", "jwt.*", "cryptography.*"]
 ignore_missing_imports = true
 follow_imports         = "skip"

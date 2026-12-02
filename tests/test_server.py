@@ -17,6 +17,7 @@ import pytest
 
 import ansible_log_viewer.server as server_module
 
+from ansible_log_viewer.auth.service import AuthService
 from ansible_log_viewer.events    import EventWriter
 from ansible_log_viewer.redaction import Redactor
 from ansible_log_viewer.runs      import RunStore
@@ -40,7 +41,8 @@ def writer(tmp_path: Path) -> EventWriter:
 
 @pytest.fixture
 def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path))
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path),
+                          AuthService(tmp_path / "config", loopback_only=True))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}"
@@ -114,8 +116,8 @@ def test_anything_else_is_not_found(address: str, path: str) -> None:
     assert error.value.code == 404
 
 
-def test_writing_is_refused(address: str) -> None:
+def test_writing_from_elsewhere_is_refused(address: str) -> None:
     request = urllib.request.Request(f"{address}/api/runs", data=b"{}", method="POST")
     with pytest.raises(urllib.error.HTTPError) as error:
         urllib.request.urlopen(request, timeout=5)
-    assert error.value.code == 501
+    assert error.value.code == 403

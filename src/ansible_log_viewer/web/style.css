@@ -257,6 +257,43 @@ button.host:hover, .host-name:hover { text-decoration: underline; }
 
 
 /* =============================================================================
+   Sign-in, settings, and guide
+   ============================================================================= */
+
+.sheet            { flex: 1; overflow: auto; padding: 20px 16px; }
+.sheet > *        { max-width: 760px; margin-inline: auto; }
+.sheet.narrow > * { max-width: 340px; }
+.sheet #brand     { margin: 24px auto 16px; font-size: 20px; }
+.sheet form,
+.sheet fieldset   { display: grid; gap: 12px; }
+.sheet fieldset   { margin-bottom: 18px; padding: 14px; border: 1px solid var(--line);
+                    border-radius: 6px; background: var(--panel); min-width: 0; }
+.sheet legend     { font-weight: 600; padding: 0 6px; }
+.sheet label      { display: grid; gap: 4px; }
+.sheet label.bool { grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; }
+.sheet label.bool input   { grid-row: 1; grid-column: 1; }
+.sheet label.bool .notice { grid-column: 2; }
+.sheet input:not([type="checkbox"]),
+.sheet textarea, .sheet select { width: 100%; font: inherit; color: inherit;
+                    background: var(--page); border: 1px solid var(--line);
+                    border-radius: 6px; padding: 6px 10px; }
+.sheet textarea   { font-family: var(--mono); font-size: 13px; }
+.sheet .notice    { font-size: 13px; }
+.sheet fieldset > button { justify-self: start; }
+.preset           { border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; }
+.preset[open]     { display: grid; gap: 10px; padding-bottom: 12px; }
+.preset button    { justify-self: start; }
+.wide             { display: block; width: 100%; text-align: center; }
+.narrow > *       { margin-bottom: 16px; }
+.guide a, .narrow a:not(.button) { color: var(--accent); }
+.guide h2         { margin-top: 28px; }
+.guide table      { border-collapse: collapse; width: 100%; }
+.guide td, .guide th { border: 1px solid var(--line); padding: 5px 9px; text-align: left;
+                    vertical-align: top; overflow-wrap: anywhere; }
+.guide code       { font-family: var(--mono); font-size: 13px; }
+
+
+/* =============================================================================
    Details
    ============================================================================= */
 

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Sign-in</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="sheet narrow">
+    <h1 id="brand"><span class="ant" aria-hidden="true"></span>Antsible</h1>
+    <p id="problem" class="failed" role="alert" hidden></p>
+    <a id="oidc" class="button wide" href="auth/oidc/start" hidden></a>
+    <form id="password-form" hidden>
+      <label id="method-row">Account type <select id="method"></select></label>
+      <label>Username <input id="username" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <button class="wide">Sign in</button>
+    </form>
+    <details id="setup">
+      <summary>Use a setup code</summary>
+      <form id="setup-form">
+        <p class="notice">The code is in the output of the Antsible server.</p>
+        <label>Setup code <input id="code" type="password" autocomplete="off" required></label>
+        <button class="wide">Continue to settings</button>
+      </form>
+    </details>
+    <p class="notice"><a href="help.html">Setting up sign-in</a></p>
+  </main>
+  <script src="login.js" type="module"></script>
+</body>
+</html>
