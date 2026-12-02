@@ -177,6 +177,8 @@ button.host:hover   { text-decoration: underline; }
 .toolbar            { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .toolbar .field     { flex: 1 1 60px; }
 .toolbar #search    { flex: 2 1 100px; }
+/* One width for both labels, so that the fields beside it do not shift when it changes. */
+#toggle-all         { justify-content: center; min-width: 6.5rem; min-height: 1.625rem; }
 #status-filter      { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
 .log-bar            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; }
 .log-bar .group > * { min-height: 24px; padding: 0 8px; }
