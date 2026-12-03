@@ -58,7 +58,7 @@ export function lineDiff(before, after) {
 }
 
 // YAML text as coloured spans, line by line.
-function colourLines(text) {
+export function colourLines(text) {
   return text.split("\n").flatMap((line, index) => [
     ...(index ? ["\n"] : []),
     ...withGuides(yamlParts(line)).map((part) => element("span", `yaml-${part.kind}`, part.text)),

@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, setText }     from "./dom.js";
-import { lineDiff, openEditor } from "./editor.js";
+import { colourLines, lineDiff, openEditor } from "./editor.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
 import { send }                 from "./session.js";
@@ -493,10 +493,17 @@ export function openBuilder(container, organization, workflow, templates, projec
     const list   = element("div", "split-review");
     for (const item of shown) {
       const block = element("section", "split-file");
-      const lines = lineDiff(item.before, item.after);
-      block.append(element("h3", "mono small", `${item.after ? (item.before ? "Changes" : "New") : "Removed"}: ${item.path}`),
-                   ...lines.map((line) => element("div", `diff-line ${line.kind}`,
-                     `${{ added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]}${line.text}`)));
+      const kind  = item.after ? (item.before ? "changes" : "new") : "removed";
+      const head  = element("h3");
+      head.append(element("span", `tag ${kind}`, { changes: "Changes", new: "New", removed: "Removed" }[kind]),
+                  element("span", "", item.path.replace(/^orgs\/[^/]+\/projects\//, "")));
+      head.title = item.path;
+      const lines = lineDiff(item.before, item.after).filter((line) => line.text !== "" || line.kind !== "same");
+      block.append(head, ...lines.map((line) => {
+        const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
+        row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
+        return row;
+      }));
       list.append(block);
     }
     const confirm = element("button", "button-primary", "Save these changes");
