@@ -162,13 +162,29 @@ class EventReader:
     def __init__(self, run_dir: Path) -> None:
         self._path   = run_dir / EVENTS_FILE
         self._offset = 0
+        # Lines that could not be read (a write cut short by a full disk, say): skipped, and
+        # counted so the page can say so.
+        self.skipped = 0
 
     def read_new(self) -> list[dict[str, Any]]:
-        """Return events appended since the previous call."""
+        """Return events appended since the previous call. A line that is not an event is
+        skipped, never allowed to stop the lines after it from being read."""
         with self._path.open("rb") as handle:
             handle.seek(self._offset)
             data = handle.read()
 
         complete      = data[:data.rfind(b"\n") + 1]
         self._offset += len(complete)
-        return [json.loads(line) for line in complete.splitlines() if line.strip()]
+        events: list[dict[str, Any]] = []
+        for line in complete.splitlines():
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                event = None
+            if isinstance(event, dict):
+                events.append(event)
+            else:
+                self.skipped += 1
+        return events

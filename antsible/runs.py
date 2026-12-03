@@ -130,7 +130,11 @@ class Run:
     def refresh(self) -> None:
         """Apply events written since the last call."""
         for event in self._reader.read_new():
-            self.model.apply(event)
+            try:
+                self.model.apply(event)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                # An event of the wrong shape is skipped, like a line that is not one.
+                self._reader.skipped += 1
 
     def outcome(self) -> str:
         """Return the run's current outcome."""
