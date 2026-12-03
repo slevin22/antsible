@@ -15,21 +15,29 @@ const INLINE_MAX = 60;
 // Helpers
 // =============================================================================
 
-function scalar(value) {
+// ``flow`` is true inside { } or [ ], where commas and brackets would end the value.
+function scalar(value, flow = false) {
   if (value === null || value === undefined) return "null";
   if (typeof value === "boolean" || typeof value === "number") return String(value);
   const text = String(value);
   const plain = PLAIN_TEXT.test(text) && !RESERVED.test(text) && !text.endsWith(" ")
-             && !text.includes(": ") && !text.endsWith(":") && !/^\d/.test(text);
+             && !text.includes(": ") && !text.endsWith(":") && !/^\d/.test(text)
+             && !(flow && /[,[\]{}]/.test(text));
   return plain ? text : JSON.stringify(text);
 }
 
 const isScalar = (value) => value === null || typeof value !== "object";
 
-function inline(value) {
-  if (Array.isArray(value)) return `[${value.map(inline).join(", ")}]`;
-  if (!isScalar(value)) return `{ ${Object.entries(value).map(([key, item]) => `${key}: ${inline(item)}`).join(", ")} }`;
-  return scalar(value);
+const isEmpty = (value) => value === undefined || value === "" || (Array.isArray(value) && !value.length)
+  || (value !== null && typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length);
+
+function inline(value, flow = false) {
+  if (Array.isArray(value)) return `[${value.map((item) => inline(item, true)).join(", ")}]`;
+  if (!isScalar(value)) {
+    const entries = Object.entries(value).filter(([, item]) => !isEmpty(item));
+    return `{ ${entries.map(([key, item]) => `${key}: ${inline(item, true)}`).join(", ")} }`;
+  }
+  return scalar(value, flow);
 }
 
 function fitsInline(value) {
@@ -48,8 +56,7 @@ export function toYaml(mapping, depth = 0) {
   const lines = [];
   const pad   = INDENT.repeat(depth);
   for (const [key, value] of Object.entries(mapping)) {
-    if (value === undefined || value === "" || (Array.isArray(value) && !value.length)
-        || (value && typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length)) continue;
+    if (isEmpty(value)) continue;
     if (fitsInline(value)) {
       lines.push(`${pad}${key}: ${inline(value)}`);
     } else if (Array.isArray(value)) {
