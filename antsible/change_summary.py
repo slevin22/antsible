@@ -9,6 +9,7 @@ versions' YAML; text that cannot be read gets no summary (the difference still s
 from typing import Any
 
 from antsible.config.yaml_lines import YamlProblem, read_yaml
+from antsible.redaction         import Redactor
 
 
 # =============================================================================
@@ -39,6 +40,14 @@ def _shown(value: Any) -> str:
     return text if len(text) <= MAX_SHOWN else text[:MAX_SHOWN - 1] + "…"
 
 
+# Says whether a name looks secret (db_password, api_token); such values are never shown.
+_NAMES = Redactor()
+
+
+def _secret(path: tuple[str, ...]) -> bool:
+    return any(_NAMES.is_sensitive_key(part) for part in path)
+
+
 def _label(path: tuple[str, ...]) -> str:
     return ".".join(path)
 
@@ -51,12 +60,18 @@ def _compare(old: Any, new: Any, path: tuple[str, ...], lines: list[str]) -> Non
     if isinstance(old, dict) and isinstance(new, dict):
         for key in new:
             if key not in old:
-                lines.append(f"Adds {_label((*path, str(key)))}: {_shown(new[key])}")
+                where = (*path, str(key))
+                lines.append(f"Adds {_label(where)}" if _secret(where)
+                             else f"Adds {_label(where)}: {_shown(new[key])}")
         for key in old:
             if key not in new:
                 lines.append(f"Removes {_label((*path, str(key)))}")
             elif old[key] != new[key]:
                 _compare(old[key], new[key], (*path, str(key)), lines)
+        return
+    if _secret(path):
+        # The line-by-line change below still shows the file; this summary never repeats it.
+        lines.append(f"Changes {_label(path)}")
         return
     if isinstance(old, list) and isinstance(new, list) and _plain(old) and _plain(new):
         added   = [item for item in new if item not in old]

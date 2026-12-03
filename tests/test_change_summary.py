@@ -16,3 +16,12 @@ def test_new_removed_and_unreadable_files() -> None:
     assert describe("name: Web\n", None) == ["Removes this file"]
     assert describe("name: Web\n", "name: Web  # same\n") == ["Changes only layout or comments"]
     assert describe("name: Web\n", "name: [unclosed\n") == []
+
+
+def test_values_under_secret_looking_names_are_never_repeated() -> None:
+    lines = describe("vars:\n  db_password: old-one-123\n  port: 1\n",
+                     "vars:\n  db_password: new-one-456\n  port: 2\n  api_token: abc-789\n")
+    assert "Changes vars.db_password" in lines and "Adds vars.api_token" in lines
+    assert "Changes vars.port from 1 to 2" in lines
+    assert not any(secret in line for line in lines
+                   for secret in ("old-one-123", "new-one-456", "abc-789"))
