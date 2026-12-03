@@ -650,3 +650,16 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .history > .button   { justify-self: start; }
 .diff                { display: grid; padding: 8px 0; border-radius: calc(8px * var(--smooth)); background: var(--raised); }
 .history .diff-line  { padding: 0 12px; font-family: var(--mono); font-size: 0.8125rem; }
+
+/* {{ }} in a field: what it becomes, under it, and the { } list beside it. */
+.form-field:has(> .fill-names) { position: relative; }
+.fill-names          { position: absolute; top: 0; right: 0; min-height: 20px; height: 20px; padding: 0 6px;
+                       font-family: var(--mono); font-size: 0.75rem; }
+.fill-preview        { font-family: var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.fill-preview.failed { color: var(--failed); }
+.fill-list           { position: absolute; z-index: 10; top: 22px; right: 0; display: grid; max-height: 16rem; overflow: auto;
+                       min-width: 12rem; padding: 6px; border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth));
+                       background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.fill-list[hidden]   { display: none; }
+.fill-list > button  { padding: 4px 8px; text-align: left; border-radius: calc(4px * var(--smooth)); color: var(--text); }
+.fill-list > button:hover, .fill-list > button:focus-visible { background: var(--raised); }

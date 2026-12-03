@@ -10,6 +10,7 @@
 import { drawBackdrops }                                     from "./backdrop.js";
 import { openBuilder }                                       from "./builder.js";
 import { addFact, element, fillOptions, pageParts, say, setText } from "./dom.js";
+import { attachFill }                                        from "./fillpreview.js";
 import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch }                                     from "./launchconfirm.js";
@@ -241,6 +242,11 @@ function drawTemplate() {
   }
   drawFacts(template);
   page["launch-fields"].replaceChildren(...template.ask.map((name) => field(name, template.defaults[name])));
+  for (const name of ["limit", "tags", "skip_tags"]) {
+    const box = page["launch-fields"].querySelector(`[name="${name}"]`);
+    if (box) attachFill(box, () => ({ org: organization, project: template.project, template: template.slug,
+                                      answers: plainAnswers(template) }));
+  }
   page["values-section"].hidden = !template.ask.length;
   drawPresets(template, template.can_edit);
   const refilling = refill && refill.key === keyOf(template) ? refill : null;
@@ -297,9 +303,13 @@ function saveAsPreset() {
   const template = chosen();
   const values = Object.fromEntries(Object.entries(valuesOf(template)).filter(([name, value]) =>
     name !== "vars" && JSON.stringify(value) !== JSON.stringify(template.defaults[name])));
+  editTemplate(template, { start: 4, extra: { slug: "", label: "", answers: plainAnswers(template), values } });
+}
+
+// The survey answers so far, without passwords.
+function plainAnswers(template) {
   const secret = new Set(template.survey.filter((question) => question.type === "password").map((question) => question.name));
-  const answers = Object.fromEntries(Object.entries(survey?.answers() ?? {}).filter(([name]) => !secret.has(name)));
-  editTemplate(template, { start: 4, extra: { slug: "", label: "", answers, values } });
+  return Object.fromEntries(Object.entries(survey?.answers() ?? {}).filter(([name]) => !secret.has(name)));
 }
 
 async function readGroups() {

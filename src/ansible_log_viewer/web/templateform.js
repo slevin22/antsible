@@ -15,6 +15,7 @@ import { EXAMPLES }                               from "./examples.js";
 import { inOrganization }                         from "./orgs.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
+import { attachFill }      from "./fillpreview.js";
 import { toYaml }                                 from "./yamlout.js";
 
 
@@ -252,10 +253,11 @@ export function openTemplateForm(container, organization, template, projects, gr
     timeLimit.addEventListener("input", () => { draft.time_limit = Number.parseInt(timeLimit.value, 10) || undefined; });
     const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
     verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
-    grid.append(labelled("Limit", limit), labelled("Tags", tags, "Separated by commas"),
+    grid.append(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), labelled("Tags", tags, "Separated by commas"),
                 labelled("Skipped tags", skip, "Separated by commas"), labelled("Forks", forks, "Hosts worked on at once"),
                 labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its keys go with it"),
                 labelled("Verbosity", verbosity));
+    if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");
     flags.append(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),
                  checkField("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"),
