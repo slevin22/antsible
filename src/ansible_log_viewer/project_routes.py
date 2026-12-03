@@ -49,9 +49,8 @@ class ProjectRoutes:
 
     def _found(self, person: Identity | None, slug: str, action: str,
                project_slug: str | None = None) -> tuple[Organization, list[Project]] | None:
-        organization = self.orgs.watcher.config.organizations.get(slug)
-        if organization is None or not any(org.slug == slug
-                                           for org in self.orgs.organizations_for(person)):
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
             return None
         shown = [project for project in organization.projects.values()
                  if (project_slug is None or project.slug == project_slug)

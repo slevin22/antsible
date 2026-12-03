@@ -84,11 +84,7 @@ class KeyRoutes:
         self.vault = vault
 
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
-        found = self.orgs.watcher.config.organizations.get(slug)
-        mine  = self.orgs.organizations_for(person)
-        if found is None or not any(org.slug == slug for org in mine):
-            return None
-        return found
+        return self.orgs.member_of(person, slug)
 
     def keys_of(self, person: Identity | None, slug: str) -> Reply:
         """An organization's keys a person may view, whether each secret is set, never a value."""

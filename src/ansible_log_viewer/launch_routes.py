@@ -128,11 +128,7 @@ class LaunchRoutes:
         self.options = options
 
     def organization_for(self, person: Identity | None, slug: Any) -> Organization | None:
-        found = self.orgs.watcher.config.organizations.get(slug) if isinstance(slug, str) else None
-        mine  = self.orgs.organizations_for(person)
-        if found is None or not any(org.slug == slug for org in mine):
-            return None
-        return found
+        return self.orgs.member_of(person, slug) if isinstance(slug, str) else None
 
     def _template(self, person: Identity | None, body: dict[str, Any], action: str,
                   ) -> tuple[Organization, Project, Template] | Reply:

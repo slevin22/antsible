@@ -46,11 +46,7 @@ class InventoryRoutes:
         self.store = store
 
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
-        found = self.orgs.watcher.config.organizations.get(slug)
-        mine  = self.orgs.organizations_for(person)
-        if found is None or not any(org.slug == slug for org in mine):
-            return None
-        return found
+        return self.orgs.member_of(person, slug)
 
     def _visible(self, organization: Organization, person: Identity | None,
                  action: str = "inventory.view") -> list[Inventory]:

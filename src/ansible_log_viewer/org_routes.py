@@ -107,6 +107,14 @@ class OrgRoutes:
         """The organizations a person may enter."""
         return self._organizations_for(person)
 
+    def member_of(self, person: Identity | None, slug: str) -> Organization | None:
+        """The organization named ``slug``, if the person may enter it; else None, just as if
+        it did not exist."""
+        found = self.watcher.config.organizations.get(slug)
+        if found is None or not any(org.slug == slug for org in self._organizations_for(person)):
+            return None
+        return found
+
     def requires_sign_in(self, person: Identity | None) -> bool:
         """Whether this person's actions are checked against a sign-in (not the single user)."""
         return not self._is_open(person)

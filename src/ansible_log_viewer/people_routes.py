@@ -39,9 +39,8 @@ class PeopleRoutes:
 
     def people_of(self, person: Identity | None, slug: str) -> Reply:
         """Members, teams, grants and the who-can-do-what grid of an organization."""
-        organization = self.orgs.watcher.config.organizations.get(slug)
-        if organization is None or not any(org.slug == slug
-                                           for org in self.orgs.organizations_for(person)):
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if not self.orgs.allows(organization, person, "people.view", WHOLE_ORGANIZATION):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)

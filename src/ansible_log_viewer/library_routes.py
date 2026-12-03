@@ -42,9 +42,8 @@ class LibraryRoutes:
         self.library = library
 
     def _found(self, person: Identity | None, slug: str, action: str) -> Organization | None:
-        organization = self.orgs.watcher.config.organizations.get(slug)
-        if organization is None or not any(org.slug == slug
-                                           for org in self.orgs.organizations_for(person)):
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
             return None
         if not self.orgs.allows(organization, person, action, WHOLE_ORGANIZATION):
             return None

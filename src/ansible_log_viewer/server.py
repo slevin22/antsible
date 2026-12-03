@@ -10,6 +10,7 @@ person may see; a run is shown only to people who may view its organization or p
 
 import json
 import logging
+import functools
 import ipaddress
 import secrets
 import shutil
@@ -523,6 +524,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+@functools.cache
+def _own_names() -> frozenset[str]:
+    """This machine's own names, found once: getfqdn may ask DNS."""
+    return frozenset({"localhost", socket.gethostname().lower(), socket.getfqdn().lower()})
+
+
 def known_host(host: str, public_url: str) -> bool:
     """Whether a request's Host names this server: a loopback name, an IP address (as on a
     LAN), this machine's own names, or the public address in the settings. A name a web page
@@ -535,7 +542,7 @@ def known_host(host: str, public_url: str) -> bool:
         return True
     except ValueError:
         pass
-    own = {"localhost", socket.gethostname().lower(), socket.getfqdn().lower()}
+    own = _own_names()
     public = urllib.parse.urlsplit(public_url).hostname if public_url else None
     return name.lower() in own or name.lower().endswith(".localhost") \
         or (public is not None and name.lower() == public.lower())

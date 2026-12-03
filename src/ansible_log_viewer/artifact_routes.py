@@ -40,9 +40,8 @@ class ArtifactRoutes:
 
     def _project(self, person: Identity | None, slug: str, project_slug: str,
                  action: str) -> tuple[Organization, Project] | None:
-        organization = self.orgs.watcher.config.organizations.get(slug)
-        if organization is None or not any(org.slug == slug
-                                           for org in self.orgs.organizations_for(person)):
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
             return None
         project = organization.projects.get(project_slug)
         if project is None or not self.orgs.allows(organization, person, action,
@@ -52,9 +51,8 @@ class ArtifactRoutes:
 
     def artifacts_of(self, person: Identity | None, slug: str) -> Reply:
         """Every project a person may see, with its artifacts and their versions."""
-        organization = self.orgs.watcher.config.organizations.get(slug)
-        if organization is None or not any(org.slug == slug
-                                           for org in self.orgs.organizations_for(person)):
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         listed = []
         for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
