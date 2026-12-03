@@ -33,7 +33,7 @@ const page = Object.fromEntries(
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-workflow", "edit-workflow", "new-template", "edit-template", "builder", "new-group", "group-form", "group-project", "group-name"]
+   "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -352,6 +352,7 @@ function drawTemplate() {
   closeBuilder();
   page["edit-workflow"].hidden = !isWorkflow(template);
   page["edit-template"].hidden = !template || isWorkflow(template) || !template.can_edit;
+  page["save-preset"].hidden   = !template || isWorkflow(template) || !template.can_edit;
   page["edit-workflow"].title  = template?.split ? "Edits the workflow's own file and its steps' files together" : "";
   markChosen();
   preset = "";
@@ -385,7 +386,7 @@ function drawTemplate() {
   }
   page["launch-fields"].replaceChildren(...template.ask.map((name) => field(name, template.defaults[name])));
   page["values-section"].hidden = !template.ask.length;
-  page["presets-row"].hidden    = !template.presets.length;
+  page["presets-row"].hidden    = !template.presets.length && !template.can_edit;
   page.presets.replaceChildren(...template.presets.map((item) => presetChip(template, item)));
   page["survey-section"].hidden = !template.survey.length;
   survey = template.can_launch && template.survey.length
@@ -421,6 +422,17 @@ function build(workflow) {
   });
 }
 
+// What the launch form holds now, as a new preset: the launch values that differ from the
+// template's, and the survey answers but never passwords.
+function saveAsPreset() {
+  const template = chosen();
+  const values = Object.fromEntries(Object.entries(valuesOf(template)).filter(([name, value]) =>
+    name !== "vars" && JSON.stringify(value) !== JSON.stringify(template.defaults[name])));
+  const secret = new Set(template.survey.filter((question) => question.type === "password").map((question) => question.name));
+  const answers = Object.fromEntries(Object.entries(survey?.answers() ?? {}).filter(([name]) => !secret.has(name)));
+  editTemplate(template, { start: 4, extra: { slug: "", label: "", answers, values } });
+}
+
 // Each project's groups, from where its templates and workflows sit and the groups made here.
 function groupsByProject() {
   const found = new Map();
@@ -440,7 +452,7 @@ function groupsByProject() {
   return found;
 }
 
-function editTemplate(template) {
+function editTemplate(template, options = {}) {
   for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.add("away");
   page["workflow-graph"].hidden = true;
   page.builder.hidden = false;
@@ -455,7 +467,7 @@ function editTemplate(template) {
     if (saved && key) history.replaceState(history.state, "", `#${key.split("/").map(encodeURIComponent).join("/")}`);
     if (saved) location.reload();
     else drawTemplate();
-  });
+  }, options);
 }
 
 // A workflow's steps as a graph, with its survey and presets; it has no launch values of its own.
@@ -697,6 +709,7 @@ async function start() {
   page["new-workflow"].addEventListener("click", () => build(null));
   page["new-template"].addEventListener("click", () => editTemplate(null));
   page["edit-template"].addEventListener("click", () => editTemplate(chosen()));
+  page["save-preset"].addEventListener("click", saveAsPreset);
   page["new-group"].addEventListener("click", () => {
     page["group-form"].hidden = !page["group-form"].hidden;
     page["group-project"].replaceChildren(...[...new Map(templates.map((item) => [item.project, item.project_name]))]

@@ -11,6 +11,7 @@ import { element, setText }                       from "./dom.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { inOrganization }                         from "./orgs.js";
+import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { toYaml }                                 from "./yamlout.js";
 
@@ -23,7 +24,7 @@ const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
                ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
 const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Keys and launch"],
-               ["survey", "Survey"]];
+               ["survey", "Survey"], ["presets", "Presets"]];
 
 
 // =============================================================================
@@ -83,10 +84,6 @@ export function showValue(value) {
   return value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
 }
 
-function presetYaml(preset) {
-  return { label: preset.label, ...preset.values, answers: preset.answers };
-}
-
 // The template as the text of its file. ``pieces`` names survey questions and presets kept in
 // files of their own, which the file leaves out.
 export function templateYaml(template, pieces = { survey: new Set(), presets: new Set() }) {
@@ -122,7 +119,8 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 // Open the form in ``container`` for ``template`` (its view from the server), or a new one when
 // it is null. ``projects`` are those it may go in; ``groups`` the groups each project has.
 // ``done(saved, key)`` closes it.
-export function openTemplateForm(container, organization, template, projects, groups, done) {
+// ``start`` opens it at a step, and ``extra`` adds a new preset (from Launch's "Save as preset").
+export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
     playbook: "", repository: "", inventory: "", forks: 5, become: false, keys: [], ask: [],
@@ -130,8 +128,9 @@ export function openTemplateForm(container, organization, template, projects, gr
     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
   });
   draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
+  if (extra) draft.presets.push(extra);
   const split = /\/template\.ya?ml$/.test(draft.file);
-  let step = 0;
+  let step = start;
   let project = null;
   let keys = [];
 
@@ -300,10 +299,17 @@ export function openTemplateForm(container, organization, template, projects, gr
     body.replaceChildren(element("p", "small muted", "Questions asked at launch. Each answer becomes a variable."), holder);
   }
 
+  function drawPresets() {
+    const holder = element("div");
+    drawPresetEditor(holder, draft.presets, draft.survey, draft.ask);
+    body.replaceChildren(element("p", "small muted", "Named sets of answers and launch values that fill the launch form in one click. "
+                                 + "Launch values appear here once the template lets them be changed."), holder);
+  }
+
   function draw() {
     note.hidden = true;
     drawSteps();
-    [drawRuns, drawDefaults, drawAccess, drawSurvey][step]();
+    [drawRuns, drawDefaults, drawAccess, drawSurvey, drawPresets][step]();
   }
 
   function problem() {
@@ -312,13 +318,15 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!draft.playbook) return [0, "Choose the playbook it runs."];
     if (!draft.inventory) return [0, "Say which inventory it runs on."];
     const wrong = surveyProblem(draft.survey);
-    return wrong ? [3, wrong] : null;
+    if (wrong) return [3, wrong];
+    const badPreset = presetsProblem(draft.presets);
+    return badPreset ? [4, badPreset] : null;
   }
 
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
   const path = () => (draft.file ? draft.file
     : ["orgs", organization, "projects", draft.project, "templates", ...draft.group, `${draft.slug}.yml`].join("/"));
-  const reopen = () => openTemplateForm(container, organization, draft, projects, groups, done);
+  const reopen = () => openTemplateForm(container, organization, draft, projects, groups, done, { start: step });
   const closed = (saved) => done(saved, template ? null : `${draft.project}/${draft.slug}`);
 
   async function review(fromForm) {
@@ -346,17 +354,22 @@ export function openTemplateForm(container, organization, template, projects, gr
   }
 
   // A template split into a .d folder: its own file, and one file per survey question kept in
-  // survey.d. New questions go in its own file; removed questions' files go.
+  // survey.d and each preset in presets.d. New ones go in its own file; removed ones' files go.
   async function reviewSplit() {
     const folder  = draft.file.replace(/template\.ya?ml$/, "");
     const asked   = new Map((await piecesIn(organization, folder, "survey.d")).map((item) => [pieceName(item), item]));
-    const presets = new Set((await piecesIn(organization, folder, "presets.d")).map(pieceName));
+    const kept    = new Map((await piecesIn(organization, folder, "presets.d")).map((item) => [pieceName(item), item]));
     const whole   = finished();
-    const wanted  = new Map([[draft.file, templateYaml(whole, { survey: new Set(asked.keys()), presets })]]);
+    const wanted  = new Map([[draft.file, templateYaml(whole, { survey: new Set(asked.keys()), presets: new Set(kept.keys()) })]]);
     for (const question of whole.survey) {
       if (asked.has(question.name)) wanted.set(asked.get(question.name), `${toYaml(questionYaml(question))}\n`);
     }
-    const removed = [...asked].filter(([name]) => !whole.survey.some((question) => question.name === name)).map(([, item]) => item);
+    for (const preset of whole.presets) {
+      if (kept.has(preset.slug)) wanted.set(kept.get(preset.slug), `${toYaml(presetYaml(preset))}\n`);
+    }
+    const removed = [
+      ...[...asked].filter(([name]) => !whole.survey.some((question) => question.name === name)).map(([, item]) => item),
+      ...[...kept].filter(([name]) => !whole.presets.some((preset) => preset.slug === name)).map(([, item]) => item)];
     await reviewFiles(container, organization, {
       wanted, removed, focus: draft.file, done: closed, back: reopen,
       textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`,

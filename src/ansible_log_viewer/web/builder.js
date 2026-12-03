@@ -11,7 +11,8 @@ import { openEditor }           from "./editor.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
-import { questionYaml }         from "./surveyeditor.js";
+import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
+import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { toYaml }               from "./yamlout.js";
 
 
@@ -80,7 +81,7 @@ function headYaml(workflow, pieces) {
     survey: Object.fromEntries(workflow.survey.filter((question) => !pieces.survey.has(question.name))
       .map((question) => [question.name, questionYaml(question)])),
     presets: Object.fromEntries(workflow.presets.filter((preset) => !pieces.presets.has(preset.slug))
-      .map((preset) => [preset.slug, { label: preset.label, answers: preset.answers }])),
+      .map((preset) => [preset.slug, presetYaml(preset)])),
     layout: Object.fromEntries(Object.entries(workflow.layout ?? {})
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
     notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
@@ -99,7 +100,7 @@ export function workflowYaml(workflow) {
   return `${toYaml({
     name: workflow.name, description: workflow.description,
     survey: Object.fromEntries(workflow.survey.map((question) => [question.name, questionYaml(question)])),
-    presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, { label: preset.label, answers: preset.answers }])),
+    presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, presetYaml(preset)])),
     steps: Object.fromEntries(workflow.steps.map((step) => [step.name, stepYaml(step)])),
     layout: Object.fromEntries(Object.entries(workflow.layout ?? {})
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
@@ -144,7 +145,22 @@ export function openBuilder(container, organization, workflow, templates, projec
   code.hidden = !workflow;
   const body = element("div", "builder-body");
   body.append(graph, form);
-  container.replaceChildren(head, body, note, actions);
+  // The survey and presets, folded away until wanted.
+  const extras = element("div", "builder-extras");
+  const fold = (title, count, fill) => {
+    const part = element("details", "builder-fold");
+    const summary = element("summary", "section-title", `${title} (${count})`);
+    const holder = element("div");
+    part.append(summary, holder);
+    part.addEventListener("toggle", () => { if (part.open && !holder.childElementCount) fill(holder); }, { once: false });
+    return part;
+  };
+  draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
+  extras.append(fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey)),
+                fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)));
+  container.replaceChildren(head, body, extras, note, actions);
+  const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
+  const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets);
 
   // Templates a step may run, the workflow's own project's first.
   const targets = () => templates.filter((item) => item.kind !== "workflow")
@@ -437,7 +453,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     // A workflow not saved yet has no file: the editor creates it.
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, done,
-               fromBuilder ? workflowYaml(draft) : null, (parsed) => reopen(parsed));
+               fromBuilder ? workflowYaml(finished()) : null, (parsed) => reopen(parsed));
   }
 
 
@@ -447,15 +463,28 @@ export function openBuilder(container, organization, workflow, templates, projec
     note.hidden = true;
     const folder = draft.file.replace(/workflow\.ya?ml$/, "");
     const steps  = new Map((await piecesIn(organization, folder, "steps.d")).map((path) => [pieceName(path), path]));
-    const pieces = { survey: new Set((await piecesIn(organization, folder, "survey.d")).map(pieceName)),
-                     presets: new Set((await piecesIn(organization, folder, "presets.d")).map(pieceName)) };
+    const asked  = new Map((await piecesIn(organization, folder, "survey.d")).map((path) => [pieceName(path), path]));
+    const kept   = new Map((await piecesIn(organization, folder, "presets.d")).map((path) => [pieceName(path), path]));
+    const pieces = { survey: new Set(asked.keys()), presets: new Set(kept.keys()) };
+    const whole  = finished();
     // The workflow's own file is rewritten only when something in it changed.
-    const own = (item) => JSON.stringify([item.name, item.description, item.layout ?? {}, item.notes ?? []]);
-    const wanted = new Map(own(draft) === own(workflow) ? [] : [[draft.file, headYaml(draft, pieces)]]);
+    const own = (item) => JSON.stringify([item.name, item.description, item.layout ?? {}, item.notes ?? [],
+      item.survey.filter((question) => !asked.has(question.name)).map(questionYaml),
+      item.presets.filter((preset) => !kept.has(preset.slug)).map(presetYaml)]);
+    const wanted = new Map(own(whole) === own(workflow) ? [] : [[draft.file, headYaml(whole, pieces)]]);
     for (const step of draft.steps) {
       wanted.set(steps.get(step.name) ?? `${folder}steps.d/${step.name}.yml`, `${toYaml(stepYaml(step))}\n`);
     }
-    const removed = [...steps].filter(([name]) => !draft.steps.some((step) => step.name === name)).map(([, path]) => path);
+    for (const question of whole.survey) {
+      if (asked.has(question.name)) wanted.set(asked.get(question.name), `${toYaml(questionYaml(question))}\n`);
+    }
+    for (const preset of whole.presets) {
+      if (kept.has(preset.slug)) wanted.set(kept.get(preset.slug), `${toYaml(presetYaml(preset))}\n`);
+    }
+    const gone = (pieceMap, names) => [...pieceMap].filter(([name]) => !names.includes(name)).map(([, path]) => path);
+    const removed = [...gone(steps, draft.steps.map((step) => step.name)),
+                     ...gone(asked, whole.survey.map((question) => question.name)),
+                     ...gone(kept, whole.presets.map((preset) => preset.slug))];
     await reviewFiles(container, organization, {
       wanted, removed, focus: draft.file, done,
       back: () => openBuilder(container, organization, draft, templates, projects, done),
@@ -463,7 +492,16 @@ export function openBuilder(container, organization, workflow, templates, projec
     });
   }
 
-  save.addEventListener("click", () => (draft.split ? reviewSplit() : openCode(true)));
+  save.addEventListener("click", () => {
+    const problem = formProblem();
+    if (problem) {
+      note.hidden = false;
+      setText(note, problem);
+      return;
+    }
+    if (draft.split) reviewSplit();
+    else openCode(true);
+  });
   code.addEventListener("click", () => {
     if (draft.split) location.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`;
     else openCode(false);
