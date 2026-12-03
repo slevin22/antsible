@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib     import Path
 from typing      import Any
 
+from antsible.atomic    import write_private
 from antsible.processes import run_bounded
 
 
@@ -215,7 +216,7 @@ class Library:
     @staticmethod
     def _keep(folder: Path, status: InstallStatus) -> None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        (folder / STATUS_FILE).write_text(json.dumps(asdict(status)))
+        write_private(folder / STATUS_FILE, json.dumps(asdict(status)))
 
     @staticmethod
     def _run_galaxy(name: str, version: str, staging: Path, rules: InstallRules,

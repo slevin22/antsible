@@ -31,6 +31,7 @@ from typing      import Any
 
 import yaml
 
+from antsible.atomic              import write_private
 from antsible.config.model        import (DEFAULT_ENVIRONMENT, Environment, Instance,
                                                     Organization, Project)
 from antsible.library             import INSTALLED, Library
@@ -399,7 +400,7 @@ class Environments:
     @staticmethod
     def _keep(folder: Path, status: BuildStatus) -> None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        (folder / STATUS_FILE).write_text(json.dumps(asdict(status)))
+        write_private(folder / STATUS_FILE, json.dumps(asdict(status)))
 
     # -- runs -----------------------------------------------------------------
 
