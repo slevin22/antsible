@@ -203,7 +203,8 @@ def test_interrupted_run_still_gets_a_log(tmp_path: Path) -> None:
 def test_gathered_facts_are_kept_only_from_the_allowlist(tmp_path: Path) -> None:
     prepare(tmp_path / "work")
     (tmp_path / "work/facts.yml").write_text(
-        "- hosts: web1\n  gather_facts: true\n  environment: { CANARY_TOKEN: canary-env-value }\n"
+        "- hosts: web1\n  gather_facts: true\n"
+        "  environment: { CANARY_TOKEN: canary-env-value, BUILD_LABEL: plain-env-value }\n"
         "  tasks: [ { ansible.builtin.debug: { msg: hi } } ]\n", encoding="utf-8")
     subprocess.run(["ansible-playbook", "-i", "inventory.ini", "facts.yml",
                     "--vault-password-file", "vault-pass"],
@@ -216,3 +217,10 @@ def test_gathered_facts_are_kept_only_from_the_allowlist(tmp_path: Path) -> None
     assert not {"env", "cmdline", "proc_cmdline", "mounts", "ssh_host_key_rsa_public"} \
         & set(facts["web1"])
     assert "canary-env-value" not in (run_dir / "facts.json").read_text(encoding="ascii")
+    # Nor in the gathering task's stored result, which anyone who can see the run may open.
+    results = [event["result"] for event in EventReader(run_dir).read_new()
+               if event["type"] == "host_result" and "ansible_facts" in event.get("result", {})]
+    assert results
+    for result in results:
+        assert set(result["ansible_facts"]) <= set(facts["web1"]) | {"default_ipv6"}
+        assert "plain-env-value" not in json.dumps(result)

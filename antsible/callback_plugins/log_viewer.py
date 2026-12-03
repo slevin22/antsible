@@ -294,9 +294,13 @@ class CallbackModule(CallbackBase):
     def _host_result(self, result: Any, status: str) -> None:
         self._describe_task(task_of(result))
         data      = data_of(result)
-        if status in ("ok", "changed") and str(task_of(result).action) in GATHERING:
+        if str(task_of(result).action) in GATHERING and "ansible_facts" in data:
             gathered = safe_facts(data.get("ansible_facts"))
-            self._facts.setdefault(host_of(result), {}).update(gathered)
+            if status in ("ok", "changed"):
+                self._facts.setdefault(host_of(result), {}).update(gathered)
+            # The result keeps only the allowed facts too: the full set holds the host's
+            # environment, command lines and more, which anyone who can see the run would read.
+            data = {**data, "ansible_facts": gathered}
         delegated = (data.get("_ansible_delegated_vars") or {}).get("ansible_host")
         self._emit(
             "host_result",
