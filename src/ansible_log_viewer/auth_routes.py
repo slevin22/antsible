@@ -12,7 +12,7 @@ from http        import HTTPStatus
 from typing      import Any
 
 from ansible_log_viewer.auth          import mail
-from ansible_log_viewer.auth.identity import Identity, MethodUnavailable, SignInFailed
+from ansible_log_viewer.auth.identity import METHODS, Identity, MethodUnavailable, SignInFailed
 from ansible_log_viewer.auth.local    import EMAIL, AccountProblem
 from ansible_log_viewer.auth.service  import AuthService, TooManyAttempts
 from ansible_log_viewer.auth.settings import InvalidSettings, schema, without_secrets
@@ -111,6 +111,7 @@ class AuthRoutes:
             "/api/accounts/delete"    : self._delete_account,
             "/api/accounts/temporary" : self._temporary_password,
             "/api/accounts/email-reset": self._email_reset,
+            "/api/accounts/sign-out"  : self._sign_out_everywhere,
         }
         route = routes.get(path)
         if route is None:
@@ -195,6 +196,7 @@ class AuthRoutes:
         return Reply({"accounts": [account.view() for account in self._auth.accounts.accounts()],
                       "enabled": "local" in self._auth.enabled_methods(),
                       "email": mail.is_ready(self._auth.settings["smtp"]),
+                      "signed_in": self._auth.signed_in(),
                       "rules": {"allow": self._auth.settings["access"]["allow"],
                                 "admins": self._auth.settings["access"]["admins"]}})
 
@@ -255,6 +257,17 @@ class AuthRoutes:
         self._admin(who)
         self._auth.email_reset(text_field(body, "username"))
         return Reply({"message": "A link to choose a password was emailed."})
+
+    def _sign_out_everywhere(self, body: dict[str, Any], _info: RequestInfo,
+                             who: Identity | None) -> Reply:
+        admin  = self._admin(who)
+        method = text_field(body, "method")
+        if method not in METHODS:
+            return problem("Name how they signed in.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        ended = self._auth.end_sessions_of(Identity(method, text_field(body, "username")))
+        LOGGER.info("%s:%r signed out %s:%r everywhere (%d browsers)", admin.method,
+                    admin.username, method, text_field(body, "username"), ended)
+        return Reply({"signed_out": ended})
 
     # -- OpenID Connect -------------------------------------------------------
 

@@ -11,6 +11,7 @@ import time
 
 from collections import OrderedDict, deque
 from dataclasses import dataclass
+from typing      import Any
 
 from ansible_log_viewer.auth.identity import Identity
 
@@ -100,6 +101,23 @@ class SessionStore:
             for key in ending:
                 del self._sessions[key]
         return len(ending)
+
+
+    def signed_in(self) -> list[dict[str, Any]]:
+        """Who is signed in now: each person once, with how many browsers and the newest
+        sign-in's age in seconds. Never a token."""
+        now = time.monotonic()
+        found: dict[tuple[str, str], dict[str, Any]] = {}
+        with self._lock:
+            for session in self._sessions.values():
+                if session.expires < now:
+                    continue
+                key  = (session.identity.method, session.identity.username)
+                seen = found.setdefault(key, {"method": key[0], "username": key[1],
+                                              "browsers": 0, "seconds": now - session.started})
+                seen["browsers"] += 1
+                seen["seconds"]   = min(seen["seconds"], now - session.started)
+        return sorted(found.values(), key=lambda item: (item["method"], item["username"]))
 
 
 class AttemptLimiter:

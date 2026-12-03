@@ -611,3 +611,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .profile-accents     { display: grid; gap: 12px; }
 .profile-accents .accents { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
 .profile .form-actions { justify-content: start; }
+
+/* People: a member's chip notes what its account still needs, for server administrators. */
+.chip-note           { color: var(--failed); font-family: var(--sans, inherit); }
+.people-view         { display: grid; gap: 12px; align-content: start; min-height: 0; }

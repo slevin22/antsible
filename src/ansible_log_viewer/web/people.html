@@ -26,6 +26,11 @@
     </section>
 
     <main id="access-panel" class="panel detail-panel" aria-label="Who can do what" data-backdrop="map">
+      <nav id="people-tabs" class="group toggles tabs" aria-label="People" hidden>
+        <a href="#" data-tab="organization" title="Members, teams and who can do what in this organization">This organization</a>
+        <a href="#accounts" data-tab="accounts" title="Every account on this server, and who is signed in now">Accounts</a>
+      </nav>
+      <div id="organization-view" class="people-view">
       <div class="file-head">
         <h2>Who can do what</h2>
         <span class="small muted grow">Choose a cell to see why.</span>
@@ -34,6 +39,12 @@
       <div id="grid-holder" class="access-grid-holder"></div>
       <section id="why" class="access-why" aria-live="polite"></section>
       <div id="people-form" class="builder" hidden></div>
+      </div>
+      <section id="accounts-view" class="people-view" aria-labelledby="accounts-title" hidden>
+        <h2 id="accounts-title">Accounts</h2>
+        <p class="small muted">Every account on this server, whichever organizations it is in. Only server administrators see this.</p>
+        <div id="accounts" class="accounts-form"></div>
+      </section>
     </main>
   </div>
   <script src="people.js" type="module"></script>

@@ -4,9 +4,9 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
+import { element, setText, linkTo } from "./dom.js";
 import { drawNavbar }       from "./navbar.js";
-import { drawAccounts, emailTest } from "./accounts.js";
+import { emailTest }          from "./accounts.js";
 import { drawInstance }     from "./instanceform.js";
 import { readOrganizations } from "./orgs.js";
 import { activeDirectory }  from "./presets.js";
@@ -24,7 +24,6 @@ const TABS = [
   ["display", "Display",         ["display"]],
   ["access",  "Access",          ["access"]],
   ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc", "local"]],
-  ["accounts", "Accounts",       ["accounts"]],
   ["email",   "Email",           ["smtp"]],
   ["https",   "HTTPS",           ["https"]],
   ["instance", "Instance",       ["instance"]],
@@ -107,6 +106,12 @@ function sectionNode(section, values) {
               ...(section.id === "ldap" ? [activeDirectoryNode()] : []),
               ...section.fields.map((field) => fieldNode(section.id, field, values[field.id])));
   if (section.id === "smtp") node.append(emailTest());
+  if (section.id === "local") {
+    const note = element("p", "small muted");
+    note.append("The accounts themselves are made and looked after on ", linkTo("People, Accounts", "people.html#accounts",
+      "Open the Accounts tab on the People page"), ".");
+    node.append(note);
+  }
   if (TESTABLE.has(section.id)) {
     const button = element("button", "button", "Test saved connection");
     button.type  = "button";
@@ -196,18 +201,8 @@ async function load() {
   }
   const { values, schema: sections } = await response.json();
   schema = sections;
-  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), instanceNode(), accountsNode());
+  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), instanceNode());
   showTab();
-}
-
-// Local accounts: kept in the server's state, managed here by instance administrators.
-function accountsNode() {
-  const node = element("fieldset");
-  node.dataset.section = "accounts";
-  const holder = element("div", "accounts-form");
-  node.append(element("legend", "", "Local accounts"), holder);
-  drawAccounts(holder).catch(() => holder.replaceChildren(element("p", "small failed", "Accounts could not be read.")));
-  return node;
 }
 
 // The instance's name, default organization and organizations: files, not server settings.

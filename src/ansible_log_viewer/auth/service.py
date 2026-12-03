@@ -192,9 +192,13 @@ class AuthService:
 
     # -- local accounts -------------------------------------------------------
 
-    def end_sessions_of(self, identity: Identity) -> None:
-        """Sign someone out everywhere."""
-        self._sessions.end_for(identity)
+    def end_sessions_of(self, identity: Identity) -> int:
+        """Sign someone out everywhere. Returns how many browsers were signed out."""
+        return self._sessions.end_for(identity)
+
+    def signed_in(self) -> list[dict[str, Any]]:
+        """Who is signed in now, each person once, without tokens."""
+        return self._sessions.signed_in()
 
     def change_own_password(self, identity: Identity, token: str | None, current: str,
                             new: str) -> None:

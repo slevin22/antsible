@@ -235,3 +235,18 @@ def test_email_is_sent_over_starttls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [call[0] for call in calls] == ["connect", "starttls", "login", "send", "quit"]
     with pytest.raises(MethodUnavailable):
         mail_module.send({**settings, "enabled": False}, "b@example.com", "Hi", "Body")
+
+
+def test_admins_see_who_is_signed_in_and_can_sign_them_out(address: str) -> None:
+    root = sign_in(address, "root", GOOD)
+    status, body, _ = request(f"{address}/api/accounts", Cookie=root)
+    assert status == 200
+    found = json.loads(body)["signed_in"]
+    assert [(item["method"], item["username"], item["browsers"]) for item in found] \
+        == [("local", "root", 1)]
+    assert "token" not in json.dumps(found)
+    other = sign_in(address, "root", GOOD)
+    status, body, _ = request(f"{address}/api/accounts/sign-out",
+                              {"method": "local", "username": "root"}, Cookie=other)
+    assert status == 200 and json.loads(body)["signed_out"] == 2
+    assert request(f"{address}/api/accounts", Cookie=other)[0] == 401

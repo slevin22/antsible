@@ -5,13 +5,14 @@
 // Imports
 // =============================================================================
 
+import { drawAccounts }                                      from "./accounts.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText, pageParts }                       from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { openOrgForm }                                       from "./orgform.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { fetchJson }                                         from "./session.js";
+import { fetchJson, readSession }                            from "./session.js";
 import { plural }                                            from "./format.js";
 
 
@@ -19,12 +20,15 @@ import { plural }                                            from "./format.js";
 // Constants
 // =============================================================================
 
-const page = pageParts(["count", "members", "teams", "edit-people", "grid-holder", "why", "people-form"]);
+const page = pageParts(["count", "members", "teams", "edit-people", "grid-holder", "why", "people-form",
+                        "people-tabs", "organization-view", "accounts-view", "accounts"]);
 
 const LEVEL_TEXT = { view: "View", use: "Use", run: "Run", edit: "Edit", admin: "Admin" };
 
 let organization = "";
 let people       = null;
+// Server administrators also get every account, to mark members and open the Accounts tab.
+let accounts     = null;
 
 
 // =============================================================================
@@ -42,10 +46,25 @@ function sayPrincipal(principal) {
 // Drawing
 // =============================================================================
 
+// A member rule; for server administrators, a local account's links to its row in Accounts,
+// marked when it cannot sign in yet or must choose a new password.
+function memberChip(rule) {
+  if (!accounts || !rule.startsWith("local:") || rule.includes("*") || rule.includes("@")) return element("span", "chip mono", rule);
+  const username = rule.slice(6);
+  const account  = accounts.accounts.find((item) => item.username === username);
+  const chip  = element("a", "chip mono", rule);
+  chip.href   = "#accounts";
+  const marks = !account ? ["no account yet"] : [account.disabled ? "switched off" : "",
+    account.must_change ? "must change password" : "", account.has_password ? "" : "no password yet"].filter(Boolean);
+  chip.title = marks.length ? `${rule}: ${marks.join(", ")}` : `Open ${username}'s account`;
+  if (marks.length) chip.append(element("span", "chip-note", ` · ${marks[0]}`));
+  return chip;
+}
+
 function drawPeople() {
   const teamCount = Object.keys(people.teams).length;
   setText(page.count, `${people.members.length} member rule${people.members.length === 1 ? "" : "s"}, ${plural(teamCount, "team")}`);
-  page.members.replaceChildren(...(people.members.length ? people.members.map((rule) => element("span", "chip mono", rule))
+  page.members.replaceChildren(...(people.members.length ? people.members.map(memberChip)
     : [element("p", "empty", "No members yet.")]));
   page.teams.replaceChildren(...(teamCount ? Object.entries(people.teams).map(([name, rules]) => {
     const block = element("div", "people-team");
@@ -139,12 +158,26 @@ async function refresh() {
   page.why.replaceChildren(element("p", "small muted", "Each cell is the highest level a grant gives, directly, through a team, or to everyone."));
 }
 
+// The tabs: this organization, and (for server administrators) every account.
+function showTab() {
+  const tab = location.hash === "#accounts" && accounts ? "accounts" : "organization";
+  for (const link of page["people-tabs"].querySelectorAll("a")) link.setAttribute("aria-current", String(link.dataset.tab === tab));
+  page["organization-view"].hidden = tab !== "organization";
+  page["accounts-view"].hidden = tab !== "accounts";
+  if (tab === "accounts") drawAccounts(page.accounts).catch(() => setText(page.accounts, "Accounts could not be read."));
+}
+
 async function start() {
   drawNavbar("people");
   startPanels("people");
   drawBackdrops();
-  organization = chosenOrganization((await readOrganizations()).organizations);
+  const [{ organizations }, session] = await Promise.all([readOrganizations(), readSession()]);
+  organization = chosenOrganization(organizations);
+  accounts = session.admin ? await fetchJson("api/accounts").catch(() => null) : null;
+  page["people-tabs"].hidden = !accounts;
   page["edit-people"].addEventListener("click", openForm);
+  addEventListener("hashchange", showTab);
+  showTab();
   await refresh();
 }
 

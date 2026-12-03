@@ -10,6 +10,7 @@ import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { element, setText } from "./dom.js";
 import { input, labelled }  from "./forms.js";
+import { plural }           from "./format.js";
 import { send }             from "./session.js";
 
 
@@ -90,12 +91,14 @@ export async function drawAccounts(holder) {
       else setText(said, result.body.error);
     });
   }
-  if (!view.accounts.length) list.append(element("p", "empty", "No local accounts yet."));
+  if (!view.accounts.length) list.append(element("p", "empty", view.enabled ? "No local accounts yet." : "No local accounts."));
   const add = button("New account");
   const form = element("div", "account-form");
   form.hidden = true;
   add.addEventListener("click", () => openForm(null));
-  parts.push(list, add, form, said);
+  add.hidden = !view.enabled;
+  parts.push(element("h3", "section-title", "Local accounts"), list, add, form, said,
+             ...signedIn(view, () => drawAccounts(holder), said));
   holder.replaceChildren(...parts);
 
   function openForm(account) {
@@ -126,6 +129,31 @@ export async function drawAccounts(holder) {
       else setText(said, result.body.error);
     });
   }
+}
+
+// Who is signed in now, each person once, with a way to sign them out everywhere.
+function signedIn(view, redraw, said) {
+  const rows = (view.signed_in ?? []).map((person) => {
+    const label = `${person.method}:${person.username}`;
+    const out = rowButton("Sign out everywhere", `End every browser session ${label} has`);
+    out.addEventListener("click", async () => {
+      const yes = await confirmAction(`Sign ${label} out everywhere?`,
+        "Every browser they are signed in with is signed out now. They can sign in again.", "Sign out", "Leave them");
+      if (!yes) return;
+      const result = await send("api/accounts/sign-out", { method: person.method, username: person.username });
+      if (result.ok) redraw();
+      else setText(said, result.body.error);
+    });
+    const minutes = Math.round(person.seconds / 60);
+    const since = minutes < 1 ? "just now" : minutes < 90 ? `${minutes} minutes ago` : `${Math.round(minutes / 60)} hours ago`;
+    const row = actionRow({ label, actions: [out], body: [element("span", "home-run-name mono", label),
+      element("span", "small muted", `${plural(person.browsers, "browser")} · latest sign-in ${since}`)] });
+    row.dataset.person = label;
+    return row;
+  });
+  const list = element("div", "action-list");
+  list.append(...(rows.length ? rows : [element("p", "empty", "Nobody is signed in.")]));
+  return [element("h3", "section-title", "Signed in now"), list];
 }
 
 // A field and button that send a test email to an address.
