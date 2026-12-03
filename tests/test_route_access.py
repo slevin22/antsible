@@ -8,6 +8,7 @@ level fails here."""
 # =============================================================================
 
 import json
+import socket
 import threading
 import time
 
@@ -371,3 +372,14 @@ def test_reads_about_one_thing_answer_viewers_and_refuse_outsiders(address: str)
             if ok != (status == 200):
                 wrong[f"{route} as {name}"] = status
     assert wrong == {}
+
+
+def test_a_call_to_no_hook_is_answered_without_reading_its_body(address: str) -> None:
+    """The body is never awaited for an address that is not a hook: a client that claims a
+    large body and sends none is answered at once, not left holding a thread."""
+    host, port = address.removeprefix("http://").split(":")
+    with socket.create_connection((host, int(port)), timeout=5) as connection:
+        connection.sendall(b"POST /hooks/" + b"a" * 30 + b" HTTP/1.1\r\nHost: "
+                           + f"{host}:{port}".encode() + b"\r\nContent-Length: 900000\r\n\r\n")
+        answer = connection.recv(200)
+    assert answer.startswith(b"HTTP/1.") and b" 404 " in answer

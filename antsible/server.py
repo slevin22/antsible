@@ -350,6 +350,12 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self, path: str, query: dict[str, str] | None = None) -> None:
         # A webhook call proves itself by its signature, not by a sign-in.
         if path.startswith("/hooks/") and self.server.webhooks is not None:
+            if not self.server.webhooks.known(path[len("/hooks/"):]):
+                # Nothing is read for an address that is not a hook; the connection closes, so
+                # the unread body is never taken for the next request.
+                self.close_connection = True
+                self._send_reply(Reply({"error": "Not found."}, HTTPStatus.NOT_FOUND))
+                return
             length = self.headers.get("Content-Length", "")
             if not length.isdigit() or int(length) > HOOK_BODY:
                 self._send_reply(Reply({"error": "Too large."},

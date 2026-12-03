@@ -197,3 +197,4 @@ def test_a_token_that_does_not_work_is_refused_even_with_sign_in_off(address: st
             urllib.request.urlopen(call, timeout=5)
         assert error.value.code == 401
         assert json.loads(error.value.read())["code"] == "bad-token"
+

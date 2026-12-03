@@ -24,6 +24,7 @@ from pathlib import Path
 from typing  import Any
 
 from antsible.access        import Thing
+from antsible.atomic        import write_private
 from antsible.activity      import who
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import Reply, problem
@@ -45,6 +46,14 @@ HOOKS_FILE   = "webhooks.json"
 HOOK_ID      = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 MAX_BODY     = 1024 * 1024
 QUIET_S      = 5
+# A delivery is answered once: the same call sent again (a captured one, replayed) launches
+# nothing. Deliveries are kept this long, a few thousand at most per organization.
+DELIVERIES_FILE = "webhook-deliveries.json"
+KEEP_DELIVERY_S = 24 * 60 * 60
+MAX_DELIVERIES  = 5000
+# The header each provider names a delivery by; a call without one is known by its body.
+DELIVERY_HEADERS = ("X-GitHub-Delivery", "X-Gitea-Delivery", "X-Forgejo-Delivery",
+                    "X-Gitlab-Event-UUID", "X-Antsible-Delivery")
 SIGN_IN_AGAIN = "Sign in again to make a webhook secret; your sign-in is more than 15 minutes old."
 
 
@@ -60,19 +69,33 @@ def _hmac(secret: bytes, body: bytes) -> str:
     return hmac.new(secret, body, hashlib.sha256).hexdigest()
 
 
+def _same(given: str, wanted: str | bytes) -> bool:
+    """Compared in constant time, as bytes: a header may hold any character, which a text
+    comparison would refuse with an error rather than a no."""
+    expected = wanted if isinstance(wanted, bytes) else wanted.encode("ascii")
+    return hmac.compare_digest(given.encode("utf-8", "surrogateescape"), expected)
+
+
 def signed(provider: str, secret: bytes, headers: Any, body: bytes) -> bool:
     """Whether a call carries the right signature (or, for GitLab, token) for its provider."""
     wanted = _hmac(secret, body)
     if provider == "gitlab":
-        given = headers.get("X-Gitlab-Token", "")
-        return hmac.compare_digest(given.encode("utf-8"), bytes(secret))
+        return _same(headers.get("X-Gitlab-Token", ""), bytes(secret))
     if provider in ("gitea", "forgejo"):
         given = headers.get("X-Forgejo-Signature" if provider == "forgejo" else "X-Gitea-Signature",
                             "") or headers.get("X-Gitea-Signature", "")
-        return hmac.compare_digest(given.strip().lower(), wanted)
+        return _same(given.strip().lower(), wanted)
     header = "X-Hub-Signature-256" if provider == "github" else "X-Antsible-Signature"
-    given = headers.get(header, "").strip().lower()
-    return hmac.compare_digest(given, f"sha256={wanted}")
+    return _same(headers.get(header, "").strip().lower(), f"sha256={wanted}")
+
+
+def delivery_of(headers: Any, body: bytes) -> str:
+    """What names one delivery: its provider's id for it, or else its body's digest."""
+    for header in DELIVERY_HEADERS:
+        given = headers.get(header, "").strip()
+        if given:
+            return f"{header.lower()}:{given[:200]}"
+    return f"body:{hashlib.sha256(body).hexdigest()}"
 
 
 def branch_of(body: bytes) -> str | None:
@@ -232,6 +255,11 @@ class WebhookRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if headers.get("X-GitHub-Event") == "ping":
             return Reply({"said": "Antsible is listening."})
+        if not self._first_delivery(organization.slug, hook, delivery_of(headers, body)):
+            self.orgs.activity.record(organization.slug, actor, "refused", thing=target,
+                                      detail="the same delivery came again")
+            return problem("This delivery was received already; nothing launched.",
+                           HTTPStatus.CONFLICT)
         wanted = settings.get("branch")
         if wanted:
             branch = branch_of(body)
@@ -252,6 +280,31 @@ class WebhookRoutes:
         self.orgs.activity.record(organization.slug, actor, "webhook.launch", thing=target,
                                   detail=f"run {run}")
         return Reply({"run": run}, HTTPStatus.ACCEPTED)
+
+    def known(self, hook: str) -> bool:
+        """Whether a hook address is one of ours, before its body is read."""
+        return bool(HOOK_ID.match(hook)) and self._find(hook) is not None
+
+    def _first_delivery(self, organization: str, hook: str, delivery: str) -> bool:
+        """Note a signed delivery; False when the same one came before (a replay)."""
+        path = self._state / organization / DELIVERIES_FILE
+        key  = f"{hook}:{delivery}"
+        with self._lock:
+            try:
+                seen = json.loads(path.read_text())
+            except (OSError, ValueError):
+                seen = {}
+            now  = time.time()
+            seen = {name: at for name, at in (seen.items() if isinstance(seen, dict) else [])
+                    if isinstance(at, (int, float)) and now - at < KEEP_DELIVERY_S}
+            if key in seen:
+                return False
+            seen[key] = now
+            if len(seen) > MAX_DELIVERIES:
+                seen = dict(sorted(seen.items(), key=lambda item: item[1])[-MAX_DELIVERIES:])
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            write_private(path, json.dumps(seen))
+            return True
 
     def _launch(self, organization: Organization, project: Project, thing: Any, target: str,
                 actor: str, hook: str) -> str:
