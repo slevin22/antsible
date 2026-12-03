@@ -4,7 +4,10 @@
 // It also applies an organization's accent (its own, or the one a person chose for it), in
 // every scheme: the accent's hue and chroma are kept, and its lightness moved (in OKLCH) until
 // it reads at 4.5:1 or better on every surface of the scheme, so a custom color never costs
-// contrast. ``window.antsibleAccent.apply(hex)`` does the same later, as choices change.
+// contrast. The scheme's surfaces, lines and text turn with it: each by the angle from the
+// scheme's own accent to this one, its lightness kept (so contrast holds), so the scheme keeps
+// its harmony around the new accent. Status colors keep their meaning and do not turn.
+// ``window.antsibleAccent.apply(hex)`` does the same later, as choices change.
 
 (() => {
   const root = document.documentElement;
@@ -17,6 +20,9 @@
   }
 
   const SURFACES = ["--page", "--panel", "--raised"];
+  // The colors that turn with the accent: everything but the status colors.
+  const TURNING  = [...SURFACES, "--line", "--edge", "--text", "--muted"];
+  const HEX = /^#[0-9a-f]{6}$/i;
   const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const toGamma  = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
   const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
@@ -68,13 +74,34 @@
     return dark ? "#ffffff" : "#000000";
   }
 
+  // The scheme's own colors turned by the angle from its accent's hue to ``hex``'s.
+  function turned(hex) {
+    const style = getComputedStyle(root);
+    const own = style.getPropertyValue("--brand").trim();
+    if (!HEX.test(own)) return {};
+    const [, ownChroma, from] = toOklch(rgbOf(own));
+    const [, chroma, to] = toOklch(rgbOf(hex));
+    // A grey accent, or a grey scheme accent, has no hue to turn by.
+    if (chroma < 0.02 || ownChroma < 0.02) return {};
+    const angle = to - from;
+    const colors = {};
+    for (const name of TURNING) {
+      const value = style.getPropertyValue(name).trim();
+      if (!HEX.test(value)) continue;
+      const [L, C, h] = toOklch(rgbOf(value));
+      if (C >= 0.004) colors[name] = hexOf(fromOklch(L, C, h + angle));
+    }
+    return colors;
+  }
+
   function apply(hex) {
-    if (hex && /^#[0-9a-f]{6}$/i.test(hex)) {
-      root.style.setProperty("--brand", "");
+    // The scheme's own colors first, to turn and to measure against.
+    for (const name of ["--brand", ...TURNING]) root.style.removeProperty(name);
+    if (hex && HEX.test(hex)) {
+      for (const [name, value] of Object.entries(turned(hex))) root.style.setProperty(name, value);
       root.style.setProperty("--brand", brandFor(hex));
       root.dataset.orgAccent = hex;
     } else {
-      root.style.removeProperty("--brand");
       delete root.dataset.orgAccent;
     }
   }

@@ -8,6 +8,8 @@
 
 import { element, fillOptions } from "./dom.js";
 import { input, labelled } from "./forms.js";
+import { pickMany }       from "./pickmany.js";
+import { fitsPrincipal }  from "./principals.js";
 import { openEditor }     from "./editor.js";
 import { inOrganization } from "./orgs.js";
 import { toYaml }         from "./yamlout.js";
@@ -53,10 +55,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   const lists = element("div");
   const principals = element("datalist");
   principals.id = "org-principals";
-  const things = element("datalist");
-  things.id = "org-targets";
-  fillOptions(things, targets);
-  lists.append(principals, things);
+  lists.append(principals);
 
   const name = input(draft.name, "Web team");
   name.addEventListener("input", () => { draft.name = name.value; });
@@ -107,12 +106,15 @@ export function openOrgForm(container, organization, people, targets, done) {
       const row  = element("div", "repo-row team-row");
       const name = input(team.name, "web-ops");
       name.addEventListener("input", () => { team.name = name.value.trim(); drawPrincipals(); });
-      const who = input(team.members.join(", "), "pam:sam, pam:pat");
-      who.addEventListener("input", () => { team.members = words(who.value); });
+      const who = pickMany({
+        options: draft.members.filter((rule) => !rule.includes("*") && rule !== "everyone"), chosen: team.members,
+        change: (list) => { team.members = list; }, free: fitsPrincipal, label: "Add a member",
+        placeholder: "Search members, or type pam:pat", none: "Type a person or group",
+      });
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.teams.splice(index, 1); drawTeams(); drawPrincipals(); });
-      row.append(labelled("Team", name), labelled("Members", who, "Separated by commas"), remove);
+      row.append(labelled("Team", name), labelled("Members", who, "People or groups"), remove);
       return row;
     }));
   }
@@ -126,8 +128,10 @@ export function openOrgForm(container, organization, people, targets, done) {
       fillOptions(level, LEVELS);
       level.value = grant.can;
       level.addEventListener("change", () => { grant.can = level.value; });
-      const on = input(grant.on.join(", "), "projects, project:Website", { list: things.id });
-      on.addEventListener("input", () => { grant.on = words(on.value); });
+      const on = pickMany({
+        options: targets, chosen: grant.on, change: (list) => { grant.on = list; }, label: "Add what it is on",
+        placeholder: "Search projects, keys…", free: (text) => /^[A-Za-z0-9_:./* @-]+$/.test(text) || "Letters, digits and : . / * _ - only",
+      });
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.grants.splice(index, 1); drawGrants(); });

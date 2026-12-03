@@ -8,10 +8,11 @@
 // =============================================================================
 
 import { element, setText }    from "./dom.js";
-import { choice, input, labelled, tick } from "./forms.js";
+import { choice, input, labelled } from "./forms.js";
 import { openEditor }          from "./editor.js";
 import { reviewFiles }         from "./filereview.js";
 import { inOrganization }      from "./orgs.js";
+import { pickMany }            from "./pickmany.js";
 import { toYaml }              from "./yamlout.js";
 
 
@@ -90,7 +91,7 @@ export async function openInventoryForm(container, organization, inventory, list
   draft.source = { project: "", repository: "", path: "", ...draft.source };
   const head  = element("div", "builder-head");
   const where = element("div", "builder-head");
-  const keys  = element("div", "collection-ticks");
+  const keys  = element("div");
   const note  = element("p", "small failed");
   note.hidden = true;
   const save  = element("button", "button-primary", "Review and save");
@@ -145,20 +146,22 @@ export async function openInventoryForm(container, organization, inventory, list
       limit.addEventListener("input", () => { draft.limit = limit.value.trim(); });
       parts.push(labelled("Hosts of", from), labelled("Matching", limit, "An Ansible host pattern: web:&prod, db*, !staging"));
     } else {
-      const ticks = element("div", "collection-ticks");
-      ticks.append(...others.map((item) => tick(item.name, draft.combine.includes(item.slug), (on) => {
-        draft.combine = on ? [...draft.combine, item.slug] : draft.combine.filter((name) => name !== item.slug);
-      })));
-      parts.push(labelled("Inventories", ticks, "Hosts in several are merged, as Ansible does"));
+      const picker = pickMany({
+        options: others.map((item) => item.slug), chosen: draft.combine, change: (list) => { draft.combine = list; },
+        labels: Object.fromEntries(others.map((item) => [item.slug, item.name])),
+        placeholder: "Search the inventories", label: "Add an inventory", none: "There are no other inventories yet.",
+      });
+      parts.push(labelled("Inventories", picker, "Hosts in several are merged, as Ansible does"));
     }
     where.replaceChildren(...parts);
   }
 
   function drawKeys() {
-    const names = [...new Set([...keyView.keys.map((key) => key.name), ...draft.keys])].sort();
-    keys.replaceChildren(...(names.length ? names.map((name) => tick(name, draft.keys.includes(name), (on) => {
-      draft.keys = on ? [...draft.keys, name] : draft.keys.filter((item) => item !== name);
-    })) : [element("p", "small muted", "This organization has no keys yet.")]));
+    keys.replaceChildren(pickMany({
+      options: keyView.keys.map((key) => key.name).sort(), chosen: draft.keys, change: (list) => { draft.keys = list; },
+      placeholder: "Search the organization's keys", label: "Add a key", unknown: "Not a key in this organization",
+      none: "This organization has no keys yet.",
+    }));
   }
 
   function problem() {

@@ -23,7 +23,12 @@ let lists = 0;
 
 // ``options`` are the names that may be chosen; ``chosen`` those chosen now (one not among
 // the options keeps its chip, marked with ``unknown``). ``change(list)`` follows each change.
-export function pickMany({ options, chosen, change, placeholder = "Search…", label = "Search", unknown = "", none = "Nothing to choose from." }) {
+// With ``free``, what is typed may be added too (an address, a group): Enter or a comma adds
+// it, when ``free(text)`` says it is acceptable (true), or shows why not (a string).
+export function pickMany({ options, chosen, change, placeholder = "Search…", label = "Search", unknown = "",
+                           none = "Nothing to choose from.", free = null, labels = {} }) {
+  // ``labels`` shows a value by its name (an inventory's folder name by its name, say).
+  const labelOf = (value) => labels[value] ?? value;
   const picked = [...chosen];
   const root   = element("div", "pick-many");
   const chips  = element("div", "chips");
@@ -41,6 +46,7 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
   box.setAttribute("aria-expanded", "false");
   let found  = [];
   let active = 0;
+  let note   = "";
 
   function show(open) {
     list.hidden = !open;
@@ -62,11 +68,12 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
 
   function drawChips() {
     chips.replaceChildren(...picked.map((name) => {
-      const chip   = element("span", `chip pick-chip${options.includes(name) ? "" : " unknown"}`, name);
-      if (!options.includes(name) && unknown) chip.title = unknown;
+      const known  = options.includes(name) || free;
+      const chip   = element("span", `chip pick-chip${known ? "" : " unknown"}`, labelOf(name));
+      if (!known && unknown) chip.title = unknown;
       const remove = element("button", "pick-remove", "×");
       remove.type  = "button";
-      remove.title = `Remove ${name}`;
+      remove.title = `Remove ${labelOf(name)}`;
       remove.setAttribute("aria-label", remove.title);
       remove.addEventListener("click", () => {
         picked.splice(picked.indexOf(name), 1);
@@ -79,10 +86,20 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
 
   function drawList() {
     const wanted = box.value.trim().toLowerCase();
-    found  = options.filter((name) => !picked.includes(name) && name.toLowerCase().includes(wanted)).slice(0, MAX_SHOWN);
+    note = "";
+    found  = options.filter((name) => !picked.includes(name)
+      && `${name} ${labelOf(name)}`.toLowerCase().includes(wanted)).slice(0, MAX_SHOWN);
+    // What is typed, as an entry of its own, first.
+    const typed = box.value.trim();
+    if (free && typed && !picked.includes(typed) && !found.includes(typed)) {
+      const fits = free(typed);
+      if (fits === true) found.unshift(typed);
+      else if (typeof fits === "string") note = fits;
+    }
     active = Math.min(active, Math.max(found.length - 1, 0));
     list.replaceChildren(...(found.length ? found.map((name, index) => {
-      const item = element("li", index === active ? "active" : "", name);
+      const fresh = free && !options.includes(name);
+      const item = element("li", index === active ? "active" : "", fresh ? `Add “${name}”` : labelOf(name));
       item.id    = `${list.id}-${index}`;
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(index === active));
@@ -92,13 +109,22 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
         add(name);
       });
       return item;
-    }) : [element("li", "muted", options.length ? "Nothing else matches." : none)]));
+    }) : [element("li", "muted", note || (options.length ? "Nothing else matches." : none))]));
     if (found.length) box.setAttribute("aria-activedescendant", `${list.id}-${active}`);
     else box.removeAttribute("aria-activedescendant");
   }
 
   box.addEventListener("focus", () => { drawList(); show(true); });
-  box.addEventListener("blur", () => show(false));
+  box.addEventListener("blur", () => {
+    show(false);
+    // A typed entry is kept when the box is left, as a comma would.
+    const typed = box.value.trim();
+    if (free && typed && !picked.includes(typed) && free(typed) === true) {
+      picked.push(typed);
+      box.value = "";
+      changed();
+    }
+  });
   box.addEventListener("input", () => { active = 0; drawList(); show(true); });
   box.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -107,8 +133,8 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
       active = (active + (event.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
       drawList();
       show(true);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
+    } else if (event.key === "Enter" || (event.key === "," && free)) {
+      if (event.key === "Enter" || box.value.trim()) event.preventDefault();
       if (found[active]) add(found[active]);
     } else if (event.key === "Escape") {
       show(false);

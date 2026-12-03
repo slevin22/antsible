@@ -14,6 +14,7 @@ import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { attachFill }           from "./fillpreview.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
+import { pickPeople }           from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { readValue, showValue }  from "./templateform.js";
@@ -445,8 +446,7 @@ export function openBuilder(container, organization, workflow, templates, projec
 
     if (step.action === "email") {
       step.call ??= {};
-      const to = input((step.call.to ?? []).join(", "), "team:web-ops, ops@example.com");
-      to.addEventListener("change", () => { step.call.to = to.value.split(",").map((item) => item.trim()).filter(Boolean); });
+      const to = pickPeople(organization, { chosen: step.call.to ?? [], change: (list) => { step.call.to = list; }, label: "Add a recipient" });
       const subject = input(step.call.subject ?? "", "Release {{ workflow.release }} is out");
       subject.addEventListener("input", () => { step.call.subject = subject.value; });
       const text = element("textarea", "field");
@@ -473,11 +473,7 @@ export function openBuilder(container, organization, workflow, templates, projec
                  labelled("Token key", key, "A token key sent as the bearer authorization; the body is edited as text"));
     }
     if (step.action === "approve") {
-      const who = input((step.approvers ?? []).join(", "), "team:release-leads, pam:sam");
-      who.addEventListener("change", () => {
-        step.approvers = who.value.split(",").map((item) => item.trim()).filter(Boolean);
-        drawSteps();
-      });
+      const who = pickPeople(organization, { chosen: step.approvers ?? [], change: (list) => { step.approvers = list; }, label: "Add an approver" });
       const asked = input(step.message ?? "", "Ship it to production?");
       asked.addEventListener("input", () => { step.message = asked.value; });
       const wait = input(step.wait ?? "", "For ever");
@@ -485,7 +481,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       wait.addEventListener("input", () => { step.wait = Number.parseInt(wait.value, 10) || undefined; });
       const late = choice([["deny", "Deny it"], ["wait", "Keep waiting"]], step.when_late ?? "deny");
       late.addEventListener("change", () => { step.when_late = late.value; });
-      parts.push(labelled("Who may approve", who, "People, groups or teams, separated by commas"),
+      parts.push(labelled("Who may approve", who, "People, groups or teams"),
                  labelled("Asks", asked, "Shown on the Approvals page"),
                  labelled("Waits (minutes)", wait, "Empty waits for ever"),
                  labelled("When nobody answers in time", late));

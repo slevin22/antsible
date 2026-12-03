@@ -15,6 +15,7 @@ import { plural }                                  from "./format.js";
 import { input, labelled }                         from "./forms.js";
 import { listRow, markCurrent }                    from "./listrow.js";
 import { inOrganization }                          from "./orgs.js";
+import { pickMany }                                from "./pickmany.js";
 import { reviewRemoval }                           from "./removal.js";
 import { fetchJson, send }                         from "./session.js";
 import { statusShape }                             from "./shapes.js";
@@ -302,18 +303,10 @@ export function openEnvironmentForm(detail, environment, context) {
   fillOptions(release, RELEASES.map((item) => [item, `ansible-core ${item}`]));
   release.value = draft.ansible;
   const base  = input(draft.base, "docker.io/library/python:3.12-slim");
-  const ticks = element("div", "chips");
-  for (const collection of context.view.library) {
-    const label = element("label", "tick");
-    const box = element("input");
-    box.type = "checkbox";
-    box.checked = draft.collections.includes(collection);
-    box.addEventListener("change", () => {
-      draft.collections = box.checked ? [...draft.collections, collection] : draft.collections.filter((item) => item !== collection);
-    });
-    label.append(box, element("span", "mono", collection));
-    ticks.append(label);
-  }
+  const ticks = pickMany({
+    options: [...context.view.library].sort(), chosen: draft.collections, change: (list) => { draft.collections = list; },
+    placeholder: "Search the library's collections", label: "Add a collection", unknown: "Not in the library",
+  });
   const packages = element("div", "repo-rows");
   const drawPackages = () => packages.replaceChildren(...Object.entries(draft.python).map(([package_, version]) => {
     const row = element("div", "repo-row");

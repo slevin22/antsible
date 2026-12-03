@@ -15,6 +15,7 @@ import { EXAMPLES }                               from "./examples.js";
 import { attachFill }                             from "./fillpreview.js";
 import { inOrganization }                         from "./orgs.js";
 import { pickMany }                               from "./pickmany.js";
+import { pickPeople }                             from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { toYaml }                                 from "./yamlout.js";
@@ -219,19 +220,13 @@ export function openTemplateForm(container, organization, template, projects, gr
         where.replaceChildren(labelled("Inventory file", inventory, "A path in the repository, or on the server"));
         return;
       }
-      const ticks = element("div", "collection-ticks");
-      ticks.append(...(named.length ? named.map((item) => {
-        const box = element("input");
-        box.type = "checkbox";
-        box.checked = draft.inventories.includes(item.slug);
-        box.addEventListener("change", () => {
-          draft.inventories = box.checked ? [...draft.inventories, item.slug] : draft.inventories.filter((slug) => slug !== item.slug);
-        });
-        const label = element("label", "form-field bool");
-        label.append(box, element("span", "name", item.name), element("span", "help", item.kind === "filtered" ? `${item.limit} of ${item.from}` : ""));
-        return label;
-      }) : [element("p", "small muted", "No inventories yet; make one on the Inventory page.")]));
-      where.replaceChildren(element("p", "small muted", "Several are combined, as Ansible does."), ticks);
+      const picker = pickMany({
+        options: named.map((item) => item.slug), chosen: draft.inventories, change: (list) => { draft.inventories = list; },
+        labels: Object.fromEntries(named.map((item) => [item.slug, item.kind === "filtered" ? `${item.name} (${item.limit} of ${item.from})` : item.name])),
+        placeholder: "Search the inventories", label: "Add an inventory", unknown: "Not an inventory here",
+        none: "No inventories yet; make one on the Inventory page.",
+      });
+      where.replaceChildren(element("p", "small muted", "Several are combined, as Ansible does."), picker);
     }
     drawWhere(from.value);
     body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs, where);
@@ -315,8 +310,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     // Who hears how its runs went.
     draft.notify ??= {};
     const tell = element("div", "builder-head");
-    const tellTo = input((draft.notify.to ?? []).join(", "), "Nobody");
-    tellTo.addEventListener("input", () => { draft.notify.to = tellTo.value.split(",").map((item) => item.trim()).filter(Boolean); });
+    const tellTo = pickPeople(organization, { chosen: draft.notify.to ?? [], change: (list) => { draft.notify.to = list; }, label: "Add a recipient" });
     const tellWhen = choice([["failure", "When a run fails"], ["fixed", "When it works again"], ["always", "After every run"]], draft.notify.when ?? "failure");
     tellWhen.addEventListener("change", () => { draft.notify.when = tellWhen.value; });
     tell.append(labelled("Email", tellTo, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),

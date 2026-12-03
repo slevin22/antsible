@@ -11,6 +11,7 @@ import { input, labelled }  from "./forms.js";
 import { EXAMPLES }         from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
+import { pickMany }         from "./pickmany.js";
 import { toYaml }           from "./yamlout.js";
 
 
@@ -75,7 +76,7 @@ export function openProjectForm(container, organization, project, done, availabl
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, add, text, quit);
-  const ticks = element("div", "collection-ticks");
+  const ticks = element("div");
   const runsIn = element("select", "field");
   const choices = environments.length ? environments : [{ slug: "default", name: "Default" }];
   fillOptions(runsIn, [...choices.map((item) => [item.slug, item.name]),
@@ -96,17 +97,9 @@ export function openProjectForm(container, organization, project, done, availabl
       ticks.replaceChildren(empty);
       return;
     }
-    ticks.replaceChildren(...names.map((name) => {
-      const box = element("input");
-      box.type = "checkbox";
-      box.checked = draft.collections.includes(name);
-      box.addEventListener("change", () => {
-        draft.collections = box.checked ? [...draft.collections, name] : draft.collections.filter((item) => item !== name);
-      });
-      const label = element("label", "form-field bool");
-      label.append(box, element("span", "name mono", name),
-                   element("span", "help", available.includes(name) ? "" : "Not in the library"));
-      return label;
+    ticks.replaceChildren(pickMany({
+      options: [...available].sort(), chosen: draft.collections, change: (list) => { draft.collections = list; },
+      placeholder: "Search the library's collections", label: "Add a collection", unknown: "Not in the library",
     }));
   }
 
