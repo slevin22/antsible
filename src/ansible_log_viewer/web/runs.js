@@ -10,7 +10,7 @@ import { actionRow, rowButton }                              from "./actionrow.j
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
-import { element, formatSeconds, linkTo, pageParts, setText } from "./dom.js";
+import { element, formatSeconds, linkTo, pageParts, setText, sayProblem } from "./dom.js";
 import { plural }                                            from "./format.js";
 import { RUN_STATES, ago, dayOf, outcomeOf }                 from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -221,7 +221,7 @@ function draw() {
         match: (run, value) => `${run.project}/${run.template_slug}` === value },
     ],
     tools: [page.select, page["delete-selected"], page.clear],
-    empty: "No runs yet.", noMatch: "No runs match these filters.",
+    empty: "No runs yet.", howTo: "templates/launching", noMatch: "No runs match these filters.",
   });
 }
 
@@ -248,7 +248,7 @@ async function drawQueue() {
       const next = rowButton("Run next", "Move it ahead of the other runs waiting");
       next.addEventListener("click", async () => {
         const result = await send("api/queue/next", { org: organization, run: item.run });
-        if (!result.ok) setText(page.count, result.body.error);
+        if (!result.ok) sayProblem(page.count, result.body);
         await drawQueue();
       });
       actions.push(next);
@@ -257,7 +257,7 @@ async function drawQueue() {
       const cancel = rowButton("Cancel", "Take it out of the line; it never starts");
       cancel.addEventListener("click", async () => {
         const result = await send("api/runs/cancel", { org: organization, run: item.run });
-        if (!result.ok) setText(page.count, result.body.error);
+        if (!result.ok) sayProblem(page.count, result.body);
         await drawQueue();
       });
       actions.push(cancel);

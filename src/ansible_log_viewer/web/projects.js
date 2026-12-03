@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, addFact }              from "./dom.js";
+import { element, setText, pageParts, addFact, sayProblem, emptyState }              from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -195,7 +195,7 @@ function drawDetail(project) {
                     ...(project.workflows ?? []).map((item) => childRow(item, true))];
   page["children-section"].hidden = false;
   page.children.replaceChildren(...(children.length ? children
-    : [element("p", "empty", "No templates or workflows yet. Make one on Launch.")]));
+    : [emptyState("No templates or workflows yet. Make one on Launch.", "templates/making-one")]));
   const named = project.repositories.length > 1;
   setText(page["project-name"], project.name);
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");
@@ -287,7 +287,7 @@ async function refresh() {
   projects = await fetchJson(inOrganization("api/projects", organization));
   setText(page.count, `${plural(projects.length, "project")}`);
   page.projects.replaceChildren(...(projects.length ? projects.map(projectRow)
-    : [element("p", "empty", "No projects yet. Each lives in projects/<name>/project.yml.")]));
+    : [emptyState("No projects yet. Each lives in projects/<name>/project.yml.", "projects")]));
   if (!location.hash && projects.length) {
     history.replaceState(history.state, "", `#${encodeURIComponent(projects[0].slug)}`);
   }
@@ -297,7 +297,7 @@ async function refresh() {
 async function sync() {
   page.sync.disabled = true;
   const result = await send("api/projects/sync", { org: organization, project: chosenSlug() });
-  if (!result.ok) setText(page["project-about"], result.body.error ?? `The server said ${result.status}.`);
+  if (!result.ok) sayProblem(page["project-about"], result.body, `The server said ${result.status}.`);
   await refresh();
 }
 

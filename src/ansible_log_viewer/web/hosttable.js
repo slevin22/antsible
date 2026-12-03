@@ -79,6 +79,6 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
       { key: "variable", label: "Variable, or name=value", kind: "text", match: (row, value) => matchesVariable(row.vars, value) },
       ...(several ? [{ key: "many", label: "In more than one inventory", kind: "tick", match: (row) => row.inventories.length > 1 }] : []),
     ],
-    empty: "No hosts yet.", noMatch: "No host matches these filters.",
+    empty: "No hosts yet.", howTo: "inventories/hosts-groups-and-variables", noMatch: "No host matches these filters.",
   });
 }

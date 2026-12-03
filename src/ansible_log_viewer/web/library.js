@@ -8,7 +8,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { actionRow, rowButton }                              from "./actionrow.js";
-import { element, setText, pageParts }                       from "./dom.js";
+import { element, setText, pageParts, sayProblem }                       from "./dom.js";
 import { EXAMPLES }                                          from "./examples.js";
 import { openEditor }                                        from "./editor.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -160,7 +160,7 @@ function drawLibrary() {
       { key: "namespace", label: "Namespace", options: (rows) => [...new Set(rows.map((item) => item.name.split(".")[0]))].sort().map((name) => [name, name]),
         match: (item, value) => item.name.startsWith(`${value}.`) },
     ],
-    empty: "Nothing in the library yet. Find collections on Galaxy and add them.", noMatch: "No collection matches.",
+    empty: "Nothing in the library yet. Find collections on Galaxy and add them.", howTo: "library/adding-a-collection", noMatch: "No collection matches.",
   });
 }
 
@@ -194,7 +194,7 @@ function resultRow(result) {
 async function startInstall(name, button) {
   button.disabled = true;
   const reply = await send("api/library/install", { org: organization, name });
-  if (!reply.ok) setText(page.count, reply.body.error ?? `The server said ${reply.status}.`);
+  if (!reply.ok) sayProblem(page.count, reply.body, `The server said ${reply.status}.`);
   await refresh();
 }
 

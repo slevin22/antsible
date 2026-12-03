@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                         from "./backdrop.js";
-import { element, formatSeconds, setText, pageParts, linkTo }    from "./dom.js";
+import { element, formatSeconds, setText, pageParts, linkTo, sayProblem }    from "./dom.js";
 import { drawGraph }                                             from "./graph.js";
 import { drawNavbar }                                            from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -180,7 +180,7 @@ async function start() {
     const result = await send("api/workflow-runs/cancel", { org: organization, run: runId() });
     page.cancel.disabled = false;
     page.problem.hidden  = result.ok;
-    if (!result.ok) setText(page.problem, result.body.error ?? "It could not be cancelled.");
+    if (!result.ok) sayProblem(page.problem, result.body, "It could not be cancelled.");
     else setText(page.cancel, "Cancelling…");
   });
   // Deleting asks once more on the button itself, then goes to the Runs page.
@@ -198,7 +198,7 @@ async function start() {
     }
     page["delete-run"].disabled = false;
     page.problem.hidden = false;
-    setText(page.problem, result.body.error ?? "It could not be deleted.");
+    sayProblem(page.problem, result.body, "It could not be deleted.");
   });
   addEventListener("hashchange", () => {
     drawnKey = "";

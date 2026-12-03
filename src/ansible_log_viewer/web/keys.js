@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, say }                  from "./dom.js";
+import { element, setText, pageParts, say, sayProblem, emptyState }                  from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { openKeyTypeForm }                                   from "./keytypeform.js";
@@ -66,8 +66,9 @@ function setDescription(key) {
   return `Secret stored (${key.set.fields.join(", ")}), set by ${key.set.by} on ${when}.${linked}`;
 }
 
-function showProblem(text) {
-  say(page["form-problem"], text);
+function showProblem(text, body = null) {
+  if (body?.help) sayProblem(page["form-problem"], body);
+  else say(page["form-problem"], text);
 }
 
 
@@ -298,7 +299,7 @@ function drawKeys(reply) {
   // Keys by their type, as folders that fold.
   page.keys.replaceChildren(...(keys.length
     ? drawTree(treeOf(keys, (key) => [kindName(key.kind)]), keyRow, { storage: "antsible-keys-closed" })
-    : [element("p", "empty", "No keys yet. Make one with New key, or list them in the organization's keys.yml.")]));
+    : [emptyState("No keys yet. Make one with New key, or list them in the organization's keys.yml.", "keys/making-a-key")]));
   drawKey();
 }
 
@@ -327,7 +328,7 @@ async function change(path, body) {
     return false;
   }
   if (!result.ok) {
-    showProblem(result.body.error ?? `The server said ${result.status}.`);
+    showProblem(result.body.error ?? `The server said ${result.status}.`, result.body);
     return false;
   }
   return result.body ?? true;

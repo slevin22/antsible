@@ -9,7 +9,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { openBuilder }                                       from "./builder.js";
-import { addFact, element, fillOptions, pageParts, say, setText } from "./dom.js";
+import { addFact, element, fillOptions, pageParts, say, setText, sayProblem, emptyState } from "./dom.js";
 import { attachFill }                                        from "./fillpreview.js";
 import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
@@ -90,7 +90,7 @@ function drawList() {
   const found = templates.filter((item) => matches(item, text) && (!kind || (item.kind ?? "template") === kind));
   setText(page.count, `${found.length} of ${templates.length} to launch`);
   if (!templates.length) {
-    page.templates.replaceChildren(element("p", "empty", "No templates yet. Each lives in projects/<name>/templates/."));
+    page.templates.replaceChildren(emptyState("No templates yet. Each lives in projects/<name>/templates/.", "templates/making-one"));
     return;
   }
   page.templates.replaceChildren(...(found.length
@@ -360,7 +360,7 @@ async function makeGroup(event) {
   const path = [`orgs/${organization}/projects/${project}/templates`, ...groups].join("/");
   const reply = await send("api/config/group", { org: organization, path });
   if (!reply.ok) {
-    setText(page.count, reply.body.error ?? "The group could not be made.");
+    sayProblem(page.count, reply.body, "The group could not be made.");
     return;
   }
   page["group-name"].value = "";
@@ -376,7 +376,7 @@ async function removeGroup(folder) {
     const path  = [`orgs/${organization}/projects/${folder.project}/${kind}`, ...folder.groups].join("/");
     const reply = await send("api/config/group/remove", { org: organization, path });
     removed ||= reply.ok;
-    if (!reply.ok && reply.status !== 404) setText(page.count, reply.body.error ?? "The group could not be removed.");
+    if (!reply.ok && reply.status !== 404) sayProblem(page.count, reply.body, "The group could not be removed.");
   }
   if (removed) {
     await readGroups();
@@ -394,8 +394,10 @@ function confirmContext(workflow) {
            answers: survey?.answers() ?? {}, preset };
 }
 
-function launchProblem(text) {
-  say(page["launch-problem"], text);
+// A refusal's message, with a How? link when the server gave one.
+function launchProblem(text, body = null) {
+  if (body?.help) sayProblem(page["launch-problem"], body);
+  else say(page["launch-problem"], text);
 }
 
 async function launchWorkflow(workflow) {
@@ -406,7 +408,7 @@ async function launchWorkflow(workflow) {
                                                      answers: survey?.answers() ?? {} });
   page.run.disabled = false;
   if (!result.ok) {
-    launchProblem(result.body.error ?? `The server said ${result.status}.`);
+    launchProblem(result.body.error ?? `The server said ${result.status}.`, result.body);
     return;
   }
   location.href = `workflow.html${inOrganization("", organization)}#${encodeURIComponent(result.body.run)}`;
@@ -436,7 +438,7 @@ async function launch(event) {
                                             answers: survey?.answers() ?? {} });
   page.run.disabled = false;
   if (!result.ok) {
-    launchProblem(result.body.error ?? `The server said ${result.status}.`);
+    launchProblem(result.body.error ?? `The server said ${result.status}.`, result.body);
     return;
   }
   location.href = `run.html${inOrganization("", organization)}#${encodeURIComponent(result.body.run)}`;

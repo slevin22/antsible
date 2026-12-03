@@ -7,7 +7,7 @@
 
 import { rowButton }      from "./actionrow.js";
 import { confirmAction }  from "./confirm.js";
-import { addFact, element, setText } from "./dom.js";
+import { addFact, element, setText, sayProblem } from "./dom.js";
 import { inOrganization } from "./orgs.js";
 import { send }           from "./session.js";
 import { PROVIDERS }      from "./webhookfields.js";
@@ -57,7 +57,7 @@ export function webhookFact(facts, organization, item, workflow) {
           "The old ones stop working at once; change them where the webhook is sent from.", "Make new ones", "Keep the old")) return;
         const made = await send("api/webhooks/secret", ask);
         if (!made.ok) {
-          setText(said, made.body.error ?? `The server said ${made.status}.`);
+          sayProblem(said, made.body, `The server said ${made.status}.`);
           return;
         }
         const box = element("div", "temporary-password");

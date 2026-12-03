@@ -9,7 +9,7 @@
 //     search:  "Find hosts",                  // placeholder; text searched is every column's value
 //     filters: [{ key, label, kind: "select"|"text"|"tick", options(rows), match(row, value) }],
 //     rowKey:  (row) => row.name, chosen, pick(row), actions(row) => [buttons],
-//     sort:    "name", empty: "No hosts yet.", noMatch: "No host matches these filters.",
+//     sort:    "name", empty: "No hosts yet.", howTo: "inventories", noMatch: "No host matches these filters.",
 //     noun:    "host",                        // the count says "3 of 41 hosts"
 //     down:    true,                          // the first sort is newest or largest first
 //     tools:   [buttons],                     // more buttons on the bar
@@ -22,7 +22,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
+import { element, setText, emptyState } from "./dom.js";
 import { plural }           from "./format.js";
 import { pickMany }         from "./pickmany.js";
 
@@ -90,7 +90,7 @@ function select(label, options, value) {
 
 export function dataTable(holder, rows, options) {
   const { id, search = null, filters = [], rowKey = (row) => row.id, pick = null, actions = null,
-          empty = "Nothing here yet.", noMatch = "Nothing matches these filters.", more = null } = options;
+          empty = "Nothing here yet.", howTo = "", noMatch = "Nothing matches these filters.", more = null } = options;
   const state = { words: "", values: Object.fromEntries(filters.filter((filter) => filter.value).map((filter) => [filter.key, filter.value])),
                   sort: options.sort ?? options.columns[0].key, down: Boolean(options.down), all: false,
                   chosen: options.chosen ?? null, keys: null };
@@ -280,7 +280,7 @@ export function dataTable(holder, rows, options) {
       body.append(line);
     }
     table.append(thead, body);
-    const parts = found.length ? [table] : [element("p", "empty", rows.length ? noMatch : empty)];
+    const parts = found.length ? [table] : [rows.length ? element("p", "empty", noMatch) : emptyState(empty, howTo)];
     if (!state.all && found.length > SHOWN_AT_ONCE) {
       const all = element("button", "button", `Show all ${found.length}`);
       all.type = "button";

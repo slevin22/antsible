@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { confirmAction }    from "./confirm.js";
-import { element, setText } from "./dom.js";
+import { element, setText, sayProblem } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES }         from "./examples.js";
@@ -71,7 +71,7 @@ async function deleteOrganization(item, problem) {
     return;
   }
   problem.hidden = false;
-  setText(problem, result.body.error ?? `The server said ${result.status}.`);
+  sayProblem(problem, result.body, `The server said ${result.status}.`);
 }
 
 export async function drawInstance(node, orgs) {

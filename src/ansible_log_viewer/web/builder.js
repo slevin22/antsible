@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText }     from "./dom.js";
+import { element, setText, emptyState }     from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }           from "./editor.js";
 import { EXAMPLES }             from "./examples.js";
@@ -216,7 +216,7 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   function drawSteps() {
     if (!draft.steps.length && !draft.notes.length) {
-      graph.replaceChildren(element("p", "empty builder-empty", "No steps yet. Add a step to start; each new step waits for the one chosen before it."));
+      graph.replaceChildren(emptyState("No steps yet. Add a step to start; each new step waits for the one chosen before it.", "workflows/steps", "empty builder-empty"));
       drawForm();
       return;
     }

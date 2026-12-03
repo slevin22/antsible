@@ -8,7 +8,7 @@
 
 import { backBar } from "./forms.js";
 import { withGuides, yamlParts } from "./configview.js";
-import { element, setText } from "./dom.js";
+import { element, setText, sayProblem } from "./dom.js";
 import { diffFold, opensDiff, summaryList } from "./changesummary.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
@@ -198,7 +198,7 @@ export async function openEditor(container, organization, file, done, draft = nu
       return;
     }
     save.disabled = false;
-    setText(status, reply.body.error ?? `The server said ${reply.status}.`);
+    sayProblem(status, reply.body, `The server said ${reply.status}.`);
     status.className = "small failed editor-status";
     if (reply.body.problems) found.replaceChildren(problemList(reply.body.problems, file.path));
   });

@@ -72,7 +72,7 @@ function drawProject() {
   const versions = project.artifacts.flatMap((item) => item.versions.map((version) => ({ ...version, name: item.name })));
   dataTable(page.artifacts, versions, {
     id: "artifacts", search: "Find versions", noun: "version", sort: "at", down: true,
-    empty: "Nothing kept for this project yet.", noMatch: "No version matches these filters.",
+    empty: "Nothing kept for this project yet.", howTo: "artifacts/files-kept-for-runs", noMatch: "No version matches these filters.",
     rowKey: (row) => `${row.name}@${row.version}`,
     columns: [
       { key: "name", label: "Artifact", value: (row) => row.name, className: "mono", fixed: true },

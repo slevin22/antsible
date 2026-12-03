@@ -10,7 +10,7 @@
 import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { dataTable }        from "./datatable.js";
-import { element, setText } from "./dom.js";
+import { element, setText, sayProblem } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { plural }           from "./format.js";
 import { send }             from "./session.js";
@@ -56,7 +56,7 @@ export async function drawAccounts(holder) {
   async function saveAccount(fields) {
     const result = await send("api/accounts/save", fields);
     if (result.ok) drawAccounts(holder);
-    else setText(said, result.body.error);
+    else sayProblem(said, result.body);
   }
 
   function accountActions(account) {
@@ -102,7 +102,7 @@ export async function drawAccounts(holder) {
       if (!yes) return;
       const result = await send("api/accounts/temporary", { username: account.username });
       if (!result.ok) {
-        setText(said, result.body.error);
+        sayProblem(said, result.body);
         return;
       }
       const row = more.closest("tr");
@@ -126,7 +126,7 @@ export async function drawAccounts(holder) {
       if (!yes) return;
       const result = await send("api/accounts/delete", { username: account.username });
       if (result.ok) drawAccounts(holder);
-      else setText(said, result.body.error);
+      else sayProblem(said, result.body);
     });
     return [buttons];
   }
@@ -176,7 +176,7 @@ export async function drawAccounts(holder) {
                 match: (account, value) => ({ on: !account.disabled && !account.must_change && account.has_password, off: account.disabled,
                                               change: account.must_change, none: !account.has_password })[value] }],
     actions: accountActions,
-    empty: view.enabled ? "No local accounts yet." : "No local accounts.", noMatch: "No account matches.",
+    empty: view.enabled ? "No local accounts yet." : "No local accounts.", howTo: "accounts/local-accounts", noMatch: "No account matches.",
   });
   const adding = view.enabled ? [element("p", "small muted", "Add an account:"), accountFields(null)] : [];
   parts.push(element("h3", "section-title", "Local accounts"), tableHolder, ...adding, said,
@@ -195,7 +195,7 @@ function signedIn(view, redraw, said) {
       if (!yes) return;
       const result = await send("api/accounts/sign-out", { method: person.method, username: person.username });
       if (result.ok) redraw();
-      else setText(said, result.body.error);
+      else sayProblem(said, result.body);
     });
     const minutes = Math.round(person.seconds / 60);
     const since = minutes < 1 ? "just now" : minutes < 90 ? `${minutes} minutes ago` : `${Math.round(minutes / 60)} hours ago`;

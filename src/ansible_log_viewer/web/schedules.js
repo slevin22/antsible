@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, linkTo, addFact }      from "./dom.js";
+import { element, setText, pageParts, linkTo, addFact, sayProblem, emptyState }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -76,7 +76,7 @@ function drawList() {
   // Schedules by project, as folders that fold.
   page.schedules.replaceChildren(...(schedules.length
     ? drawTree(treeOf(schedules, (item) => [item.project_name]), scheduleRow, { storage: "antsible-schedules-closed" })
-    : [element("p", "empty", "No schedules yet. Each lives in projects/<name>/schedules/.")]));
+    : [emptyState("No schedules yet. Each lives in projects/<name>/schedules/.", "schedules")]));
   const picked = chosen();
   markCurrent(page.schedules, "key", picked ? keyOf(picked) : null);
 }
@@ -184,7 +184,7 @@ async function togglePause() {
   page.pause.disabled = false;
   if (!reply.ok) {
     page["schedule-problem"].hidden = false;
-    setText(page["schedule-problem"], reply.body.error ?? `The server said ${reply.status}.`);
+    sayProblem(page["schedule-problem"], reply.body, `The server said ${reply.status}.`);
     return;
   }
   await refresh();

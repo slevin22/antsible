@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { actionRow, rowButton }                    from "./actionrow.js";
-import { addFact, element, fillOptions, linkTo, say } from "./dom.js";
+import { addFact, element, fillOptions, linkTo, say, sayProblem, emptyState } from "./dom.js";
 import { openEditor }                              from "./editor.js";
 import { EXAMPLES }                                from "./examples.js";
 import { reviewFiles }                             from "./filereview.js";
@@ -82,6 +82,7 @@ export function drawEnvironmentList(list, view, chosen) {
                      detail: `ansible-core ${environment.ansible} · ${plural(environment.collections.length, "collection")} · ${plural(packages, "package")}`,
                      title: environment.description || environment.name });
   }));
+  if (!view.environments.length) list.replaceChildren(emptyState("No environments yet.", "library/environments"));
   markCurrent(list, "slug", chosen);
 }
 
@@ -128,7 +129,7 @@ export function showEnvironment(detail, environment, context) {
     build.addEventListener("click", async () => {
       build.disabled = true;
       const reply = await send("api/environments/build", { org: organization, env: environment.slug });
-      if (!reply.ok) say(results, reply.body.error);
+      if (!reply.ok) sayProblem(results, reply.body);
       await context.refresh();
     });
     const check = rowButton("Check packages", "Work out every Python package it would get, and any conflict, without building it");

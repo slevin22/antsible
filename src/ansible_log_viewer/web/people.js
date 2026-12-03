@@ -8,7 +8,7 @@
 import { drawAccounts }                                      from "./accounts.js";
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts }                       from "./dom.js";
+import { element, setText, pageParts, emptyState }                       from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { openOrgForm }                                       from "./orgform.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -66,14 +66,14 @@ function drawPeople() {
   const teamCount = Object.keys(people.teams).length;
   setText(page.count, `${people.members.length} member rule${people.members.length === 1 ? "" : "s"}, ${plural(teamCount, "team")}`);
   page.members.replaceChildren(...(people.members.length ? people.members.map(memberChip)
-    : [element("p", "empty", "No members yet.")]));
+    : [emptyState("No members yet.", "organizations/people-and-teams")]));
   page.teams.replaceChildren(...(teamCount ? Object.entries(people.teams).map(([name, rules]) => {
     const block = element("div", "people-team");
     const list  = element("div", "chips");
     list.append(...rules.map((rule) => element("span", "chip mono", rule)));
     block.append(element("span", "home-run-name", name), list);
     return block;
-  }) : [element("p", "empty", "No teams yet.")]));
+  }) : [emptyState("No teams yet.", "organizations/people-and-teams")]));
 }
 
 function drawGrid() {

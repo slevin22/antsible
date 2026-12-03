@@ -8,7 +8,7 @@
 
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, linkTo, pageParts, setText }               from "./dom.js";
+import { element, linkTo, pageParts, setText, sayProblem }               from "./dom.js";
 import { plural }                                            from "./format.js";
 import { input }                                             from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -51,7 +51,7 @@ function approvalRow(item) {
         yes.disabled = no.disabled = true;
         const result = await send("api/approvals/decide", { org: organization, run: item.run, step: item.step,
                                                              approve, reason: reason.value.trim() });
-        if (!result.ok) setText(page.count, result.body.error);
+        if (!result.ok) sayProblem(page.count, result.body);
         await refresh();
       });
     }

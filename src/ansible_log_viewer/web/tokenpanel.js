@@ -8,7 +8,7 @@
 import { rowButton }                 from "./actionrow.js";
 import { dataTable }                 from "./datatable.js";
 import { confirmAction }             from "./confirm.js";
-import { element, fillOptions, say } from "./dom.js";
+import { element, fillOptions, say, sayProblem } from "./dom.js";
 import { dateText }                  from "./format.js";
 import { input, labelled }           from "./forms.js";
 import { inOrganization }            from "./orgs.js";
@@ -47,7 +47,7 @@ export async function drawTokens(holder, organizations) {
     if (table) { table.draw(rows); return; }
     table = dataTable(list, rows, {
       id: "tokens", search: "Find tokens", noun: "token", sort: "name",
-      empty: "No tokens yet.", noMatch: "No token matches these filters.",
+      empty: "No tokens yet.", howTo: "accounts/api-tokens", noMatch: "No token matches these filters.",
       columns: [
         { key: "name", label: "Name", value: (token) => token.name, fixed: true },
         { key: "organization", label: "Organization", value: (token) => names[token.organization] ?? token.organization },
@@ -68,7 +68,7 @@ export async function drawTokens(holder, organizations) {
                                    "Revoke", "Keep it")) return;
           const result = await send("api/tokens/revoke", { id: token.id });
           if (result.ok) await refreshList();
-          else say(said, result.body.error);
+          else sayProblem(said, result.body);
         });
         return [revoke];
       },
@@ -113,7 +113,7 @@ export async function drawTokens(holder, organizations) {
     const result = await send("api/tokens/create", { org: org.value, name: name.value.trim(), level: level.value,
                                                      days: Number.parseInt(days.value, 10), templates });
     if (!result.ok) {
-      say(said, result.body.error ?? `The server said ${result.status}.`);
+      sayProblem(said, result.body, `The server said ${result.status}.`);
       return;
     }
     say(said, "");

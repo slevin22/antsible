@@ -10,7 +10,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, linkTo, addFact }      from "./dom.js";
+import { element, setText, pageParts, linkTo, addFact, sayProblem, emptyState }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable, varsList }                           from "./hosttable.js";
@@ -93,7 +93,8 @@ function drawList() {
                         mark: statusShape("ok"), title: "Every host in every inventory, one row per host name" });
   // Inventories by kind, as folders that fold.
   page.inventories.replaceChildren(all, ...drawTree(treeOf(listing.inventories, (item) => [KINDS[item.kind]]),
-                                                     inventoryRow, { storage: "antsible-inventories-closed" }));
+                                                     inventoryRow, { storage: "antsible-inventories-closed" }),
+                                   ...(count ? [] : [emptyState("No inventories yet.", "inventories/kinds")]));
   markCurrent(page.inventories, "slug", address().inventory);
 }
 
@@ -219,7 +220,7 @@ function drawFacts(item) {
 async function sync() {
   page.sync.disabled = true;
   const reply = await send("api/inventories/sync", { org: organization, inventory: shown.slug });
-  if (!reply.ok) setText(page.status, reply.body.error ?? `The server said ${reply.status}.`);
+  if (!reply.ok) sayProblem(page.status, reply.body, `The server said ${reply.status}.`);
   await refresh();
 }
 
