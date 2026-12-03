@@ -115,6 +115,7 @@ a release plan for .deb, .rpm and a container image (before the audits); a TUI (
 | A5 | **Release plan:** .deb, .rpm and a container image, with signed packages, a systemd unit, upgrades that keep the config, and how runs reach Podman from inside the container. |
 | A7 | **Whatever can be made can be removed**, in the GUI, through the same review (it lists what goes and refuses while something still uses it). Checked again in the UX audit. Organizations are the one open case: deleting one also means deciding about its secrets and run history. |
 | A8 | **Every panel can collapse**, as the bar can: a fold button on each panel, remembered per person, with a strip that brings it back; **the other panels take the room it leaves**, in their proportions. With the polish phase. |
+| A9 | **Everything the GUI does is in the API**, except server settings and configurations, with a documented route for each (a test checks the Guide's API page names every route). |
 | A6 | **TUI:** mostly the run screen (hosts, tasks, results, following a run), with ant sprites. After v1. |
 
 ## Secret probe plan
