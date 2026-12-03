@@ -16,6 +16,15 @@ import { goToLogin, send }  from "./session.js";
 
 const TESTABLE = new Set(["ldap", "oidc"]);
 
+// The tabs, each a category of the server's sections.
+const TABS = [
+  ["display", "Display",         ["display"]],
+  ["access",  "Access",          ["access"]],
+  ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc"]],
+  ["https",   "HTTPS",           ["https"]],
+];
+
+const page    = { tabs: document.getElementById("tabs") };
 const form    = document.getElementById("form");
 const outcome = document.getElementById("outcome");
 const saved   = document.getElementById("saved");
@@ -87,6 +96,7 @@ function fieldNode(section, field, value) {
 
 function sectionNode(section, values) {
   const node = element("fieldset");
+  node.dataset.section = section.id;
   node.append(element("legend", "", section.title),
               ...(section.id === "ldap" ? [activeDirectoryNode()] : []),
               ...section.fields.map((field) => fieldNode(section.id, field, values[field.id])));
@@ -180,6 +190,37 @@ async function load() {
   const { values, schema: sections } = await response.json();
   schema = sections;
   form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])));
+  showTab();
+}
+
+
+// =============================================================================
+// Tabs
+// =============================================================================
+
+// The address names the tab, so a link opens it; the form keeps every section, so Save saves
+// them all whichever tab is showing.
+function chosenTab() {
+  const wanted = location.hash.slice(1);
+  return TABS.find(([id]) => id === wanted) ?? TABS[0];
+}
+
+function drawTabs() {
+  page.tabs.replaceChildren(...TABS.map(([id, label]) => {
+    const link = element("a", "", label);
+    link.href  = `#${id}`;
+    return link;
+  }));
+}
+
+function showTab() {
+  const [id, , sections] = chosenTab();
+  for (const link of page.tabs.children) {
+    link.setAttribute("aria-current", String(link.hash === `#${id}`));
+  }
+  for (const node of form.querySelectorAll("fieldset[data-section]")) {
+    node.hidden = !sections.includes(node.dataset.section);
+  }
 }
 
 async function save() {
@@ -205,6 +246,8 @@ async function test(method) {
 // =============================================================================
 
 drawNavbar("settings");
+drawTabs();
+addEventListener("hashchange", showTab);
 form.addEventListener("input", markChanged);
 form.addEventListener("submit", (event) => {
   event.preventDefault();

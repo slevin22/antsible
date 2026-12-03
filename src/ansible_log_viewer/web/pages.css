@@ -38,6 +38,8 @@
 .preset[open]       { display: grid; gap: 12px; }
 .sheet fieldset > .button, .preset .button { justify-self: start; }
 #outcome            { display: grid; gap: 4px; }
+.tabs > a           { text-decoration: none; color: var(--text); }
+.tabs > [aria-current="true"] { background: var(--text); color: var(--page); font-weight: 600; }
 #outcome:empty      { display: none; }
 
 .guide              { display: grid; gap: 24px; }
