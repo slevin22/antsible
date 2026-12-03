@@ -25,7 +25,7 @@ import { plural }                                            from "./format.js";
 const REFRESH_MS = 5000;
 const MAX_SHOWN  = 500;
 
-const page = pageParts(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
+const page = pageParts(["columns", "columns-menu", "search", "project", "states", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
 
 const filters = { state: "all", project: "", text: "" };
 let organization = "";
@@ -34,6 +34,10 @@ let runs         = [];
 const cancelling = new Set();
 // Choosing runs to delete.
 let selecting = false;
+
+// The extra columns a person chose, kept in their preferences.
+const COLUMNS = [["launched_by", "Launched by"], ["template", "Template"], ["inventory", "Inventory"], ["hosts", "Hosts"]];
+let columns = [];
 const chosen  = new Set();
 
 
@@ -55,7 +59,14 @@ function row(run, now) {
                       run.project_name ?? run.project ?? (run.organization === null ? "No organization" : "")));
   const took = run.ended ? formatSeconds(run.ended - run.started)
              : running   ? formatSeconds(now - run.started) : "";
-  link.append(statusShape(status), name, element("span", "small", text),
+  const extra = columns.filter((key) => key !== "hosts").map((key) => {
+    const value = run[key];
+    const cell  = element("span", `small runs-col${value ? "" : " muted"}`, value ?? (key === "launched_by" ? "by hand" : "—"));
+    cell.title  = value ? `${Object.fromEntries(COLUMNS)[key]}: ${value}` : "";
+    return cell;
+  });
+  link.style.gridTemplateColumns = rowColumns();
+  link.append(statusShape(status), name, ...extra, element("span", "small", text),
               element("span", "small muted home-run-when", [ago(now - run.started), took].filter(Boolean).join(" · ")));
   const item = element("div", "runs-item");
   if (selecting) {
@@ -72,8 +83,10 @@ function row(run, now) {
     });
     item.append(pick);
   }
+  item.append(link);
+  if (columns.includes("hosts")) item.append(hostsButton(run));
   if (!run.can_cancel) {
-    item.append(link, element("span"));
+    item.append(element("span"));
     return item;
   }
   const cancel = element("button", "button runs-cancel", cancelling.has(run.id) ? "Cancelling…" : "Cancel");
@@ -86,8 +99,78 @@ function row(run, now) {
     setText(cancel, result.ok ? "Cancelling…" : "Could not cancel");
     cancel.title = result.ok ? "" : result.body.error ?? "";
   });
-  item.append(link, cancel);
+  item.append(cancel);
   return item;
+}
+
+// The row's grid: the mark, the run, each chosen column, its result and when.
+function rowColumns() {
+  const extra = columns.filter((key) => key !== "hosts").map(() => "minmax(5rem, 10rem)");
+  return ["16px", "minmax(0, 1fr)", ...extra, "minmax(8rem, auto)", "minmax(9rem, auto)"].join(" ");
+}
+
+// The hosts a run reached, in a small pop-up: each with its result, linked to its page.
+function hostsButton(run) {
+  const holder = element("span", "runs-hosts");
+  const hosts  = Object.entries(run.hosts ?? {});
+  const open   = element("button", "button small-button", hosts.length ? plural(hosts.length, "host") : "No hosts");
+  open.type    = "button";
+  open.disabled = !hosts.length;
+  open.title   = hosts.length ? `The hosts ${run.playbook} reached, with each one's result` : "No totals yet";
+  open.setAttribute("aria-expanded", "false");
+  const list = element("div", "runs-hosts-list");
+  list.hidden = true;
+  const show = (on) => {
+    list.hidden = !on;
+    open.setAttribute("aria-expanded", String(on));
+    if (on && !list.childElementCount) {
+      list.append(...hosts.sort(([a], [b]) => a.localeCompare(b)).map(([host, result]) => {
+        const line = linkTo(host, `host.html${inOrganization("", organization)}#${encodeURIComponent(host)}`, `${host}: ${result}; open its page`);
+        line.className = "runs-host";
+        line.prepend(statusShape(result));
+        line.append(element("span", "small muted", result));
+        return line;
+      }));
+    }
+  };
+  open.addEventListener("click", (event) => {
+    event.stopPropagation();
+    show(list.hidden);
+  });
+  document.addEventListener("click", (event) => { if (!holder.contains(event.target)) show(false); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") show(false); });
+  holder.append(open, list);
+  return holder;
+}
+
+// Titles over the chosen columns.
+function headRow() {
+  const head = element("div", "home-run runs-row runs-titles");
+  head.style.gridTemplateColumns = rowColumns();
+  head.setAttribute("aria-hidden", "true");
+  head.append(element("span"), element("span", "small muted", "Run"),
+              ...columns.filter((key) => key !== "hosts").map((key) => element("span", "small muted", Object.fromEntries(COLUMNS)[key])),
+              element("span", "small muted", "Result"), element("span", "small muted", "When"));
+  const item = element("div", "runs-item");
+  item.append(head);
+  return item;
+}
+
+// The Columns… menu: a tick per column, kept in the person's preferences.
+function drawColumnsMenu() {
+  page["columns-menu"].replaceChildren(...COLUMNS.map(([key, label]) => {
+    const box = element("input");
+    box.type = "checkbox";
+    box.checked = columns.includes(key);
+    box.addEventListener("change", async () => {
+      columns = COLUMNS.map(([name]) => name).filter((name) => (name === key ? box.checked : columns.includes(name)));
+      draw();
+      await send("api/preferences/options", { options: { run_columns: columns.length ? columns : null } });
+    });
+    const tick = element("label", "tick");
+    tick.append(box, element("span", "", label));
+    return tick;
+  }));
 }
 
 function drawStates() {
@@ -164,9 +247,10 @@ function draw() {
     : `${found.length} of ${runs.length} runs`);
   page.runs.classList.toggle("cancellable", found.some((run) => run.can_cancel));
   page.runs.classList.toggle("selecting", selecting);
+  page.runs.classList.toggle("with-hosts", columns.includes("hosts"));
   drawActions();
   page.runs.replaceChildren(...(found.length
-    ? found.slice(0, MAX_SHOWN).map((run) => row(run, now))
+    ? [...(columns.some((key) => key !== "hosts") ? [headRow()] : []), ...found.slice(0, MAX_SHOWN).map((run) => row(run, now))]
     : [element("p", "empty", runs.length ? "No runs match these filters." : "No runs yet.")]));
 }
 
@@ -243,6 +327,20 @@ async function start() {
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
+  columns = await fetch("api/preferences").then((reply) => (reply.ok ? reply.json() : {}))
+    .then((found) => found.options?.run_columns ?? []).catch(() => []);
+  drawColumnsMenu();
+  const showMenu = (on) => {
+    page["columns-menu"].hidden = !on;
+    page.columns.setAttribute("aria-expanded", String(on));
+  };
+  page.columns.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showMenu(page["columns-menu"].hidden);
+  });
+  document.addEventListener("click", (event) => {
+    if (!page["columns-menu"].contains(event.target) && event.target !== page.columns) showMenu(false);
+  });
   page.search.addEventListener("input", () => { filters.text = page.search.value; draw(); });
   page.project.addEventListener("change", () => { filters.project = page.project.value; draw(); });
   refresh();

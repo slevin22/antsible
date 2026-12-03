@@ -42,3 +42,10 @@ served. The Runs page lists them above the others under **Waiting to start**, ea
 place in the line. **Cancel** takes one out before it starts. **Run next** moves one forward:
 a server administrator's to the front of the line, an organization's administrator's ahead of
 that organization's other waiting runs only, never past another organization's.
+
+## More on the Runs page
+
+**Columns…** adds columns to the Runs page, remembered for you: *Launched by* (who, or
+`schedule:…`, `webhook:…`; *by hand* for a run started outside Antsible), *Template*,
+*Inventory*, and *Hosts*, a button that opens each host the run reached with its result,
+linked to the host's page.

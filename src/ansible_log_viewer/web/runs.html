@@ -20,6 +20,10 @@
         <input id="search" class="field" type="search" placeholder="Playbook" aria-label="Find runs by playbook">
         <select id="project" class="field" aria-label="Project"></select>
         <div id="states" class="group toggles" role="group" aria-label="Show runs that are"></div>
+        <div class="runs-columns">
+          <button id="columns" class="button" type="button" aria-expanded="false" title="Choose more columns: who launched each run, its template, inventory and hosts">Columns…</button>
+          <div id="columns-menu" class="columns-menu" hidden></div>
+        </div>
         <button id="select" class="button" type="button" hidden>Select</button>
         <button id="delete-selected" class="button-danger" type="button" hidden>Delete</button>
         <button id="clear" class="button" type="button" hidden>Clear history</button>

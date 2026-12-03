@@ -199,6 +199,7 @@ HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
 MAX_BODY_BYTES  = 65536
 UPLOAD_PATH     = "/api/artifacts/upload"
+MAX_FACTS       = 5000
 OWN_PAGE_HEADER = "X-Antsible"
 
 LOGGER = logging.getLogger(__name__)
@@ -450,7 +451,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     allowed = self.server.launches.cancellable(who, org, running)
                     runs    = [{**run, "can_cancel": run["id"] in allowed} for run in runs]
                 deletable = self.server.history.can_delete(who, org)
-                runs = [{**run, "can_delete": run["id"] in deletable} for run in runs]
+                runs = [{**run, "can_delete": run["id"] in deletable,
+                         **self.server.launch_facts(run)} for run in runs]
                 self._send_json(runs)
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
@@ -682,9 +684,34 @@ class ViewerServer(ThreadingHTTPServer):
             self.scheduler.inventories = self.inventories.store
         self.schedules   = (ScheduleRoutes(self.scheduler, self.config_edits)
                             if self.scheduler is not None else None)
+        self._facts: dict[str, dict[str, Any]] = {}
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that
             # stalls cannot hold up everyone else.
             self.socket = tls.wrap_socket(self.socket, server_side=True,
                                           do_handshake_on_connect=False)
+
+    def launch_facts(self, run: dict[str, Any]) -> dict[str, Any]:
+        """Who launched a run, its template and inventory, from its launch record (none for a
+        run Antsible did not start). They never change, so each run's are read once."""
+        found = self._facts.get(run["id"])
+        if found is not None:
+            return found
+        organization = run.get("organization")
+        record = (self.launches.runner.record(organization, run["id"])
+                  if self.launches is not None and organization else None)
+        facts: dict[str, Any] = {"launched_by": None, "template": None, "inventory": None}
+        if record is not None:
+            config   = self.orgs.watcher.config.organizations.get(organization or "")
+            project  = config.projects.get(record.project) if config else None
+            template = project.templates.get(record.template) if project else None
+            facts = {"launched_by": record.who,
+                     "template": template.name if template else record.template,
+                     "template_slug": record.template,
+                     "inventory": (", ".join(template.inventories) or template.inventory)
+                                  if template else None}
+        if len(self._facts) > MAX_FACTS:
+            self._facts.clear()
+        self._facts[run["id"]] = facts
+        return facts

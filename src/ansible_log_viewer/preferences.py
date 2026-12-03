@@ -82,6 +82,16 @@ def _columns(value: Any) -> str | None:
     return None
 
 
+# The Runs page's extra columns.
+RUN_COLUMNS = ("launched_by", "template", "inventory", "hosts")
+
+
+def _run_columns(value: Any) -> str | None:
+    if not (isinstance(value, list) and all(item in RUN_COLUMNS for item in value)):
+        return f"Some of: {', '.join(RUN_COLUMNS)}."
+    return None
+
+
 SUBSCRIBED  = re.compile(r"^(?:template|workflow):[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$")
 MAX_SUBSCRIPTIONS = 100
 
@@ -103,6 +113,7 @@ OPTIONS: dict[str, Callable[[Any], str | None]] = {
     "show_diff"    : _flag,      # Reviews open with the file change shown, not only the summary.
     "own_accents"  : _colors,    # Colors a person added to their accent row.
     "host_columns" : _columns,   # Variables the host tables show as columns.
+    "run_columns"  : _run_columns,  # The Runs page's extra columns.
     "subscriptions": _subscriptions,  # Templates and workflows the person hears about.
 }
 
