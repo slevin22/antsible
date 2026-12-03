@@ -1,0 +1,37 @@
+# preferences/<method>/<name>.yml: one person's preferences (here local:pat). Antsible writes
+# this file as they change things in the pages (Profile, Colors, the tables' columns), and they
+# may edit it too. Anything else in it is left as it is.
+
+# Each organization's accent for this person, by organization folder name, instead of its own.
+accents:
+  example: "#8a4fd6"
+
+options:
+  # The page bar: side, or top; left out, a slim bar at the side.
+  nav: side
+  # The code editor opens with Vim's keys.
+  vim_keys: true
+  # Reviews open with the file change shown, not only its summary.
+  show_diff: false
+  # Colors added to the accent row, up to 12.
+  own_accents:
+    - "#8a4fd6"
+  # Variables the host tables show as columns, up to 8.
+  host_columns:
+    - ansible_host
+  # The Runs page's extra columns: launched_by, template, inventory, hosts.
+  run_columns:
+    - launched_by
+    - template
+  # Each table's chosen columns, by the table's name.
+  tables:
+    hosts:
+      - name
+      - groups
+  # Templates and workflows this person hears about by email, and when: failure, fixed or always.
+  subscriptions:
+    - thing: template:site/deploy-web
+      when: failure
+
+# Panel sizes and order, by page, written by the pages when panels are resized or moved.
+# panels: {}

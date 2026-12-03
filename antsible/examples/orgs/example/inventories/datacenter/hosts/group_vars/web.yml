@@ -1,0 +1,6 @@
+# hosts/group_vars/<group>.yml: variables for every host in one group (here web), in Ansible's
+# own format.
+http_port: 8080
+packages:
+  - nginx
+  - rsync

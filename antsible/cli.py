@@ -15,6 +15,7 @@ from antsible.activity           import ActivityLog
 from antsible.artifacts          import ArtifactStore
 from antsible.auth.service       import AuthService
 from antsible.auth.settings      import InvalidSettings, tls_context
+from antsible.config.examples    import copy_examples
 from antsible.config.model       import Credential
 from antsible.config.watcher     import ConfigWatcher
 from antsible.events             import EVENTS_FILE, RUN_ID
@@ -133,6 +134,8 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     if vault is None:
         return 1
 
+    # Example files of every kind, beside antsible.d/ (never loaded), on the first start only.
+    copy_examples(config_dir)
     activity = ActivityLog(state_dir)
     history  = ConfigHistory(config_dir / CONFIG_FOLDER)
     history.start()

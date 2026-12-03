@@ -265,6 +265,7 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | POST | `/api/config/save-many` | `org`, `files`, `remove`, `remove_folders` | Write and remove several files together, if none changed since they were opened and the result has no problems. |
 | POST | `/api/config/unlink` | `path` | Take a template or workflow out of a group it is only linked into. The item itself, and any other group it is in, stay as they are. |
 | GET | `/api/config/version` | `org`, `path`, `commit` | A config file's text at one of its versions. Only commits in that file's own history can be read, under the name it had then, so no other file's past is reachable. |
+| GET | `/api/examples` | `kind` | Antsible's example file of one kind (`template`, `workflow`, `inventory`…): its `path` among the examples and its `text`. With no `kind`, every kind there is and its example's path. Anyone signed in may read them. |
 
 ### Webhooks
 

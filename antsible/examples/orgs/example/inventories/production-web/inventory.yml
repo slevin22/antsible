@@ -1,0 +1,9 @@
+# An inventory filtered from another: those of its hosts that match an Ansible host pattern.
+
+name: Production web
+description: The web servers that are also in prod
+
+# The inventory to filter, by folder name.
+from: datacenter
+# A host pattern, as ansible --limit takes it: web:&prod is every host in both web and prod.
+limit: "web:&prod"

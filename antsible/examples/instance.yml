@@ -1,0 +1,37 @@
+# instance.yml: settings for the whole Antsible instance. It sits at the top of antsible.d/,
+# beside orgs/. Every setting is optional: with no instance.yml at all, Antsible uses its
+# defaults.
+#
+# This is one of Antsible's example files. Nothing in this examples/ folder is loaded: copy a
+# file into antsible.d/, or choose "Start from an example" in the pages, to use one. The
+# Guide's "Config file reference" page lists every setting with its values and default.
+
+# The name shown in the page bar. Default: Antsible.
+name: Example Antsible
+
+# The organization a run belongs to when it names none (one started from the command line,
+# say): an organization's folder name under orgs/. Default: none.
+# default_organization: example
+
+# What the built-in "default" environment is made of, for organizations that have no
+# environments/default.yml of their own.
+environments:
+  # The ansible-core release, as major.minor. Default: 2.21.
+  ansible: "2.21"
+  # The container image it starts from. Default: docker.io/library/python:3.12-slim.
+  base: docker.io/library/python:3.12-slim
+
+# A GnuPG keyring on the server holding the keys that Galaxy's collection signatures are
+# checked against (see require_signatures in an organization's library.yml).
+# galaxy_keyring: /etc/antsible/galaxy.kbx
+
+# How long things are kept. A setting left out, or 0, keeps things forever.
+retention:
+  # Run output: removed when older than days, or beyond the newest keep runs of each project.
+  # A project may set its own in its project.yml.
+  runs:
+    days: 90
+    keep: 1000
+  # The activity (audit) log: never less than 30 days, so it cannot be quietly emptied.
+  activity:
+    days: 365

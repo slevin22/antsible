@@ -1,0 +1,13 @@
+# credentials.d/<name>.yml: one credential in a file of its own, named by the file (this one is
+# hook-token). It takes the same settings as an entry in credentials.yml; a name may be in
+# only one of the two.
+
+# ssh, password, become, vault, token, or one of the organization's credential types. Required.
+kind: token
+description: Signs the release webhook's requests
+# vault (the default), file:/path/on/the/server, env:NAME, or op://Vault/Item/field.
+stored: vault
+
+# Fields read from another credential, as in credentials.yml:
+# links:
+#   token: cmdb-token

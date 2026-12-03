@@ -1,0 +1,55 @@
+# credential-types/<type>.yml: a kind of credential of the organization's own, beside the
+# built-in ssh, password, become, vault and token. Its file name (here example-cloud) is what a
+# credential gives as its kind, so it cannot be one of the built-in names.
+
+# The name shown in the pages. Required.
+name: Example cloud
+description: An API token and region for the example cloud's modules and inventory plugin
+
+# The fields its credentials hold, by name (lowercase letters, digits and _). Required.
+fields:
+  token:
+    # What the field is called in the pages. Default: its name.
+    label: API token
+    # A word of help shown beside it.
+    help: Made under Account, API tokens
+    # Kept in the vault and masked in logs. Default: true.
+    secret: true
+    # A credential of this type must have it. Default: false.
+    required: true
+  endpoint:
+    label: Endpoint
+    secret: false
+    required: true
+    # Filled in when a credential gives none.
+    default: https://api.example.com
+  region:
+    label: Region
+    secret: false
+    # The values it may take.
+    choices:
+      - eu-west
+      - us-east
+    default: eu-west
+  client_key:
+    label: Client key
+    # Typed in a box of several lines, as a key file is. Default: false.
+    multiline: true
+
+# What a run is given from a credential of this type: templates over fields.<name>, and
+# files.<name> for the path of one of the files below.
+inject:
+  # Private files, written for the run and removed when it ends.
+  files:
+    config: |
+      [default]
+      endpoint = {{ fields.endpoint }}
+      token = {{ fields.token }}
+  # Environment variables. Not ones Antsible or Ansible depend on: PATH, HOME, ANSIBLE_*,
+  # PYTHON*, LD_* and the like are refused.
+  env:
+    EXAMPLE_CLOUD_CONFIG: "{{ files.config }}"
+    EXAMPLE_CLOUD_REGION: "{{ fields.region }}"
+  # Extra variables. Ones made from secret fields are masked in the log.
+  vars:
+    example_cloud_token: "{{ fields.token }}"

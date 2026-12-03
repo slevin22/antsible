@@ -1,0 +1,73 @@
+# org.yml: an organization, its people and teams, and what each may do. The organization is
+# the folder this file is in (orgs/example/); the folder's name appears in addresses, so it is
+# lowercase letters, digits and dashes.
+
+# The name shown in the pages. Required.
+name: Example
+# What it looks after, in a sentence.
+description: The web servers, and the playbooks that deploy them
+
+# Who may sign in to it. Each is a sign-in method and a name:
+#   pam:sam                a system account on the server
+#   ldap:sam, ldap:@admins a directory account, or everyone in a directory group
+#   oidc:sam@example.com   a single sign-on account
+#   local:pat              an account Antsible keeps itself
+#   pam:*                  anyone that method lets in
+#   everyone               anyone who may sign in to Antsible at all
+members:
+  - pam:sam
+  - local:pat
+  - ldap:@web-admins
+
+# Teams: names for sets of people, used as team:<name> in grants, owners and notifications.
+teams:
+  web-ops:
+    - pam:sam
+    - local:pat
+  release-leads:
+    - pam:sam
+
+# What each person, group or team may do, and on what.
+#   to   a member rule as above, team:<name>, or everyone
+#   can  view, use, run, edit or admin; each includes those before it
+#   on   all; a kind: projects, templates, workflows, schedules, inventories, credentials;
+#        or one thing: project:Name, template:Project/Template, workflow:Project/Workflow,
+#        schedule:Project/Schedule, inventory:name, credential:name. One, or a list.
+grants:
+  - to: pam:sam
+    can: admin
+    on: all
+  - to: team:web-ops
+    can: run
+    on:
+      - projects
+      - templates
+      - workflows
+  - to: everyone
+    can: view
+    on: projects
+  # One thing at a time, by name (the project, template and credential must exist):
+  # - to: team:release-leads
+  #   can: edit
+  #   on:
+  #     - project:Website
+  #     - template:Website/Deploy web
+  #     - credential:deploy-ssh
+
+# The organization's own color, shown on its pages in every color scheme. Each person may
+# choose another for themselves on the Colors menu.
+accent: "#2f8f7a"
+
+# Whether people may approve workflow runs they started themselves. Administrators always may.
+# Default: false.
+self_approval: false
+
+# Where the organization's workflows and notifications may reach beyond the public internet.
+outbound:
+  # Email addresses its emails may go to, or @domain for every address there.
+  email:
+    - "@example.com"
+    - oncall@partner.example.net
+  # Internal hosts its webhooks and survey option lists may call.
+  hosts:
+    - cmdb.internal.example.com

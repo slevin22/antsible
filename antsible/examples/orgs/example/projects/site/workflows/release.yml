@@ -1,0 +1,170 @@
+# workflows/<name>.yml: a workflow, named steps that each wait for others. Its file name (here
+# release) is how schedules name it. Folders under workflows/ are groups, as for templates. A
+# workflow may also be a folder, release.d/, holding workflow.yml with one step per file in
+# steps.d/, one question per file in survey.d/ and one preset per file in presets.d/.
+
+# The name shown in the pages. Required.
+name: Release the website
+description: Checks a release, waits for a go-ahead, then deploys it a part at a time
+
+# Questions asked when it is launched, as in a template, with a fixed list of options for now.
+# Steps pass the answers on as {{ workflow.name }}.
+survey:
+  release:
+    label: Release
+    help: A tag of the site's repository, such as v1.4.0
+    type: text
+    pattern: 'v[0-9]+\.[0-9]+\.[0-9]+'
+    min: 6
+    max: 20
+    required: true
+  size:
+    label: How much at once
+    type: choice
+    options:
+      - canary
+      - everything
+    default: canary
+  reason:
+    label: Why everything at once
+    type: text
+    # It must be answered when another answer is this.
+    required_when:
+      size: everything
+
+# Named sets of answers, as in a template.
+presets:
+  canary-first:
+    label: Canary first
+    answers:
+      size: canary
+
+# The steps, by name (lowercase letters, digits, - and _). Each does one of: run (a template),
+# sync (the project), switch (choose a branch), approve, email or webhook. At least one.
+steps:
+  sync:
+    # Fetch the project's repositories first.
+    sync: project
+  check:
+    # A template in this project by file name or name, or project/template for another's.
+    run: deploy-web
+    # What it waits for: a step (when it succeeded), a list of steps, or steps each with the
+    # outcome wanted: succeeded, failed or finished (either).
+    after: sync
+    # A preset of the template; the step's own values and answers go over it.
+    preset: staging-check
+    # Launch values, each one the template's ask allows.
+    check: true
+    # The template's survey answers. {{ workflow.name }} passes on the workflow's answer.
+    answers:
+      environment: staging
+      release: "{{ workflow.release }}"
+  go-ahead:
+    # An approval: the people, groups or teams who may approve the run.
+    approve:
+      - team:release-leads
+      - pam:sam
+    # What they are asked.
+    message: Deploy to production now?
+    # Minutes it waits, 1 to 43200. Default: for ever.
+    wait: 120
+    # What it does when nobody answers in time: deny (the default) or wait.
+    when_late: deny
+    after:
+      check: succeeded
+  pick:
+    # Choose a branch by value. The steps after it wait for one of its cases, or default (any
+    # other value), or finished (whichever).
+    switch: "{{ workflow.size }}"
+    cases:
+      - canary
+      - everything
+    after: go-ahead
+  canary:
+    run: deploy-web
+    after:
+      pick: canary
+    limit: web01
+    answers:
+      environment: production
+      release: "{{ workflow.release }}"
+  everything:
+    run: deploy-web
+    after:
+      pick: everything
+    answers:
+      environment: production
+      release: "{{ workflow.release }}"
+  rollback:
+    run: deploy-web
+    after:
+      canary: failed
+    tags:
+      - rollback
+    skip_tags:
+      - slow
+    diff: true
+    verbosity: 1
+    vars:
+      http_port: 8080
+    answers:
+      environment: production
+  tell:
+    # An email to people, groups, teams or addresses (see outbound in org.yml). Its subject and
+    # text may hold {{ workflow.name }} and {{ steps.name.state }}.
+    email:
+      to:
+        - team:web-ops
+        - ops@example.com
+      subject: "Release {{ workflow.release }} is out"
+      text: |
+        The check said {{ steps.check.state }}.
+    after:
+      - canary
+      - everything
+    # With several steps in after: all (the default) waits for every one, any for the first.
+    join: any
+  hook:
+    # A request through Antsible's checked fetcher: https only, internal hosts only as outbound
+    # allows them in org.yml. {{ }} may fill in the address's path and query, never its host.
+    webhook:
+      url: https://hooks.example.com/release
+      # POST (the default), PUT, PATCH or GET.
+      method: POST
+      # A JSON body, which may hold {{ }}.
+      body:
+        release: "{{ workflow.release }}"
+      # A token credential sent as the bearer authorization.
+      credential: hook-token
+    after: tell
+    # Skipped when this is false. It sees the workflow's answers and the steps' states.
+    when: "{{ workflow.size == 'everything' }}"
+
+# Where the builder draws each step and note, as x and y. Only how it looks, never what runs;
+# the builder writes these when steps are dragged.
+layout:
+  sync:
+    - 0
+    - 0
+  check:
+    - 220
+    - 0
+notes:
+  approval:
+    text: Production waits for a release lead.
+    at:
+      - 440
+      - 120
+
+# Who hears how its runs went, as in a template.
+notify:
+  when: failure
+  to:
+    - team:web-ops
+
+# Launching by webhook, as in a template.
+webhook:
+  provider: gitea
+  branch: "release/*"
+
+# group: is no longer used: groups are folders now (see the top of this file).

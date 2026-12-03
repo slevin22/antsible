@@ -1,0 +1,16 @@
+# An inventory read from a file in a project's repository, kept up to date by the project's
+# sync. It has no hosts/ folder of its own.
+
+name: From the site project
+description: The hosts the site project's repository lists
+
+# Where the file is. One of source, from or combine; none means the inventory's own hosts/.
+source:
+  # The project's folder name. Required.
+  project: site
+  # Which of the project's repositories. Default: its only one (main).
+  repository: main
+  # The file's path in the repository. Required.
+  path: inventories/production.yml
+
+# credentials: (as in datacenter/inventory.yml)

@@ -1,0 +1,56 @@
+# projects/<project>/project.yml: a project, where playbooks come from. The folder's name (here
+# site) is how other files name the project; its templates, workflows and schedules are in
+# folders beside this file.
+
+# The name shown in the pages, unique in the organization. Required.
+name: Website
+description: Deploys and checks the public website
+# Who looks after it: a team (team:<name>) or a person (pam:sam and the like).
+owner: team:web-ops
+
+# Its repository: a Git address, or a folder on the server. Give repository (one) or
+# repositories (several, by name), not both.
+repository:
+  # A Git address starting https://, ssh:// or git@.
+  git: https://git.example.com/web/site.git
+  # The branch to check out (Git only). Default: the repository's own default branch.
+  branch: main
+  # Or, instead of git and branch, a folder on the server:
+  # path: /srv/ansible/site
+  #
+  # Where the repository keeps what Antsible looks for, when not where it looks by default
+  # (playbooks at the top or in playbooks/, roles/ and collections/ at the top).
+  layout:
+    playbooks:
+      - playbooks
+    roles:
+      - roles
+    collections:
+      - collections
+
+# Several repositories instead, each with a short name that templates give as repository:
+# repositories:
+#   app:
+#     git: https://git.example.com/web/app.git
+#     branch: main
+#   roles:
+#     path: /srv/ansible/roles
+
+# Collections from the organization's library that its runs may use.
+collections:
+  - community.general
+
+# How long its run output is kept, instead of the instance's retention.runs. Older than days,
+# or beyond the newest keep runs, are removed; 0 or left out keeps them forever.
+retention:
+  days: 30
+  keep: 200
+
+# Settings of the repository's ansible.cfg allowed beyond the reviewed list, as section.key.
+# Only the organization's administrators may add to it.
+ansible_cfg:
+  allow:
+    - defaults.callback_result_format
+
+# The organization's environment its runs use, by file name. Default: default.
+environment: web-tools

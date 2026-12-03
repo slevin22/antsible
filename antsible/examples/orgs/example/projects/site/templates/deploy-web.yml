@@ -1,0 +1,199 @@
+# templates/<name>.yml: a launch template, one playbook run on an inventory with credentials,
+# defaults and questions. Its file name (here deploy-web) is how workflows and schedules name
+# it. Folders under templates/ are groups (templates/Deploys/Web/deploy-web.yml is in
+# Deploys / Web). A template may also be a folder, deploy-web.d/, holding template.yml with one
+# survey question per file in survey.d/ and one preset per file in presets.d/.
+
+# The name shown in the pages. Required.
+name: Deploy web
+description: Deploys the website to the web servers
+
+# The playbook's path in the repository. Required.
+playbook: playbooks/deploy.yml
+# Which of the project's repositories it is in. Default: the project's only one (main).
+repository: main
+
+# Where its hosts come from: an inventory file's path in the repository (or on the server,
+# starting with /), or inventories, named inventories of the organization. One of the two.
+inventory: inventories/production.yml
+# inventories:
+#   - datacenter
+#   - from-project
+
+# Defaults for each run.
+# Hosts or groups, separated by commas; left out means every host. May hold {{ survey.name }}.
+limit: web
+tags:
+  - deploy
+skip_tags:
+  - slow
+# Say what would change, and change nothing. Default: false.
+check: false
+# Show the changes made to files. Default: false.
+diff: true
+# 0 to 4, like -v to -vvvv. Default: 0.
+verbosity: 0
+# Hosts worked on at once, 1 to 500. Default: 5.
+forks: 10
+# Minutes a run may take before it is stopped, 1 to 10080. Default: no limit.
+time_limit: 30
+# Run tasks with sudo or the like. Default: false.
+become: true
+# Credentials from the organization, by name.
+credentials:
+  - deploy-ssh
+  - web-become
+  - site-vault
+# Extra variables.
+vars:
+  http_port: 8080
+
+# What people may change when they launch it: limit, tags, skip_tags, check, diff, verbosity,
+# vars. Presets, schedules and workflow steps may set only these.
+ask:
+  - limit
+  - tags
+  - skip_tags
+  - check
+  - diff
+  - verbosity
+  - vars
+# With vars in ask, the variables that may be set at launch beyond the usual: any ansible_
+# variable is refused unless it is named here.
+allow_vars:
+  - app_version
+
+# Who hears how its runs went: when is failure (the default), fixed (works again after
+# failing) or always; to is people, groups, teams or email addresses (see outbound in org.yml).
+notify:
+  when: failure
+  to:
+    - team:web-ops
+    - ops@example.com
+
+# Launching by webhook: the sender (github, gitlab, gitea, forgejo or plain, which signs with
+# X-Antsible-Signature) and, for a push, the branch it must be about (* matches any). The
+# address and its secret are made on the Launch page, never written here.
+webhook:
+  provider: github
+  branch: main
+
+# group: is no longer used: groups are folders now (see the top of this file).
+
+# Questions asked at launch, by variable name. Each answer becomes that variable.
+survey:
+  environment:
+    # The question as the form shows it. Default: its name.
+    label: Which environment?
+    help: Staging first, then production
+    # text, long text, password, list, choice, multiple choice, whole number or decimal.
+    # Required.
+    type: choice
+    # A choice's options, written out, or where they come from (below).
+    options:
+      - staging
+      - production
+    default: staging
+    # It must be answered. Default: false.
+    required: true
+  release:
+    label: Release
+    type: choice
+    # The repository's tags (or branches), newest first, at most limit of them.
+    options:
+      git: tags
+      repository: main
+      newest_first: true
+      limit: 20
+  web_host:
+    label: Only this host
+    type: choice
+    # Hosts (or groups) of the template's inventory: of a group, matching a pattern.
+    options:
+      inventory: hosts
+      of: web
+      matching: "web*"
+    # It must be answered when another answer is this.
+    required_when:
+      environment: production
+  site:
+    label: Site
+    type: choice
+    # A list in a file of the repository, at key (names separated by dots).
+    options:
+      file: sites.yml
+      repository: main
+      key: sites.names
+  # Two more sources, each named in a question's options:
+  #   A web address giving JSON, or one option per line; token is one of the template's token
+  #   credentials, sent as the bearer. {{ answers.name }} may fill in its path and query.
+  #     options:
+  #       url: "https://cmdb.internal.example.com/sites?env={{ answers.environment }}"
+  #       key: items
+  #       token: cmdb-token
+  #   What a script in the repository prints, run with a time limit and none of the secrets:
+  #     options:
+  #       command: scripts/sites.sh
+  #       args:
+  #         - eu
+  #       key: sites
+  ticket:
+    label: Change ticket
+    type: text
+    # A regular expression the whole answer must match (text and list answers).
+    pattern: "CHG[0-9]{6}"
+    # For text, its length; for a list or multiple choice, how many; for numbers, the value.
+    min: 9
+    max: 9
+  notes:
+    label: Notes for the log
+    type: long text
+  app_password:
+    label: Application password
+    # Never stored with the run, masked in the log, and never given a default.
+    type: password
+  extra_hosts:
+    label: Extra hosts
+    type: list
+    pattern: "[a-z0-9.-]+"
+    max: 10
+  features:
+    label: Features to turn on
+    type: multiple choice
+    options:
+      - cache
+      - compression
+      - metrics
+    min: 1
+    max: 2
+  workers:
+    label: Workers per host
+    type: whole number
+    min: 1
+    max: 32
+    default: 4
+  ratio:
+    label: Share of traffic
+    type: decimal
+    min: 0
+    max: 1
+    default: 0.5
+
+# Named sets of answers and launch values, chosen with one click on the Launch page. A preset
+# may set only what ask allows, and never a password.
+presets:
+  staging-check:
+    # The name shown on its button. Required.
+    label: Staging, check only
+    answers:
+      environment: staging
+    limit: web01
+    tags:
+      - deploy
+    skip_tags:
+      - slow
+    check: true
+    diff: true
+    verbosity: 1
+    vars:
+      http_port: 8081

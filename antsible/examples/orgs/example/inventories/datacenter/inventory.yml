@@ -1,0 +1,16 @@
+# inventories/<name>/inventory.yml: an inventory, where a run's hosts come from. The folder's
+# name (here datacenter) is how templates, schedules and other inventories name it.
+#
+# This one keeps its hosts in its own hosts/ folder, which is Ansible's own inventory folder:
+# hosts.yml, group_vars/ and host_vars/, and any dynamic sources (inventory plugins' files).
+# The other three examples beside it show the other ways: from-project (a file in a project),
+# production-web (some hosts of another inventory) and everything (several as one).
+
+# The name shown in the pages. Required.
+name: Datacenter
+description: The web and database servers in the datacenter
+
+# Credentials its dynamic sources need, such as a cloud's token, given to anything that reads
+# the inventory.
+credentials:
+  - cloud

@@ -1,0 +1,9 @@
+# An inventory made of several others, read as one.
+
+name: Everything
+description: The datacenter and the site project's hosts together
+
+# The inventories it combines, by folder name. At least two.
+combine:
+  - datacenter
+  - from-project

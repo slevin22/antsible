@@ -49,6 +49,7 @@ from antsible.routes.artifacts    import ArtifactRoutes
 from antsible.routes.auth         import AuthRoutes, Reply
 from antsible.routes.credentials  import CredentialRoutes
 from antsible.routes.environments import EnvironmentRoutes
+from antsible.routes.examples     import ExampleRoutes
 from antsible.routes.hosts        import HostRoutes
 from antsible.routes.inventories  import InventoryRoutes
 from antsible.routes.launch       import LaunchRoutes
@@ -190,6 +191,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/webhook"        : ("webhooks",    "address_of",
                              ("org", "project", "template", "workflow"), "edit"),
     "/api/preferences"    : ("preferences", "of",              (), "person"),
+    "/api/examples"       : ("examples",    "example",         ("kind",), "person"),
     "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
     "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
     "/api/config/history" : ("orgs",        "config_history",  ("org", "path"), "view"),
@@ -700,6 +702,7 @@ class AntsibleServer(ThreadingHTTPServer):
                             if runner is not None else None)
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
+        self.examples     = ExampleRoutes()
         self.people       = PeopleRoutes(orgs)
         self.artifacts    = (ArtifactRoutes(orgs, runner.artifacts)
                              if runner is not None and runner.artifacts is not None else None)

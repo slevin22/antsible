@@ -1,0 +1,41 @@
+# schedules/<name>.yml in a project: runs one of the project's templates or workflows at set
+# times. Folders under schedules/ are groups, as for templates.
+
+# The name shown in the pages. Required.
+name: Nightly check
+description: Checks the website's deploy each weekday night, changing nothing
+
+# What it runs, one of: run, a template (in this project, or project/template), or workflow,
+# a workflow the same way.
+run: deploy-web
+# workflow: release
+
+# When, as a rule such as: day at 02:00, weekday at 02:00, weekend at 10:00,
+# monday and thursday at 18:30, first monday of the month at 09:00, day 15 of the month at
+# 06:00, hour at :15, 15 minutes, 2 hours, or day at 08:00 and 20:00.
+every: weekday at 02:00
+# Or five cron fields (minute hour day month weekday) instead of every:
+# cron: "0 2 * * 1-5"
+
+# The timezone its times are in. Default: UTC.
+timezone: Europe/London
+# What to do when its last run is still going: skip, queue or run anyway. Default: skip.
+if_running: skip
+
+# Launch values it runs with, each one the template's ask allows (a workflow takes answers only).
+limit: web
+tags:
+  - deploy
+skip_tags:
+  - slow
+check: true
+diff: true
+verbosity: 1
+vars:
+  http_port: 8080
+# Survey answers, never a password.
+answers:
+  environment: staging
+
+# Kept, but does not run. Default: false.
+paused: false

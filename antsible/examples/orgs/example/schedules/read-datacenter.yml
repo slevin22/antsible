@@ -1,0 +1,25 @@
+# schedules/<name>.yml at the top of an organization: a schedule that reads an inventory, so its
+# hosts and groups are up to date for pages and survey options. Inventories belong to the
+# organization, so these schedules live here; schedules that run templates or workflows live in
+# their project's schedules/ folder.
+
+# The name shown in the pages. Required.
+name: Read the datacenter
+description: Lists the datacenter's hosts every hour
+
+# The inventory to read, by folder name.
+read: datacenter
+
+# When, as a rule such as: day at 02:00, weekday at 02:00, weekend at 10:00,
+# monday and thursday at 18:30, first monday of the month at 09:00, day 15 of the month at
+# 06:00, hour at :15, 15 minutes, 2 hours, or day at 08:00 and 20:00.
+every: hour at :15
+# Or five cron fields (minute hour day month weekday) instead of every:
+# cron: "15 * * * *"
+
+# The timezone its times are in. Default: UTC.
+timezone: Europe/London
+# What to do when the last read is still going: skip, queue or run anyway. Default: skip.
+if_running: skip
+# Kept, but does not run. Default: false.
+paused: false

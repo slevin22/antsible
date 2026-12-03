@@ -1,0 +1,16 @@
+# library.yml: the collections the organization installs from Galaxy. Projects and
+# environments choose from these; the Library page searches Galaxy and writes this file.
+
+# Refuse collection versions Galaxy has no signature for. Signatures are checked against the
+# keyring named by galaxy_keyring in instance.yml. Default: false.
+require_signatures: false
+
+# Collections by full name (namespace.name).
+collections:
+  community.general:
+    # The exact version to install. Required.
+    version: 9.5.0
+    # Where it comes from; galaxy is the only source for now, and the default.
+    source: galaxy
+  ansible.posix:
+    version: 1.6.2

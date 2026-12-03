@@ -1,0 +1,21 @@
+# hosts/<source>.yml: a dynamic source. Ansible runs this inventory plugin each time the
+# inventory is read. Give the inventory the credentials it needs (a cloud's token, say) in its
+# settings.
+
+# Groups made from variables of the hosts beside this file:
+plugin: ansible.builtin.constructed
+strict: false
+use_vars_plugins: true
+keyed_groups:
+  - key: tier
+    prefix: tier
+
+# Amazon EC2 (needs the amazon.aws collection and AWS keys) instead:
+# plugin: amazon.aws.aws_ec2
+# regions:
+#   - eu-west-1
+# keyed_groups:
+#   - key: tags.Role
+#     prefix: role
+#
+# VMware, Azure, GCP, OpenStack, NetBox and others work the same way: see each plugin's docs.

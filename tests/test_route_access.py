@@ -71,6 +71,7 @@ QUERIES = {
     "/api/inventory"      : {"slug": "web"},
     "/api/inventory/files": {"slug": "web"},
     "/api/library/search" : {"q": ""},
+    "/api/examples"       : {"kind": "template"},
     "/api/workflow-run"   : {"run": "none"},
     "/api/launch-of"      : {"run": "none"},
     "/api/webhook"        : {"project": "site", "template": "hello"},
