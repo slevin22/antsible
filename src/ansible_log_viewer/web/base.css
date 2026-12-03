@@ -386,7 +386,8 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-box              { fill: var(--panel); stroke: var(--edge); stroke-width: 1.5; }
 .wf-name             { font: 600 13px var(--mono); fill: var(--text); }
 .wf-what, .wf-state  { font-size: 11px; fill: var(--muted); }
-.wf-line             { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.wf-line             { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.wf-via              { fill: var(--muted); }
 .wf-line.failed      { stroke: var(--failed); stroke-dasharray: 5 4; }
 .wf-line.finished    { stroke-dasharray: 2 4; }
 .wf-line.case        { stroke: var(--brand); }

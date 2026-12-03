@@ -21,6 +21,9 @@ const PAD     = 12;
 const MAX_TEXT = 24;
 const SNAP     = 8;
 const WAYPOINT_W = 24;
+const ARROW    = 8;
+const BEVEL    = 8;
+const LANE     = 8;
 const MAX_PLACE = 20000;
 const NOTE_W   = 224;
 const NOTE_PAD = 10;
@@ -155,21 +158,27 @@ export function drawGraph(container, steps, states = null, choose = null, picked
   const width  = Math.max(autoWidth, ...all.map((box) => box.x + box.w + PAD)) - left;
   const height = Math.max(PAD * 2, ...all.map((box) => box.y + box.h + PAD)) - top;
 
-  const marker = svg("marker", { id: "wf-arrow", viewBox: "0 0 8 8", refX: "7", refY: "4",
-                                 markerWidth: "8", markerHeight: "8", orient: "auto-start-reverse" },
+  // The line ends at the back middle of the arrowhead, and the head reaches the step.
+  const marker = svg("marker", { id: "wf-arrow", viewBox: "0 0 8 8", refX: "0", refY: "4",
+                                 markerUnits: "userSpaceOnUse", markerWidth: String(ARROW),
+                                 markerHeight: String(ARROW), orient: "auto" },
                      svg("path", { d: "M0 0 L8 4 L0 8 z", class: "wf-arrowhead" }));
   const lines = [];
+  // Lines arriving at one step each get a lane of their own in the gap above it.
+  const incoming = new Map(steps.map((step) => [step.name, Object.keys(step.after).filter((name) => where.has(name))]));
   for (const step of steps) {
     const to = where.get(step.name);
     for (const [name, wanted] of Object.entries(step.after)) {
       const from = where.get(name);
       if (!from) continue;
-      const x1 = from.x + BOX_W / 2, y1 = from.y + BOX_H, x2 = to.x + BOX_W / 2, y2 = to.y - 2;
-      const bend = (y2 - y1) / 2;
+      const x1 = from.x + BOX_W / 2, y1 = from.y + BOX_H, x2 = to.x + BOX_W / 2, y2 = to.y - 2 - ARROW;
       const through = auto.has(name) && auto.has(step.name)
         ? (laid.waypoints.get(`${name}>${step.name}`) ?? []).map((point) => waypointAt.get(point)) : [];
-      const curve  = through.length ? routed(x1, y1, through, x2, y2)
-        : `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+      const arriving = incoming.get(step.name);
+      const lane = (arriving.indexOf(name) - (arriving.length - 1) / 2) * LANE;
+      const route = trace(x1, y1, through, x2, y2, lane);
+      const curve = route.path;
+      lines.push(svg("circle", { cx: String(x1), cy: String(y1 + 3), r: "2.5", class: "wf-via" }));
       const picked = extras.pickedLine === `${name}>${step.name}` ? " picked" : "";
       const kind   = ["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case";
       lines.push(svg("path", { d: curve, class: `wf-line ${kind}${picked}`, "marker-end": "url(#wf-arrow)" }));
@@ -188,14 +197,8 @@ export function drawGraph(container, steps, states = null, choose = null, picked
         lines.push(hit);
       }
       if (wanted !== "succeeded") {
-        // Three quarters along the curve, near the step it leads to and clear of boxes passed on the way.
-        const t = through.length ? 0.35 : 0.75, u = 1 - t;
-        const at = (p0, p1, p2, p3) => u ** 3 * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t ** 3 * p3;
-        const last = through.at(-1);
-        const [lx, ly] = last ? [last.x, last.y + BOX_H] : [x1, y1];
-        const lbend = (y2 - ly) / 2;
-        const label = svg("text", { x: at(lx, lx, x2, x2) + 6, y: at(ly, ly + lbend, y2 - lbend, y2),
-                                    class: `wf-line-label ${wanted}` });
+        const label = svg("text", { x: route.label.x, y: route.label.y, class: `wf-line-label ${wanted}`,
+                                    "text-anchor": route.label.anchor });
         label.textContent = wanted === "failed" ? "on failure" : wanted === "finished" ? "either way" : wanted;
         lines.push(label);
       }
@@ -440,23 +443,31 @@ function addZoom(container, drawing, width, height) {
   set(Number(container.dataset.zoom || 0));
 }
 
-// A line down through waypoints: a curve into each waypoint's row, straight down through it,
-// then a curve on to the next.
-function routed(x1, y1, points, x2, y2) {
-  let path = `M${x1} ${y1}`;
-  let at   = { x: x1, y: y1 };
-  const curveTo = (x, y) => {
-    const bend = (y - at.y) / 2;
-    path += ` C${at.x} ${at.y + bend} ${x} ${y - bend} ${x} ${y}`;
-    at = { x, y };
-  };
-  for (const point of points) {
-    curveTo(point.x, point.y);
-    path += ` L${point.x} ${point.y + BOX_H}`;
-    at = { x: point.x, y: point.y + BOX_H };
+// A trace, as on a circuit board: straight runs at right angles with 45° corners, down from a
+// step, across in its own lane, and down into the next, passing through any waypoints.
+function trace(x1, y1, points, x2, y2, lane) {
+  const stops = [{ x: x1, y: y1 }];
+  for (const point of points) stops.push({ x: point.x, y: point.y }, { x: point.x, y: point.y + BOX_H });
+  stops.push({ x: x2, y: y2 });
+  let path  = `M${x1} ${y1}`;
+  let label = { x: x2 + 6, y: (y1 + y2) / 2, anchor: "start" };
+  for (let index = 0; index + 1 < stops.length; index += 1) {
+    const a = stops[index], b = stops[index + 1];
+    const inRow = index % 2 === 1;
+    if (inRow || Math.abs(a.x - b.x) < 1) {
+      path += ` L${b.x} ${b.y}`;
+      if (index + 2 === stops.length) label = { x: b.x + 6, y: (a.y + b.y) / 2 + 4, anchor: "start" };
+      continue;
+    }
+    const last  = index + 2 === stops.length;
+    const run   = (a.y + b.y) / 2 + (last ? lane : 0);
+    const way   = Math.sign(b.x - a.x);
+    const bevel = Math.max(0, Math.min(BEVEL, Math.abs(b.x - a.x) / 2, run - a.y - 1, b.y - run - 1));
+    path += ` L${a.x} ${run - bevel} L${a.x + way * bevel} ${run} L${b.x - way * bevel} ${run}`
+          + ` L${b.x} ${run + bevel} L${b.x} ${b.y}`;
+    if (last) label = { x: (a.x + b.x) / 2, y: run - 5, anchor: "middle" };
   }
-  curveTo(x2, y2);
-  return path;
+  return { path, label };
 }
 
 function snap(value) {
