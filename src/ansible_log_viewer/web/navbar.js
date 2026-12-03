@@ -40,6 +40,8 @@ const ICONS = {
   profile : "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   server  : "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
   hide    : "M14 6l-6 6 6 6",
+  admin   : "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4",
+  more    : "M6 9l6 6 6-6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
 
@@ -201,15 +203,50 @@ function pageLink([id, text, address, arrives, title], current) {
   return link;
 }
 
-function groupOf(pages, current, label = "") {
-  const group = element("div", "bar-group");
-  if (label) {
-    group.classList.add("named");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", label);
-    group.append(element("span", "bar-label", label));
+const FOLDS = "antsible-bar-groups";
+
+function openGroups() {
+  try {
+    return JSON.parse(localStorage.getItem(FOLDS) ?? "{}") ?? {};
+  } catch {
+    return {};
   }
-  group.append(...pages.map((page) => pageLink(page, current)));
+}
+
+function groupOf(pages, current, label = "", icon = "") {
+  const group = element("div", "bar-group");
+  if (!label) {
+    group.append(...pages.map((page) => pageLink(page, current)));
+    return group;
+  }
+  // A named group folds into one entry; it opens on a click, and stays open while one of its
+  // pages is the one shown. Whether it was left open is remembered in this browser.
+  group.classList.add("named");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  const inner  = element("div", "bar-sub");
+  inner.id     = `bar-sub-${label.toLowerCase()}`;
+  inner.append(...pages.map((page) => pageLink(page, current)));
+  const toggle = entry("button", icon, label);
+  toggle.classList.add("bar-toggle");
+  toggle.setAttribute("aria-controls", inner.id);
+  const show = (open) => {
+    inner.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.title = `${open ? "Fold" : "Show"} ${label}: ${pages.map((page) => page[4] || page[1]).join(", ")}`;
+  };
+  const here = pages.some(([id]) => id === current);
+  show(here || Boolean(openGroups()[label]));
+  toggle.addEventListener("click", () => {
+    const open = inner.hidden;
+    show(open);
+    try {
+      localStorage.setItem(FOLDS, JSON.stringify({ ...openGroups(), [label]: open }));
+    } catch {
+      // Only this page remembers it.
+    }
+  });
+  group.append(toggle, inner);
   return group;
 }
 
@@ -219,7 +256,7 @@ async function adminEntries(group) {
   const server = Boolean(session.admin || admin);
   group.querySelector("#nav-server").hidden = !server;
   group.querySelector("#nav-config").hidden = !(server || organizations.some((organization) => organization.admin));
-  group.hidden = [...group.querySelectorAll(".bar-entry")].every((entry) => entry.hidden);
+  group.hidden = [...group.querySelectorAll(".bar-sub .bar-entry")].every((entry) => entry.hidden);
 }
 
 // A bar button that opens a menu beside the bar; Escape or a click elsewhere closes it.
@@ -323,10 +360,10 @@ export function drawNavbar(current) {
   const menu   = colorMenu();
   const spring = element("span", "spring");
   spring.setAttribute("aria-hidden", "true");
-  const admin  = groupOf(ADMIN, current, "Admin");
+  const admin  = groupOf(ADMIN, current, "Admin", "admin");
   admin.hidden = true;
-  const settings = groupOf([PROFILE], current, "Settings");
-  settings.insertBefore(colorButton(menu), settings.querySelector(".bar-entry"));
+  const settings = groupOf([PROFILE], current, "Settings", "settings");
+  settings.querySelector(".bar-sub").prepend(colorButton(menu));
   bar.append(...GROUPS.map((pages) => groupOf(pages, current)), spring, admin, settings,
              pageLink(GUIDE, current), hideButton(bar));
   document.body.append(menu);
