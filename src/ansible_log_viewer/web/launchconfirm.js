@@ -33,6 +33,20 @@ function valueText(name, value) {
 }
 
 
+// Whether a launch value differs from the template's default (empty and missing alike).
+export function changedFrom(fallback, value, name) {
+  const plain = (item) => {
+    if (item === undefined || item === null || item === "") return name === "check" || name === "diff" ? false : "";
+    if (Array.isArray(item)) return JSON.stringify([...item]);
+    if (typeof item === "object") return JSON.stringify(Object.entries(item).sort());
+    return String(item);
+  };
+  if (name === "verbosity") return Number(fallback ?? 0) !== Number(value ?? 0);
+  if (name === "vars") return plain(fallback ?? {}) !== plain(value ?? {});
+  return String(plain(fallback)) !== String(plain(value));
+}
+
+
 // =============================================================================
 // Core logic
 // =============================================================================
@@ -50,7 +64,19 @@ export function launchSummary(item, values, context) {
     } else {
       add("Hosts", context.selectionError || "They could not be listed; Ansible will decide when it runs.");
     }
-    for (const name of item.ask) add(FIELDS[name].label, valueText(name, values[name]));
+    // A value that differs from the template's default is marked, so a change is not missed.
+    for (const name of item.ask) {
+      const shown = valueText(name, values[name]);
+      if (!changedFrom(item.defaults?.[name], values[name], name)) {
+        add(FIELDS[name].label, shown);
+        continue;
+      }
+      const marked = element("span", "changed-value");
+      marked.append(typeof shown === "string" ? element("strong", "", shown) : shown,
+                    element("span", "tag changed", "changed"));
+      marked.title = `The template's own is ${valueText(name, item.defaults?.[name]) || "nothing"}`;
+      add(FIELDS[name].label, marked);
+    }
   } else {
     const steps = element("ol", "launch-steps");
     steps.append(...item.steps.map((step) => element("li", "", stepText(step))));
