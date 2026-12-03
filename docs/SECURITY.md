@@ -193,16 +193,16 @@ that receives decrypted secrets.
   through `ssh-add -` on standard input with a lifetime no longer than the run's time limit;
   the agent is killed when the run ends. ansible-core 2.19 and later can be pointed at it with
   `ANSIBLE_SSH_AGENT`; older versions with `SSH_AUTH_SOCK` (a path, not a secret).
-- **As built (audit, 2026-12-03):** vault passwords are a 0600 file in the run's folder for the
-  whole run, not the one-time socket below; the extra-variables file is kept until the run ends;
-  key types may hand secrets over in environment variables or files. All are in the run's 0700
-  folder and shredded at the end. The one-time socket and earlier deletion remain to do.
-- **Ansible Vault passwords:** `--vault-id label@<folder>/vault-client`, a small executable that
-  reads the password from a one-time Unix socket in the run's folder and prints it. Nothing
-  readable is left on disk.
-- **Become passwords and secret variables:** a vars file in the run's folder, mode 0600, passed
-  with `-e @file` and deleted as soon as Ansible has read it, or at the latest when the run
-  ends.
+- **Ansible Vault passwords (done, 2026-12-03):** a named pipe (FIFO, 0600) in the run's
+  private folder, passed as `--vault-password-file`. A thread gives the password to the first
+  reader (Ansible, as it starts), then removes the pipe; it gives up when the run ends unread.
+  The password is never a file, not even in memory, and a second read finds nothing.
+- **Become passwords and secret variables (done, 2026-12-03):** a vars file in the run's
+  private folder, mode 0600, passed with `-e @file` (Ansible accepts only a regular file
+  there), shredded as soon as the run's first play starts (Ansible has read it by then), or at
+  the latest when the run ends. Key types may still hand secrets over in environment variables
+  or files; those stay in the run's 0700 private folder (in memory) until it ends, and are
+  shredded then.
 - **Child processes** inherit `RLIMIT_CORE=0`.
 - **Output redaction:** every secret value handed to a run is also given to the callback
   plugin's redactor (which already hides `no_log` results, secret-looking keys and known vault

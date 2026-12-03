@@ -12,6 +12,7 @@ overwritten and removed when the run ends, whatever its outcome.
 # Imports
 # =============================================================================
 
+import errno
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import threading
 import time
 
 from collections.abc import Callable
@@ -46,6 +48,8 @@ AGENT_WAIT_S  = 5.0
 KEY_LIFETIME  = 12 * 3600
 LOGGER        = logging.getLogger(__name__)
 VARIABLES     = "vars.yml"
+# How long a one-time hand-over waits for Ansible to read it.
+ONE_TIME_WAIT_S = 300
 SECRET_VALUES = "secret-values.json"  # noqa: S105 - a file name, not a secret
 VAULT_FILE    = "vault-password"
 AGENT_SOCKET  = "agent.sock"
@@ -75,6 +79,10 @@ class Handoff:
     # Every secret field's value handed over, so the log hides it however it was given
     # (extra variable, environment variable or file). Wiped once written for the callback.
     secret_values: list[str]         = field(default_factory=list)
+    # Set when the run ends, so one-time hand-overs still waiting for their reader give up.
+    done      : threading.Event      = field(default_factory=threading.Event)
+    # The extra-variables file, removed as soon as the run has read it.
+    variables_file: Path | None      = None
 
 
 # =============================================================================
@@ -87,6 +95,46 @@ def private_file(path: Path, data: bytes | bytearray) -> Path:
     with os.fdopen(descriptor, "wb") as handle:
         handle.write(data)
     return path
+
+
+def one_time_file(path: Path, data: bytes | bytearray, done: threading.Event,
+                  seconds: float = ONE_TIME_WAIT_S) -> Path:
+    """A named pipe that gives ``data`` to the first reader, then is gone: nothing is ever
+    written to a file, and a second read finds nothing. Waits up to ``seconds`` for its reader,
+    or until ``done`` is set, in the background."""
+    os.mkfifo(path, PRIVATE_FILE)
+    payload = bytearray(data)
+
+    def give() -> None:
+        deadline = time.monotonic() + seconds
+        try:
+            while not done.is_set() and time.monotonic() < deadline:
+                try:
+                    descriptor = os.open(path, os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                except OSError as error:
+                    if error.errno != errno.ENXIO:
+                        return
+                    time.sleep(0.05)  # No reader yet.
+                    continue
+                try:
+                    os.set_blocking(descriptor, True)
+                    os.write(descriptor, payload)
+                finally:
+                    os.close(descriptor)
+                return
+        finally:
+            wipe(payload)
+            path.unlink(missing_ok=True)
+
+    threading.Thread(target=give, daemon=True, name="one-time-file").start()
+    return path
+
+
+def forget_variables(handoff: Handoff) -> None:
+    """Remove a run's extra-variables file once Ansible has read it (it reads it as it
+    starts, before the first play)."""
+    if handoff.variables_file is not None:
+        shred(handoff.variables_file)
 
 
 def shred(path: Path) -> None:
@@ -305,7 +353,9 @@ def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytear
     elif key.kind == "ssh":
         _add_ssh_key(folder, handoff, key, secret)
     elif key.kind == "vault":
-        path = private_file(folder / f"{VAULT_FILE}-{len(handoff.files)}", secret["password"])
+        # Read once, by Ansible as it starts; never a file on disk, even in memory.
+        path = one_time_file(folder / f"{VAULT_FILE}-{len(handoff.files)}", secret["password"],
+                             handoff.done)
         handoff.files.append(path)
         handoff.arguments += ["--vault-password-file", str(path)]
     elif key.kind == "become":
@@ -347,7 +397,8 @@ def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: 
         payload = bytearray(unsafe_yaml({**launch_variables, **handoff.variables}).encode("utf-8"))
         handoff.variables.clear()
         try:
-            handoff.files.append(private_file(folder / VARIABLES, payload))
+            handoff.variables_file = private_file(folder / VARIABLES, payload)
+            handoff.files.append(handoff.variables_file)
         finally:
             wipe(payload)
         handoff.arguments += ["--extra-vars", f"@{folder / VARIABLES}"]
@@ -369,6 +420,7 @@ def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: 
 
 def take_back(handoff: Handoff) -> None:
     """Remove everything a run was given: overwrite its files and stop its agent."""
+    handoff.done.set()
     for path in handoff.files:
         shred(path)
     if handoff.agent is not None and handoff.agent.poll() is None:

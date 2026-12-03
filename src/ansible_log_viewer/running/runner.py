@@ -29,7 +29,8 @@ from typing      import Any
 from ansible_log_viewer.artifacts           import ArtifactProblem, ArtifactStore
 from ansible_log_viewer.config.model        import Organization
 from ansible_log_viewer.events              import new_run_id
-from ansible_log_viewer.handoff             import HandoffFailed, hand_over, take_back
+from ansible_log_viewer.handoff             import (HandoffFailed, forget_variables, hand_over,
+                                                    take_back)
 from ansible_log_viewer.library             import Library
 from ansible_log_viewer.projects            import ProjectFiles
 from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
@@ -51,6 +52,8 @@ from ansible_log_viewer.vault.store         import Vault, VaultClosed
 
 MAX_PARALLEL   = 4
 CANCEL_GRACE_S = 10
+STARTED_POLL_S = 0.2
+STARTED_LOOK_BYTES = 1024 * 1024
 
 LOGGER = logging.getLogger(__name__)
 
@@ -181,6 +184,9 @@ class Runner:
                 with self._lock:
                     self._running[record.run_id] = process
                 self.records.save(replace(record, state=RUNNING, started_at=now(), pid=process.pid))
+                threading.Thread(target=self._forget_when_started,
+                                 args=(handoff, run_folder, process), daemon=True,
+                                 name=f"forget-{record.run_id}").start()
                 code = process.wait()
                 # Anything the run left running in its own process group goes with it.
                 with contextlib.suppress(ProcessLookupError, PermissionError):
@@ -197,6 +203,21 @@ class Runner:
         state     = CANCELLED if cancelled else FINISHED if code == 0 else FAILED
         latest    = self.record(launch.organization, record.run_id) or record
         self.records.save(replace(latest, state=state, ended_at=now(), exit_code=code))
+
+    @staticmethod
+    def _forget_when_started(handoff: Any, run_folder: Path, process: Any) -> None:
+        """Remove the run's extra-variables file as soon as its first play starts: Ansible has
+        read it by then, so it need not stay in the private folder for the whole run."""
+        events = run_folder / "events.jsonl"
+        while process.poll() is None:
+            try:
+                with events.open("rb") as handle:
+                    if b'"type":"play_start"' in handle.read(STARTED_LOOK_BYTES):
+                        forget_variables(handoff)
+                        return
+            except OSError:
+                pass
+            time.sleep(STARTED_POLL_S)
 
     def _keep_artifacts(self, launch: Launch, record: LaunchRecord, private: Path) -> None:
         if self.artifacts is None:

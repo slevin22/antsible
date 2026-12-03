@@ -45,7 +45,7 @@ the library, inventories, key types, local accounts, artifacts and retention wer
 | Finding | Status |
 |---|---|
 | **Runs are not isolated from the server (critical).** A playbook runs as the service user and can read what it can: the master key (a key file, or the decrypted copy of a systemd credential, corrected after review), other runs' folders, other organizations' files. | Known gap, stated in `SECURITY.md` section 5, the README and on the Configurations page. Closed only by the Podman runner, which v1 waits for. |
-| Vault passwords are a file for the whole run, not a one-time socket; `vars.yml` is kept until the run ends | Planned (section 3 now says how it is built) |
+| Vault passwords are a file for the whole run, not a one-time socket; `vars.yml` is kept until the run ends | Fixed after review: the vault password is a one-time named pipe; `vars.yml` is shredded once the first play starts |
 | Galaxy installs are not signature-checked; dependencies are not pinned | Fixed after review: signatures are recorded and shown, an organization may require them, a keyring checks them, and each install's exact set is pinned for reinstalls |
 | No time limit on runs; `ssh-add` lifetime is a fixed 12 hours; subprocess timeouts end only the direct child | Planned with run time limits |
 | Without `$XDG_RUNTIME_DIR` the private folder is on disk | Fixed after review: runs with secrets are refused unless their folder is in memory |

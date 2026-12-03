@@ -165,3 +165,19 @@ def test_a_run_with_secrets_is_refused_when_they_would_touch_the_disk(
     assert record is not None and "XDG_RUNTIME_DIR" in record.message
     assert not any(TOKEN.encode() in path.read_bytes() for path in tmp_path.rglob("*")
                    if path.is_file())
+
+
+def test_extra_variables_leave_the_private_folder_once_the_run_has_started(setup) -> None:
+    import os
+    runner, organization, _ = setup
+    run_id = runner.launch(launch(organization, {"pause": 4}))
+    wait_for(runner, run_id, ("running",))
+    private = Path(os.environ["XDG_RUNTIME_DIR"]) / "antsible" / "web" / run_id
+    for _ in range(100):
+        if (runner.run_dir / run_id / "events.jsonl").exists() and \
+                b"play_start" in (runner.run_dir / run_id / "events.jsonl").read_bytes():
+            break
+        time.sleep(0.1)
+    time.sleep(0.6)
+    assert private.is_dir() and not (private / "vars.yml").exists()
+    assert wait_for(runner, run_id, ("finished", "failed")) == "finished"

@@ -83,6 +83,23 @@ def controllers() -> frozenset[str]:
     return frozenset(done.stdout.strip(" []\n").split())
 
 
+@functools.cache
+def process_limit_works(image: str) -> bool:
+    """Whether containers here can have a process limit: podman reports the controller, and a
+    tiny container with one starts (nested setups may report a controller they cannot use).
+    Tried once per image."""
+    program = podman()
+    if program is None or "pids" not in controllers():
+        return False
+    try:
+        # A list, never a shell; the image is Antsible's own.
+        return subprocess.run([program, "run", "--rm", "--network", "none", "--pids-limit",  # noqa: S603
+                               "64", image, "true"], env=podman_environment(),
+                              capture_output=True, timeout=120, check=False).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
 def has_init() -> bool:
     """Whether podman's small init (which reaps what a run leaves behind) is installed."""
     return shutil.which("catatonit") is not None or any(
@@ -110,7 +127,7 @@ def wrap(command: list[str], env: dict[str, str], cwd: Path, sandbox: Sandbox) -
             *(["--userns=keep-id"] if rootless else []),
             "--security-opt", "label=disable", "--security-opt", "no-new-privileges",
             "--cap-drop", "all",
-            *(["--pids-limit", str(MAX_PROCESSES)] if "pids" in controllers() else []),
+            *(["--pids-limit", str(MAX_PROCESSES)] if process_limit_works(sandbox.image) else []),
             *(["--network", sandbox.network] if sandbox.network else []),
             "--workdir", str(cwd), *mounts, *variables,
             sandbox.image, os.path.basename(command[0]), *command[1:]]
