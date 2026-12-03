@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element } from "./dom.js";
+import { element, howLink } from "./dom.js";
 
 
 // =============================================================================
@@ -46,6 +46,20 @@ export function parseVariables(text) {
   return variables;
 }
 
+// Names that look like they hold a secret, as the log's redactor reads them (redaction.py).
+const SECRET_NAME = /password|passwd|passphrase|(?:^|_)(?:pass|pwd|secrets?|tokens?|credentials?|psk|cookies?|authorization|apikey)(?:_|$)|(?:api|private|access|secret|auth|encryption|signing|master)_key(?:_|$)/;
+const SAFE_NAME   = /^(?:update_password|no_log|password_lock|token_type)$|_(?:file|path|dir|name|policy|length|expires?|expiry|age|type)$/;
+
+// The variable names in a Variables text that look secret: typed here they are masked in the
+// log, but kept as typed with the run (What was asked) and reused by Run again.
+export function secretLookingNames(text) {
+  const names = text.split("\n").map((line) => line.slice(0, Math.max(0, line.indexOf("="))).trim()).filter(Boolean);
+  return names.filter((name) => {
+    const snake = name.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "_").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    return SECRET_NAME.test(snake) && !SAFE_NAME.test(snake);
+  });
+}
+
 export function showVariables(variables) {
   return Object.entries(variables).map(([name, value]) => `${name} = ${value}`).join("\n");
 }
@@ -82,6 +96,22 @@ export function field(name, value) {
     input = element("textarea", "field");
     input.rows  = 4;
     input.value = showVariables(value);
+    const warning = element("span", "help warn-text");
+    warning.hidden = true;
+    const check = () => {
+      const found = secretLookingNames(input.value);
+      warning.hidden = !found.length;
+      warning.replaceChildren(found.length ? `${found.join(", ")} look${found.length === 1 ? "s" : ""} like a secret. `
+        + "Typed here, it is hidden in the log but kept as typed with the run and reused by Run again. "
+        + "Ask for it with a survey password question, or keep it in a key. " : "");
+      if (found.length) warning.append(howLink("templates/surveys", "Survey password questions, in the Guide"));
+    };
+    input.addEventListener("input", check);
+    label.append(element("span", "name", about.label), input, element("span", "help", about.help), warning);
+    input.name = name;
+    input.spellcheck = false;
+    check();
+    return label;
   } else {
     input = element("input", "field");
     input.value = Array.isArray(value) ? value.join(", ") : value;

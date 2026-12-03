@@ -532,3 +532,4 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
   .phone-tabbed .frame > .panel[data-phone-away] { display: none !important; }
   .phone-tabbed .resize-handle, .phone-tabbed .panel-grip { display: none !important; }
 }
+.help.warn-text      { color: var(--changed); }

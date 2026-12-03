@@ -72,3 +72,11 @@ test("an environment's file keeps its fields and takes changes", () => {
   assert.doesNotMatch(pinned, /boto3/);
   assert.match(environmentYaml(environment, { keep_conflicts: ["urllib3", "urllib3"] }), /keep_conflicts: \[urllib3\]\n/);
 });
+
+import { secretLookingNames } from "../../antsible/web/launchvalues.js";
+
+test("launch variables named like secrets are noticed, as the redactor reads names", () => {
+  assert.deepEqual(secretLookingNames("api_token = abc\nport = 22\ndbPassword = x\npassword_file = /f"),
+                   ["api_token", "dbPassword"]);
+  assert.deepEqual(secretLookingNames("release = v7"), []);
+});
