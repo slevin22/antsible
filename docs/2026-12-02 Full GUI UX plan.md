@@ -440,6 +440,12 @@ are state, kept in the data folder, one folder per organization.
   live under the organization's `shared/` folder and are linked into each `.d` folder that uses
   them; a link that leads outside the config folder is ignored. New kinds of file follow the same
   pattern (grants, teams, schedules and workflow steps next).
+- **Templating in text fields (later).** Every free-text value in a config file (descriptions,
+  limits, option sources, notification text, schedule names) may use the same small, safe
+  template language: `{{ answers.name }}`, `{{ run.id }}`, `{{ template.name }}`,
+  `{{ organization }}` and the like, with a fixed set of filters and no code. Option sources
+  already use `{{ answers.name }}`; the rest follow, rendered on the server with Jinja's sandbox
+  so a file can never run code.
 - **Linked key fields.** A key may take a field from another key
   (`links: { password: database-admin }`), so one rotation changes every key that uses it. Links
   go one level deep, to the key that holds the secret.
