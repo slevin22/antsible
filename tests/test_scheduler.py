@@ -163,3 +163,28 @@ def test_the_page_lists_schedules_and_pausing_writes_the_file(setup: Any) -> Non
     quick = routes.edits.root / "orgs/web/projects/site/schedules/quick.yml"
     assert "paused: false" in quick.read_text()
     wait_for_runs(scheduler)
+
+
+def test_answers_are_filled_as_a_schedule_fires_and_then_checked(setup: Any, tmp_path: Path,
+                                                                  monkeypatch: Any) -> None:
+    scheduler, clock = setup
+    root = tmp_path / "antsible.d/orgs/web/projects/site"
+    write(root, "templates/where.yml", "name: Where\nplaybook: site.yml\ninventory: inventory.ini\n"
+          "limit: \"{{ survey.where }}\"\nsurvey:\n  where: { type: text }\n")
+    write(root, "schedules/named.yml",
+          "name: localhost\nrun: where\nevery: 15 minutes\n"
+          "answers: { where: \"{{ schedule.name }}\" }\n")
+    write(root, "schedules/typo.yml",
+          "name: Typo\nrun: where\nevery: 15 minutes\n"
+          "answers: { where: \"{{ shedule.name }}\" }\n")
+    watcher = scheduler.orgs.watcher
+    assert watcher.check() and watcher.config.problems == []
+    scheduler.tick()
+    started: list[Any] = []
+    monkeypatch.setattr(scheduler.launches.runner, "launch",
+                        lambda launch: started.append(launch) or "r1")
+    clock.now += 15 * 60
+    scheduler.tick()
+    assert [(launch.answers["where"], launch.limit) for launch in started
+            if launch.template.name == "Where"] == [("localhost", "localhost")]
+    assert "Nothing is called shedule.name" in scheduler.state_of("web")["site/typo"]["last_result"]

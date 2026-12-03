@@ -28,10 +28,11 @@ from typing          import Any
 from ansible_log_viewer.config.model      import Organization, Project, Schedule
 from ansible_log_viewer.config.references import find_template, find_workflow
 from ansible_log_viewer.config.survey     import answers_problem, with_defaults
-from ansible_log_viewer.launch_routes     import LaunchRoutes, launch_values
+from ansible_log_viewer.launch_routes     import LaunchRoutes, fill_values, launch_values
 from ansible_log_viewer.running            import Launch, LaunchRefused
 from ansible_log_viewer.schedule_rules    import RuleProblem, Timing, next_times, parse_cron, \
                                                  parse_every, zone
+from ansible_log_viewer.templating      import ConditionFailed, fill_answers, now_facts
 from ansible_log_viewer.workflow_routes   import WorkflowRoutes
 
 
@@ -179,12 +180,20 @@ class Scheduler:
 
     def _launch(self, organization: Organization, project: Project, schedule: Schedule,
                 who: str) -> str:
+        # {{ }} in a schedule's answers is filled in as it fires: the time, the schedule, the
+        # project. Then the answers are checked as typed ones would be.
+        context = {"now": now_facts(), "schedule": {"name": schedule.name},
+                   "project": {"name": project.name}}
+        try:
+            given = fill_answers(schedule.answers, context)
+        except ConditionFailed as unreadable:
+            raise LaunchRefused(f"An answer could not be filled in: {unreadable}") from None
         if schedule.kind == "workflow":
             found_workflow = find_workflow(organization, project, schedule.target)
             if found_workflow is None:
                 raise LaunchRefused(f"The workflow “{schedule.target}” is not in the config.")
             place, workflow = found_workflow
-            answers = with_defaults(workflow.survey, schedule.answers)
+            answers = with_defaults(workflow.survey, given)
             wrong   = answers_problem(workflow.survey, answers)
             if wrong:
                 raise LaunchRefused(wrong)
@@ -197,10 +206,13 @@ class Scheduler:
         values = launch_values(template, schedule.values or None)
         if isinstance(values, str):
             raise LaunchRefused(values)
-        split = self.launches.check_answers(organization, place, template, schedule.answers)
+        split = self.launches.check_answers(organization, place, template, given)
         if isinstance(split, str):
             raise LaunchRefused(split)
         kept, secrets = split
+        values = fill_values(values, template, place, kept, who)
+        if isinstance(values, str):
+            raise LaunchRefused(values)
         return self.launches.runner.launch(Launch(
             organization.slug, place, template, who, values["limit"], tuple(values["tags"]),
             tuple(values["skip_tags"]), values["check"], values["diff"], values["verbosity"],

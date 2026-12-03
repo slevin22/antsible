@@ -140,6 +140,8 @@ def _schedule_problems(organization: Organization) -> list[FileProblem]:
                     message = f"{owner.name} has no question “{name}”."
                 elif question.type == "password":
                     message = f"“{name}” is a password, which is never written in a file."
+                elif isinstance(value, str) and "{{" in value:
+                    message = ""  # Filled in as it fires, and checked then.
                 else:
                     message = answer_problem(question, value) or ""
                 if message:

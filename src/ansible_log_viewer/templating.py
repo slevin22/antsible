@@ -79,6 +79,13 @@ def launch_context(template: str, project: str, answers: dict[str, Any],
             "project": {"name": project}, "who": who}
 
 
+def fill_answers(answers: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """Saved survey answers (a schedule's, say) with {{ }} filled in their text; the caller checks
+    the result as it would typed answers. Raises ConditionFailed when one cannot be read."""
+    return {name: render(value, context) if isinstance(value, str) else value
+            for name, value in answers.items()}
+
+
 def names_of(context: dict[str, Any], prefix: str = "") -> list[str]:
     """Every name {{ }} can read in a context, as a person would write it."""
     found: list[str] = []

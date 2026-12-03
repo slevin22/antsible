@@ -18,7 +18,8 @@ from ansible_log_viewer.config.model      import Organization, Project, Workflow
 from ansible_log_viewer.config.references import find_template
 from ansible_log_viewer.config.survey     import answers_problem, with_defaults
 from ansible_log_viewer.config.workflows  import fill_workflow
-from ansible_log_viewer.launch_routes     import LaunchRoutes, launch_values, question_view
+from ansible_log_viewer.launch_routes     import LaunchRoutes, fill_values, launch_values, \
+                                                 question_view
 from ansible_log_viewer.org_routes        import NOT_FOUND
 from ansible_log_viewer.running            import Launch, LaunchRefused
 from ansible_log_viewer.workflow_engine   import WorkflowEngine, WorkflowRecord, record_view
@@ -152,6 +153,9 @@ class WorkflowRoutes:
         if isinstance(split, str):
             raise LaunchRefused(split)
         kept, secrets = split
+        values = fill_values(values, template, target_project, kept, record.who)
+        if isinstance(values, str):
+            raise LaunchRefused(values)
         launch = Launch(organization.slug, target_project, template, record.who, values["limit"],
                         tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
                         values["diff"], values["verbosity"], values["vars"], kept, secrets, "",
