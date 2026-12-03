@@ -187,3 +187,37 @@ def test_every_ansible_variable_needs_allowing() -> None:
     found = refused_variables({"ansible_paramiko_proxy_command": "x", "app": 1,
                                "ansible_user": "y"}, ("ansible_user",))
     assert found == ["ansible_paramiko_proxy_command"]
+
+
+def test_a_limit_may_be_filled_from_the_survey_and_is_checked_again() -> None:
+    from dataclasses import replace
+
+    from ansible_log_viewer.config.model import Project
+    from ansible_log_viewer.launch_routes import fill_values
+    project = Project("site", "Site", "", None, {}, "")
+    base    = _template_for_filling()
+
+    def filled(limit: str, answers: dict[str, Any]) -> Any:
+        template = replace(base, limit=limit)
+        values   = launch_values(template, None)
+        assert isinstance(values, dict)
+        return fill_values(values, template, project, answers, "pam:sam")
+
+    assert filled("{{ survey.region }}_web", {"region": "eu"})["limit"] == "eu_web"
+    assert "may not start with - or @" in filled("{{ survey.region }}", {"region": "@/etc/x"})
+    assert "Nothing is called survey.regoin" in filled("{{ survey.regoin }}_web",
+                                                        {"region": "eu"})
+    assert "every host" in filled("{{ survey.region }}", {"region": ""})
+
+
+def _template_for_filling() -> Any:
+    from ansible_log_viewer.config.loader import load_config
+    from pathlib import Path as PathType
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        root = PathType(folder)
+        write(root, "orgs/web/org.yml", "name: Web\n")
+        write(root, "orgs/web/projects/site/project.yml",
+              "name: Site\nrepository: { path: /srv }\n")
+        write(root, "orgs/web/projects/site/templates/hello.yml", TEMPLATE)
+        return load_config(root).organizations["web"].projects["site"].templates["hello"]

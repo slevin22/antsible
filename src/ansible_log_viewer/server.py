@@ -106,6 +106,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/projects/sync": ("projects", ProjectRoutes.sync),
     "/api/launch"       : ("launches", LaunchRoutes.launch),
     "/api/launch/preview": ("launches", LaunchRoutes.preview),
+    "/api/fill/preview" : ("launches", LaunchRoutes.fill_preview),
     "/api/survey/options": ("launches", LaunchRoutes.survey_options),
     "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
     "/api/runs/again"   : ("launches", LaunchRoutes.again),

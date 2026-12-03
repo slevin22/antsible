@@ -25,6 +25,7 @@ from ansible_log_viewer.config.schema import Plain
 from ansible_log_viewer.config.survey import answers_problem, references_in, with_defaults
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.running.ansible_cfg import read_project_config
+from ansible_log_viewer.templating        import ConditionFailed, launch_context, names_of, render
 from ansible_log_viewer.running        import Launch, LaunchRefused, Runner
 from ansible_log_viewer.survey_options import SurveyOptions
 
@@ -113,6 +114,36 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
             return wrong
         values[name] = {**values["vars"], **value} if name == "vars" else value
     return values
+
+
+def _plain_answers(template: Template, given: Any) -> dict[str, Any]:
+    """Answers given for a selection check, as they are, leaving out passwords."""
+    if not isinstance(given, dict):
+        return {}
+    return {name: value for name, value in given.items()
+            if (found := template.question(name)) is not None and found.type != "password"}
+
+
+def fill_values(values: dict[str, Any], template: Template, project: Project,
+                answers: dict[str, Any], person: str) -> dict[str, Any] | str:
+    """Launch values with {{ }} filled in (the limit and tags; answers are never filled), then
+    checked again, so nothing {{ }} gives can get past the rules a typed value meets."""
+    if not any("{{" in text for text in [values["limit"], *values["tags"], *values["skip_tags"]]):
+        return values
+    context = launch_context(template.name, project.name, answers, person)
+    try:
+        filled = {**values, "limit": render(values["limit"], context),
+                  "tags": [render(tag, context) for tag in values["tags"]],
+                  "skip_tags": [render(tag, context) for tag in values["skip_tags"]]}
+    except ConditionFailed as unreadable:
+        return f"A launch value could not be filled in: {unreadable}"
+    if values["limit"].strip() and not filled["limit"].strip():
+        return "The limit came out empty when filled in, so the run would reach every host."
+    for name in ("limit", "tags", "skip_tags"):
+        wrong = _value_problem(name, filled[name])
+        if wrong:
+            return f"Filled in, {wrong[0].lower()}{wrong[1:]}"
+    return filled
 
 
 # =============================================================================
@@ -253,10 +284,42 @@ class LaunchRoutes:
             if isinstance(split, str):
                 return problem(split, HTTPStatus.UNPROCESSABLE_ENTITY)
             answers, secrets = split
+        filled = fill_values(values, template, project, answers if with_answers else
+                             _plain_answers(template, body.get("answers")), who(person))
+        if isinstance(filled, str):
+            return problem(filled, HTTPStatus.UNPROCESSABLE_ENTITY)
+        values = filled
         return Launch(organization.slug, project, template, who(person), values["limit"],
                       tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
                       values["diff"], values["verbosity"], values["vars"], answers, secrets,
                       preset)
+
+    def fill_preview(self, person: Identity | None, _age: float | None,
+                     body: dict[str, Any]) -> Reply:
+        """What a text with {{ }} becomes, with what {{ }} can read there: for a template's
+        launch values (its survey, given answers or each question's default) or, with no
+        template, the time and who is asking."""
+        organization = self.organization_for(person, body.get("org"))
+        text = body.get("text")
+        if organization is None or not isinstance(text, str) or len(text) > 20000:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        template_name, project_name, answers = "", "", {}
+        if body.get("template"):
+            found = self._template(person, body, "template.view")
+            if isinstance(found, Reply):
+                return found
+            _, project, template = found
+            template_name, project_name = template.name, project.name
+            given = _plain_answers(template, body.get("answers"))
+            answers = {question.name: given.get(question.name, question.default
+                                                if question.default is not None
+                                                else f"[{question.label}]")
+                       for question in template.survey if question.type != "password"}
+        context = launch_context(template_name, project_name, answers, who(person))
+        try:
+            return Reply({"text": render(text, context), "error": "", "names": names_of(context)})
+        except ConditionFailed as unreadable:
+            return Reply({"text": "", "error": str(unreadable), "names": names_of(context)})
 
     def preview(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Which hosts a launch would run on, and the playbook's tags."""
