@@ -4,7 +4,11 @@ Three independent layers are applied, because each one misses cases the others c
 
 1. Keys:     a value stored under a secret-looking key is masked.
 2. Values:   strings known to be secret (vault contents, passwords) are masked wherever
-             they appear, including base64, URL-quoted, and JSON-escaped forms.
+             they appear, including the forms a playbook produces without meaning to: base64
+             (also inside a longer encoded file, as slurp returns), URL, JSON, HTML, shell and
+             hex encodings, and other letter cases for longer secrets. A playbook that hides a
+             secret on purpose (encoded twice, reversed, split up) is not stopped: whoever may
+             write playbooks can read the secrets their runs are given.
 3. Patterns: text shaped like a credential (private keys, bearer tokens, URLs with a
              password, ``--password x``) is masked even when the value is unknown.
 """
@@ -14,8 +18,11 @@ Three independent layers are applied, because each one misses cases the others c
 # =============================================================================
 
 import base64
+import html
 import json
 import re
+import shlex
+import unicodedata
 import urllib.parse
 
 from collections.abc import Iterable
@@ -30,7 +37,14 @@ MASK                = "********"
 MIN_KNOWN_LENGTH    = 4
 MIN_LEARNED_LENGTH  = 8
 MIN_NUMBER_LENGTH   = 6
-MIN_LINE_LENGTH     = 16
+MIN_LINE_LENGTH     = 8
+# Secrets this long also match in other letter cases (a shorter one would hide ordinary words).
+MIN_CASELESS_LENGTH = 8
+# A base64 fragment shorter than this is too likely to turn up by chance.
+MIN_BASE64_FRAGMENT = 8
+
+ANSI_CODE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+BASE64_CHAR = "[A-Za-z0-9+/]"
 
 # Strings too common to mask globally; doing so would make a log unreadable.
 COMMON_WORDS = frozenset({
@@ -86,18 +100,45 @@ def normalize_key(key: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", snake.lower()).strip("_")
 
 
+def base64_forms(secret: str) -> set[str]:
+    """The secret's base64 at each of the three alignments it can have inside a longer
+    encoded text (a file holding it, as slurp returns): only the characters that depend on the
+    secret alone, so the match does not depend on what is around it."""
+    raw, found = secret.encode("utf-8", "surrogateescape"), set()
+    for offset in range(3):
+        encoded = base64.b64encode(b"\0" * offset + raw).decode("ascii")
+        whole   = (offset + len(raw)) // 3 * 4
+        stable  = encoded[4 if offset else 0:whole]
+        if len(stable) >= MIN_BASE64_FRAGMENT:
+            found.add(stable)
+    whole = base64.b64encode(raw).decode("ascii")
+    if len(whole.rstrip("=")) >= MIN_BASE64_FRAGMENT:
+        found.add(whole.rstrip("="))
+    return found
+
+
 def encoded_forms(secret: str) -> set[str]:
     """Return the representations in which a secret commonly turns up in output."""
-    encoded = base64.b64encode(secret.encode("utf-8", "surrogateescape")).decode("ascii")
-    return {
+    quoted = urllib.parse.quote(secret, safe="")
+    json_form = json.dumps(secret)[1:-1]
+    forms = {
         secret,
-        encoded,
-        encoded.rstrip("="),
-        urllib.parse.quote(secret, safe=""),
+        unicodedata.normalize("NFC", secret),
+        unicodedata.normalize("NFD", secret),
+        quoted,
+        re.sub(r"%[0-9A-F]{2}", lambda escape: escape.group(0).lower(), quoted),
+        urllib.parse.quote(secret, safe="/"),
         urllib.parse.quote_plus(secret),
-        json.dumps(secret)[1:-1],
+        json_form,
+        json_form.replace("/", "\\/"),
+        json.dumps(secret, ensure_ascii=False)[1:-1],
         repr(secret)[1:-1],
+        html.escape(secret),
+        shlex.quote(secret),
     }
+    hexed = secret.encode("utf-8", "surrogateescape").hex()
+    forms |= {hexed, hexed.upper()} | base64_forms(secret)
+    return {form for form in forms if form}
 
 
 def leaf_values(value: Any) -> Iterable[Any]:
@@ -129,6 +170,10 @@ class Redactor:
         self._safe_keys      = {normalize_key(key) for key in safe_keys}
         self._extra_patterns = [re.compile(pattern) for pattern in extra_patterns]
         self._known          : set[str] = set()
+        # Of those, the base64 forms (masked with the encoded text around them) and the plain
+        # forms long enough to match in any letter case.
+        self._base64         : set[str] = set()
+        self._caseless       : set[str] = set()
         self._known_regex    : re.Pattern[str] | None = None
 
     # -- learning -------------------------------------------------------------
@@ -167,6 +212,8 @@ class Redactor:
         new = set().union(*(encoded_forms(item) for item in candidates)) - self._known
         if new:
             self._known       |= new
+            self._base64      |= set().union(*(base64_forms(item) for item in candidates))
+            self._caseless    |= {item for item in candidates if len(item) >= MIN_CASELESS_LENGTH}
             self._known_regex  = None
 
     # -- masking --------------------------------------------------------------
@@ -190,7 +237,9 @@ class Redactor:
         return bool(SENSITIVE_KEY.search(name)) and not SAFE_KEY.search(name)
 
     def text(self, text: str) -> str:
-        """Return text with known secrets and credential patterns masked."""
+        """Return text with known secrets and credential patterns masked. Terminal colour
+        codes are taken out first: inside a secret they would hide it from matching."""
+        text  = ANSI_CODE.sub("", text)
         regex = self._compiled_known()
         if regex is not None:
             text = regex.sub(MASK, text)
@@ -248,5 +297,14 @@ class Redactor:
     def _compiled_known(self) -> re.Pattern[str] | None:
         if self._known_regex is None and self._known:
             longest_first     = sorted(self._known, key=len, reverse=True)
-            self._known_regex = re.compile("|".join(map(re.escape, longest_first)))
+            self._known_regex = re.compile("|".join(map(self._alternative, longest_first)))
         return self._known_regex
+
+    def _alternative(self, form: str) -> str:
+        escaped = re.escape(form)
+        if form in self._base64:
+            # The whole encoded run is masked, never a secret's middle with its edges showing.
+            return f"{BASE64_CHAR}*{escaped}{BASE64_CHAR}*={{0,2}}"
+        if form in self._caseless:
+            return f"(?i:{escaped})"
+        return escaped

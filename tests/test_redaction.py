@@ -5,7 +5,10 @@
 # =============================================================================
 
 import base64
+import html
 import json
+import unicodedata
+import urllib.parse
 
 from pathlib import Path
 
@@ -156,3 +159,49 @@ def test_a_host_name_is_hidden_only_when_the_whole_name_is_a_secret(tmp_path: Pa
     assert event["hosts"] == ["web-prod-01", "********"]
     assert set(event["totals"]) == {"********", "db1"}
     assert event["result"]["msg"] == "password ******** rejected on web-********-01"
+
+
+# =============================================================================
+# Forms a playbook produces without meaning to
+# =============================================================================
+
+SECRET = "Tr0ub4dor/&3xplains"
+
+
+@pytest.mark.parametrize("prefix", ["", "a", "ab", "user=admin\npassword="])
+def test_a_secret_inside_a_base64_file_is_masked_with_the_whole_run(prefix: str) -> None:
+    redactor = Redactor()
+    redactor.learn(SECRET)
+    blob   = base64.b64encode(f"{prefix}{SECRET}\nmore: settings\n".encode()).decode()
+    masked = redactor.text(f"content: {blob} end")
+    assert masked == f"content: {MASK} end"
+
+
+@pytest.mark.parametrize("form", [
+    urllib.parse.quote(SECRET, safe="").lower(),
+    urllib.parse.quote(SECRET, safe="/"),
+    json.dumps(SECRET).replace("/", "\\/")[1:-1],
+    html.escape(SECRET),
+    SECRET.encode().hex(),
+    SECRET.encode().hex().upper(),
+    SECRET.upper(),
+    SECRET[:5] + "\x1b[31m" + SECRET[5:],
+])
+def test_a_secret_is_masked_in_the_forms_output_gives_it(form: str) -> None:
+    redactor = Redactor()
+    redactor.learn(SECRET)
+    masked = redactor.text(f"before {form} after")
+    assert SECRET.lower() not in masked.lower() and "Tr0ub" not in masked
+    assert masked.startswith("before ") and masked.endswith(" after")
+
+
+def test_a_decomposed_unicode_secret_is_masked() -> None:
+    redactor = Redactor()
+    redactor.learn("pässwörd-geheim")
+    assert "geheim" not in redactor.text(unicodedata.normalize("NFD", "x pässwörd-geheim y"))
+
+
+def test_every_line_of_a_multi_line_secret_is_masked_even_short_ones() -> None:
+    redactor = Redactor()
+    redactor.learn("first-line-of-the-key-material\nshort9ab\n")
+    assert "short9ab" not in redactor.text("tail: short9ab")
