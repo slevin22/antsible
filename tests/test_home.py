@@ -7,6 +7,7 @@
 import time
 
 from pathlib import Path
+from typing  import Any
 
 from ansible_log_viewer.events    import EventWriter
 from ansible_log_viewer.home      import home_view, needs_looking_at
@@ -76,3 +77,18 @@ def test_only_recent_runs_need_looking_at() -> None:
     assert not needs_looking_at({"outcome": "finished", "trouble": 1, "ended": now - 90_000}, now)
     assert not needs_looking_at({"outcome": "finished", "trouble": 0, "ended": now - 60}, now)
     assert needs_looking_at({"outcome": "interrupted", "trouble": None, "started": now - 60}, now)
+
+
+def test_home_has_each_projects_last_two_weeks() -> None:
+    now  = 2_000_000_000.0
+    runs = [{"id": "a", "project": "site", "project_name": "Site", "outcome": "finished",
+             "trouble": 0, "started": now - 3600},
+            {"id": "b", "project": "site", "project_name": "Site", "outcome": "failed",
+             "trouble": 1, "started": now - 7200},
+            {"id": "c", "project": "site", "project_name": "Site", "outcome": "finished",
+             "trouble": 0, "started": now - 20 * 86400},
+            {"id": "d", "project": None, "outcome": "finished", "started": now}]
+    store: Any = None
+    history = home_view(runs, store, 0, now)["history"]
+    assert history == [{"project": "site", "name": "Site",
+                        "runs": [[now - 3600, "ok"], [now - 7200, "failed"]]}]

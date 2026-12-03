@@ -37,6 +37,30 @@ export function freshness(iso, now = Date.now()) {
   return { text: `read ${ago(seconds)}`, stale: seconds > STALE_DAYS * DAY };
 }
 
+// A local day as YYYY-MM-DD.
+export function dayOf(seconds) {
+  const when = new Date(seconds * 1000);
+  return `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")}`;
+}
+
+// A project's runs over the last ``days`` local days, oldest first: each day with its runs
+// that went well, failed, and still run.
+export function historyDays(runs, now, days = 14) {
+  const found = [];
+  for (let back = days - 1; back >= 0; back -= 1) {
+    const midday = new Date(now * 1000);
+    midday.setHours(12, 0, 0, 0);
+    midday.setDate(midday.getDate() - back);
+    found.push({ day: dayOf(midday.getTime() / 1000), ok: 0, failed: 0, running: 0 });
+  }
+  const byDay = new Map(found.map((entry) => [entry.day, entry]));
+  for (const [started, went] of runs) {
+    const entry = byDay.get(dayOf(started));
+    if (entry) entry[went] += 1;
+  }
+  return found;
+}
+
 // The page's answer to "how is everything?", in one line, loudest first.
 export function homeHeadline(home) {
   const needs   = home.needs_you.length + (home.config_problems ? 1 : 0);

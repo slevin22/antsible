@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { ago, filterRuns, freshness, finishedOrder, homeHeadline, outcomeOf, progressText }
+import { ago, filterRuns, freshness, historyDays, finishedOrder, homeHeadline, outcomeOf, progressText }
   from "../../src/ansible_log_viewer/web/homeview.js";
 
 const HOME = { running: [], needs_you: [], finished: [], config_problems: 0 };
@@ -53,4 +53,12 @@ test("an inventory read over a week ago is stale", () => {
   assert.deepEqual(freshness("2026-12-10T09:00:00Z", now), { text: "read 3 h ago", stale: false });
   assert.deepEqual(freshness("2026-12-02T12:00:00Z", now), { text: "read 8 days ago", stale: true });
   assert.equal(freshness("", now), null);
+});
+
+test("history counts each local day's runs", () => {
+  const now = new Date(2026, 11, 3, 15, 0).getTime() / 1000;
+  const days = historyDays([[now - 3600, "ok"], [now - 3700, "failed"], [now - 86400, "ok"], [now - 30 * 86400, "ok"]], now);
+  assert.equal(days.length, 14);
+  assert.deepEqual(days.at(-1), { day: "2026-12-03", ok: 1, failed: 1, running: 0 });
+  assert.deepEqual(days.at(-2), { day: "2026-12-02", ok: 1, failed: 0, running: 0 });
 });

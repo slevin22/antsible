@@ -772,3 +772,14 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .step-mark.problem   { background: var(--failed); }
 .wf-mark             { fill: var(--muted); }
 .wf-mark.problem     { fill: var(--failed); }
+
+/* Home's last two weeks: a square per day for each project. */
+.home-history        { display: grid; gap: 8px; margin-top: 16px; }
+.history-row         { display: grid; gap: 4px; }
+.history-name        { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-strip       { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.history-day         { aspect-ratio: 1; min-width: 8px; border-radius: 3px; background: var(--line); }
+.history-day.ok      { background: var(--ok); }
+.history-day.failed  { background: var(--failed); }
+.history-day.running { background: var(--live); }
+a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

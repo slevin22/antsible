@@ -8,7 +8,7 @@
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, formatSeconds, linkTo, pageParts, setText } from "./dom.js";
-import { RUN_STATES, ago, filterRuns, outcomeOf }            from "./homeview.js";
+import { RUN_STATES, ago, dayOf, filterRuns, outcomeOf }     from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
@@ -25,9 +25,9 @@ import { plural }                                            from "./format.js";
 const REFRESH_MS = 5000;
 const MAX_SHOWN  = 500;
 
-const page = pageParts(["columns", "columns-menu", "search", "project", "states", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
+const page = pageParts(["day-chip", "columns", "columns-menu", "search", "project", "states", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
 
-const filters = { state: "all", project: "", text: "" };
+const filters = { state: "all", project: "", text: "", day: "" };
 let organization = "";
 let runs         = [];
 // Runs this page asked to cancel, so their buttons stay "Cancelling…" until they end.
@@ -173,6 +173,21 @@ function drawColumnsMenu() {
   }));
 }
 
+function drawDayChip() {
+  page["day-chip"].hidden = !filters.day;
+  if (!filters.day) return;
+  const label = new Date(`${filters.day}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  const clear = element("button", "chip", `Only ${label} ×`);
+  clear.type = "button";
+  clear.title = "Show every day again";
+  clear.addEventListener("click", () => {
+    filters.day = "";
+    history.replaceState(history.state, "", location.pathname + location.search);
+    draw();
+  });
+  page["day-chip"].replaceChildren(clear);
+}
+
 function drawStates() {
   page.states.replaceChildren(...RUN_STATES.map(([name, label]) => {
     const button = element("button", "", label);
@@ -241,7 +256,10 @@ async function clearHistory() {
 function draw() {
   drawStates();
   const now   = Date.now() / 1000;
-  const found = filterRuns(runs, filters.state, filters.project, filters.text);
+  // From Home's history: one local day only, until cleared.
+  const found = filterRuns(runs, filters.state, filters.project, filters.text)
+    .filter((run) => !filters.day || dayOf(run.started) === filters.day);
+  drawDayChip();
   setText(page.count, found.length === runs.length
     ? `${plural(runs.length, "run")}`
     : `${found.length} of ${runs.length} runs`);
@@ -341,6 +359,10 @@ async function start() {
   document.addEventListener("click", (event) => {
     if (!page["columns-menu"].contains(event.target) && event.target !== page.columns) showMenu(false);
   });
+  // Opened from Home's history: #project=…&day=YYYY-MM-DD.
+  const asked = new URLSearchParams(location.hash.slice(1));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(asked.get("day") ?? "")) filters.day = asked.get("day");
+  if (asked.get("project")) filters.project = asked.get("project");
   page.search.addEventListener("input", () => { filters.text = page.search.value; draw(); });
   page.project.addEventListener("change", () => { filters.project = page.project.value; draw(); });
   refresh();

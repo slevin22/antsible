@@ -7,7 +7,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, formatSeconds, setText, pageParts }        from "./dom.js";
-import { ago, finishedOrder, homeHeadline, outcomeOf, progressText } from "./homeview.js";
+import { ago, finishedOrder, historyDays, homeHeadline, outcomeOf, progressText } from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { fetchJson }                                         from "./session.js";
@@ -23,7 +23,7 @@ import { plural }                                            from "./format.js";
 const LIVE_MS  = 2000;
 const QUIET_MS = 10000;
 
-const page = pageParts(["organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
+const page = pageParts(["history-part", "history", "organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
 
 let organization = "";
 
@@ -95,6 +95,33 @@ function draw(home) {
   fill(page.needs, needs, "Nothing needs you.");
   fill(page.finished, finishedOrder(home.finished).map((run) => finishedRow(run, now)),
        "No finished runs yet.");
+  drawHistory(home.history ?? [], now);
+}
+
+// Each project's last 14 days: a square per day, colored by how its runs went, that opens that
+// day's runs on the Runs page.
+function drawHistory(history, now) {
+  page["history-part"].hidden = !history.length;
+  page.history.replaceChildren(...history.map((project) => {
+    const row = element("div", "history-row");
+    const strip = element("div", "history-strip");
+    strip.setAttribute("role", "list");
+    strip.append(...historyDays(project.runs, now).map((day) => {
+      const total = day.ok + day.failed + day.running;
+      const went = !total ? "none" : day.failed ? "failed" : day.running ? "running" : "ok";
+      const label = new Date(`${day.day}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+      const said = total ? [day.ok && `${day.ok} went well`, day.failed && `${day.failed} failed`, day.running && `${day.running} running`]
+        .filter(Boolean).join(", ") : "no runs";
+      const cell = element(total ? "a" : "span", `history-day ${went}`);
+      cell.setAttribute("role", "listitem");
+      cell.title = `${project.name}, ${label}: ${said}`;
+      cell.setAttribute("aria-label", cell.title);
+      if (total) cell.href = `runs.html${inOrganization("", organization)}#project=${encodeURIComponent(project.project)}&day=${day.day}`;
+      return cell;
+    }));
+    row.append(element("span", "small history-name", project.name), strip);
+    return row;
+  }));
 }
 
 

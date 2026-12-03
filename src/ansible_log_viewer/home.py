@@ -20,6 +20,8 @@ from ansible_log_viewer.runs  import INTERRUPTED, RunStore
 # =============================================================================
 
 RUNNING_LIMIT   = 12
+HISTORY_DAYS    = 14
+HISTORY_LIMIT   = 2000
 FINISHED_LIMIT  = 12
 NEEDS_YOU_LIMIT = 12
 NEEDS_YOU_HOURS = 24
@@ -71,11 +73,25 @@ def home_view(runs: list[dict[str, Any]], store: RunStore, config_problems: int,
             running.append({**described, **progress_of(run.model)})
 
     finished  = [run for run in runs if run["outcome"] != RUNNING]
+    # The last two weeks per project: when each run started and how it went, for the page to
+    # sort into the viewer's own days.
+    history: dict[str, dict[str, Any]] = {}
+    for item in runs:
+        if not item.get("project") or now - (item.get("started") or 0) > HISTORY_DAYS * 86400:
+            continue
+        name  = item.get("project_name") or item["project"]
+        entry = history.setdefault(item["project"],
+                                   {"project": item["project"], "name": name, "runs": []})
+        if len(entry["runs"]) < HISTORY_LIMIT:
+            went = "running" if item["outcome"] == RUNNING else \
+                "failed" if item["outcome"] != "finished" or item.get("trouble") else "ok"
+            entry["runs"].append([item["started"], went])
     needs_you = [run for run in finished if needs_looking_at(run, now)]
     return {
         "running"        : running,
         "needs_you"      : needs_you[:NEEDS_YOU_LIMIT],
         "finished"       : finished[:FINISHED_LIMIT],
         "config_problems": config_problems,
+        "history"        : sorted(history.values(), key=lambda item: item["name"].lower()),
         "now"            : now,
     }
