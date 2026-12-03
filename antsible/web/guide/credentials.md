@@ -33,8 +33,13 @@ hold, and what a run is given from them. **New…, Credential type** builds one;
 ```yaml
 name: Example cloud
 fields:
-  endpoint: { label: Endpoint, secret: false, required: true }
-  token:    { label: API token, required: true }
+  endpoint:
+    label: Endpoint
+    secret: false
+    required: true
+  token:
+    label: API token
+    required: true
 inject:
   files:
     config: |
@@ -56,8 +61,14 @@ On a credential's page, optional fields of its type are added with **Add a field
 
 Any field can be read from another credential instead: **Link…** beside a field opens a list of the
 organization's other credentials and their fields to choose from. Change the secret in one place and
-every credential linked to it follows. In the file: `links: { password: database-admin }` (the same
-field) or `links: { token: cloud.api_token }`.
+every credential linked to it follows. In the file, each field names another credential (the same
+field of it) or a credential and its field:
+
+```yaml
+links:
+  password: database-admin
+  token: cloud.api_token
+```
 
 ## 1Password
 

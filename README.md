@@ -97,9 +97,11 @@ antsible.d/
 ```yaml
 # orgs/web-team/org.yml
 name: Web team
-members: [ldap:@web]
+members:
+  - ldap:@web
 teams:
-  web-ops: [pam:sam]
+  web-ops:
+    - pam:sam
 grants:
   - to: team:web-ops
     can: run          # view, use, run, edit or admin; each includes the ones before it

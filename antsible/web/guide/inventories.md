@@ -8,12 +8,30 @@ An inventory says which hosts there are. Each is a folder `inventories/<name>/` 
 | Kind | `inventory.yml` | Hosts come from |
 |---|---|---|
 | Its own hosts | `name:` only | `hosts/`: hosts.yml, group_vars/, host_vars/, and dynamic source files |
-| From a project | `source: { project: website, path: inventory/prod.yml }` | a file in a project's repository |
+| From a project | `source:` with `project` and `path` | a file in a project's repository |
 | Filtered | `from: datacenter` and `limit: "web:&prod"` | the hosts of another inventory matching a host pattern |
-| Combined | `combine: [datacenter, cloud]` | several inventories as one, as Ansible merges them |
+| Combined | `combine:` and a list of inventories | several inventories as one, as Ansible merges them |
 
-`credentials: [cloud-token]` gives a dynamic source the credentials it needs (a cloud API token,
-say): they reach whatever reads the inventory, as they reach a run.
+```yaml
+# inventories/from-site/inventory.yml
+name: From the site
+source:
+  project: website
+  path: inventory/prod.yml
+```
+
+```yaml
+# inventories/everything/inventory.yml
+name: Everything
+combine:
+  - datacenter
+  - cloud
+credentials:
+  - cloud-token
+```
+
+`credentials:` gives a dynamic source the credentials it needs (a cloud API token, say): they
+reach whatever reads the inventory, as they reach a run.
 
 ## Hosts, groups and variables
 
@@ -55,7 +73,8 @@ any column. Variables that look like secrets, and vault-encrypted values, are ne
 In a template, choose *Inventories from the Inventory page* and tick one or more. In the file:
 
 ```yaml
-inventories: [prod-web]
+inventories:
+  - prod-web
 ```
 
 ## A host's page

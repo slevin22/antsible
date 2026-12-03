@@ -5,7 +5,8 @@ versions. It is `library.yml`:
 
 ```yaml
 collections:
-  community.general: { version: 9.5.0 }
+  community.general:
+    version: 9.5.0
 ```
 
 ## Adding a collection

@@ -28,13 +28,24 @@ it, and to see which templates run it.
 
 ## Collections
 
-`collections: [community.general]` ticks collections from the organization's [library](library.md);
-runs of this project get those, and only those.
+`collections:` lists collections from the organization's [library](library.md); runs of this
+project get those, and only those.
+
+```yaml
+collections:
+  - community.general
+```
 
 ## How long runs are kept
 
-`retention: { days: 30, keep: 100 }` keeps this project's runs for 30 days, and at most the newest
-100, instead of the instance's setting. See [Settings and retention](settings.md).
+This keeps the project's runs for 30 days, and at most the newest 100, instead of the instance's
+setting (0, or leaving one out, keeps them forever). See [Settings and retention](settings.md).
+
+```yaml
+retention:
+  days: 30
+  keep: 100
+```
 
 ## The repository's ansible.cfg
 
@@ -47,7 +58,8 @@ administrators may allow a setting for one project in its `project.yml`:
 
 ```yaml
 ansible_cfg:
-  allow: [defaults.log_path]
+  allow:
+    - defaults.log_path
 ```
 
 ## A repository laid out another way
@@ -65,9 +77,12 @@ inventory files are, and what its `ansible.cfg` says, then offers:
   repository:
     git: https://git.example.com/ops/site.git
     layout:
-      playbooks: [ansible]
-      roles: [ansible/roles]
-      collections: [ansible/collections]
+      playbooks:
+        - ansible
+      roles:
+        - ansible/roles
+      collections:
+        - ansible/collections
   ```
 
 - **Adapt: move it into Antsible's layout.** The moves (playbooks into `playbooks/`, with the

@@ -13,9 +13,28 @@ outcomes.
 | `sync: project` | syncs the workflow's project |
 | `switch: "{{ workflow.size }}"` with `cases:` | chooses a branch by value |
 
-`after:` says what a step waits for: `after: check` (succeeded), or
-`after: { check: failed }`, or several. With several, `join: all` (the default) waits for every
+`after:` says what a step waits for: `after: check` (when it succeeded), a list of steps, or
+steps each with the outcome wanted. With several, `join: all` (the default) waits for every
 one, `join: any` for the first. `when:` skips a step when its condition is false.
+
+```yaml
+steps:
+  check:
+    run: check-web
+  deploy:
+    run: deploy-web
+    after: check            # once check succeeded
+  rollback:
+    run: rollback-web
+    after:
+      deploy: failed        # succeeded, failed or finished
+  tell:
+    run: notify
+    after:                  # several: every one, or with join: any the first
+      - deploy
+      - rollback
+    join: any
+```
 
 A run step sets whatever a person could set launching its template: a `preset:` (its values
 and answers come first, the step's own go over them), each launch value the template lets
@@ -44,7 +63,9 @@ A step can wait for someone to approve the run before it goes on:
 
 ```yaml
 go-ahead:
-  approve: [team:release-leads, pam:sam]
+  approve:
+    - team:release-leads
+    - pam:sam
   message: Deploy to production now?
   wait: 120          # minutes; leave it out to wait for ever
   when_late: deny    # or wait
@@ -62,13 +83,18 @@ unless they are an administrator (logged as *approved own run*) or the organizat
 ```yaml
 tell:
   email:
-    to: [team:web-ops, ops@example.com]
+    to:
+      - team:web-ops
+      - ops@example.com
     subject: "Release {{ workflow.release }} is out"
     text: "The check said {{ steps.check.state }}."
   after: deploy
 hook:
-  webhook: { url: "https://hooks.example.com/release", credential: hook-token,
-             body: { release: "{{ workflow.release }}" } }
+  webhook:
+    url: https://hooks.example.com/release
+    credential: hook-token
+    body:
+      release: "{{ workflow.release }}"
   after: deploy
 ```
 

@@ -30,15 +30,39 @@ example file instead.
 | choice, multiple choice | one or more of a list of options |
 | whole number, decimal | a number, with optional limits |
 
-Options may be written out, or worked out at launch:
+Options may be written out as a list, or worked out at launch from a source named in
+`options:`:
 
-| Source | Gives |
-|---|---|
-| `{ inventory: hosts, of: web }` | hosts or groups of the template's inventory |
-| `{ git: tags, newest_first: true }` | the repository's branches or tags |
-| `{ file: versions.yml, key: releases }` | a list in a file of the project |
-| `{ url: "https://cmdb.example.com/sites", key: items, token: cmdb-token }` | a list from a web address: JSON, or one option per line |
-| `{ command: scripts/sites.sh, args: [eu] }` | what a script in the template's repository prints |
+| Source | Its settings | Gives |
+|---|---|---|
+| `inventory: hosts` (or `groups`) | `of` (a group), `matching` (a pattern such as `web*`) | hosts or groups of the template's inventory |
+| `git: tags` (or `branches`) | `repository`, `newest_first`, `limit` | the repository's branches or tags |
+| `file: versions.yml` | `repository`, `key` (such as `sites.names`) | a list in a file of the project |
+| `url: "https://cmdb.example.com/sites"` | `key`, `token` | a list from a web address: JSON, or one option per line |
+| `command: scripts/sites.sh` | `args` (a list), `key` | what a script in the template's repository prints |
+
+```yaml
+survey:
+  environment:
+    label: Which environment?
+    type: choice
+    options:
+      - staging
+      - production
+  web_host:
+    label: Which host?
+    type: choice
+    options:
+      inventory: hosts
+      of: web
+  site:
+    label: Site
+    type: choice
+    options:
+      command: scripts/sites.sh
+      args:
+        - eu
+```
 
 A question can depend on an earlier answer (`{{ answers.environment }}`); in a web address the
 answer is escaped, and it may fill in only the path and query, never the host, since a token
@@ -95,7 +119,9 @@ for up to 12 hours.
 ```yaml
 notify:
   when: failure      # or fixed (works again after failing), or always
-  to: [team:web-ops, ops@example.com]
+  to:
+    - team:web-ops
+    - ops@example.com
 ```
 
 When a run ends as the rule asks, Antsible emails its result, the hosts in trouble and a link to
@@ -109,7 +135,9 @@ A template or workflow can be launched by a push to a repository, or anything th
 signed request:
 
 ```yaml
-webhook: { provider: github, branch: main }
+webhook:
+  provider: github
+  branch: main
 ```
 
 (**Launch by webhook** on the Defaults step, or in a workflow's builder.) Once saved, its

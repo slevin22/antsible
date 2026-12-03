@@ -34,16 +34,19 @@ How long things are kept is set in `instance.yml` (or under **Configurations, In
 
 ```yaml
 retention:
-  runs: { days: 90, keep: 1000 }
-  activity: { days: 365 }
+  runs:
+    days: 90
+    keep: 1000
+  activity:
+    days: 365
 ```
 
 - Runs older than `days`, or beyond the newest `keep` of each project, are removed, with what
   they left behind. A project may set its own (see [Projects](projects.md)).
 - The activity log (the audit trail) is never kept for less than 30 days, so it cannot be
   quietly emptied.
-- Nothing set means forever. A sweep applies these once a day, and notes in each organization's
-  activity log what it removed.
+- Nothing set, or 0, means forever. A sweep applies these once a day, and notes in each
+  organization's activity log what it removed.
 
 ## Colors
 
