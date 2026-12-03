@@ -329,11 +329,18 @@ function addGrips(page, group, slots, saved, refresh, direction) {
       const move = (next) => {
         Object.assign(ghost.style, { left: `${next.clientX + 12}px`, top: `${next.clientY + 12}px` });
         const found = under(next);
-        if (found === null || found === target) return;
+        if (found === null) return;
         target?.classList.remove("panel-drop-target");
-        target = found;
-        target.classList.add("panel-drop-target");
-        applyOrder(slots, swapped(order, key, keyOf(target, slots.indexOf(target))));
+        if (found === target) {
+          // The previewed panel now sits where this one started: pointing there again puts
+          // everything back, so nothing moves unless the panel is dropped on another.
+          target = null;
+          applyOrder(slots, order);
+        } else {
+          target = found;
+          target.classList.add("panel-drop-target");
+          applyOrder(slots, swapped(order, key, keyOf(target, slots.indexOf(target))));
+        }
         refresh();
       };
       const up = () => {
