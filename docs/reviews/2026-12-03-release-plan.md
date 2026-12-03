@@ -122,9 +122,11 @@ each holds, how it is built and tested, and what needs deciding first.
   their hashes and licences), and the package's build installs them from there. That means a
   real Debian source package (`debian/` with `debhelper`) rather than a folder tree for
   `dpkg-deb`, and an `.spec` that installs from `vendor/`.
-- **A home for the code.** Publishing needs the source somewhere public that COPR and the
-  release page can read: a GitHub (or other forge) repository. This repository has no remote
-  yet; making one is yours to do, and pushing to it is your go-ahead.
+- **A home for the code.** Only the release page needs a repository, and it may be private
+  (its releases are then seen only by those with access). GHCR, COPR and the PPA take uploads
+  without one: COPR and the PPA build from an uploaded source package, and both publish that
+  source beside the binaries, which meets the AGPL. The code is at `slevin22/antsible`
+  (private).
 - **Order of work:** packaging files and local builds first (tested in clean containers),
   then the image, then each publishing account as you set it up.
 
@@ -145,11 +147,12 @@ each holds, how it is built and tested, and what needs deciding first.
 
 ## Publishing 0.9.0 (each step needs your go-ahead)
 
-Everything below is outward-facing. Nothing has been pushed or published; each step waits for
-you. `<owner>` is the GitHub account or organization you choose, `<lp-user>` your Launchpad name.
+Everything below is outward-facing; each step waits for a go-ahead. `<owner>` is the GitHub
+account or organization, `<lp-user>` the Launchpad name. COPR projects and PPAs are always
+public; a private GHCR image needs a token to pull.
 
-1. **A public home for the source.** Make a repository (`<owner>/antsible`), add it as `origin`,
-   push `main`, then tag and push the release:
+1. **The tag.** Done for 0.9.0 (`v0.9.0`, pushed to the private `slevin22/antsible` with
+   `main`):
 
    ```sh
    git tag -a v0.9.0 -m "Antsible 0.9.0, first release candidate"
