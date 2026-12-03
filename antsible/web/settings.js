@@ -4,7 +4,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText, linkTo } from "./dom.js";
+import { element, setText, linkTo, signInAgainLink } from "./dom.js";
 import { drawNavbar }       from "./navbar.js";
 import { emailTest }          from "./accounts.js";
 import { activeDirectory }  from "./presets.js";
@@ -236,6 +236,7 @@ async function save() {
   const result = await send("api/settings", readForm());
   if (!result.ok) {
     report("failed", result.body.problems ?? [result.body.error]);
+    if (result.body.sign_in_again) outcome.lastElementChild?.append(" ", signInAgainLink());
     return;
   }
   await load();

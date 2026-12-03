@@ -13,7 +13,7 @@ from typing          import Any
 from antsible.access        import WHOLE_ORGANIZATION, Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
-from antsible.routes.auth   import Reply, problem
+from antsible.routes.auth   import RECENT_SIGN_IN_SECONDS, Reply, problem
 from antsible.config.model  import LEVELS, Key, KeyType, Organization, builtin_types
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.redaction     import MIN_KNOWN_LENGTH
@@ -24,7 +24,6 @@ from antsible.vault.store   import SecretInfo, Vault
 # Constants
 # =============================================================================
 
-RECENT_SIGN_IN_SECONDS = 15 * 60
 MAX_VALUE_CHARACTERS   = 64 * 1024
 # A new secret is long enough that guessing it, a few tries a day before the guesser is paused,
 # is hopeless; and is not one of the passwords everyone tries first.

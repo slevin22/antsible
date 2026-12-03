@@ -130,7 +130,18 @@ export function howLink(address, title = "What to do, in the Guide") {
 export function sayProblem(node, body, fallback = "That did not work.") {
   node.hidden = false;
   const text = body?.error ?? fallback;
-  node.replaceChildren(text, ...(body?.help ? [" ", howLink(body.help)] : []));
+  node.replaceChildren(text, ...(body?.help ? [" ", howLink(body.help)] : []),
+                       ...(body?.sign_in_again ? [" ", signInAgainLink()] : []));
+}
+
+// Sign in again in a new tab, so what is being changed here stays; then try again here.
+export function signInAgainLink() {
+  const link  = element("a", "", "Sign in again");
+  link.href   = "login.html";
+  link.target = "_blank";
+  link.rel    = "noopener";
+  link.title  = "Opens in a new tab, so your changes here stay. Then try again here.";
+  return link;
 }
 
 // An empty state: what is missing, and a How? link to the Guide section on making one.

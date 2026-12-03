@@ -31,6 +31,7 @@ from antsible.change_summary    import describe
 from antsible.config.loader     import load_config
 from antsible.config.model      import Config, Organization
 from antsible.config.yaml_lines import MAX_FILE_BYTES
+from antsible.routes.keys       import RECENT_SIGN_IN_SECONDS
 from antsible.routes.orgs       import NOT_FOUND, OrgRoutes
 from antsible.probes            import PAUSED, REFUSED, ProbeGuard, matches_secret
 from antsible.reach             import refusals
@@ -51,6 +52,10 @@ FOLDER       = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/"
 ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/|"
                           r"environments/)")
 INSTANCE_FILE = "instance.yml"
+# The file that says who belongs to an organization and what they may do.
+GRANT_FILES   = frozenset({"org.yml", "org.yaml"})
+SIGN_IN_AGAIN_GRANTS = ("Sign in again to change who may do what; your sign-in is more than 15 "
+                        "minutes old.")
 # How each change reads in the config's history.
 HISTORY_VERBS = {"config.save": "Saved", "config.move": "Moved", "config.link": "Linked",
                  "config.unlink": "Unlinked", "config.group": "Group"}
@@ -490,7 +495,7 @@ class ConfigEdits:
                       "workflow": _workflow_steps(trial.organizations.get(slug), focus)
                                   if isinstance(focus, str) else None})
 
-    def save_many(self, person: Identity | None, _age: float | None,
+    def save_many(self, person: Identity | None, age: float | None,
                   body: dict[str, Any]) -> Reply:
         """Write and remove several files together, if none changed since they were opened and
         the result has no problems."""
@@ -498,6 +503,9 @@ class ConfigEdits:
         if isinstance(found, Reply):
             return found
         slug, changes, bases, folders = found
+        stale = self._signed_in_lately(person, age, list(changes))
+        if stale is not None:
+            return stale
         refused = self._probe(person, slug, changes)
         if refused is not None:
             return refused
@@ -573,13 +581,28 @@ class ConfigEdits:
                       "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), body["path"])})
 
-    def save(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+    def _signed_in_lately(self, person: Identity | None, age: float | None,
+                          paths: Any) -> Reply | None:
+        """Changing who may do what (an organization's ``org.yml``, its members and grants)
+        needs a sign-in in the last 15 minutes, as changing a secret does; a token never
+        counts as one. None when that is not needed or holds."""
+        if not any(Path(path).name in GRANT_FILES for path in paths):
+            return None
+        if self.orgs.requires_sign_in(person) and (age is None or age > RECENT_SIGN_IN_SECONDS):
+            return Reply({"error": SIGN_IN_AGAIN_GRANTS, "sign_in_again": True},
+                         HTTPStatus.FORBIDDEN)
+        return None
+
+    def save(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
         """Write a file's new text, if it causes no problems and the file is unchanged since the
         person opened it."""
         target = self._target(person, body)
         if isinstance(target, Reply):
             return target
         slug, path = target
+        stale = self._signed_in_lately(person, age, [path])
+        if stale is not None:
+            return stale
         refused = self._probe(person, slug, {path: body["text"]})
         if refused is not None:
             return refused

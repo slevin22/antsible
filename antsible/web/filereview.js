@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText }        from "./dom.js";
+import { element, sayProblem, setText } from "./dom.js";
 import { diffFold, opensDiff, summaryList } from "./changesummary.js";
 import { colourLines, lineDiff }   from "./editor.js";
 import { inOrganization }          from "./orgs.js";
@@ -135,7 +135,7 @@ export async function reviewFiles(container, organization, { wanted, removed = [
       return;
     }
     confirm.disabled = false;
-    status.textContent = saved.body.error ?? `The server said ${saved.status}.`;
+    sayProblem(status, saved.body, `The server said ${saved.status}.`);
     status.className = "small failed";
   });
 }

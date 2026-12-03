@@ -63,11 +63,11 @@ def edits(tmp_path: Path) -> ConfigEdits:
 
 
 def save(edits: ConfigEdits, person: Identity, path: str, text: str, base: str | None = None,
-         ) -> Any:
+         age: float | None = 60.0) -> Any:
     current = edits.root / path
     if base is None:
         base = fingerprint(current.read_text() if current.is_file() else None)
-    return edits.save(person, None, {"path": path, "text": text, "base": base})
+    return edits.save(person, age, {"path": path, "text": text, "base": base})
 
 
 # =============================================================================
@@ -130,6 +130,15 @@ def test_people_need_edit_on_what_the_file_belongs_to(edits: ConfigEdits) -> Non
     assert save(edits, VIEWER, PLACE, TEMPLATE).status == HTTPStatus.NOT_FOUND
     assert save(edits, EDITOR, "orgs/web/org.yml", ORG).status == HTTPStatus.NOT_FOUND
     assert save(edits, ROOT, "orgs/web/org.yml", ORG).status == HTTPStatus.OK
+
+
+def test_changing_who_may_do_what_needs_a_recent_sign_in(edits: ConfigEdits) -> None:
+    stale = save(edits, ROOT, "orgs/web/org.yml", ORG, age=3600.0)
+    assert stale.status == HTTPStatus.FORBIDDEN and stale.body["sign_in_again"]
+    # A script's token is never a recent sign-in.
+    assert save(edits, ROOT, "orgs/web/org.yml", ORG, age=None).status == HTTPStatus.FORBIDDEN
+    # Other files are not about access, so an older sign-in may still change them.
+    assert save(edits, ROOT, PLACE, TEMPLATE, age=3600.0).status == HTTPStatus.OK
 
 
 def test_moving_into_a_group_folder(edits: ConfigEdits) -> None:

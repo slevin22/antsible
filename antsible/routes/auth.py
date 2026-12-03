@@ -28,6 +28,14 @@ PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account", "local"
 REFUSED         = "Sign-in failed."
 NOT_SECURE      = "Signing in needs HTTPS. This page was opened over an unencrypted connection."
 PAUSED          = "Too many attempts. Try again in a few minutes."
+# Changing secrets, who may do what, or how people sign in needs a sign-in this recent.
+RECENT_SIGN_IN_SECONDS = 15 * 60
+SIGN_IN_AGAIN_SETTINGS = ("Sign in again to change how people sign in; your sign-in is more "
+                          "than 15 minutes old.")
+# Settings and accounts: who may sign in, and how.
+NEEDS_RECENT_SIGN_IN = frozenset({"/api/settings", "/api/accounts/save", "/api/accounts/delete",
+                                  "/api/accounts/temporary", "/api/accounts/email-reset",
+                                  "/api/accounts/sign-out"})
 
 
 # =============================================================================
@@ -118,6 +126,9 @@ class AuthRoutes:
             return None
         if not info.secure:
             return problem(NOT_SECURE, HTTPStatus.FORBIDDEN)
+        if path in NEEDS_RECENT_SIGN_IN and self._signed_in_long_ago(info, who):
+            return Reply({"error": SIGN_IN_AGAIN_SETTINGS, "sign_in_again": True},
+                         HTTPStatus.FORBIDDEN)
         try:
             return route(body, info, who)
         except SignInFailed:
@@ -152,6 +163,14 @@ class AuthRoutes:
     def _logout(self, _body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
         self._auth.sign_out(info.session_token)
         return Reply({}, cookies=[info.set_session("", 0)])
+
+    def _signed_in_long_ago(self, info: RequestInfo, who: Identity | None) -> bool:
+        """Whether a signed-in person's sign-in is too old for changing how people sign in.
+        With sign-in turned off there is no one to ask; a token is never a recent sign-in."""
+        if not self._auth.settings["access"]["require_sign_in"] or who is None:
+            return False
+        age = None if who.scope is not None else self._auth.signed_in_for(info.session_token)
+        return age is None or age > RECENT_SIGN_IN_SECONDS
 
     def _signed_in(self, token: str, info: RequestInfo) -> Reply:
         seconds = self._auth.settings["access"]["session_hours"] * 3600
