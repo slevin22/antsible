@@ -17,6 +17,24 @@ dev  = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [project.scripts]
 ansible-log-viewer = "ansible_log_viewer.cli:main"
+# Ansible's commands with Antsible's features, and short forms (no bare "ant": Apache Ant's).
+antsible           = "ansible_log_viewer.wrappers:main"
+antsible-playbook  = "ansible_log_viewer.wrappers:main"
+antsible-inventory = "ansible_log_viewer.wrappers:main"
+antsible-galaxy    = "ansible_log_viewer.wrappers:main"
+antsible-vault     = "ansible_log_viewer.wrappers:main"
+antsible-config    = "ansible_log_viewer.wrappers:main"
+antsible-doc       = "ansible_log_viewer.wrappers:main"
+antsible-pull      = "ansible_log_viewer.wrappers:main"
+antsible-console   = "ansible_log_viewer.wrappers:main"
+ant-playbook       = "ansible_log_viewer.wrappers:main"
+ant-inventory      = "ansible_log_viewer.wrappers:main"
+ant-galaxy         = "ansible_log_viewer.wrappers:main"
+ant-vault          = "ansible_log_viewer.wrappers:main"
+ant-config         = "ansible_log_viewer.wrappers:main"
+ant-doc            = "ansible_log_viewer.wrappers:main"
+ant-pull           = "ansible_log_viewer.wrappers:main"
+ant-console        = "ansible_log_viewer.wrappers:main"
 
 [tool.hatch.version]
 path = "src/ansible_log_viewer/__init__.py"

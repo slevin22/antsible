@@ -13,16 +13,14 @@ from ansible_log_viewer.config.model     import Template
 from ansible_log_viewer.handoff          import Handoff
 from ansible_log_viewer.running.ansible_cfg import ProjectConfig, read_project_config, write_config
 from ansible_log_viewer.running.launches import Launch
+from ansible_log_viewer.wrappers         import antsible_environment
 
 
 # =============================================================================
 # Constants
 # =============================================================================
 
-PACKAGE_ROOT     = Path(__file__).resolve().parents[2]
 PACKAGE_FOLDER   = Path(__file__).resolve().parents[1]
-PLUGIN_DIR       = Path(__file__).resolve().parents[1] / "callback_plugins"
-LOOKUP_DIR       = Path(__file__).resolve().parents[1] / "lookup_plugins"
 ARTIFACTS_FOLDER = "artifacts"
 
 
@@ -78,19 +76,15 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
     root   = roots.get(launch.template.repository)
     config = read_project_config(root, launch.project.cfg_allowed) if root else ProjectConfig()
     return {
+        # The same setup the antsible-* commands give Ansible (wrappers.py), so a run behaves
+        # the same whoever starts it; then what only Antsible's own runs have.
+        **antsible_environment("ansible-playbook", run_dir),
         "ANSIBLE_CONFIG"            : str(write_config(private, config)),
         "PATH"                      : os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME"                      : str(home),
         "LANG"                      : "C.UTF-8",
-        "PYTHONPATH"                : str(PACKAGE_ROOT),
-        "ANSIBLE_CALLBACK_PLUGINS"  : str(PLUGIN_DIR),
-        "ANSIBLE_CALLBACKS_ENABLED" : "log_viewer",
-        "ANSIBLE_LOOKUP_PLUGINS"    : str(LOOKUP_DIR),
         "ANTSIBLE_ARTIFACTS"        : str(private / ARTIFACTS_FOLDER),
         "ANTSIBLE_ARTIFACT_LIBRARY" : str(artifact_library or ""),
-        "ANSIBLE_LOG_VIEWER_DIR"    : str(run_dir),
-        "ANSIBLE_INJECT_INVOCATION" : "True",
-        "ANSIBLE_RETRY_FILES_ENABLED": "False",
         "ANSIBLE_NOCOLOR"           : "1",
         "ANSIBLE_LOCAL_TEMP"        : str(private / "tmp"),
         "ANSIBLE_ROLES_PATH"        : os.pathsep.join(paths),
