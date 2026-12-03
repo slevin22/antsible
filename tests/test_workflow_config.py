@@ -88,7 +88,11 @@ def test_a_workflow_loads_with_its_steps(tmp_path: Path) -> None:
     (("run: deploy-web", "run: missing"), "not a template here"),
     (("limit: web", "check: true"), "does not let “check”"),
     (("{{ workflow.release }}", "{{ workflow.nope }}"), "not a question"),
-    (("    sync: project\n", "    sync: project\n    run: deploy-web\n"), "either “run”"),
+    (("    sync: project\n", "    sync: project\n    run: deploy-web\n"), "one of “run”"),
+    (("    sync: project\n", "    switch: workflow.release\n"), "needs “cases”"),
+    (("    sync: project\n", "    switch: workflow.release ==\n    cases: [a]\n"),
+     "cannot be read"),
+    (("after: { web: failed, smoke: failed }", "after: { web: maybe }"), "not “maybe”"),
 ])
 def test_workflow_mistakes_are_reported(tmp_path: Path, change: tuple[str, str],
                                         message: str) -> None:

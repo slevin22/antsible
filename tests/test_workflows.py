@@ -110,6 +110,27 @@ steps:
     run: step
     vars: { fail: true }
 """,
+    "branches": """\
+name: Branches
+survey:
+  env: { type: choice, options: [staging, production], default: staging }
+steps:
+  route:
+    switch: workflow.env
+    cases: [staging, production]
+  stage:
+    run: step
+    after: { route: staging }
+  prod:
+    run: step
+    after: { route: production }
+  notify:
+    run: step
+    when: "{{ workflow.env == 'production' }}"
+  tail:
+    run: step
+    after: { notify: finished }
+""",
     "slow": """\
 name: Slow
 steps:
@@ -225,3 +246,13 @@ def test_who_may_do_what(routes: WorkflowRoutes) -> None:
     assert refused.status == HTTPStatus.NOT_FOUND
     missing = routes.launch(SAM, None, {"org": "web", "project": "site", "workflow": "release"})
     assert missing.status == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_a_switch_picks_a_branch_and_a_false_condition_skips(routes: WorkflowRoutes) -> None:
+    body = ended(routes, launch(routes, "branches"))
+    assert states(body) == {"route": "succeeded", "stage": "succeeded", "prod": "not needed",
+                            "notify": "skipped", "tail": "succeeded"}
+    assert body["steps"]["route"]["route"] == "staging"
+    assert body["state"] == "succeeded"
+    other = ended(routes, launch(routes, "branches", {"env": "production"}))
+    assert states(other)["prod"] == "succeeded" and states(other)["notify"] == "succeeded"

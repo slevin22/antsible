@@ -133,7 +133,9 @@ class Step:
 
     ``after`` maps earlier steps to the outcome each must reach (succeeded, failed or
     finished); ``join`` says whether all of them must, or any one. ``target`` is the template's
-    name as written (``project/name`` for another project).
+    name as written (``project/name`` for another project); for a switch it is the expression
+    whose value picks one of ``cases`` (or ``default``). ``when`` is a condition: when false,
+    the step is skipped.
     """
 
     name   : str
@@ -143,6 +145,8 @@ class Step:
     join   : str
     values : dict[str, Any]
     answers: dict[str, Any]
+    when   : str             = ""
+    cases  : tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

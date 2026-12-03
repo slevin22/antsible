@@ -14,6 +14,7 @@ import re
 
 from typing import Any
 
+from ansible_log_viewer.conditions        import expression_problem
 from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, TAG, VARIABLE
 from ansible_log_viewer.config.model      import Preset, Question, Step, Workflow
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
@@ -29,6 +30,8 @@ from ansible_log_viewer.config.yaml_lines import Path
 
 STEP_NAME   = r"[a-z0-9][a-z0-9_-]{0,40}"
 OUTCOMES    = ("succeeded", "failed", "finished")
+ACTIONS     = ("run", "sync", "switch")
+DEFAULT_CASE = "default"
 JOINS       = ("all", "any")
 MAX_STEPS   = 100
 STEP_VALUES = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
@@ -51,11 +54,11 @@ class After(Spec):
         if isinstance(value, list):
             return ListOf(name, allow_single=False).check(value, path)
         if isinstance(value, dict):
-            return MapOf(name, Choice(OUTCOMES)).check(value, path)
+            return MapOf(name, Text(r"[A-Za-z0-9_.:-]{1,60}", "an outcome")).check(value, path)
         return [Problem(path, f"This should be {self.describe()}.")]
 
     def describe(self) -> str:
-        return "a step, a list of steps, or steps with succeeded, failed or finished"
+        return "a step, a list of steps, or steps with an outcome such as succeeded or failed"
 
 
 # =============================================================================
@@ -74,11 +77,17 @@ def after_of(value: Any) -> dict[str, str]:
 
 
 def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
-    """A step either runs something or syncs the project."""
-    if ("run" in value) == ("sync" in value):
-        return [Problem(path, "Give a step either “run” (a template) or “sync: project”.")]
-    if "sync" in value and any(name in value for name in (*STEP_VALUES, "answers")):
-        return [Problem(path, "A sync step takes no launch values or answers.")]
+    """A step runs a template, syncs the project, or chooses a branch with ``switch``."""
+    actions = [name for name in ACTIONS if name in value]
+    if len(actions) != 1:
+        return [Problem(path, "Give a step one of “run” (a template), “sync: project” or "
+                              "“switch” (an expression with “cases”).")]
+    if actions != ["run"] and any(name in value for name in (*STEP_VALUES, "answers")):
+        return [Problem(path, "Only a step that runs a template takes launch values or answers.")]
+    if (actions == ["switch"]) != ("cases" in value):
+        return [Problem(path, "A switch needs “cases”, and only a switch has them.")]
+    if "default" in value.get("cases", []):
+        return [Problem((*path, "cases"), "“default” is always a case; leave it out.")]
     return []
 
 
@@ -160,6 +169,22 @@ def workflow_fits(value: dict[str, Any], path: Path) -> list[Problem]:
                 problems.append(Problem((*path, "steps", name),
                                         f"“workflow.{asked}” is not a question of this "
                                         f"workflow's survey."))
+    for name, step in steps.items():
+        for field_name in ("when", "switch"):
+            if field_name in step:
+                wrong = expression_problem(step[field_name])
+                if wrong:
+                    problems.append(Problem((*path, "steps", name, field_name), wrong))
+        for before, wanted in waits[name].items():
+            other = steps.get(before)
+            if other is None:
+                continue
+            allowed = ((*other["cases"], DEFAULT_CASE, "finished") if "switch" in other
+                       else OUTCOMES)
+            if wanted not in allowed:
+                problems.append(Problem((*path, "steps", name, "after", before),
+                                        f"“{before}” ends with one of {', '.join(allowed)}, "
+                                        f"not “{wanted}”."))
     if not problems:
         loop = _loop_in(waits)
         if loop:
@@ -180,6 +205,10 @@ STEP = Record(
         "run"      : Text(r"(?:[a-z0-9][a-z0-9-]{0,62}/)?[^/\n]{1,120}",
                           "a template in this project, or project/template"),
         "sync"     : Choice(("project",)),
+        "switch"   : Text(max_length=500),
+        "cases"    : ListOf(Text(r"[A-Za-z0-9_.:-]{1,60}", "a case: letters, digits, . : _ -"),
+                            allow_single=False),
+        "when"     : Text(max_length=500),
         "after"    : After(),
         "join"     : Choice(JOINS),
         "limit"    : Text(r"[^\n]*", "hosts or groups, separated by commas", 500),
@@ -222,12 +251,14 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
     """A checked workflow file's values as a Workflow."""
     steps = tuple(
         Step(name    = name,
-             action  = "sync" if "sync" in step else "run",
-             target  = step.get("run", ""),
+             action  = next(action for action in ACTIONS if action in step),
+             target  = step.get("run", step.get("switch", "")),
              after   = after_of(step.get("after")),
              join    = step.get("join", "all"),
              values  = {key: step[key] for key in STEP_VALUES if key in step},
-             answers = dict(step.get("answers", {})))
+             answers = dict(step.get("answers", {})),
+             when    = step.get("when", ""),
+             cases   = tuple(step.get("cases", ())))
         for name, step in value.get("steps", {}).items())
     survey, presets = survey_and_presets(value)
     group = tuple(part.strip() for part in value.get("group", "").split("/") if part.strip())

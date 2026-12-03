@@ -43,7 +43,8 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
         "presets"     : [{"slug": preset.slug, "label": preset.label, "answers": preset.answers,
                           "values": {}} for preset in workflow.presets.values()],
         "steps"       : [{"name": step.name, "action": step.action, "target": step.target,
-                          "after": step.after, "join": step.join} for step in workflow.steps],
+                          "after": step.after, "join": step.join, "when": step.when,
+                          "cases": list(step.cases)} for step in workflow.steps],
         "can_launch"  : can_launch,
     }
 

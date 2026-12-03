@@ -24,9 +24,11 @@ from dataclasses     import asdict, dataclass, field
 from pathlib         import Path
 from typing          import Any
 
-from ansible_log_viewer.config.model import Project, Step, Workflow
-from ansible_log_viewer.projects     import ProjectFiles
-from ansible_log_viewer.runner       import CANCELLED, FINISHED, LaunchRefused, Runner
+from ansible_log_viewer.conditions       import ConditionFailed, evaluate, is_true
+from ansible_log_viewer.config.model     import Project, Step, Workflow
+from ansible_log_viewer.config.workflows import DEFAULT_CASE
+from ansible_log_viewer.projects         import ProjectFiles
+from ansible_log_viewer.runner           import CANCELLED, FINISHED, LaunchRefused, Runner
 
 
 # =============================================================================
@@ -45,7 +47,8 @@ SUCCEEDED  = "succeeded"
 FAILED     = "failed"
 NOT_NEEDED = "not needed"
 STOPPED    = "cancelled"
-ENDED      = (SUCCEEDED, FAILED, NOT_NEEDED, STOPPED)
+SKIPPED    = "skipped"
+ENDED      = (SUCCEEDED, FAILED, NOT_NEEDED, STOPPED, SKIPPED)
 
 # Workflow run states.
 INTERRUPTED = "interrupted"
@@ -66,6 +69,7 @@ class StepState:
     message: str = ""
     started: str = ""
     ended  : str = ""
+    route  : str = ""
 
 
 @dataclass
@@ -100,20 +104,28 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def _met(wanted: str, state: str) -> bool | None:
-    """Whether a step's outcome meets what another waits for; ``None`` while it is undecided."""
+def _met(wanted: str, state: str, route: str) -> bool | None:
+    """Whether a step's outcome meets what another waits for; ``None`` while it is undecided.
+
+    A skipped step meets only ``finished``; a switch meets its route and ``finished``.
+    """
     if state not in ENDED:
         return None
     if state in (NOT_NEEDED, STOPPED):
         return False
+    if state == SKIPPED or route:
+        return wanted in ("finished", route)
     return wanted == "finished" or wanted == state
 
 
-def readiness(step: Step, states: dict[str, str]) -> bool | None:
+def readiness(step: Step, states: dict[str, str],
+              routes: dict[str, str] | None = None) -> bool | None:
     """True when a step may start, False when it never can, ``None`` while it must wait."""
     if not step.after:
         return True
-    found = [_met(wanted, states[name]) for name, wanted in step.after.items()]
+    routes = routes or {}
+    found  = [_met(wanted, states[name], routes.get(name, ""))
+              for name, wanted in step.after.items()]
     if step.join == "any":
         if any(item is True for item in found):
             return True
@@ -241,10 +253,11 @@ class WorkflowEngine:
                 return
             changed = self._update_running(record)
             states  = {name: step.state for name, step in steps.items()}
+            routes  = {name: step.route for name, step in steps.items()}
             for step in workflow.steps:
                 if steps[step.name].state != WAITING:
                     continue
-                ready = readiness(step, states)
+                ready = readiness(step, states, routes)
                 if ready is False:
                     steps[step.name] = StepState(NOT_NEEDED, ended=_now())
                     changed = True
@@ -252,6 +265,7 @@ class WorkflowEngine:
                     self._begin(record, project, step, answers)
                     changed = True
                 states = {name: item.state for name, item in steps.items()}
+                routes = {name: item.route for name, item in steps.items()}
             if changed:
                 self._save(record)
             if all(state in ENDED for state in states.values()):
@@ -264,6 +278,23 @@ class WorkflowEngine:
                answers: dict[str, Any]) -> None:
         state = record.steps[step.name]
         state.started = _now()
+        context = {"workflow": answers,
+                   "steps": {name: {"state": item.state, "route": item.route}
+                             for name, item in record.steps.items()}}
+        try:
+            if step.when and not is_true(step.when, context):
+                state.state, state.message = SKIPPED, "Its condition was false."
+                state.ended = _now()
+                return
+            if step.action == "switch":
+                value = evaluate(step.target, context)
+                shown = "" if value is None else str(value)
+                state.route = shown if shown in step.cases else DEFAULT_CASE
+                state.state, state.message, state.ended = SUCCEEDED, f"Chose {state.route}.", _now()
+                return
+        except ConditionFailed as unreadable:
+            state.state, state.message, state.ended = FAILED, str(unreadable), _now()
+            return
         if step.action == "sync":
             state.state = RUNNING
             self._save(record)
