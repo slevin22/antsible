@@ -353,7 +353,7 @@ own.
 | Request bodies limited in size; idle connections closed | Done |
 | Errors shown to people carry no stack, path or version | Done |
 | `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy` headers | Done |
-| API errors as `application/problem+json` | Milestone 2 |
+| API errors as `application/problem+json` | Done: every refusal, from one place (`problems.py`), with a fixed `code` and a Guide link where one helps; `error` repeats the detail for the pages |
 | Rate limits on launches, vault writes and survey option fetches | Milestone 2 |
 
 ---

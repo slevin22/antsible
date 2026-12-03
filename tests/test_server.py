@@ -163,3 +163,14 @@ def test_writing_from_elsewhere_is_refused(address: str) -> None:
     with pytest.raises(urllib.error.HTTPError) as error:
         urllib.request.urlopen(request, timeout=5)
     assert error.value.code == 403
+
+
+def test_a_refusal_is_sent_as_problem_details(address: str) -> None:
+    request = urllib.request.Request(f"{address}/api/runs", data=b"{}", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=5)
+    assert error.value.headers["Content-Type"] == "application/problem+json"
+    body = json.loads(error.value.read())
+    assert body["status"] == 403 and body["title"] == "Forbidden"
+    assert body["detail"] == body["error"] == "Cross-site request refused."
+    assert body["code"] == "not-allowed" and body["type"].endswith(":not-allowed")

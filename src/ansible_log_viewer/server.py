@@ -29,6 +29,7 @@ from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
 from ansible_log_viewer.people_routes import PeopleRoutes
 from ansible_log_viewer.preferences   import Preferences
+from ansible_log_viewer.problems      import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
 from ansible_log_viewer.run_history   import RunHistory
 from ansible_log_viewer.schedule_routes import ScheduleRoutes
 from ansible_log_viewer.scheduler     import Scheduler
@@ -499,11 +500,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._send_reply(Reply(value))
 
     def _send_reply(self, reply: Reply) -> None:
-        body    = json.dumps(reply.body, separators=(",", ":")).encode("ascii")
+        content = reply.body
+        kind    = "application/json"
+        if is_problem(content, reply.status):
+            content = as_problem(content, reply.status)
+            kind    = PROBLEM_TYPE
+        body    = json.dumps(content, separators=(",", ":")).encode("ascii")
         headers = [("Set-Cookie", cookie) for cookie in reply.cookies]
         if reply.location is not None:
             headers.append(("Location", reply.location))
-        self._send(reply.status, body, "application/json", headers)
+        self._send(reply.status, body, kind, headers)
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str,
               extra: list[tuple[str, str]] | None = None, nonce: str | None = None) -> None:
