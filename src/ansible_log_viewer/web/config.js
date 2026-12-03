@@ -1,0 +1,167 @@
+// The Config page: the config files a person may read in their organization, with their
+// problems, and the organization's recent activity for its administrators. Read-only.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { groupFiles, shortName, yamlParts }              from "./configview.js";
+import { element, setText }                               from "./dom.js";
+import { drawNavbar }                                     from "./navbar.js";
+import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { goToLogin }                                      from "./session.js";
+import { statusShape }                                    from "./shapes.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const page = Object.fromEntries(
+  ["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
+   "file-problems", "file"].map((id) => [id, document.getElementById(id)]));
+
+const NO_FILES = "No config files yet. Organizations are read from the antsible.d folder beside "
+               + "Antsible's settings, usually ~/.config/antsible/antsible.d.";
+
+let organization = "";
+let files        = [];
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+async function fetchJson(path) {
+  const response = await fetch(path);
+  if (response.status === 401) goToLogin();
+  if (!response.ok) throw new Error(`${response.status} for ${path}`);
+  return response.json();
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function when(isoTime) {
+  return new Date(isoTime).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
+}
+
+
+// =============================================================================
+// Drawing
+// =============================================================================
+
+function fileButton(file) {
+  const button = element("button", "file-row");
+  button.dataset.path = file.path;
+  const count  = file.problems.length;
+  const note   = count ? plural(count, "problem") : file.kind === "not used yet" ? file.kind : "";
+  button.append(statusShape(count ? "failed" : "ok"), element("span", "grow", shortName(file.path)),
+                element("span", "small muted", note));
+  button.addEventListener("click", () => { location.hash = encodeURIComponent(file.path); });
+  return button;
+}
+
+function drawFiles(loadedAt) {
+  const problems = files.reduce((sum, file) => sum + file.problems.length, 0);
+  const troubled = files.filter((file) => file.problems.length).length;
+  setText(page.status, files.length === 0 ? NO_FILES
+    : `Loaded ${when(loadedAt)} · ${problems ? `${plural(problems, "problem")} in ${plural(troubled, "file")}` : "no problems"}`);
+  page.files.replaceChildren(...groupFiles(files).map(({ name, files: members }) => {
+    const group = element("section", "file-group");
+    group.append(element("h2", "section-title", name), ...members.map(fileButton));
+    return group;
+  }));
+}
+
+function codeLine(number, text, problems) {
+  const row = element("div", problems.length ? "code-line problem" : "code-line");
+  const code = element("span", "code-text");
+  code.append(...yamlParts(text).map(({ text: part, kind }) => element("span", `yaml-${kind}`, part)));
+  row.append(element("span", "code-number", String(number)), code);
+  const lines = [row];
+  for (const problem of problems) {
+    const note = element("div", "code-problem");
+    note.append(statusShape("failed"), element("span", "", problem.message));
+    lines.push(note);
+  }
+  return lines;
+}
+
+function drawFile(file) {
+  for (const row of page.files.querySelectorAll(".file-row")) {
+    row.setAttribute("aria-current", String(row.dataset.path === file?.path));
+  }
+  if (!file) {
+    setText(page["file-name"], files.length ? "Choose a file" : "No file chosen");
+    setText(page["file-kind"], "");
+    setText(page["file-problems"], "");
+    page.file.replaceChildren();
+    return;
+  }
+  setText(page["file-name"], file.path);
+  setText(page["file-kind"], file.kind);
+  setText(page["file-problems"], file.problems.length ? plural(file.problems.length, "problem") : "No problems");
+  page["file-problems"].className = file.problems.length ? "small failed" : "small muted";
+
+  const byLine = new Map();
+  for (const problem of file.problems) {
+    if (!byLine.has(problem.line)) byLine.set(problem.line, []);
+    byLine.get(problem.line).push(problem);
+  }
+  const lines = file.text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  page.file.replaceChildren(...lines.flatMap((text, index) => codeLine(index + 1, text, byLine.get(index + 1) ?? [])));
+  if (file.cut) page.file.append(element("p", "small muted", "The file is longer than Antsible reads; the rest is not shown."));
+  page.file.querySelector(".problem")?.scrollIntoView({ block: "center" });
+}
+
+function drawActivity(entries) {
+  page.activity.replaceChildren(...entries.slice(0, 50).map((entry) => {
+    const row = element("div", "activity-row");
+    row.title = when(entry.time);
+    row.append(element("span", "small muted", when(entry.time)),
+               element("span", "", `${entry.who} · ${entry.action}${entry.thing ? ` · ${entry.thing}` : ""}`),
+               element("span", "small muted", entry.detail));
+    return row;
+  }));
+}
+
+
+// =============================================================================
+// Loading
+// =============================================================================
+
+async function showChosenFile() {
+  const path = decodeURIComponent(location.hash.slice(1));
+  if (!files.some((file) => file.path === path)) {
+    drawFile(null);
+    return;
+  }
+  drawFile(await fetchJson(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization)));
+}
+
+async function start() {
+  drawNavbar("config");
+  const { admin, organizations } = await readOrganizations();
+  organization = chosenOrganization(organizations);
+
+  const overview = await fetchJson(inOrganization("api/config", organization));
+  files = overview.files;
+  drawFiles(overview.loaded_at);
+  page.separation.hidden = !admin || organizations.length < 2;
+
+  const activity = await fetch(inOrganization("api/activity", organization));
+  page["activity-section"].hidden = !activity.ok;
+  if (activity.ok) drawActivity(await activity.json());
+
+  addEventListener("hashchange", () => showChosenFile().catch(() => drawFile(null)));
+  if (!location.hash && files.length) {
+    const first = files.find((file) => file.problems.length) ?? files[0];
+    history.replaceState(history.state, "", `#${encodeURIComponent(first.path)}`);
+  }
+  await showChosenFile();
+}
+
+start().catch((error) => setText(page.status, `The config could not be read: ${error.message}`));

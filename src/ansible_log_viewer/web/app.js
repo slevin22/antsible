@@ -13,6 +13,7 @@ import { STATUSES, antPlaces, countStatuses } from "./logic.js";
 import { countHits, describeLog, emptyText, readLog, renderLog } from "./logpane.js";
 import { notePlaces, onResize, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
 import { drawNavbar, linkRun }                from "./navbar.js";
+import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { applyFolding, rememberTasksFolded, tasksFoldedLast, toggleArea } from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
 import { goToLogin, readSession }             from "./session.js";
@@ -54,6 +55,9 @@ let glidingUntil = 0;
 
 // The finished run being replayed, and when the replay began; ``null`` when not replaying.
 let replay = null;
+
+// The organization whose runs are listed.
+let organization = "";
 
 
 // =============================================================================
@@ -290,7 +294,7 @@ async function refreshRun() {
 }
 
 async function refreshRunList() {
-  const runs = await fetchJson("api/runs");
+  const runs = await fetchJson(inOrganization("api/runs", organization));
   const key  = JSON.stringify(runs);
   if (key !== runListKey) {
     runListKey = key;
@@ -570,6 +574,7 @@ async function start() {
   applyFolding();
   state.prefersFolded = tasksFoldedLast();
   const { display } = await readSession();
+  organization      = chosenOrganization((await readOrganizations()).organizations);
   liveRefresh               = display.refresh_ms;
   state.tab                 = display.view;
   state.filters.showSkipped = display.show_skipped;

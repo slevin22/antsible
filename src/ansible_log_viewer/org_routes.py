@@ -137,14 +137,20 @@ class OrgRoutes:
     # -- organizations --------------------------------------------------------
 
     def organizations(self, person: Identity | None) -> Reply:
-        """The organizations a person may enter, and whether they look after the instance."""
+        """The organizations a person may enter, and whether they look after the instance.
+
+        Administrators also get organizations whose files have never loaded, so that they can
+        open them on the Config page and see what is wrong.
+        """
         config = self.watcher.config
-        return Reply({
-            "instance"     : config.instance.name,
-            "admin"        : self._is_admin(person),
-            "organizations": [{"slug": org.slug, "name": org.name}
-                              for org in self._organizations_for(person)],
-        })
+        admin  = self._is_admin(person)
+        listed = [{"slug": org.slug, "name": org.name, "broken": False}
+                  for org in self._organizations_for(person)]
+        if admin:
+            unloaded = {file.organization for file in config.files
+                        if file.organization and file.organization not in config.organizations}
+            listed  += [{"slug": slug, "name": slug, "broken": True} for slug in sorted(unloaded)]
+        return Reply({"instance": config.instance.name, "admin": admin, "organizations": listed})
 
     # -- config ---------------------------------------------------------------
 

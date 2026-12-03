@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Config</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="config-page">
+  <a class="skip-link" href="#file">Skip to the file</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="files-panel" class="panel" aria-label="Config files">
+      <h1>Config</h1>
+      <p id="status" class="small muted" role="status">Reading the config…</p>
+      <div id="files"></div>
+      <p id="separation" class="note" hidden>
+        Organizations are kept apart by Antsible, but not yet on this server's disk: runs of every
+        organization run as the same system user, so a playbook can read files that belong to
+        another organization. Secrets in the vault stay protected.
+      </p>
+      <section id="activity-section" hidden>
+        <h2 class="section-title">Recent activity</h2>
+        <div id="activity"></div>
+      </section>
+    </section>
+
+    <main id="file-panel" class="panel" aria-label="File">
+      <div class="file-head">
+        <h2 id="file-name">No file chosen</h2>
+        <span id="file-kind" class="small muted"></span>
+      </div>
+      <p id="file-problems" class="small" role="status"></p>
+      <div id="file" class="code" tabindex="0" role="region" aria-label="File contents"></div>
+    </main>
+  </div>
+  <script src="config.js" type="module"></script>
+</body>
+</html>

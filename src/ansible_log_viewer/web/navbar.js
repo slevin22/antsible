@@ -4,10 +4,12 @@
 // Imports
 // =============================================================================
 
-import { element }              from "./dom.js";
+import { element }                  from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
-import { readSession, signOut } from "./session.js";
-import { statusShape, svg }     from "./shapes.js";
+import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
+         switchOrganization }       from "./orgs.js";
+import { readSession, signOut }     from "./session.js";
+import { statusShape, svg }         from "./shapes.js";
 
 
 // =============================================================================
@@ -19,13 +21,14 @@ const ICONS = {
   log     : "M7 3h7l4 4v14H7zM10 12h5M10 16h5",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   guide   : "M6 4h12v16H6zM9 9h6M9 13h4",
+  config  : "M7 4h10v16H7zM10 8h4M10 12h4M10 16h2",
   colors  : "M9 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10M15 19a5 5 0 1 1 0-10 5 5 0 0 1 0 10",
   signOut : "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   hide    : "M14 6l-6 6 6 6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
 
-const PAGES = [["run", "Run", "./"], ["log", "Log", "log.html"],
+const PAGES = [["run", "Run", "./"], ["log", "Log", "log.html"], ["config", "Config", "config.html"],
                ["settings", "Settings", "settings.html"], ["guide", "Guide", "help.html"]];
 
 // Contrast and saturation, then the brightness each scheme was designed around.
@@ -149,9 +152,9 @@ function pageLink([id, text, address], current) {
   return link;
 }
 
-function colorButton(menu) {
-  const button = entry("button", "colors", "Colors");
-  const show   = (open) => {
+// A bar button that opens a menu beside the bar; Escape or a click elsewhere closes it.
+function opensMenu(button, menu) {
+  const show = (open) => {
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
@@ -162,6 +165,56 @@ function colorButton(menu) {
     if (!menu.contains(event.target) && !button.contains(event.target)) show(false);
   });
   return button;
+}
+
+function colorButton(menu) {
+  return opensMenu(entry("button", "colors", "Colors"), menu);
+}
+
+
+// =============================================================================
+// Organizations
+// =============================================================================
+
+function initials(name) {
+  const words = name.split(/[\s_-]+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
+}
+
+function organizationMenu(organizations, chosen) {
+  const menu = element("div", "org-menu");
+  menu.append(element("p", "label", "Organization"));
+  for (const { slug, name, broken } of organizations) {
+    const button = element("button", "org-choice");
+    const label  = element("span", "grow", name);
+    if (broken) label.append(element("span", "note-inline", "Has problems, not loaded"));
+    button.append(element("span", "org-badge", initials(name)), label);
+    button.setAttribute("aria-pressed", String(slug === chosen));
+    button.addEventListener("click", () => switchOrganization(slug));
+    menu.append(button);
+  }
+  return menu;
+}
+
+// The organization being worked in, at the top of the bar. Shown only once organizations are
+// configured; the page links carry it so that every page opens in the same one.
+async function organizationEntry(bar) {
+  const { organizations } = await readOrganizations();
+  const chosen = chosenOrganization(organizations);
+  for (const [id, , address] of PAGES) {
+    document.getElementById(`nav-${id}`).href = inOrganization(address, chosen);
+  }
+  if (!hasOrganizations(organizations)) return;
+
+  const current = organizations.find((organization) => organization.slug === chosen);
+  const button  = element("button", "org-entry");
+  button.title  = `Organization: ${current.name}`;
+  button.append(element("span", "org-badge", initials(current.name)),
+                element("span", "org-name", current.name));
+  const menu = organizationMenu(organizations, chosen);
+  menu.hidden = true;
+  document.body.append(menu);
+  bar.prepend(opensMenu(button, menu));
 }
 
 // The bar shrinks to a strip that brings it back.
@@ -200,11 +253,12 @@ export function drawNavbar(current) {
   document.body.append(menu);
   applyFolding();
   accountEntry(bar).catch(() => {});
+  organizationEntry(bar).catch(() => {});
 }
 
-// Keep the Run and Log links on the run being looked at.
+// Keep the Run and Log links on the run being looked at, in the same organization.
 export function linkRun(runId) {
   const hash = `#${encodeURIComponent(runId)}`;
-  document.getElementById("nav-run").href = `./${hash}`;
-  document.getElementById("nav-log").href = `log.html${hash}`;
+  document.getElementById("nav-run").href = `./${location.search}${hash}`;
+  document.getElementById("nav-log").href = `log.html${location.search}${hash}`;
 }
