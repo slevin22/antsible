@@ -21,9 +21,11 @@
       <p id="status" class="small muted" role="status">Reading the config…</p>
       <div id="files"></div>
       <p id="separation" class="note" hidden>
-        Organizations are kept apart by <span class="ant-part">Ant</span>sible, but not yet on this server's disk: runs of every
-        organization run as the same system user, so a playbook can read files that belong to
-        another organization. Secrets in the vault stay protected.
+        Runs are not yet kept apart on this server: every playbook runs as the
+        <span class="ant-part">Ant</span>sible service user, so it can read what that user can, including
+        other organizations' files and the vault's master key if it is kept in a key file. Keep the
+        master key in systemd's credentials (runs cannot read those), and let only people you trust
+        with the server write playbooks, until runs are separated.
       </p>
       <section id="activity-section" hidden>
         <h2 class="section-title">Recent activity</h2>

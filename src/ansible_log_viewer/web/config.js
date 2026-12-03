@@ -186,7 +186,7 @@ async function start() {
   const overview = await fetchJson(inOrganization("api/config", organization));
   files = overview.files;
   drawFiles(overview.loaded_at);
-  page.separation.hidden = !admin || organizations.length < 2;
+  page.separation.hidden = !admin;
 
   const activity = await fetch(inOrganization("api/activity", organization));
   page["activity-section"].hidden = !activity.ok;

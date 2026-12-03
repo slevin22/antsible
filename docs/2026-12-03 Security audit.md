@@ -65,5 +65,5 @@ the library, inventories, key types, local accounts, artifacts and retention wer
 - [x] Config: YAML limits, path traversal, links and editor permissions
 - [x] Web: headers, CSP (one documented exception), sessions, CSRF, Host, error messages
 - [x] Dependencies: none beyond ansible-core's own (cryptography, PyYAML); the editor bundle is pinned exactly and built without install scripts
-- [ ] The known gaps are stated in the product (README and Config page): with the documentation
+- [x] The known gaps are stated in the product: the Config page tells every administrator (and the README will, with the documentation)
 - [x] Findings written up, fixed or accepted with a reason
