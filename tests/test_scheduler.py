@@ -1,0 +1,165 @@
+"""The scheduler: due schedules run once, overlap is handled as each file says, and nothing
+fires for times before Antsible saw the schedule."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import datetime
+import time
+
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer.activity        import ActivityLog
+from ansible_log_viewer.config.watcher  import ConfigWatcher
+from ansible_log_viewer.launch_routes   import LaunchRoutes
+from ansible_log_viewer.org_routes      import OrgRoutes
+from ansible_log_viewer.projects        import ProjectFiles
+from ansible_log_viewer.runner          import Runner
+from ansible_log_viewer.scheduler       import Scheduler
+from ansible_log_viewer.survey_options  import SurveyOptions
+from ansible_log_viewer.vault.store     import Vault
+from ansible_log_viewer.workflow_routes import WorkflowRoutes
+
+from test_config     import write
+from test_org_routes import FakeAuth
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PLAYBOOK = """\
+- name: Step
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait if asked
+      ansible.builtin.command: "sleep {{ pause | default(0) }}"
+      changed_when: false
+"""
+
+INVENTORY = "localhost ansible_connection=local ansible_python_interpreter=/usr/local/bin/python3\n"
+TEMPLATE  = "name: Step\nplaybook: site.yml\ninventory: inventory.ini\nask: [vars]\n"
+
+SCHEDULES = {
+    "quick" : "name: Quick\nrun: step\nevery: 15 minutes\n",
+    "slow"  : "name: Slow\nrun: step\nevery: 15 minutes\nvars: { pause: 8 }\n",
+    "flow"  : "name: Flow\nworkflow: release\nevery: 15 minutes\n",
+    "paused": "name: Paused\nrun: step\nevery: 15 minutes\npaused: true\n",
+}
+
+# A quarter past noon is a quarter-hour boundary.
+NOON = datetime.datetime(2026, 12, 2, 12, 0, 30, tzinfo=datetime.timezone.utc).timestamp()
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = NOON
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def setup(tmp_path: Path) -> tuple[Scheduler, Clock]:
+    site = tmp_path / "site"
+    write(site, "site.yml", PLAYBOOK)
+    write(site, "inventory.ini", INVENTORY)
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {site} }}\n")
+    write(root, "orgs/web/projects/site/templates/step.yml", TEMPLATE)
+    write(root, "orgs/web/projects/site/workflows/release.yml",
+          "name: Release\nsteps:\n  one: { run: step }\n")
+    for name, text in SCHEDULES.items():
+        write(root, f"orgs/web/projects/site/schedules/{name}.yml", text)
+    watcher = ConfigWatcher(root)
+    assert watcher.config.problems == []
+    auth: Any = FakeAuth(require_sign_in=False)
+    orgs   = OrgRoutes(watcher, ActivityLog(tmp_path / "state"), auth)
+    files  = ProjectFiles(tmp_path / "state")
+    runner = Runner(tmp_path / "runs", tmp_path / "state", Vault(tmp_path / "state", None),
+                    files, lambda _: {})
+    launches = LaunchRoutes(orgs, runner, SurveyOptions(runner, files, tmp_path / "state"))
+    clock = Clock()
+    return Scheduler(launches, WorkflowRoutes(launches, tmp_path / "state"), tmp_path / "state",
+                     clock), clock
+
+
+def wait_for_runs(scheduler: Scheduler) -> None:
+    for _ in range(300):
+        state = scheduler.state_of("web")
+        runs  = [scheduler.launches.runner.record("web", record["last_run"])
+                 for record in state.values() if record.get("last_kind") == "template"]
+        if all(run is not None and run.state not in ("queued", "running") for run in runs):
+            return
+        time.sleep(0.1)
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_nothing_fires_before_its_time(setup: Any) -> None:
+    scheduler, clock = setup
+    assert scheduler.tick() == []
+    clock.now += 10 * 60
+    assert scheduler.tick() == []
+
+
+def test_due_schedules_fire_once_and_paused_ones_do_not(setup: Any) -> None:
+    scheduler, clock = setup
+    clock.now += 15 * 60
+    done = scheduler.tick()
+    assert sorted(item.split()[1] for item in done) == ["flow", "quick", "slow"]
+    assert scheduler.tick() == []
+    state = scheduler.state_of("web")
+    record = scheduler.launches.runner.record("web", state["site/quick"]["last_run"])
+    assert record is not None and record.who == "schedule:Quick"
+    assert record.extra == {"schedule": "site/quick"}
+    assert state["site/flow"]["last_kind"] == "workflow"
+
+
+def test_a_schedule_still_running_is_skipped_and_missed_times_fire_once(setup: Any) -> None:
+    scheduler, clock = setup
+    clock.now += 15 * 60
+    scheduler.tick()
+    clock.now += 15 * 60
+    second = scheduler.tick()
+    assert "skipped slow" in second
+    clock.now += 3 * 60 * 60
+    third = [item for item in scheduler.tick() if "quick" in item]
+    assert len(third) == 1
+    wait_for_runs(scheduler)
+
+
+def test_the_page_lists_schedules_and_pausing_writes_the_file(setup: Any) -> None:
+    from ansible_log_viewer.config_edits    import ConfigEdits
+    from ansible_log_viewer.schedule_routes import ScheduleRoutes
+
+    scheduler, clock = setup
+    routes = ScheduleRoutes(scheduler, ConfigEdits(scheduler.orgs))
+    listed = {item["slug"]: item for item in routes.schedules_of(None, "web").body}
+    assert listed["quick"]["words"] == "Every 15 minutes (UTC)"
+    assert len(listed["quick"]["next"]) == 5 and listed["paused"]["paused"]
+    reply = routes.set_paused(None, None, {"org": "web", "project": "site", "schedule": "quick",
+                                           "paused": True})
+    assert reply.status == 200, reply.body
+    text = (routes.edits.root / "orgs/web/projects/site/schedules/quick.yml").read_text()
+    assert text.endswith("paused: true\n")
+    clock.now += 15 * 60
+    assert not any("quick" in item for item in scheduler.tick())
+    routes.set_paused(None, None, {"org": "web", "project": "site", "schedule": "quick",
+                                   "paused": False})
+    quick = routes.edits.root / "orgs/web/projects/site/schedules/quick.yml"
+    assert "paused: false" in quick.read_text()
+    wait_for_runs(scheduler)

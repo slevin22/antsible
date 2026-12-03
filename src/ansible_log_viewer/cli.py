@@ -127,6 +127,8 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug))
     server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
                           runner)
+    if server.scheduler is not None:
+        server.scheduler.start()
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:
