@@ -407,6 +407,7 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-note-text        { font-size: 12px; fill: var(--text); }
 .wf-note.picked .wf-note-box { stroke: var(--text); stroke-width: 2; }
 .builder-graph .wf-node, .builder-graph .wf-note { cursor: grab; touch-action: none; }
+.wf-node.dragging, .wf-note.dragging { cursor: grabbing; opacity: 0.85; }
 .wf-node.running .wf-state   { fill: var(--live); }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }

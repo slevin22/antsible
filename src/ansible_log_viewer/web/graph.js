@@ -20,6 +20,7 @@ const GAP_Y   = 44;
 const PAD     = 12;
 const MAX_TEXT = 24;
 const SNAP     = 8;
+const MAX_PLACE = 20000;
 const NOTE_W   = 224;
 const NOTE_PAD = 10;
 const NOTE_LINE = 16;
@@ -248,17 +249,36 @@ function draggable(drawing, group, start, moved, clicked) {
     const scale = drawing.getScreenCTM()?.a || 1;
     const from  = { x: event.clientX, y: event.clientY };
     let shift   = { x: 0, y: 0 };
+    // While dragging, the box may go past the drawing's edge; it stays visible and on top, and
+    // the drawing grows to hold it once it is dropped.
+    drawing.style.overflow = "visible";
+    group.parentNode.append(group);
+    group.classList.add("dragging");
     const move  = (next) => {
       shift = { x: (next.clientX - from.x) / scale, y: (next.clientY - from.y) / scale };
       group.setAttribute("transform", `translate(${start.x + shift.x} ${start.y + shift.y})`);
     };
-    const up = () => {
+    const finish = (dropped) => {
       group.removeEventListener("pointermove", move);
       group.removeEventListener("pointerup", up);
+      group.removeEventListener("pointercancel", cancel);
+      drawing.style.overflow = "";
+      group.classList.remove("dragging");
+      if (!dropped) {
+        group.setAttribute("transform", `translate(${start.x} ${start.y})`);
+        return;
+      }
       if (Math.hypot(shift.x, shift.y) < 3) clicked();
-      else moved(Math.round((start.x + shift.x) / SNAP) * SNAP, Math.round((start.y + shift.y) / SNAP) * SNAP);
+      else moved(snap(start.x + shift.x), snap(start.y + shift.y));
     };
+    const up     = () => finish(true);
+    const cancel = () => finish(false);
     group.addEventListener("pointermove", move);
     group.addEventListener("pointerup", up);
+    group.addEventListener("pointercancel", cancel);
   });
+}
+
+function snap(value) {
+  return Math.max(-MAX_PLACE, Math.min(MAX_PLACE, Math.round(value / SNAP) * SNAP));
 }
