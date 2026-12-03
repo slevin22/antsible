@@ -782,6 +782,13 @@ Each ends with something usable.
 
 A **security audit** comes before the first version is called final (`docs/SECURITY.md`).
 
+**Later, for the look:** custom accent colours in every scheme, not only Professional. A person
+picks any colour; the scheme then derives its related colours from it by colour theory (tints and
+shades in OKLCH, a complementary or split-complementary partner for the second accent, status
+colours nudged away from the accent's hue so they stay distinct), and checks every pair against
+the contrast rules, nudging lightness until each passes. Stored in the person's preferences
+file, so it is editable both ways.
+
 Then, in roughly this order: survey options from URLs and commands, approvals, Inventory pages and variable provenance, global search,
 alerts, the Podman runner, remote runners, AWX import.
 
