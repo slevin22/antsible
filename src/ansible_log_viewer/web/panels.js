@@ -266,12 +266,66 @@ function addGrips(page, group, slots, saved, refresh, direction) {
     refresh();
   };
   const folded = new Set(saved.collapsed?.[groupKey(group)] ?? []);
+  // While a panel is folded, the others take its room: panels of a fixed size grow in
+  // proportion to their sizes; in a grid, a row whose panels are all folded gives its height
+  // to the others.
+  const spread = () => {
+    const panels = slots.filter((slot) => slot.matches(".panel"));
+    const any = panels.some((slot) => slot.classList.contains("panel-collapsed"));
+    if (direction === "grid") {
+      if (!("rows" in group.dataset)) group.dataset.rows = group.style.gridTemplateRows;
+      // One column: each panel is as tall as it needs, so a folded one simply shrinks.
+      const columns = getComputedStyle(group).gridTemplateColumns.split(" ").filter(Boolean).length;
+      if (!any || columns < 2) {
+        group.style.gridTemplateRows = group.dataset.rows;
+        return;
+      }
+      const rows = new Map();
+      for (const slot of panels) {
+        const top = Math.round(slot.offsetTop);
+        rows.set(top, [...(rows.get(top) ?? []), slot]);
+      }
+      group.style.gridTemplateRows = [...rows.keys()].sort((a, b) => a - b)
+        .map((top) => (rows.get(top).every((slot) => slot.classList.contains("panel-collapsed")) ? "auto" : "minmax(0, 1fr)"))
+        .join(" ");
+      return;
+    }
+    // Each open panel grows by its share: its size before, as its weight.
+    const axis = direction === "x" ? "width" : "height";
+    const open = panels.filter((slot) => !slot.classList.contains("panel-collapsed"));
+    for (const slot of open) {
+      if (any) {
+        if (!("flexWas" in slot.dataset)) slot.dataset.flexWas = slot.style.flex;
+        slot.dataset.weight ??= String(Math.max(1, Math.round(slot.getBoundingClientRect()[axis])));
+        slot.style.flex = `${slot.dataset.weight} 1 0px`;
+      } else if ("flexWas" in slot.dataset) {
+        slot.style.flex = slot.dataset.flexWas;
+        delete slot.dataset.flexWas;
+        delete slot.dataset.weight;
+      }
+    }
+  };
   const fold = (slot, key, on) => {
+    // Each open panel's size, measured before anything folds, is its share of freed room.
+    if (on && direction !== "grid") {
+      const axis = direction === "x" ? "width" : "height";
+      for (const other of slots) {
+        if (other === slot || !other.matches(".panel") || other.classList.contains("panel-collapsed")) continue;
+        if (!("weight" in other.dataset)) other.dataset.weight = String(Math.max(1, Math.round(other.getBoundingClientRect()[axis])));
+      }
+    }
     slot.classList.toggle("panel-collapsed", on);
-    slot.classList.toggle("fold-down", direction === "y");
+    slot.classList.toggle("fold-down", direction !== "x");
     slot.dataset.label = labelOf(slot, key);
-    if (on) slot.style.flex = "0 0 40px";
-    else slot.style.flex = saved.sizes?.[`${groupKey(group)}:${key}`] ? `0 0 ${saved.sizes[`${groupKey(group)}:${key}`]}px` : "";
+    if (on) {
+      delete slot.dataset.flexWas;
+      delete slot.dataset.weight;
+    }
+    if (direction !== "grid") {
+      if (on) slot.style.flex = "0 0 40px";
+      else slot.style.flex = saved.sizes?.[`${groupKey(group)}:${key}`] ? `0 0 ${saved.sizes[`${groupKey(group)}:${key}`]}px` : "";
+    }
+    spread();
     refresh();
   };
 
@@ -288,7 +342,7 @@ function addGrips(page, group, slots, saved, refresh, direction) {
     grip.title = "Drag onto another panel to swap them";
     tools.append(grip);
 
-    if (direction !== "grid") {
+    {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "panel-fold";

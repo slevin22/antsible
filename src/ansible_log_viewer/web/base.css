@@ -489,6 +489,8 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
                        background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 6px 8px repeat-y; }
 .panel-collapsed:not(.fold-down)::after { top: 56px; }
 .panel-collapsed.fold-down::after { writing-mode: horizontal-tb; inset: 18px 0 auto; }
+/* In a grid a folded panel keeps a strip's height; its row shrinks when all its panels fold. */
+.home-grid > .panel-collapsed { align-self: start; height: 48px; }
 @media (max-width: 56.19em) { .panel-tools { display: none; } }
 
 /* Asking before something that cannot be undone. */
