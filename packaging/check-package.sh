@@ -57,6 +57,9 @@ pass "installed $(basename "$PACKAGE")"
 id antsible >/dev/null 2>&1 || fail "no antsible user"
 pass "user: $(id antsible)"
 
+id -nG antsible | tr ' ' '\n' | grep -qx dialout || fail "antsible is not in dialout"
+pass "antsible is in dialout"
+
 [ "$(stat -c %U /etc/antsible)" = antsible ] || fail "/etc/antsible is not antsible's"
 pass "/etc/antsible belongs to antsible"
 

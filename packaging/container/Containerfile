@@ -59,8 +59,9 @@ RUN cd /usr/src/antsible \
  && cd / && rm -rf /usr/src/antsible \
  && rm -rf /usr/lib/systemd /usr/lib/sysusers.d
 
-# Fixed ids so volumes carry the same owner from one rebuild to the next.
-RUN useradd --uid 10001 --user-group --no-create-home --home-dir /var/lib/antsible \
+# Fixed ids so volumes carry the same owner from one rebuild to the next. dialout, as in the
+# packages, for serial devices passed in with --device.
+RUN useradd --uid 10001 --user-group --groups dialout --no-create-home --home-dir /var/lib/antsible \
         --shell /usr/sbin/nologin antsible \
  && install -d -o antsible -g antsible -m 0700 /var/lib/antsible /run/antsible \
  && install -d -o antsible -g antsible -m 0750 /etc/antsible

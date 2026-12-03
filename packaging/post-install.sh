@@ -1,7 +1,7 @@
 #!/bin/sh
 # The steps every package runs after installing or upgrading Antsible, before its service is
-# started: the antsible user, its configuration folder, room for rootless containers, the
-# vault's master key, and compiled Python for the bundled code.
+# started: the antsible user and its serial-device group, its configuration folder, room for
+# rootless containers, the vault's master key, and compiled Python for the bundled code.
 #
 #   /usr/lib/antsible/post-install
 #
@@ -21,6 +21,7 @@ STATE_DIR=/var/lib/antsible
 SYSUSERS=/usr/lib/sysusers.d/antsible.conf
 SUBID_COUNT=65536
 SUBID_FLOOR=100000
+SERIAL_GROUP=dialout
 
 
 # =============================================================================
@@ -38,6 +39,14 @@ make_user() {
         useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home \
                 --shell /usr/sbin/nologin --comment Antsible antsible
     fi
+}
+
+# Serial devices belong to dialout. sysusers adds the membership on a new install; this also
+# covers upgrades from a version without it, and systems without systemd-sysusers.
+join_serial_group() {
+    getent group "$SERIAL_GROUP" >/dev/null || groupadd --system "$SERIAL_GROUP"
+    id -nG antsible | tr ' ' '\n' | grep -qx "$SERIAL_GROUP" && return 0
+    usermod --append --groups "$SERIAL_GROUP" antsible
 }
 
 # The pages edit the configuration, so the service's user owns it. Only the top folder is
@@ -80,6 +89,7 @@ compile_python() {
 # =============================================================================
 
 make_user
+join_serial_group
 own_folders
 give_subids
 compile_python

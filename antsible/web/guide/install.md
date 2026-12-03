@@ -17,6 +17,7 @@ A package installs Antsible under `/usr/lib/antsible`, with its commands in `/us
 brings the ansible-core it is tested with. On install it:
 
 - makes the `antsible` user and gives it `/etc/antsible`;
+- adds it to `dialout`, the group that owns serial devices (`/dev/ttyS*`, `/dev/ttyUSB*`);
 - adds subordinate user and group IDs for it when Podman is installed, for rootless runs;
 - makes the vault's master key, sealed with `systemd-creds`;
 - enables and starts the `antsible` service, which runs as that user.
@@ -94,7 +95,8 @@ The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other fold
 environment that sees only its own files. Without it, runs are plain processes of Antsible's user
 and can read what that user can, the vault's master key included. See [Security](security.md).
 
-Rootless Podman is fine. The first run of an environment builds it. A server that itself runs in a
+Rootless Podman is fine. The first run of an environment builds it. Runs in containers see no
+host devices, so serial devices reach only runs outside them. A server that itself runs in a
 container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach the network.
 
 ## The master key
