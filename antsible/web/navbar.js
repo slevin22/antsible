@@ -295,6 +295,35 @@ function rememberOpen(label) {
   }
 }
 
+// A group's pages slide open or shut, quickly: down the side the tray grows from nothing and
+// the entries below move with it; across the top the menu fades in just under its entry. No
+// movement at all for people who ask for less.
+const SLIDE_MS = 140;
+
+function slide(inner, open) {
+  for (const running of inner.getAnimations?.() ?? []) running.cancel();
+  const still = typeof matchMedia === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches
+    || typeof inner.animate !== "function";
+  if (still) {
+    inner.hidden = !open;
+    return;
+  }
+  const across = navLayout() === "top" && matchMedia("(min-width: 56.2em)").matches;
+  inner.hidden = false;
+  const height = `${inner.scrollHeight}px`;
+  const shut   = across ? { opacity: 0, transform: "translateY(-4px)" }
+                        : { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 };
+  const shown  = across ? { opacity: 1, transform: "none" } : { height, opacity: 1 };
+  inner.style.overflow = "hidden";
+  const motion = inner.animate(open ? [shut, shown] : [shown, shut],
+                               { duration: open ? SLIDE_MS : SLIDE_MS - 30, easing: "ease-out" });
+  motion.onfinish = () => {
+    inner.style.overflow = "";
+    if (!open) inner.hidden = true;
+  };
+  motion.oncancel = () => { inner.style.overflow = ""; };
+}
+
 function groupOf(pages, current, label = "", icon = "") {
   const group = element("div", "bar-group");
   if (!label) {
@@ -313,33 +342,63 @@ function groupOf(pages, current, label = "", icon = "") {
   const toggle = entry("button", icon, label);
   toggle.classList.add("bar-toggle");
   toggle.setAttribute("aria-controls", inner.id);
-  const show = (open) => {
-    inner.hidden = !open;
+  const show = (open, animated = false) => {
+    if (animated) slide(inner, open);
+    else {
+      for (const running of inner.getAnimations?.() ?? []) running.cancel();
+      inner.hidden = !open;
+    }
     toggle.setAttribute("aria-expanded", String(open));
     toggle.title = `${open ? "Fold" : "Show"} ${label}: ${pages.map((page) => page[4] || page[1]).join(", ")}`;
   };
   const here = pages.some(([id]) => id === current);
-  namedGroups.push({ label, show, here, left: Boolean(openGroups()[label]) });
+  namedGroups.push({ label, show, here, left: Boolean(openGroups()[label]), open: () => !inner.hidden });
   toggle.addEventListener("click", (event) => {
     event.stopPropagation();
     const open = inner.hidden;
-    for (const other of namedGroups) if (other.show !== show) other.show(false);
-    show(open);
+    for (const other of namedGroups) if (other.show !== show && other.open()) other.show(false, true);
+    show(open, true);
     if (navLayout() !== "top") rememberOpen(open ? label : "");
   });
   // Across the top a group is a menu: a click elsewhere or Escape closes it.
-  closeOnOutside(group, () => { if (navLayout() === "top") show(false); });
+  closeOnOutside(group, () => { if (navLayout() === "top" && !inner.hidden) show(false, true); });
   group.append(toggle, inner);
   return group;
+}
+
+// What the bar's late parts looked like on the last page (the organization's badge, Admin,
+// Sign in or out), so the next page draws them at once and nothing moves when the server
+// answers. Only how the bar looks is kept, nothing that grants anything.
+const BAR_STORAGE = "antsible-bar";
+
+function lastBar() {
+  try {
+    return JSON.parse(localStorage.getItem(BAR_STORAGE) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function keepBar(change) {
+  try {
+    localStorage.setItem(BAR_STORAGE, JSON.stringify({ ...lastBar(), ...change }));
+  } catch {
+    // The next page fills these in when the server answers.
+  }
 }
 
 // The Admin group shows only to those it is for; the pages themselves check access again.
 async function adminEntries(group) {
   const [session, { organizations, admin }] = await Promise.all([readSession(), readOrganizations()]);
   const server = Boolean(session.admin || admin);
+  showAdmin(group, { server, config: server || organizations.some((organization) => organization.admin) });
+}
+
+function showAdmin(group, { server = false, config = false }) {
   group.querySelector("#nav-server").hidden = !server;
-  group.querySelector("#nav-config").hidden = !(server || organizations.some((organization) => organization.admin));
-  group.hidden = [...group.querySelectorAll(".bar-sub .bar-entry")].every((entry) => entry.hidden);
+  group.querySelector("#nav-config").hidden = !config;
+  group.hidden = !server && !config;
+  keepBar({ admin: { server, config } });
 }
 
 // A bar button that opens a menu beside the bar; Escape or a click elsewhere closes it.
@@ -388,7 +447,7 @@ function organizationMenu(organizations, chosen) {
 
 // The organization being worked in, at the top of the bar. Shown only once organizations are
 // configured; the page links carry it so that every page opens in the same one.
-async function organizationEntry(bar) {
+async function organizationEntry(button) {
   const { organizations } = await readOrganizations();
   const chosen = chosenOrganization(organizations);
   for (const [id, , address] of PAGES) {
@@ -399,16 +458,26 @@ async function organizationEntry(bar) {
     await syncAccent(current);
     document.querySelector(".color-menu")?.prepend(accentRow(current, schemeName));
   }
-  if (!hasOrganizations(organizations)) return;
-
-  const button  = element("button", "bar-entry org-entry");
-  button.title  = `Organization: ${current.name}`;
-  button.setAttribute("aria-label", button.title);
-  button.append(element("span", "org-badge", initials(current.name)));
+  if (!hasOrganizations(organizations)) {
+    button.hidden = true;
+    keepBar({ organization: null });
+    return;
+  }
+  showOrganization(button, current.name);
+  keepBar({ organization: current.name });
   const menu = organizationMenu(organizations, chosen);
   menu.hidden = true;
   document.body.append(menu);
-  bar.prepend(opensMenu(button, menu));
+  opensMenu(button, menu);
+}
+
+// The organization's badge: its initials alone, its name the tooltip.
+function showOrganization(button, name) {
+  button.hidden = !name;
+  if (!name) return;
+  button.title = `Organization: ${name}`;
+  button.setAttribute("aria-label", button.title);
+  button.replaceChildren(element("span", "org-badge", initials(name)));
 }
 
 // The bar shrinks to a strip that brings it back.
@@ -424,18 +493,27 @@ function hideButton(bar) {
   return button;
 }
 
-async function accountEntry(bar) {
-  const { user, required, methods, oidc } = await readSession();
-  if (user) {
+// Sign out (with who is signed in) or Sign in, or nothing when no one signs in.
+function accountPart(account) {
+  if (account?.user) {
     const button = entry("button", "signOut", "Sign out");
-    button.title = `Signed in as ${user}`;
+    button.title = `Signed in as ${account.user}`;
     button.addEventListener("click", signOut);
-    bar.insertBefore(button, bar.querySelector(".hide-bar"));
-  } else if (required || methods.length || oidc) {
+    return button;
+  }
+  if (account?.signIn) {
     const link = entry("a", "signIn", "Sign in");
     link.href  = "login.html";
-    bar.insertBefore(link, bar.querySelector(".hide-bar"));
+    return link;
   }
+  return element("span", "account-slot");
+}
+
+async function accountEntry(slot) {
+  const { user, required, methods, oidc } = await readSession();
+  const account = { user: user || "", signIn: !user && Boolean(required || methods.length || oidc) };
+  keepBar({ account });
+  slot.replaceWith(accountPart(account));
 }
 
 export function drawNavbar(current) {
@@ -445,22 +523,28 @@ export function drawNavbar(current) {
   const menu   = colorMenu();
   const spring = element("span", "spring");
   spring.setAttribute("aria-hidden", "true");
+  const last   = lastBar();
   const admin  = groupOf(ADMIN, current, "Admin", "admin");
-  admin.hidden = true;
+  showAdmin(admin, last.admin ?? {});
+  // Drawn at once as they were on the last page; the server's answer corrects them.
+  const organization = element("button", "bar-entry org-entry");
+  organization.type  = "button";
+  showOrganization(organization, last.organization ?? "");
+  const account = accountPart(last.account);
   const settings = groupOf([PROFILE], current, "Settings", "settings");
   settings.querySelector(".bar-sub").prepend(colorButton(menu));
   const groups = GROUPS.map((pages) => groupOf(pages, current));
   groups.splice(1, 0, groupOf(RESOURCES, current, "Resources", "resources"));
   groups.splice(3, 0, groupOf(OVERSIGHT, current, "Oversight", "oversight"));
-  bar.append(...groups, spring, admin, settings,
-             pageLink(GUIDE, current), hideButton(bar));
+  bar.append(organization, ...groups, spring, admin, settings,
+             pageLink(GUIDE, current), account, hideButton(bar));
   // One group open to start (none across the top): the one holding this page, or else the one
   // left open.
   showLayout(navLayout());
   readLayout();
   document.body.append(menu);
   applyFolding();
-  accountEntry(bar).catch(() => {});
-  organizationEntry(bar).catch(() => {});
+  accountEntry(account).catch(() => {});
+  organizationEntry(organization).catch(() => {});
   adminEntries(admin).catch(() => {});
 }
