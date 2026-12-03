@@ -201,6 +201,8 @@
 .sync-output        { max-height: 12rem; overflow: auto; white-space: pre-wrap; font: 0.75rem/1.5 var(--mono);
                       color: var(--failed); background: color-mix(in oklab, var(--failed) 8%, var(--panel)); }
 #playbooks-section  { display: grid; gap: 4px; }
+.repositories       { display: grid; gap: 12px; }
+.repository         { display: grid; gap: 6px; }
 @media (max-width: 56.19em) {
   .side-list        { width: auto; overflow: visible; }
   .projects-page .frame { overflow: auto; }

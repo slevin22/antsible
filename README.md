@@ -66,7 +66,9 @@ as before: everyone allowed to sign in sees every run.
 antsible.d/
   instance.yml                     name, default_organization (optional)
   orgs/<org>/org.yml               name, members, teams, grants
-  orgs/<org>/projects/<p>/project.yml   name, owner, repository (git and branch, or path)
+  orgs/<org>/projects/<p>/project.yml   name, owner, and repository (git and branch, or
+                                   path), or repositories: several such, by name
+  orgs/<org>/keys.yml              keys: kind and where each secret lives
 ```
 
 ```yaml

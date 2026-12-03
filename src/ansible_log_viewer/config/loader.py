@@ -19,7 +19,7 @@ from typing      import Any
 from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGANIZATION_FILE,
                                                   PROJECT_FILE, SLUG)
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  Key, Organization, Project,
+                                                  MAIN_REPOSITORY, Key, Organization, Project,
                                                   stand_in_organization)
 from ansible_log_viewer.config.references import check_references
 from ansible_log_viewer.config.schema     import Record
@@ -132,10 +132,16 @@ def _keys(relative: str, located: Located) -> dict[str, Key]:
             for name, spec in located.value.get("keys", {}).items()}
 
 
+def _repositories(value: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    if "repository" in value:
+        return {MAIN_REPOSITORY: dict(value["repository"])}
+    return {name: dict(repository) for name, repository in value["repositories"].items()}
+
+
 def _project(slug: str, relative: str, located: Located) -> Project:
     value = located.value
     return Project(slug=slug, name=value["name"], description=value.get("description", ""),
-                   owner=value.get("owner"), repository=dict(value["repository"]),
+                   owner=value.get("owner"), repositories=_repositories(value),
                    file=relative)
 
 

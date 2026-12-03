@@ -100,8 +100,35 @@ def test_folder_projects_are_read_in_place(tmp_path: Path) -> None:
     write(folder, "vars.yml", "a: 1\n")
     reply = routes(tmp_path, folder).project(SAM, "web-team", "local")
     assert [book["path"] for book in reply.body["playbooks"]] == ["site.yml", "playbooks/patch.yml"]
-    assert reply.body["status"]["state"] == IN_PLACE
+    assert reply.body["repositories"][0]["status"]["state"] == IN_PLACE
     assert not reply.body["can_sync"]
+
+
+def test_a_project_can_have_several_repositories(tmp_path: Path) -> None:
+    write(tmp_path / "app", "site.yml", PLAYBOOK)
+    write(tmp_path / "roles", "check.yml", "- hosts: all\n")
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web-team/org.yml",
+          "name: Web team\nmembers: [pam:sam]\ngrants:\n  - to: pam:sam\n    can: run\n"
+          "    on: projects\n")
+    write(root, "orgs/web-team/projects/both/project.yml",
+          f"name: Both\nrepositories:\n  app: {{ path: {tmp_path / 'app'} }}\n"
+          f"  roles: {{ path: {tmp_path / 'roles'} }}\n")
+    auth: Any = FakeAuth()
+    orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    reply = ProjectRoutes(orgs, ProjectFiles(tmp_path / "state")).project(SAM, "web-team", "both")
+    assert [repository["name"] for repository in reply.body["repositories"]] == ["app", "roles"]
+    assert [(book["repository"], book["path"]) for book in reply.body["playbooks"]] == [
+        ("app", "site.yml"), ("roles", "check.yml")]
+
+
+def test_repository_and_repositories_are_not_given_together(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web-team/org.yml", ORG)
+    write(root, "orgs/web-team/projects/odd/project.yml",
+          "name: Odd\nrepository: { path: /srv }\nrepositories: { a: { path: /srv } }\n")
+    problems = [problem.message for problem in ConfigWatcher(root).config.problems]
+    assert any("not both" in message or "either" in message for message in problems)
 
 
 # =============================================================================
@@ -143,12 +170,12 @@ def test_local_paths_and_odd_protocols_are_refused(tmp_path: Path) -> None:
 def test_a_failed_sync_is_recorded_with_gits_reason(tmp_path: Path) -> None:
     files   = ProjectFiles(tmp_path / "state")
     project = Project(slug="site", name="Site", description="", owner=None,
-                      repository={"git": "https://127.0.0.1:9/nothing.git"}, file="")
+                      repositories={"main": {"git": "https://127.0.0.1:9/nothing.git"}}, file="")
     assert files.sync("web-team", project)
     for _ in range(100):
-        if files.status("web-team", project).state != "syncing":
+        if files.status("web-team", project, "main").state != "syncing":
             break
         time.sleep(0.1)
-    status = files.status("web-team", project)
+    status = files.status("web-team", project, "main")
     assert status.state == "failed"
     assert status.message

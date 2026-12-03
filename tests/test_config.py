@@ -103,7 +103,7 @@ def test_a_clean_config_loads(config_root: Path) -> None:
     assert config.problems == []
     organization = config.organizations["web-team"]
     assert organization.name == "Web team"
-    assert organization.projects["website"].repository["branch"] == "main"
+    assert organization.projects["website"].repositories["main"]["branch"] == "main"
 
 
 def test_problems_point_at_their_line_with_a_suggestion(config_root: Path) -> None:

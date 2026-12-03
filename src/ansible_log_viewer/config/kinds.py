@@ -41,6 +41,17 @@ TARGET = (rf"all|{'|'.join(KIND_PLURALS)}"
 # Helpers
 # =============================================================================
 
+def one_way_to_name_repositories(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A project has ``repository`` (one) or ``repositories`` (several by name), not both."""
+    has_one, has_many = "repository" in value, "repositories" in value
+    if has_one == has_many:
+        return [Problem(path, "Give either “repository” (one) or “repositories” (several, "
+                              "by name).")]
+    if has_many and not value["repositories"]:
+        return [Problem((*path, "repositories"), "List at least one repository.")]
+    return []
+
+
 def one_repository(value: dict[str, Any], path: Path) -> list[Problem]:
     """A repository is either a Git address or a folder on the server, never both."""
     has_git, has_path = "git" in value, "path" in value
@@ -115,13 +126,18 @@ KEY = Record(
 
 KEYS_FILE = Record(fields={"keys": MapOf(KEY_NAME, KEY)})
 
+REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
+                       "a short name: lowercase letters, digits and dashes")
+
 PROJECT_FILE = Record(
     fields   = {
-        "name"       : NAME,
-        "description": DESCRIPTION,
-        "owner"      : OneOf((Text(TEAM), Text(PERSON)),
-                             "a team such as team:web-ops, or a person"),
-        "repository" : REPOSITORY,
+        "name"        : NAME,
+        "description" : DESCRIPTION,
+        "owner"       : OneOf((Text(TEAM), Text(PERSON)),
+                              "a team such as team:web-ops, or a person"),
+        "repository"  : REPOSITORY,
+        "repositories": MapOf(REPOSITORY_NAME, REPOSITORY),
     },
-    required = frozenset({"name", "repository"}),
+    required = frozenset({"name"}),
+    checks   = (one_way_to_name_repositories,),
 )

@@ -1,9 +1,10 @@
 """Projects' files: where each project's playbooks are, keeping Git checkouts up to date, and
 finding the playbooks in them.
 
-A project in a Git repository is fetched into a checkout of its own in its organization's state
-folder; one in a folder on the server is read where it is. Syncing runs in the background, one
-at a time per project, and its outcome is kept on disk so it survives a restart.
+A project has one or more repositories. Each in Git is fetched into a checkout of its own in
+its organization's state folder; each in a folder on the server is read where it is. Syncing a
+project fetches all of its Git repositories in the background, one project at a time, and each
+repository's outcome is kept on disk so it survives a restart.
 """
 
 # =============================================================================
@@ -63,10 +64,11 @@ class SyncStatus:
 
 @dataclass(frozen=True)
 class Playbook:
-    """A playbook found in a project, with the names of its plays."""
+    """A playbook found in one of a project's repositories, with the names of its plays."""
 
-    path : str
-    plays: tuple[str, ...]
+    repository: str
+    path      : str
+    plays     : tuple[str, ...]
 
 
 # =============================================================================
@@ -117,7 +119,7 @@ def _play_name(keys: dict[str, yaml.Node]) -> str:
 # =============================================================================
 
 class ProjectFiles:
-    """Every project's files, across organizations."""
+    """Every project's files, across organizations, one checkout per Git repository."""
 
     def __init__(self, state_dir: Path) -> None:
         self._root    = state_dir / ORGS_FOLDER
@@ -127,29 +129,39 @@ class ProjectFiles:
     def _folder(self, organization: str, project: Project) -> Path:
         return self._root / organization / PROJECTS_FOLDER / project.slug
 
-    def files_of(self, organization: str, project: Project) -> Path:
-        """Where a project's files are: its checkout, or its folder on the server."""
-        if "path" in project.repository:
-            return Path(project.repository["path"])
-        return self._folder(organization, project) / CHECKOUT_FOLDER
+    def files_of(self, organization: str, project: Project, repository: str) -> Path:
+        """Where one repository's files are: its checkout, or its folder on the server."""
+        source = project.repositories[repository]
+        if "path" in source:
+            return Path(source["path"])
+        return self._folder(organization, project) / CHECKOUT_FOLDER / repository
 
-    def status(self, organization: str, project: Project) -> SyncStatus:
-        """A project's last sync, or how it is read when it is not synced."""
-        if "path" in project.repository:
+    def roots(self, organization: str, project: Project) -> dict[str, Path]:
+        """Every repository of a project, by name, with where its files are."""
+        return {name: self.files_of(organization, project, name) for name in project.repositories}
+
+    def status(self, organization: str, project: Project, repository: str) -> SyncStatus:
+        """One repository's last sync, or how it is read when it is not synced."""
+        if "path" in project.repositories[repository]:
             return SyncStatus(IN_PLACE)
         if (organization, project.slug) in self._syncing:
             return SyncStatus(SYNCING)
+        path = self._folder(organization, project) / f"{repository}.{STATUS_NAME}"
         try:
-            saved = json.loads((self._folder(organization, project) / STATUS_NAME).read_text())
-            return SyncStatus(**saved)
+            return SyncStatus(**json.loads(path.read_text()))
         except (OSError, ValueError, TypeError):
             return SyncStatus(NEVER)
 
+    def has_git(self, project: Project) -> bool:
+        """Whether any of a project's repositories is fetched from Git."""
+        return any("git" in source for source in project.repositories.values())
+
     def sync(self, organization: str, project: Project) -> bool:
-        """Start fetching a Git project in the background. False when one is already going."""
+        """Start fetching every Git repository of a project, in the background, one after
+        another. False when a sync of this project is already going or it has none."""
         key = (organization, project.slug)
         with self._lock:
-            if key in self._syncing or "git" not in project.repository:
+            if key in self._syncing or not self.has_git(project):
                 return False
             self._syncing.add(key)
         thread = threading.Thread(target=self._sync, args=(organization, project), daemon=True,
@@ -160,36 +172,52 @@ class ProjectFiles:
     def _sync(self, organization: str, project: Project) -> None:
         folder = self._folder(organization, project)
         try:
-            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-            fetched = fetch(project.repository["git"], project.repository.get("branch"),
-                            folder / CHECKOUT_FOLDER)
-            status  = SyncStatus(SYNCED, _now(), fetched.commit, fetched.subject, fetched.output)
-        except (GitFailed, OSError) as error:
-            status = SyncStatus(FAILED, _now(), message=str(error))
+            for name, source in project.repositories.items():
+                if "git" in source:
+                    self._save(folder, name, self._fetch_one(folder, name, source))
         finally:
             with self._lock:
                 self._syncing.discard((organization, project.slug))
-        path = folder / STATUS_NAME
+
+    @staticmethod
+    def _fetch_one(folder: Path, name: str, source: dict[str, Any]) -> SyncStatus:
+        try:
+            (folder / CHECKOUT_FOLDER).mkdir(mode=0o700, parents=True, exist_ok=True)
+            fetched = fetch(source["git"], source.get("branch"), folder / CHECKOUT_FOLDER / name)
+        except (GitFailed, OSError) as error:
+            return SyncStatus(FAILED, _now(), message=str(error))
+        return SyncStatus(SYNCED, _now(), fetched.commit, fetched.subject, fetched.output)
+
+    @staticmethod
+    def _save(folder: Path, name: str, status: SyncStatus) -> None:
+        path      = folder / f"{name}.{STATUS_NAME}"
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(asdict(status)))
         os.replace(temporary, path)
 
     def playbooks(self, organization: str, project: Project) -> list[Playbook]:
-        """The playbooks at the top of a project and in its playbooks folder."""
-        root  = self.files_of(organization, project)
+        """The playbooks at the top of each repository and in its playbooks folder."""
         found : list[Playbook] = []
-        for folder in PLAYBOOK_FOLDERS:
-            place = root / folder
-            if not place.is_dir():
+        for name, root in self.roots(organization, project).items():
+            for folder in PLAYBOOK_FOLDERS:
+                place = root / folder
+                if place.is_dir():
+                    found += self._playbooks_in(name, root, place, MAX_PLAYBOOKS - len(found))
+        return found
+
+    @staticmethod
+    def _playbooks_in(repository: str, root: Path, place: Path, room: int) -> list[Playbook]:
+        found : list[Playbook] = []
+        for path in sorted(place.iterdir()):
+            if len(found) >= room:
+                break
+            if path.suffix not in YAML_SUFFIXES or not path.is_file():
                 continue
-            for path in sorted(place.iterdir()):
-                if path.suffix not in YAML_SUFFIXES or not path.is_file():
-                    continue
-                if path.stat().st_size > MAX_PLAYBOOK or len(found) >= MAX_PLAYBOOKS:
-                    continue
-                plays = plays_of(path.read_text(encoding="utf-8", errors="replace"))
-                if plays is not None:
-                    found.append(Playbook(path.relative_to(root).as_posix(), plays))
+            if path.stat().st_size > MAX_PLAYBOOK:
+                continue
+            plays = plays_of(path.read_text(encoding="utf-8", errors="replace"))
+            if plays is not None:
+                found.append(Playbook(repository, path.relative_to(root).as_posix(), plays))
         return found
 
 

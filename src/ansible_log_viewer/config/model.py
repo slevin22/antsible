@@ -28,6 +28,9 @@ KEY_KINDS = {
     "token"   : (("token",),       ()),
 }
 
+# The name of a project's repository when it has only one.
+MAIN_REPOSITORY = "main"
+
 # Members of the stand-in organization used when no organizations are configured.
 EVERYONE = "everyone"
 
@@ -60,13 +63,17 @@ class Grant:
 
 @dataclass(frozen=True)
 class Project:
-    """A repository and everything about it."""
+    """One or more repositories and everything about them.
+
+    ``repositories`` maps a name to a Git address (and branch) or a folder on the server. A
+    project written with a single ``repository`` has one, named ``main``.
+    """
 
     slug       : str
     name       : str
     description: str
     owner      : str | None
-    repository : dict[str, Any]
+    repositories: dict[str, dict[str, Any]]
     file       : str
 
 

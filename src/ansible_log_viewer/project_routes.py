@@ -23,11 +23,10 @@ from ansible_log_viewer.projects      import ProjectFiles, status_view
 # Helpers
 # =============================================================================
 
-def _repository_view(project: Project) -> dict[str, Any]:
-    repository = project.repository
-    if "path" in repository:
-        return {"kind": "path", "path": repository["path"]}
-    return {"kind": "git", "address": repository["git"], "branch": repository.get("branch")}
+def _source_view(source: dict[str, Any]) -> dict[str, Any]:
+    if "path" in source:
+        return {"kind": "path", "path": source["path"]}
+    return {"kind": "git", "address": source["git"], "branch": source.get("branch")}
 
 
 # =============================================================================
@@ -55,13 +54,15 @@ class ProjectRoutes:
     def _view(self, organization: Organization, person: Identity | None,
               project: Project) -> dict[str, Any]:
         return {
-            "slug"       : project.slug,
-            "name"       : project.name,
-            "description": project.description,
-            "owner"      : project.owner,
-            "repository" : _repository_view(project),
-            "status"     : status_view(self.files.status(organization.slug, project)),
-            "can_sync"   : ("git" in project.repository and self.orgs.allows(
+            "slug"        : project.slug,
+            "name"        : project.name,
+            "description" : project.description,
+            "owner"       : project.owner,
+            "repositories": [
+                {"name": name, **_source_view(source),
+                 "status": status_view(self.files.status(organization.slug, project, name))}
+                for name, source in project.repositories.items()],
+            "can_sync"    : (self.files.has_git(project) and self.orgs.allows(
                                 organization, person, "run", Thing("project", project.name))),
         }
 
@@ -82,12 +83,12 @@ class ProjectRoutes:
         organization, [project] = found
         playbooks = self.files.playbooks(organization.slug, project)
         return Reply({**self._view(organization, person, project),
-                      "playbooks": [{"path": book.path, "plays": list(book.plays)}
-                                    for book in playbooks]})
+                      "playbooks": [{"repository": book.repository, "path": book.path,
+                                     "plays": list(book.plays)} for book in playbooks]})
 
     def sync(self, person: Identity | None, _signed_in_for: float | None,
              body: dict[str, Any]) -> Reply:
-        """Start fetching a project's repository."""
+        """Start fetching a project's Git repositories."""
         slug, project_slug = body.get("org"), body.get("project")
         if not isinstance(slug, str) or not isinstance(project_slug, str):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
@@ -98,8 +99,9 @@ class ProjectRoutes:
                                           thing=f"project:{project_slug}")
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
-        if "git" not in project.repository:
-            return problem("This project is a folder on the server; there is nothing to sync.",
+        if not self.files.has_git(project):
+            return problem("This project's files are folders on the server; there is nothing "
+                           "to sync.",
                            HTTPStatus.CONFLICT)
         started = self.files.sync(organization.slug, project)
         if started:

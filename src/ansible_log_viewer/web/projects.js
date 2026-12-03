@@ -22,7 +22,7 @@ const SYNC_POLL_MS = 1500;
 
 const page = Object.fromEntries(
   ["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
-   "sync-output", "playbooks-section", "playbooks"].map((id) => [id, document.getElementById(id)]));
+   "playbooks-section", "playbooks"].map((id) => [id, document.getElementById(id)]));
 
 // How each sync state is marked and said.
 const STATES = {
@@ -52,10 +52,18 @@ function chosenSlug() {
   return decodeURIComponent(location.hash.slice(1));
 }
 
-function stateOf(project) {
-  const [status, words] = STATES[project.status.state] ?? [null, project.status.state];
-  const when = project.status.at ? ` ${ago(Date.now() / 1000 - Date.parse(project.status.at) / 1000)}` : "";
-  return { status, words: `${words}${when}` };
+// Which state speaks for a whole project: the most urgent of its repositories'.
+const URGENCY = ["failed", "syncing", "never", "synced", "in place"];
+
+function stateOf(status) {
+  const [shape, words] = STATES[status.state] ?? [null, status.state];
+  const when = status.at ? ` ${ago(Date.now() / 1000 - Date.parse(status.at) / 1000)}` : "";
+  return { status: shape, words: `${words}${when}` };
+}
+
+function projectState(project) {
+  const states = project.repositories.map((repository) => repository.status);
+  return stateOf(states.sort((a, b) => URGENCY.indexOf(a.state) - URGENCY.indexOf(b.state))[0]);
 }
 
 function fact(list, term, value) {
@@ -72,50 +80,61 @@ function projectRow(project) {
   const row  = element("a", "home-run file-row");
   row.href   = `#${encodeURIComponent(project.slug)}`;
   row.dataset.slug = project.slug;
-  const { status, words } = stateOf(project);
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", project.name), element("span", "small muted", words));
+  const { status, words } = projectState(project);
+  const count = project.repositories.length;
+  const text  = element("span", "home-run-text");
+  text.append(element("span", "home-run-name", project.name),
+              element("span", "small muted", count > 1 ? `${count} repositories · ${words}` : words));
   row.append(statusShape(status), text, element("span"));
   return row;
 }
 
-function playbookRow(book) {
+function playbookRow(book, named) {
   const row  = element("div", "home-run");
   const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name mono", book.path),
+  text.append(element("span", "home-run-name mono", named ? `${book.repository} / ${book.path}` : book.path),
               element("span", "small muted", book.plays.filter(Boolean).join(" · ") || "Unnamed play"));
   row.append(statusShape("ok"), text, element("span", "small muted",
              `${book.plays.length} play${book.plays.length === 1 ? "" : "s"}`));
   return row;
 }
 
+// One repository: where it comes from, how its files were last synced, and git's reason when a
+// sync failed.
+function repositoryNode(repository, named) {
+  const node  = element("section", "repository");
+  const facts = element("dl", "facts");
+  if (named) node.append(element("h3", "section-title", repository.name));
+  if (repository.kind === "git") {
+    fact(facts, "Repository", repository.address);
+    fact(facts, "Branch", repository.branch ?? "the default branch");
+  } else {
+    fact(facts, "Folder on the server", repository.path);
+  }
+  fact(facts, "Files", stateOf(repository.status).words);
+  if (repository.status.commit) {
+    fact(facts, "Commit", `${repository.status.commit.slice(0, 10)} · ${repository.status.subject}`);
+  }
+  node.append(facts);
+  if (repository.status.state === "failed") node.append(element("pre", "sync-output", repository.status.message));
+  return node;
+}
+
 function drawDetail(project) {
-  const repository = project.repository;
+  const named = project.repositories.length > 1;
   setText(page["project-name"], project.name);
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");
   setText(page["project-about"], project.description);
-  page["project-facts"].replaceChildren();
-  if (repository.kind === "git") {
-    fact(page["project-facts"], "Repository", repository.address);
-    fact(page["project-facts"], "Branch", repository.branch ?? "the default branch");
-  } else {
-    fact(page["project-facts"], "Folder on the server", repository.path);
-  }
-  const { words } = stateOf(project);
-  fact(page["project-facts"], "Files", words);
-  if (project.status.commit) {
-    fact(page["project-facts"], "Commit", `${project.status.commit.slice(0, 10)} · ${project.status.subject}`);
-  }
-  page.sync.hidden = !project.can_sync;
-  page.sync.disabled = project.status.state === "syncing";
-  page["sync-output"].hidden = project.status.state !== "failed";
-  setText(page["sync-output"], project.status.message);
+  page["project-facts"].replaceChildren(...project.repositories.map((repository) => repositoryNode(repository, named)));
+  page.sync.hidden   = !project.can_sync;
+  page.sync.disabled = project.repositories.some((repository) => repository.status.state === "syncing");
 
-  const books = project.playbooks ?? [];
+  const books   = project.playbooks ?? [];
+  const waiting = project.repositories.some((repository) => repository.kind === "git" && repository.status.state !== "synced");
   page["playbooks-section"].hidden = false;
-  page.playbooks.replaceChildren(...(books.length ? books.map(playbookRow)
-    : [element("p", "empty", repository.kind === "git" && project.status.state !== "synced"
-        ? "Playbooks appear once the project has synced." : "No playbooks found at the top or in playbooks/.")]));
+  page.playbooks.replaceChildren(...(books.length ? books.map((book) => playbookRow(book, named))
+    : [element("p", "empty", waiting ? "Playbooks appear once the project has synced."
+                                     : "No playbooks found at the top or in playbooks/.")]));
 }
 
 async function showChosen() {
@@ -129,7 +148,9 @@ async function showChosen() {
   }
   const project = await fetchJson(inOrganization(`api/project?slug=${encodeURIComponent(slug)}`, organization));
   drawDetail(project);
-  if (project.status.state === "syncing") setTimeout(refresh, SYNC_POLL_MS);
+  if (project.repositories.some((repository) => repository.status.state === "syncing")) {
+    setTimeout(refresh, SYNC_POLL_MS);
+  }
 }
 
 
