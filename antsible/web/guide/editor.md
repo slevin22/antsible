@@ -30,6 +30,12 @@ search.
 **Wrap lines** wraps long lines. **Vim keys** turns on Vim's keys, with its mode line; `:w`
 saves as Ctrl+S does. Both are remembered in your browser.
 
+**Start from the example** puts Antsible's example of that kind of file in place of the text (it
+asks first if you changed the text); every setting appears in it, set or commented out with a
+word on what it does. Undo (Ctrl+Z) brings your text back. A new file started from an example has
+its file name above the text, following the example's `name:` until you type one; see
+[Config files](config-files.md#every-setting).
+
 ## Elsewhere
 
 - Delete or Backspace removes the chosen connection in the workflow builder.

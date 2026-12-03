@@ -17,8 +17,8 @@ A template runs one playbook on one or more inventories, with credentials, defau
    launch; each answer becomes a variable.
 5. **Presets:** named sets of answers and launch values, chosen with one click.
 
-*Review and save* shows the template's file before saving it; *Start from an example* opens an
-example file instead.
+*Review and save* shows the template's file before saving it; *Start from an example* opens the
+code editor at once with a complete example template, with whatever the form holds filled in.
 
 ## Surveys
 

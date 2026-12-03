@@ -5,62 +5,46 @@ be edited in the pages or by hand; a file with a problem never replaces the last
 Configurations shows each problem on its line.
 
 ```
-antsible.d/
-  instance.yml                 name, default organization, retention
-  preferences/<method>/<name>.yml   each person's panels and accents
-  orgs/<org>/
-    org.yml                    people, teams, grants, accent
-    credentials.yml            credentials
-    credentials.d/<name>.yml   credentials, one per file
-    credential-types/<type>.yml  credential types
-    library.yml                collections
-    shared/                    pieces shared within the organization
-    inventories/<name>/inventory.yml, hosts/
-    projects/<project>/
-      project.yml
-      templates/<group>/<template>.yml  (or <template>.d/)
-      workflows/<group>/<workflow>.yml  (or <workflow>.d/)
-      schedules/<schedule>.yml
+/etc/antsible/                 the server's configuration folder (--config-dir)
+  settings.json                the server's own settings, from Server settings
+  examples/                    an example of every file below; never read
+  antsible.d/
+    instance.yml               name, default organization, retention
+    preferences/<method>/<name>.yml   each person's panels and accents
+    orgs/<org>/
+      org.yml                  people, teams, grants, accent
+      credentials.yml          credentials
+      credentials.d/<name>.yml credentials, one per file
+      credential-types/<type>.yml  credential types
+      library.yml              collections
+      environments/<name>.yml  execution environments
+      schedules/<name>.yml     inventory reads
+      shared/                  pieces shared within the organization
+      inventories/<name>/inventory.yml, hosts/
+      projects/<project>/
+        project.yml
+        templates/<group>/<template>.yml  (or <template>.d/)
+        workflows/<group>/<workflow>.yml  (or <workflow>.d/)
+        schedules/<group>/<schedule>.yml
 ```
 
-## Template
+## Every setting
 
-| Setting | Meaning |
-|---|---|
-| `name`, `description` | What it is called and does |
-| `playbook` | The playbook's path in the repository |
-| `repository` | Which repository, when the project has several |
-| `inventories` / `inventory` | Named inventories, or an inventory's path |
-| `limit`, `tags`, `skip_tags`, `check`, `diff`, `verbosity`, `forks`, `become` | Defaults for each run |
-| `credentials` | Credentials it uses |
-| `vars` | Extra variables |
-| `ask` | What may be changed at launch: limit, tags, skip_tags, check, diff, verbosity, vars |
-| `allow_vars` | Variables that may be set at launch, including `ansible_` ones |
-| `survey` | Questions, by variable name |
-| `presets` | Named answers and launch values |
+[Config file reference](config-reference.md) lists every kind of file, and every setting each one
+takes, with its values and default; it also covers the server's own `settings.json`.
 
-## Workflow
+Antsible comes with a complete example of each kind of file, laid out as `antsible.d/` is, with
+one organization called `example`. Every setting appears in them, set or commented out with a
+word on what it does. When the server first starts they are copied to `examples/` beside
+`antsible.d/` (`/etc/antsible/examples/` on a server installed from a package), where nothing
+reads them, so they can be read or copied from; a later start leaves that folder as it is.
 
-`name`, `description`, `steps` (each with `run`, `sync` or `switch` and `cases`, then `after`,
-`join`, `when`, and for `run` steps the launch values and `answers`), `survey`, `presets`,
-`layout` and `notes`.
-
-## Schedule
-
-`name`, `description`, `run` or `workflow`, `every` or `cron`, `timezone`, `if_running`,
-launch values, `answers` and `paused`.
-
-## Project
-
-`name`, `description`, `owner`, `repository` or `repositories` (each `git` and `branch`, or
-`path`), `collections` and `retention`.
-
-## Credential, credential type, inventory, library, organization, instance
-
-See [Credentials and credential types](credentials.md), [Inventories](inventories.md),
-[The library](library.md), [Organizations and people](organizations.md) and
-[Settings and retention](settings.md). Each has an example: make one new in the pages and choose
-**Start from an example**.
+In the pages, **Start from an example** on any new template, workflow, project, schedule,
+inventory, credential, credential type, environment or organization opens the code editor with
+the example in it, and with what the form already holds filled in. The file name above the text
+follows the example's `name:` as you change it, until you type a file name yourself. Every editor
+of a file that has an example also offers **Start from the example**, which puts the example in
+place of the text; Undo brings the text back.
 
 ## How files are read
 
