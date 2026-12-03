@@ -75,6 +75,7 @@
                       border-top: 1px solid var(--line); border-radius: calc(4px * var(--smooth));
                       text-align: left; overflow-wrap: anywhere; }
 .file-row:hover     { background: var(--panel); }
+a.file-row          { color: var(--text); text-decoration: none; }
 .file-row[aria-current="true"] { background: var(--panel); box-shadow: inset 3px 0 0 var(--text); }
 .note               { padding: 8px 12px; border-left: 3px solid var(--edge);
                       border-radius: calc(4px * var(--smooth)); background: var(--panel);

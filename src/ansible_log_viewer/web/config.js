@@ -57,13 +57,13 @@ function when(isoTime) {
 // =============================================================================
 
 function fileButton(file) {
-  const button = element("button", "file-row");
+  const button = element("a", "file-row");
+  button.href  = `#${encodeURIComponent(file.path)}`;
   button.dataset.path = file.path;
   const count  = file.problems.length;
   const note   = count ? plural(count, "problem") : file.kind === "not used yet" ? file.kind : "";
   button.append(statusShape(count ? "failed" : "ok"), element("span", "grow", shortName(file.path)),
                 element("span", "small muted", note));
-  button.addEventListener("click", () => { location.hash = encodeURIComponent(file.path); });
   return button;
 }
 
@@ -128,13 +128,28 @@ function drawFile(file) {
   page.file.querySelector(".problem")?.scrollIntoView({ block: "center" });
 }
 
+// Where an activity entry's thing has a page: a file here, a run, or a template or workflow.
+function thingAddress(thing) {
+  const [kind, ...rest] = thing.split(":");
+  const name = rest.join(":");
+  const place = inOrganization("", organization);
+  if (kind === "file" && files.some((file) => file.path === name)) return `#${encodeURIComponent(name)}`;
+  if (kind === "run") return `run.html${place}#${encodeURIComponent(name)}`;
+  return null;
+}
+
 function drawActivity(entries) {
   page.activity.replaceChildren(...entries.slice(0, 50).map((entry) => {
     const row = element("div", "activity-row");
     row.title = when(entry.time);
-    row.append(element("span", "small muted", when(entry.time)),
-               element("span", "", `${entry.who} · ${entry.action}${entry.thing ? ` · ${entry.thing}` : ""}`),
-               element("span", "small muted", entry.detail));
+    const what = element("span", "", `${entry.who} · ${entry.action}`);
+    if (entry.thing) {
+      const address = thingAddress(entry.thing);
+      const thing = element(address ? "a" : "span", "", entry.thing);
+      if (address) thing.href = address;
+      what.append(" · ", thing);
+    }
+    row.append(element("span", "small muted", when(entry.time)), what, element("span", "small muted", entry.detail));
     return row;
   }));
 }
