@@ -21,6 +21,8 @@ from typing          import Any
 
 import pytest
 
+from conftest import org_routes
+
 from ansible_log_viewer.auth           import ldap_login, oidc, pam
 from ansible_log_viewer.auth.identity  import Identity, MethodUnavailable, SignInFailed
 from ansible_log_viewer.auth.service   import AuthService
@@ -246,7 +248,7 @@ def viewer(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Auth
     pytest.importorskip("jwt")
     work   = tmp_path_factory.mktemp("oidc")
     auth   = AuthService(work / "config", loopback_only=True)
-    server = ViewerServer(("127.0.0.1", 0), RunStore(work / "runs"), auth)
+    server = ViewerServer(("127.0.0.1", 0), RunStore(work / "runs"), auth, org_routes(work, auth))
     site   = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -381,7 +383,8 @@ def test_built_in_https_serves_pages_and_marks_cookies_secure(tmp_path: Path) ->
     auth = AuthService(tmp_path / "config", loopback_only=False)
     auth.change_settings({"https": {"certificate": str(tmp_path / "cert.pem"),
                                     "key"        : str(tmp_path / "key.pem")}}, SETUP)
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, tls_context(auth.settings))
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth),
+                          tls_context(auth.settings))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         context = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))

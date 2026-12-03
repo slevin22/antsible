@@ -128,8 +128,10 @@ class RunStore:
             return None
         recorded = last.get("outcome", RUNNING) if last.get("type") == "run_end" else RUNNING
         return {
-            "id"      : path.parent.name,
-            "playbook": Path(first.get("playbook", "")).name,
-            "started" : first.get("t"),
-            "outcome" : outcome_of(recorded, first),
+            "id"          : path.parent.name,
+            "playbook"    : Path(first.get("playbook", "")).name,
+            "started"     : first.get("t"),
+            "outcome"     : outcome_of(recorded, first),
+            "organization": first.get("organization") or None,
+            "project"     : first.get("project") or None,
         }

@@ -17,6 +17,8 @@ import pytest
 
 import ansible_log_viewer.server as server_module
 
+from conftest import org_routes
+
 from ansible_log_viewer.auth.service import AuthService
 from ansible_log_viewer.events    import EventWriter
 from ansible_log_viewer.redaction import Redactor
@@ -41,8 +43,8 @@ def writer(tmp_path: Path) -> EventWriter:
 
 @pytest.fixture
 def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path),
-                          AuthService(tmp_path / "config", loopback_only=True))
+    auth   = AuthService(tmp_path / "config", loopback_only=True)
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}"

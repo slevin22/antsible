@@ -15,6 +15,11 @@ from typing      import Any
 
 import pytest
 
+from ansible_log_viewer.activity       import ActivityLog
+from ansible_log_viewer.auth.service   import AuthService
+from ansible_log_viewer.config.watcher import ConfigWatcher
+from ansible_log_viewer.org_routes     import OrgRoutes
+
 
 # =============================================================================
 # Constants
@@ -113,3 +118,8 @@ def playbook_run(tmp_path_factory: pytest.TempPathFactory) -> PlaybookRun:
         events  = [json.loads(line) for line in lines],
         log     = (found[0] / "ordered.log").read_text(encoding="utf-8"),
     )
+
+
+def org_routes(folder: Path, auth: AuthService) -> OrgRoutes:
+    """Organization routes over a config and state folder of their own, for a test server."""
+    return OrgRoutes(ConfigWatcher(folder / "antsible.d"), ActivityLog(folder / "state"), auth)

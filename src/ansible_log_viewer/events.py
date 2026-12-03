@@ -95,14 +95,17 @@ class EventWriter:
         while data:
             data = data[os.write(self._handle, data):]
 
-    def write_start(self, playbook: str, ansible_version: str) -> None:
-        """Append the event that opens a run."""
+    def write_start(self, playbook: str, ansible_version: str, organization: str = "",
+                    project: str = "") -> None:
+        """Append the event that opens a run, with the organization and project it belongs to."""
         pid = os.getpid()
         self.write(
             "run_start",
             schema       = SCHEMA_VERSION,
             playbook     = playbook,
             ansible      = ansible_version,
+            organization = organization,
+            project      = project,
             machine      = socket.gethostname(),
             pid          = pid,
             pid_started  = process_start_time(pid),

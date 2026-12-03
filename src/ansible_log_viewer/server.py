@@ -1,4 +1,8 @@
-"""Web server for the viewer. Runs are read-only; only sign-in and settings change anything."""
+"""Web server for the viewer. Runs are read-only; only sign-in and settings change anything.
+
+Every request for an organization's data passes through ``OrgRoutes``, which decides what the
+person may see; a run is shown only to people who may view its organization or project.
+"""
 
 # =============================================================================
 # Imports
@@ -15,9 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.auth.service import AuthService
-from ansible_log_viewer.auth_routes  import AuthRoutes, Reply
+from ansible_log_viewer.auth.service  import AuthService
+from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
+from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
+from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.runs         import Run, RunStore
 from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
@@ -40,13 +46,16 @@ CONTENT_TYPES = {
 
 # Task output is untrusted text. Only the page's own files may run or be loaded.
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-                               "img-src 'self'; font-src 'self'; connect-src 'self'; "
-                               "base-uri 'none'; "
-                               "form-action 'self'; frame-ancestors 'none'",
-    "X-Content-Type-Options" : "nosniff",
-    "Referrer-Policy"        : "no-referrer",
-    "Cache-Control"          : "no-store",
+    "Content-Security-Policy"     : "default-src 'none'; script-src 'self'; style-src 'self'; "
+                                    "img-src 'self'; font-src 'self'; connect-src 'self'; "
+                                    "base-uri 'none'; "
+                                    "form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options"      : "nosniff",
+    "Referrer-Policy"             : "no-referrer",
+    "Cache-Control"               : "no-store",
+    "Cross-Origin-Opener-Policy"  : "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy"          : "camera=(), geolocation=(), microphone=()",
 }
 
 # Pages that show run data. The others hold nothing private until they call the API.
@@ -149,7 +158,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         elif path in STATIC_FILES:
             self._send_static(path)
         else:
-            self._send_data(path.strip("/").split("/"), query)
+            self._send_data(path.strip("/").split("/"), query, who)
 
     def _refuse(self, path: str) -> None:
         if path in PRIVATE_PAGES:
@@ -193,48 +202,69 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     # -- routing --------------------------------------------------------------
 
-    def _send_data(self, parts: list[str], query: dict[str, str]) -> None:
+    def _send_data(self, parts: list[str], query: dict[str, str], who: Identity | None) -> None:
+        orgs = self.server.orgs
+        org  = query.get("org", "")
         match parts:
+            case ["api", "orgs"]:
+                self._send_reply(orgs.organizations(who))
+            case ["api", "config"]:
+                self._send_reply(orgs.config_overview(who, org))
+            case ["api", "config", "file"]:
+                self._send_reply(orgs.config_file(who, org, query.get("path", "")))
+            case ["api", "activity"]:
+                self._send_reply(orgs.activity_of(who, org))
             case ["api", "runs"]:
-                self._send_json(self.server.store.list_runs())
-            case ["api", "runs", run_id, "state"]:
-                self._send_state(run_id, query)
-            case ["api", "runs", run_id, "cells", cell_id]:
-                self._send_detail(run_id, cell_id)
-            case ["api", "runs", run_id, "search"]:
-                self._send_search(run_id, query.get("q", ""))
-            case ["api", "runs", run_id, "lines"]:
-                self._send_lines(run_id, query)
-            case ["api", "runs", run_id, "log"]:
-                self._send_log(run_id, query.get("order", PLAYBOOK_ORDER))
+                self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
+            case ["api", "runs", run_id, *rest]:
+                self._send_run_data(self._run(run_id, who), rest, query)
             case _:
                 raise NotFound
 
-    def _run(self, run_id: str) -> Run:
+    def _send_run_data(self, run: Run, parts: list[str], query: dict[str, str]) -> None:
+        match parts:
+            case ["state"]:
+                self._send_state(run, query)
+            case ["cells", cell_id]:
+                self._send_detail(run, cell_id)
+            case ["search"]:
+                self._send_search(run, query.get("q", ""))
+            case ["lines"]:
+                self._send_lines(run, query)
+            case ["log"]:
+                self._send_log(run, query.get("order", PLAYBOOK_ORDER))
+            case _:
+                raise NotFound
+
+    # A run someone may not see answers exactly as a run that does not exist.
+    def _run(self, run_id: str, who: Identity | None) -> Run:
         run = self.server.store.get(run_id)
         if run is None:
             raise NotFound
+        with run.lock:
+            run.refresh()
+            start = run.model.start
+        if not self.server.orgs.may_see_run(who, start.get("organization") or None,
+                                            start.get("project") or None):
+            raise NotFound
         return run
 
-    def _send_state(self, run_id: str, query: dict[str, str]) -> None:
-        run = self._run(run_id)
+    def _send_state(self, run: Run, query: dict[str, str]) -> None:
         with run.lock:
             run.refresh()
             view = state_view(run, since(query))
         self._send_json(view)
 
-    def _send_lines(self, run_id: str, query: dict[str, str]) -> None:
+    def _send_lines(self, run: Run, query: dict[str, str]) -> None:
         order = query.get("order", PLAYBOOK_ORDER)
         if order not in LOG_ORDERS:
             raise NotFound
-        run = self._run(run_id)
         with run.lock:
             run.refresh()
             view = log_view(run.model, order, since(query))
         self._send_json(view)
 
-    def _send_detail(self, run_id: str, cell_id: str) -> None:
-        run = self._run(run_id)
+    def _send_detail(self, run: Run, cell_id: str) -> None:
         with run.lock:
             run.refresh()
             view = detail_view(run.model, cell_id)
@@ -242,17 +272,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise NotFound
         self._send_json(view)
 
-    def _send_search(self, run_id: str, text: str) -> None:
-        run = self._run(run_id)
+    def _send_search(self, run: Run, text: str) -> None:
         with run.lock:
             run.refresh()
             matches = search_view(run.model, text)
         self._send_json(matches)
 
-    def _send_log(self, run_id: str, order: str) -> None:
+    def _send_log(self, run: Run, order: str) -> None:
         if order not in LOG_ORDERS:
             raise NotFound
-        run = self._run(run_id)
         with run.lock:
             run.refresh()
             text = render(run.model, order)
@@ -295,11 +323,12 @@ class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
-                 tls: ssl.SSLContext | None = None) -> None:
+                 orgs: OrgRoutes, tls: ssl.SSLContext | None = None) -> None:
         super().__init__(address, ViewerHandler)
         self.store       = store
         self.auth        = auth
         self.auth_routes = AuthRoutes(auth)
+        self.orgs        = orgs
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

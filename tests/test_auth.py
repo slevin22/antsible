@@ -18,6 +18,8 @@ from typing          import Any
 
 import pytest
 
+from conftest import org_routes
+
 from ansible_log_viewer.auth           import service as service_module
 from ansible_log_viewer.auth.identity  import Identity, SignInFailed, rule_matches
 from ansible_log_viewer.auth.service   import AuthService, TooManyAttempts
@@ -59,7 +61,7 @@ def auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuthService:
 
 @pytest.fixture
 def address(tmp_path: Path, auth: AuthService) -> Iterator[str]:
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth)
+    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()

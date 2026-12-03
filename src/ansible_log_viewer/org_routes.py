@@ -1,0 +1,217 @@
+"""Web routes for organizations: which ones a person may enter, their config files, their
+activity, and which runs a person may see.
+
+Every answer is worked out from the config in use and the access check in ``access``, so a
+person never learns that another organization, or anything they may not view, exists.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from collections.abc import Callable
+from http            import HTTPStatus
+from pathlib         import PurePosixPath
+from typing          import Any
+
+from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, can, organizations_for
+from ansible_log_viewer.activity          import SYSTEM, ActivityLog, who
+from ansible_log_viewer.auth.identity     import Identity
+from ansible_log_viewer.auth.service      import AuthService
+from ansible_log_viewer.auth_routes       import Reply, problem
+from ansible_log_viewer.config.loader     import ORGS_FOLDER, PROJECTS_FOLDER
+from ansible_log_viewer.config.model      import DEFAULT_ORG, Config, ConfigFile, Organization
+from ansible_log_viewer.config.watcher    import ConfigWatcher
+from ansible_log_viewer.config.yaml_lines import MAX_FILE_BYTES
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+NOT_FOUND = "There is nothing here, or it is not yours to see."
+
+ACTIVITY_LIMIT = 300
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def _project_slug(file: ConfigFile) -> str | None:
+    """The project folder a file lives in, if it lives in one."""
+    parts = PurePosixPath(file.path).parts
+    if len(parts) > 4 and parts[0] == ORGS_FOLDER and parts[2] == PROJECTS_FOLDER:
+        return parts[3]
+    return None
+
+
+def thing_of_file(organization: Organization, file: ConfigFile) -> Thing:
+    """What a person must be able to view to see a file: its project, or the organization."""
+    project = organization.projects.get(_project_slug(file) or "")
+    return Thing("project", project.name) if project is not None else WHOLE_ORGANIZATION
+
+
+def run_place(config: Config, organization: str | None, project: str | None,
+              ) -> tuple[Organization | None, Thing]:
+    """The organization a run belongs to, and what a person must be able to view to see it.
+
+    A run that names no organization belongs to the instance's default one, or to the stand-in
+    used when none are configured. One that still has no home is for instance administrators.
+    """
+    slug     = organization or config.instance.default_organization
+    stand_in = config.organizations.get(DEFAULT_ORG)
+    if slug is None and stand_in is not None and stand_in.is_stand_in:
+        slug = DEFAULT_ORG
+    found = config.organizations.get(slug or "")
+    if found is None:
+        return None, WHOLE_ORGANIZATION
+    named = found.projects.get(project or "")
+    return found, Thing("project", named.name) if named is not None else WHOLE_ORGANIZATION
+
+
+def _file_view(file: ConfigFile) -> dict[str, Any]:
+    return {"path": file.path, "kind": file.kind,
+            "problems": [{"line": problem.line, "message": problem.message}
+                         for problem in file.problems]}
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class OrgRoutes:
+    """Answers the organization requests; the server only passes them on."""
+
+    def __init__(self, watcher: ConfigWatcher, activity: ActivityLog, auth: AuthService) -> None:
+        self.watcher  = watcher
+        self.activity = activity
+        self.auth     = auth
+
+    def _is_open(self, person: Identity | None) -> bool:
+        """With sign-in turned off, Antsible has one user, who may see and do everything."""
+        return person is None and not self.auth.settings["access"]["require_sign_in"]
+
+    def _can(self, organization: Organization, person: Identity | None, level: str,
+             thing: Thing) -> bool:
+        return self._is_open(person) or can(organization, person, level, thing)
+
+    def _is_admin(self, person: Identity | None) -> bool:
+        return self._is_open(person) or self.auth.is_admin(person)
+
+    def _organizations_for(self, person: Identity | None) -> list[Organization]:
+        if self._is_open(person):
+            everything = self.watcher.config.organizations.values()
+            return sorted(everything, key=lambda org: org.name.lower())
+        return organizations_for(self.watcher.config, person)
+
+    # -- runs -----------------------------------------------------------------
+
+    def may_see_run(self, person: Identity | None, organization: str | None,
+                    project: str | None) -> bool:
+        """Whether a person may see a run that names this organization and project."""
+        found, thing = run_place(self.watcher.config, organization, project)
+        if found is None:
+            return self._is_admin(person)
+        return self._can(found, person, "view", thing)
+
+    def runs_in(self, person: Identity | None, slug: str, runs: list[dict[str, Any]],
+                ) -> list[dict[str, Any]]:
+        """The runs of one organization a person may see, plus those with no home for admins.
+
+        Without an organization named, the person's first one is used.
+        """
+        config = self.watcher.config
+        mine   = self._organizations_for(person)
+        slug   = slug or (mine[0].slug if mine else "")
+        shown  = []
+        for run in runs:
+            found, thing = run_place(config, run.get("organization"), run.get("project"))
+            if found is None and self._is_admin(person):
+                shown.append({**run, "organization": None})
+            elif (found is not None and found.slug == slug
+                  and self._can(found, person, "view", thing)):
+                shown.append(run)
+        return shown
+
+    # -- organizations --------------------------------------------------------
+
+    def organizations(self, person: Identity | None) -> Reply:
+        """The organizations a person may enter, and whether they look after the instance."""
+        config = self.watcher.config
+        return Reply({
+            "instance"     : config.instance.name,
+            "admin"        : self._is_admin(person),
+            "organizations": [{"slug": org.slug, "name": org.name}
+                              for org in self._organizations_for(person)],
+        })
+
+    # -- config ---------------------------------------------------------------
+
+    def _visible_files(self, person: Identity | None, slug: str) -> list[ConfigFile]:
+        config = self.watcher.config
+        admin  = self._is_admin(person)
+        found  = config.organizations.get(slug)
+        files  = []
+        for file in config.files:
+            if file.organization is None:
+                if admin:
+                    files.append(file)
+            elif file.organization == slug:
+                if found is None:
+                    if admin:
+                        files.append(file)
+                elif self._can(found, person, "view", thing_of_file(found, file)):
+                    files.append(file)
+        return files
+
+    def config_overview(self, person: Identity | None, slug: str) -> Reply:
+        """The config files a person may read in an organization, with their problems."""
+        files = self._visible_files(person, slug)
+        if not files and slug not in {org.slug for org in self._organizations_for(person)}:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return Reply({"loaded_at": self.watcher.config.loaded_at,
+                      "files": [_file_view(file) for file in files]})
+
+    def config_file(self, person: Identity | None, slug: str, path: str) -> Reply:
+        """One config file's text. The path must be one the loader found and the person may see."""
+        file = next((file for file in self._visible_files(person, slug) if file.path == path), None)
+        if file is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        try:
+            with (self.watcher.root / file.path).open("rb") as handle:
+                data = handle.read(MAX_FILE_BYTES + 1)
+        except OSError:
+            return problem("This file can no longer be read.", HTTPStatus.NOT_FOUND)
+        return Reply({**_file_view(file), "text": data[:MAX_FILE_BYTES].decode("utf-8", "replace"),
+                      "cut": len(data) > MAX_FILE_BYTES})
+
+    # -- activity -------------------------------------------------------------
+
+    def activity_of(self, person: Identity | None, slug: str) -> Reply:
+        """An organization's latest activity, for its administrators."""
+        found = self.watcher.config.organizations.get(slug)
+        if found is None or not self._can(found, person, "admin", WHOLE_ORGANIZATION):
+            if found is not None and person is not None:
+                self.activity.record(slug, who(person), "refused", thing="activity")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return Reply(self.activity.latest(slug, ACTIVITY_LIMIT))
+
+
+def note_config_changes(activity: ActivityLog) -> Callable[[Config, Config | None], None]:
+    """Return a watcher callback that records, in each organization, when its config changed."""
+
+    def noted(config: Config, previous: Config | None) -> None:
+        for slug in sorted({file.organization for file in config.files if file.organization}):
+            problems = [problem for file in config.files if file.organization == slug
+                        for problem in file.problems]
+            before   = [problem for file in (previous.files if previous else ())
+                        if file.organization == slug for problem in file.problems]
+            changed  = (previous is None or problems != before
+                        or previous.organizations.get(slug) != config.organizations.get(slug))
+            if changed:
+                activity.record(slug, SYSTEM, "config.loaded",
+                                outcome="problems" if problems else "done",
+                                detail=f"{len(problems)} problem(s)")
+
+    return noted

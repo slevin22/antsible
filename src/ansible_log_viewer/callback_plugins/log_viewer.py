@@ -85,6 +85,9 @@ PASSWORD_VARIABLES = (
     "ansible_become_pass", "ansible_sudo_pass", "ansible_su_pass",
 )
 
+ORGANIZATION_VARIABLE = "ANTSIBLE_ORGANIZATION"
+PROJECT_VARIABLE      = "ANTSIBLE_PROJECT"
+
 
 # =============================================================================
 # Helpers
@@ -200,7 +203,11 @@ class CallbackModule(CallbackBase):
         )
         root         = Path(self.get_option("run_dir")).expanduser()
         self._writer = EventWriter(root / new_run_id(self._playbook), self._redactor)
-        self._writer.write_start(self._playbook, ansible_version)
+        # Antsible sets these when it starts a run; for a run started by hand, they say where it
+        # belongs, and without them only instance administrators see it.
+        self._writer.write_start(self._playbook, ansible_version,
+                                 organization = os.environ.get(ORGANIZATION_VARIABLE, ""),
+                                 project      = os.environ.get(PROJECT_VARIABLE, ""))
 
         atexit.register(self._finish_if_interrupted)
         if self.get_option("capture_debug"):

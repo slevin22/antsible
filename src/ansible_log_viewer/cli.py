@@ -10,12 +10,15 @@ import os
 
 from pathlib import Path
 
-from ansible_log_viewer.auth.service  import AuthService
-from ansible_log_viewer.auth.settings import InvalidSettings, tls_context
-from ansible_log_viewer.events        import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
-from ansible_log_viewer.log_writer    import write_ordered_log
-from ansible_log_viewer.runs          import RunStore
-from ansible_log_viewer.server        import ViewerServer
+from ansible_log_viewer.activity        import ActivityLog
+from ansible_log_viewer.auth.service    import AuthService
+from ansible_log_viewer.auth.settings   import InvalidSettings, tls_context
+from ansible_log_viewer.config.watcher  import ConfigWatcher
+from ansible_log_viewer.events          import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
+from ansible_log_viewer.log_writer      import write_ordered_log
+from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
+from ansible_log_viewer.runs            import RunStore
+from ansible_log_viewer.server          import ViewerServer
 
 
 # =============================================================================
@@ -25,6 +28,8 @@ from ansible_log_viewer.server        import ViewerServer
 DEFAULT_HOST   = "0.0.0.0"
 DEFAULT_PORT   = 8765
 DEFAULT_CONFIG = "~/.config/antsible"
+DEFAULT_STATE  = "~/.local/state/antsible"
+CONFIG_FOLDER  = "antsible.d"
 LOOPBACK       = frozenset({"localhost", "127.0.0.1", "::1"})
 PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
 
@@ -45,7 +50,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default=DEFAULT_HOST,            help="address to listen on")
     serve.add_argument("--port", default=DEFAULT_PORT, type=int,  help="port to listen on")
     serve.add_argument("--config-dir", type=Path, default=Path(DEFAULT_CONFIG),
-                       help="folder for settings")
+                       help=f"folder for settings, with organizations in {CONFIG_FOLDER}/")
+    serve.add_argument("--state-dir", type=Path, default=Path(DEFAULT_STATE),
+                       help="folder for the activity log and other state")
 
     log = commands.add_parser("log", help="rewrite a run's ordered log")
     log.add_argument("run_id")
@@ -58,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
 # Core Logic
 # =============================================================================
 
-def serve(run_dir: Path, host: str, port: int, config_dir: Path) -> int:
+def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path) -> int:
     """Serve runs until interrupted."""
     try:
         auth    = AuthService(config_dir, loopback_only=host in LOOPBACK)
@@ -69,7 +76,14 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path) -> int:
         logging.error("Not starting: fix or remove the settings in %s", config_dir)
         return 1
 
-    server = ViewerServer((host, port), RunStore(run_dir), auth, context)
+    activity = ActivityLog(state_dir)
+    watcher  = ConfigWatcher(config_dir / CONFIG_FOLDER, note_config_changes(activity))
+    for found in watcher.config.problems:
+        logging.warning("Config %s line %d: %s", found.file, found.line, found.message)
+    watcher.start()
+
+    orgs   = OrgRoutes(watcher, activity, auth)
+    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context)
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:
@@ -102,7 +116,7 @@ def main() -> int:
 
     if arguments.command == "serve":
         return serve(run_dir, arguments.host, arguments.port,
-                     arguments.config_dir.expanduser())
+                     arguments.config_dir.expanduser(), arguments.state_dir.expanduser())
     if arguments.command == "log":
         return rewrite_log(run_dir, arguments.run_id)
 
