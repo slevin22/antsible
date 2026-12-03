@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Launch</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="launch-page">
+  <a class="skip-link" href="#launch-panel">Skip to the launch form</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="templates-panel" class="panel side-list" aria-label="Templates" data-backdrop="summary">
+      <h1>Launch</h1>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="templates" class="home-list"></div>
+    </section>
+
+    <main id="launch-panel" class="panel detail-panel" aria-label="Launch">
+      <div class="file-head">
+        <h2 id="template-name">Choose a template</h2>
+        <span id="template-project" class="small muted"></span>
+      </div>
+      <p id="template-about" class="small muted"></p>
+      <dl id="template-facts" class="facts"></dl>
+
+      <form id="launch-form" class="secret-form launch-form" hidden>
+        <div id="launch-fields" class="secret-fields"></div>
+
+        <section class="selection" aria-labelledby="selection-title">
+          <div class="panel-head">
+            <h3 id="selection-title" class="section-title grow">Selection check</h3>
+            <span id="selection-state" class="small muted" role="status"></span>
+          </div>
+          <div id="selection-hosts" class="host-chips"></div>
+          <p id="selection-tags" class="small muted"></p>
+          <p id="selection-error" class="failed small" hidden></p>
+        </section>
+
+        <p id="launch-problem" class="failed small" role="alert" hidden></p>
+        <div class="form-actions">
+          <button id="run" class="button-primary" type="submit">Run</button>
+        </div>
+      </form>
+      <p id="cannot-launch" class="note" hidden>You may look at this template but not run it.</p>
+    </main>
+  </div>
+  <script src="launch.js" type="module"></script>
+</body>
+</html>

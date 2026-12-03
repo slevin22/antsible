@@ -43,7 +43,7 @@ const ICONS = {
 // address is not built yet; it is shown dimmed, with when it arrives.
 const GROUPS = [
   [["home", "Home", "./"], ["runs", "Runs", "runs.html"],
-   ["launch", "Launch", null, "milestone 2"], ["approvals", "Approvals", null, "a later milestone"]],
+   ["launch", "Launch", "launch.html"], ["approvals", "Approvals", null, "a later milestone"]],
   [["projects", "Projects", "projects.html"], ["inventory", "Inventory", null, "a later milestone"],
    ["library", "Library", null, "milestone 2"], ["keys", "Keys", "keys.html"],
    ["schedules", "Schedules", null, "milestone 4"]],
