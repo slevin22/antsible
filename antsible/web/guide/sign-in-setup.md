@@ -5,12 +5,15 @@ enter, how long it lasts, local accounts) is in [Signing in and accounts](accoun
 
 ## First steps
 
-1. Set up [HTTPS](sign-in-setup.md#https). Signing in is refused on an unencrypted connection,
-   unless you open Antsible on the server itself as `localhost`.
-2. Open **Server settings** and enter the setup code printed by the Antsible server when it
-   starts. Each code works once, lasts an hour once used, and a new one is printed after use.
+1. Open Antsible over HTTPS. It serves HTTPS with a self-signed certificate until you set your
+   own (see [HTTPS](sign-in-setup.md#https)), and refuses sign-in over plain HTTP unless you open
+   it on the server itself as `localhost`.
+2. On the sign-in page, open **Use a setup code** and enter the code the server writes to its log
+   when it starts (`journalctl -u antsible`). Each code works once, lasts an hour once used, and
+   a new one is written after use.
 3. Configure one method, save, and use **Test saved connection**.
-4. Under **Access**, add yourself as an admin, then turn on **Require sign-in**.
+4. Under **Access**, add yourself as an admin. Sign-in is required from the start, so until then
+   only the setup code gets in.
 
 If a setting locks you out, the setup code still works.
 
