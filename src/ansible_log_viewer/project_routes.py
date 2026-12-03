@@ -83,9 +83,21 @@ class ProjectRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
         playbooks = self.files.playbooks(organization.slug, project)
+        thing = Thing("project", project.name)
         return Reply({**self._view(organization, person, project),
                       "playbooks": [{"repository": book.repository, "path": book.path,
-                                     "plays": list(book.plays)} for book in playbooks]})
+                                     "plays": list(book.plays)} for book in playbooks],
+                      "file"     : project.file,
+                      "can_edit" : self.orgs.is_admin(person) or self.orgs.allows(
+                                       organization, person, "config.edit", thing),
+                      "templates": [{"slug": template.slug, "name": template.name,
+                                     "group": list(template.group)}
+                                    for template in sorted(project.templates.values(),
+                                                           key=lambda item: item.name.lower())],
+                      "workflows": [{"slug": workflow.slug, "name": workflow.name,
+                                     "group": list(workflow.group)}
+                                    for workflow in sorted(project.workflows.values(),
+                                                           key=lambda item: item.name.lower())]})
 
     def sync(self, person: Identity | None, _signed_in_for: float | None,
              body: dict[str, Any]) -> Reply:

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
   <title>Antsible Projects</title>
   <link rel="icon" href="ant.svg" type="image/svg+xml">
   <link rel="stylesheet" href="tokens.css">
@@ -18,19 +19,28 @@
     <section id="projects-panel" class="panel side-list" aria-label="Projects" data-backdrop="summary">
       <h1>Projects</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
+      <div class="form-actions">
+        <button id="new-project" class="button" type="button">New project</button>
+      </div>
       <div id="projects" class="home-list"></div>
     </section>
 
     <main id="project-panel" class="panel detail-panel" aria-label="Project" data-backdrop="map">
       <div class="file-head">
         <h2 id="project-name">Choose a project</h2>
-        <span id="project-owner" class="small muted"></span>
+        <span id="project-owner" class="small muted grow"></span>
+        <button id="edit-project" class="button" type="button" hidden>Edit project</button>
       </div>
+      <div id="project-form" class="builder" hidden></div>
       <p id="project-about" class="small muted"></p>
       <div id="project-facts" class="repositories"></div>
       <div class="form-actions">
         <button id="sync" class="button-primary" type="button" hidden>Sync now</button>
       </div>
+      <section id="children-section" hidden>
+        <h3 class="section-title">Templates and workflows</h3>
+        <div id="children" class="home-list"></div>
+      </section>
       <section id="playbooks-section" hidden>
         <h3 class="section-title">Playbooks</h3>
         <div id="playbooks" class="home-list"></div>

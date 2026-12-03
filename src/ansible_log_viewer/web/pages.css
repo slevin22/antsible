@@ -304,6 +304,14 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .split-file .diff-line { padding: 0 12px; }
 .split-file .diff-line:last-child { padding-bottom: 6px; }
 .split-file .diff-line:nth-child(2) { padding-top: 6px; }
+.repo-rows           { display: grid; gap: 8px; }
+.repo-row            { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(9rem, 12rem) minmax(12rem, 1fr)
+                       minmax(7rem, 11rem) auto; gap: 8px 12px; align-items: start; padding: 10px 12px;
+                       border-radius: calc(8px * var(--smooth)); background: var(--raised); }
+.repo-row .form-field { align-content: start; grid-template-rows: auto 34px auto; }
+.repo-row .field     { height: 34px; min-height: 34px; background: var(--panel); }
+.repo-row > .button  { align-self: start; margin-top: 22px; height: 34px; }
+@media (max-width: 70em) { .repo-row { grid-template-columns: 1fr 1fr; } }
 .builder-empty       { max-width: 22rem; margin: 48px auto; text-align: center; }
 .builder-waits       { display: grid; gap: 6px; }
 .builder-wait        { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }

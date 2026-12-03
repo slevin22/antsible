@@ -11,8 +11,9 @@ import { ago }                                               from "./homeview.js
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
-import { statusShape }                                       from "./shapes.js";
+import { statusShape, workflowShape }                        from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
+import { openProjectForm }                                   from "./projectform.js";
 
 
 // =============================================================================
@@ -23,7 +24,13 @@ const SYNC_POLL_MS = 1500;
 
 const page = Object.fromEntries(
   ["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
-   "playbooks-section", "playbooks"].map((id) => [id, document.getElementById(id)]));
+   "playbooks-section", "playbooks", "new-project", "edit-project", "project-form", "children-section",
+   "children"].map((id) => [id, document.getElementById(id)]));
+
+// The parts of the detail panel the form takes the place of while it is open.
+const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section"];
+
+let shownProject = null;
 
 // How each sync state is marked and said.
 const STATES = {
@@ -121,7 +128,47 @@ function repositoryNode(repository, named) {
   return node;
 }
 
+// A project's templates and workflows, each linking to it on Launch.
+function childRow(item, workflow) {
+  const row = element("a", "home-run file-row");
+  row.href  = `launch.html${inOrganization("", organization)}#${workflow ? "w:" : ""}${encodeURIComponent(shownProject.slug)}/${encodeURIComponent(item.slug)}`;
+  const text = element("span", "home-run-text");
+  text.append(element("span", "home-run-name", item.name),
+              element("span", "small muted", [workflow ? "Workflow" : "Template", ...item.group].join(" · ")));
+  row.append(workflow ? workflowShape() : statusShape("ok"), text, element("span"));
+  return row;
+}
+
+function closeForm() {
+  page["project-form"].hidden = true;
+  page["project-form"].replaceChildren();
+  for (const id of DETAIL) page[id].classList.remove("away");
+}
+
+function openForm(project) {
+  for (const id of DETAIL) page[id].classList.add("away");
+  page["edit-project"].hidden = true;
+  page["project-form"].hidden = false;
+  if (!project) {
+    setText(page["project-name"], "New project");
+    setText(page["project-owner"], "");
+  }
+  openProjectForm(page["project-form"], organization, project, async (saved, slug) => {
+    closeForm();
+    if (saved && !project && slug) history.replaceState(history.state, "", `#${encodeURIComponent(slug)}`);
+    await refresh();
+  });
+}
+
 function drawDetail(project) {
+  shownProject = project;
+  closeForm();
+  page["edit-project"].hidden = !project.can_edit;
+  const children = [...(project.templates ?? []).map((item) => childRow(item, false)),
+                    ...(project.workflows ?? []).map((item) => childRow(item, true))];
+  page["children-section"].hidden = false;
+  page.children.replaceChildren(...(children.length ? children
+    : [element("p", "empty", "No templates or workflows yet. Make one on Launch.")]));
   const named = project.repositories.length > 1;
   setText(page["project-name"], project.name);
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");
@@ -184,6 +231,8 @@ async function start() {
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
   page.sync.addEventListener("click", sync);
+  page["new-project"].addEventListener("click", () => openForm(null));
+  page["edit-project"].addEventListener("click", () => openForm(shownProject));
   addEventListener("hashchange", () => showChosen().catch(() => {}));
   await refresh();
 }
