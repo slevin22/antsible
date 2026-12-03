@@ -101,6 +101,13 @@ These apply on every page, on top of the GUI standards.
   be clicked and removed (section 4).
 - **Preview before running.** Before anything runs, Antsible shows what it will do: which hosts
   match the limit, which keys, which variables win, and whether it is a check run.
+- **Editable both ways.** Everything in Antsible can be changed in the GUI *and* in text files
+  and folders, and they never disagree. The files are the source of truth: the GUI reads them,
+  and its forms, wizards, drag-and-drop and builders only write them back, showing the change
+  before saving and keeping comments and order. A hand edit appears in the GUI without a restart.
+  Groupings follow the folders, and personal preferences (panel sizes and order, folded areas)
+  are a small per-person file too. Nothing lives only in a database or only in a form; the
+  exceptions are run history and the vault, which are records and secrets, not settings.
 - **Config shows through.** Every object says whether it is defined in the config file, and
   editing it shows the change to that file before saving (section 5).
 - **Shapes in the empty space.** Empty areas hold quiet Kandinsky-style compositions (circles,
@@ -610,6 +617,12 @@ survey:
 - `join: all` (the default) waits for every step listed; `join: any` starts on the first.
 - A step whose condition can no longer be met is marked **not needed**, never left waiting.
 - Workflow answers are passed to steps as `workflow.<name>`.
+- **Logic.** Any step may have `when:`, a condition written as Ansible writes one
+  (`workflow.env == "production"`, braces optional); when it is false the step is **skipped**,
+  which meets only `finished` for the steps after it. A `switch:` step works out an expression
+  and picks one of its `cases` (or `default`); later steps follow a branch with
+  `after: { route: production }`. Expressions run in Jinja's immutable sandbox and see only the
+  workflow's answers (`workflow.*`) and its steps' outcomes (`steps.<name>.state`, `.route`).
 - `approve:` will be a step type later, needing no change to the rest.
 - The engine rejects loops and unknown names at load time, with the line.
 
