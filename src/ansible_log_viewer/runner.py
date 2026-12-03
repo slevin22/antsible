@@ -39,13 +39,14 @@ from ansible_log_viewer.vault.store  import Vault, VaultClosed
 # Constants
 # =============================================================================
 
-PACKAGE_ROOT   = Path(__file__).resolve().parents[1]
-PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
-ORGS_FOLDER    = "orgs"
-LAUNCH_FOLDER  = "launches"
-PRIVATE_FOLDER = "private"
-MAX_PARALLEL   = 4
-CANCEL_GRACE_S = 10
+PACKAGE_ROOT      = Path(__file__).resolve().parents[1]
+PLUGIN_DIR        = Path(__file__).resolve().parent / "callback_plugins"
+ORGS_FOLDER       = "orgs"
+LAUNCH_FOLDER     = "launches"
+PRIVATE_FOLDER    = "private"
+MAX_PARALLEL      = 4
+CANCEL_GRACE_S    = 10
+PREVIEW_TIMEOUT_S = 30
 
 QUEUED    = "queued"
 RUNNING   = "running"
@@ -181,6 +182,29 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
     }
 
 
+def parse_listing(text: str) -> tuple[list[str], list[str]]:
+    """Hosts and task tags from ``ansible-playbook --list-hosts --list-tags`` output, each in
+    first-seen order across plays."""
+    hosts: dict[str, None] = {}
+    tags : dict[str, None] = {}
+    in_hosts = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("hosts (") and stripped.endswith(":"):
+            in_hosts = True
+            continue
+        if stripped.startswith("TASK TAGS:"):
+            in_hosts = False
+            inside   = stripped.removeprefix("TASK TAGS:").strip().strip("[]")
+            tags.update(dict.fromkeys(tag.strip() for tag in inside.split(",") if tag.strip()))
+            continue
+        if in_hosts and stripped and ":" not in stripped:
+            hosts[stripped] = None
+        elif in_hosts:
+            in_hosts = False
+    return list(hosts), list(tags)
+
+
 # =============================================================================
 # Core Logic
 # =============================================================================
@@ -310,6 +334,43 @@ class Runner:
         state     = CANCELLED if cancelled else FINISHED if code == 0 else FAILED
         latest    = self.record(launch.organization, record.run_id) or record
         self._save(replace(latest, state=state, ended_at=_now(), exit_code=code))
+
+    # -- previewing -----------------------------------------------------------
+
+    def preview(self, launch: Launch) -> dict[str, Any]:
+        """The hosts a launch would run on and the tags its playbook has, from Ansible itself.
+
+        Only vault passwords are handed over, since inventories may need them; the recording
+        plugin is not enabled, so a preview never becomes a run.
+        """
+        run_id  = f"preview-{secrets.token_hex(4)}"
+        private = self._private_base(launch.organization) / run_id
+        private.mkdir(mode=0o700, parents=True)
+        roots   = self._files.roots(launch.organization, launch.project)
+        keys    = [key for key in self._keys(launch) if key.kind == "vault"]
+        first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
+        try:
+            handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first)
+        except (HandoffFailed, VaultClosed) as error:
+            shutil.rmtree(private, ignore_errors=True)
+            return {"hosts": [], "tags": [], "error": str(error) or "The vault is closed."}
+        try:
+            root    = roots[launch.template.repository]
+            command = command_for(launch, root, handoff)
+            command[-2:-2] = ["--list-hosts", "--list-tags"]
+            env = environment_for(launch, run_id, self.run_dir, private, roots, handoff)
+            for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
+                env.pop(name)
+            done = subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
+                                  text=True, timeout=PREVIEW_TIMEOUT_S, check=False)
+        except subprocess.TimeoutExpired:
+            return {"hosts": [], "tags": [], "error": "Ansible took too long to list the hosts."}
+        finally:
+            take_back(handoff)
+            shutil.rmtree(private, ignore_errors=True)
+        hosts, tags = parse_listing(done.stdout)
+        said = "" if done.returncode == 0 else (done.stderr.strip().splitlines() or ["failed"])[-1]
+        return {"hosts": hosts, "tags": tags, "error": said[:500]}
 
     # -- cancelling -----------------------------------------------------------
 

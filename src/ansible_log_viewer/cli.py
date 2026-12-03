@@ -13,12 +13,14 @@ from pathlib import Path
 from ansible_log_viewer.activity        import ActivityLog
 from ansible_log_viewer.auth.service    import AuthService
 from ansible_log_viewer.auth.settings   import InvalidSettings, tls_context
+from ansible_log_viewer.config.model    import Key
 from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.events          import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
 from ansible_log_viewer.hardening       import harden_process
 from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
+from ansible_log_viewer.runner          import Runner
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
 from ansible_log_viewer.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,
@@ -77,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
 # Core Logic
 # =============================================================================
 
+def keys_of(watcher: ConfigWatcher, organization: str) -> dict[str, Key]:
+    """An organization's keys as the config now says, for the runner."""
+    found = watcher.config.organizations.get(organization)
+    return dict(found.keys) if found is not None else {}
+
+
 def open_vault(state_dir: Path, key_file: Path | None) -> Vault | None:
     """The vault, closed when there is no master key; ``None`` when a key exists but is unusable."""
     try:
@@ -115,8 +123,10 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     watcher.start()
 
     orgs   = OrgRoutes(watcher, activity, auth)
-    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault,
-                          ProjectFiles(state_dir))
+    files  = ProjectFiles(state_dir)
+    runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug))
+    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
+                          runner)
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:

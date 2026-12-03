@@ -25,11 +25,13 @@ from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.key_routes    import KeyRoutes
+from ansible_log_viewer.launch_routes import LaunchRoutes
 from ansible_log_viewer.project_routes import ProjectRoutes
 from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
+from ansible_log_viewer.runner       import Runner
 from ansible_log_viewer.runs         import Run, RunStore
 from ansible_log_viewer.vault.store  import Vault
 from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
@@ -74,6 +76,10 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/keys/set"     : ("keys",     KeyRoutes.set_secret),
     "/api/keys/remove"  : ("keys",     KeyRoutes.remove_secret),
     "/api/projects/sync": ("projects", ProjectRoutes.sync),
+    "/api/launch"       : ("launches", LaunchRoutes.launch),
+    "/api/launch/preview": ("launches", LaunchRoutes.preview),
+    "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
+    "/api/runs/again"   : ("launches", LaunchRoutes.again),
 }
 
 DEFAULT_STATE   = "~/.local/state/antsible"
@@ -199,8 +205,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
         who = self.server.auth.identify(info.session_token)
         if path in CHANGES:
             routes, change = CHANGES[path]
+            answering = getattr(self.server, routes)
+            if answering is None:
+                raise NotFound
             age = self.server.auth.signed_in_for(info.session_token)
-            self._send_reply(change(getattr(self.server, routes), who, age, body))
+            self._send_reply(change(answering, who, age, body))
             return
         answer = self.server.auth_routes.post(path, body, info, who)
         if answer is None:
@@ -241,6 +250,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.projects.projects_of(who, org))
             case ["api", "project"]:
                 self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
+            case ["api", "templates"] if self.server.launches is not None:
+                self._send_reply(self.server.launches.templates_of(who, org))
+            case ["api", "launch-of"] if self.server.launches is not None:
+                self._send_reply(self.server.launches.launch_of_run(who, org, query.get("run", "")))
             case ["api", "runs"]:
                 self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
             case ["api", "home"]:
@@ -355,7 +368,8 @@ class ViewerServer(ThreadingHTTPServer):
 
     def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
                  orgs: OrgRoutes, tls: ssl.SSLContext | None = None,
-                 vault: Vault | None = None, files: ProjectFiles | None = None) -> None:
+                 vault: Vault | None = None, files: ProjectFiles | None = None,
+                 runner: Runner | None = None) -> None:
         super().__init__(address, ViewerHandler)
         self.store       = store
         self.auth        = auth
@@ -364,6 +378,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.keys        = KeyRoutes(orgs, vault or Vault(Path(), None))
         unused_state     = Path(DEFAULT_STATE).expanduser()
         self.projects    = ProjectRoutes(orgs, files or ProjectFiles(unused_state))
+        self.launches    = LaunchRoutes(orgs, runner) if runner is not None else None
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

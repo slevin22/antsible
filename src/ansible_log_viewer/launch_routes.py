@@ -1,0 +1,244 @@
+"""Web routes for launching: the templates a person may see, previewing and launching one, and
+cancelling or running again a run Antsible started.
+
+Values a template does not let people change are its own, whatever a request says. Everything a
+request may change is checked here before the runner sees it.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import re
+
+from http   import HTTPStatus
+from typing import Any
+
+from ansible_log_viewer.access        import Thing
+from ansible_log_viewer.activity      import who
+from ansible_log_viewer.auth.identity import Identity
+from ansible_log_viewer.auth_routes   import Reply, problem
+from ansible_log_viewer.config.kinds  import TAG, VARIABLE
+from ansible_log_viewer.config.model  import Organization, Project, Template
+from ansible_log_viewer.config.schema import Plain
+from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.runner        import Launch, LaunchRefused, Runner
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+MAX_LIMIT_CHARACTERS = 500
+MAX_TAGS             = 50
+MAX_VARIABLES_BYTES  = 32 * 1024
+RUN_ID               = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def thing_of(project: Project, template: Template) -> Thing:
+    return Thing("template", template.name, project=project.name)
+
+
+def _tags_problem(name: str, value: Any) -> str | None:
+    if not isinstance(value, list) or len(value) > MAX_TAGS:
+        return f"{name} should be a list of up to {MAX_TAGS} tags."
+    wrong = [tag for tag in value if not isinstance(tag, str) or TAG.check(tag, ())]
+    return f"These are not tags: {', '.join(map(str, wrong))}." if wrong else None
+
+
+def _value_problem(name: str, value: Any) -> str | None:
+    """Why one changed launch value is not acceptable, or ``None`` when it is."""
+    if name == "limit":
+        ok = isinstance(value, str) and len(value) <= MAX_LIMIT_CHARACTERS and "\n" not in value
+        return None if ok else "The limit should be hosts or groups on one line."
+    if name in ("tags", "skip_tags"):
+        return _tags_problem(name, value)
+    if name in ("check", "diff"):
+        return None if isinstance(value, bool) else f"{name} should be true or false."
+    if name == "verbosity":
+        ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 4
+        return None if ok else "Verbosity should be 0 to 4."
+    if not isinstance(value, dict):
+        return "Variables should be a mapping of names to values."
+    if len(json.dumps(value)) > MAX_VARIABLES_BYTES:
+        return "Variables are larger than 32 KiB."
+    wrong = [key for key in value if not isinstance(key, str) or VARIABLE.check(key, ())]
+    if wrong or Plain().check(value, ()):
+        return "Variables need plain names and plain values."
+    return None
+
+
+def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
+    """The template's defaults with the asked changes, or why the changes are refused."""
+    values: dict[str, Any] = {
+        "limit": template.limit, "tags": list(template.tags), "skip_tags": list(template.skip_tags),
+        "check": template.check, "diff": template.diff, "verbosity": template.verbosity,
+        "vars" : dict(template.vars),
+    }
+    if asked is None:
+        return values
+    if not isinstance(asked, dict):
+        return "Launch values should be a mapping."
+    for name, value in asked.items():
+        if name not in values:
+            return f"There is no launch value “{name}”."
+        if value == values[name]:
+            continue
+        if name not in template.ask:
+            return f"This template does not let “{name}” be changed at launch."
+        wrong = _value_problem(name, value)
+        if wrong:
+            return wrong
+        values[name] = {**values["vars"], **value} if name == "vars" else value
+    return values
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class LaunchRoutes:
+    """Answers the launch requests; the server only passes them on."""
+
+    def __init__(self, orgs: OrgRoutes, runner: Runner) -> None:
+        self.orgs   = orgs
+        self.runner = runner
+
+    def _organization(self, person: Identity | None, slug: Any) -> Organization | None:
+        found = self.orgs.watcher.config.organizations.get(slug) if isinstance(slug, str) else None
+        mine  = self.orgs.organizations_for(person)
+        if found is None or not any(org.slug == slug for org in mine):
+            return None
+        return found
+
+    def _template(self, person: Identity | None, body: dict[str, Any], action: str,
+                  ) -> tuple[Organization, Project, Template] | Reply:
+        organization = self._organization(person, body.get("org"))
+        project      = organization.projects.get(body.get("project", "")) if organization else None
+        template     = project.templates.get(body.get("template", "")) if project else None
+        if organization is None or project is None or template is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not self.orgs.allows(organization, person, action, thing_of(project, template)):
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"template:{project.name}/{template.name}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return organization, project, template
+
+    def templates_of(self, person: Identity | None, slug: str) -> Reply:
+        """Every template a person may see in an organization, with its defaults."""
+        organization = self._organization(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        listed = []
+        for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
+            for template in sorted(project.templates.values(), key=lambda item: item.name.lower()):
+                thing  = thing_of(project, template)
+                allows = self.orgs.allows
+                if not allows(organization, person, "template.view", thing):
+                    continue
+                listed.append({
+                    "project"     : project.slug,  "project_name": project.name,
+                    "slug"        : template.slug, "name"        : template.name,
+                    "description" : template.description,
+                    "playbook"    : template.playbook, "repository": template.repository,
+                    "inventory"   : template.inventory, "keys": list(template.keys),
+                    "ask"         : list(template.ask),
+                    "defaults"    : launch_values(template, None),
+                    "can_launch"  : allows(organization, person, "template.launch", thing),
+                })
+        return Reply(listed)
+
+    def _launch_of(self, person: Identity | None, found: tuple[Organization, Project, Template],
+                   asked: Any) -> Launch | Reply:
+        organization, project, template = found
+        values = launch_values(template, asked)
+        if isinstance(values, str):
+            return problem(values, HTTPStatus.UNPROCESSABLE_ENTITY)
+        return Launch(organization.slug, project, template, who(person), values["limit"],
+                      tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
+                      values["diff"], values["verbosity"], values["vars"])
+
+    def preview(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Which hosts a launch would run on, and the playbook's tags."""
+        found = self._template(person, body, "template.view")
+        if isinstance(found, Reply):
+            return found
+        launch = self._launch_of(person, found, body.get("values"))
+        return launch if isinstance(launch, Reply) else Reply(self.runner.preview(launch))
+
+    def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Start a run of a template."""
+        found = self._template(person, body, "template.launch")
+        if isinstance(found, Reply):
+            return found
+        launch = self._launch_of(person, found, body.get("values"))
+        if isinstance(launch, Reply):
+            return launch
+        try:
+            run_id = self.runner.launch(launch)
+        except LaunchRefused as refused:
+            return problem(str(refused), HTTPStatus.UNPROCESSABLE_ENTITY)
+        organization, project, template = found
+        self.orgs.activity.record(organization.slug, who(person), "template.launch",
+                                  thing=f"template:{project.name}/{template.name}",
+                                  detail=f"run {run_id}")
+        return Reply({"run": run_id}, HTTPStatus.ACCEPTED)
+
+    def _run_template(self, person: Identity | None, body: dict[str, Any], action: str,
+                      ) -> tuple[Organization, Project, Template, Any] | Reply:
+        organization = self._organization(person, body.get("org"))
+        run_id       = body.get("run")
+        record = (self.runner.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) and RUN_ID.match(run_id) else None)
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._template(person, {"org": organization.slug, "project": record.project,
+                                        "template": record.template}, action)
+        return found if isinstance(found, Reply) else (*found, record)
+
+    def cancel(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Stop a run Antsible started."""
+        found = self._run_template(person, body, "run.cancel")
+        if isinstance(found, Reply):
+            return found
+        organization, project, template, record = found
+        if not self.runner.cancel(organization.slug, record.run_id, who(person)):
+            return problem("This run has already ended.", HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "run.cancel",
+                                  thing=f"template:{project.name}/{template.name}",
+                                  detail=f"run {record.run_id}")
+        return Reply({"cancelling": record.run_id})
+
+    def again(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
+        """Run a template again with exactly what was asked last time."""
+        found = self._run_template(person, body, "template.launch")
+        if isinstance(found, Reply):
+            return found
+        organization, project, template, record = found
+        asked = record.asked
+        return self.launch(person, age, {
+            "org": organization.slug, "project": project.slug, "template": template.slug,
+            "values": {"limit": asked["limit"], "tags": asked["tags"],
+                       "skip_tags": asked["skip_tags"], "check": asked["check"],
+                       "diff": asked["diff"], "verbosity": asked["verbosity"],
+                       "vars": asked["variables"]}})
+
+    def launch_of_run(self, person: Identity | None, slug: str, run_id: str) -> Reply:
+        """What was asked of a run Antsible started, and whether the person may cancel or
+        rerun it."""
+        found = self._run_template(person, {"org": slug, "run": run_id}, "template.view")
+        if isinstance(found, Reply):
+            return found
+        organization, project, template, record = found
+        thing = thing_of(project, template)
+        return Reply({
+            "template"  : template.name, "project": project.name, "who": record.who,
+            "asked"     : record.asked, "state": record.state, "message": record.message,
+            "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
+            "can_again" : self.orgs.allows(organization, person, "template.launch", thing),
+        })

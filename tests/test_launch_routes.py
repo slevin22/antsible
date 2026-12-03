@@ -1,0 +1,165 @@
+"""Launch routes: only what a template allows changes, the selection check, and running again."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import time
+
+from http    import HTTPStatus
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer.activity        import ActivityLog
+from ansible_log_viewer.auth.identity   import Identity
+from ansible_log_viewer.config.watcher  import ConfigWatcher
+from ansible_log_viewer.launch_routes   import LaunchRoutes, launch_values
+from ansible_log_viewer.org_routes      import OrgRoutes
+from ansible_log_viewer.projects        import ProjectFiles
+from ansible_log_viewer.runner          import Runner, parse_listing
+from ansible_log_viewer.vault.store     import Vault
+
+from test_config     import write
+from test_org_routes import FakeAuth
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PLAYBOOK = """\
+- name: Say hello
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: Hello
+      ansible.builtin.debug:
+        msg: hello
+      tags: [greet]
+"""
+
+INVENTORY = """\
+[web]
+web1
+web2
+web3
+[web:vars]
+ansible_connection=local
+ansible_python_interpreter=/usr/local/bin/python3
+"""
+
+ORG = """\
+name: Web
+members: [pam:sam, pam:viewer]
+grants:
+  - to: pam:sam
+    can: run
+    on: projects
+  - to: pam:viewer
+    can: view
+    on: projects
+"""
+
+TEMPLATE = """\
+name: Hello
+playbook: site.yml
+inventory: inventory.ini
+limit: web1
+ask: [limit, vars]
+"""
+
+SAM    = Identity("pam", "sam")
+VIEWER = Identity("pam", "viewer")
+BODY   = {"org": "web", "project": "site", "template": "hello"}
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+@pytest.fixture
+def routes(tmp_path: Path) -> LaunchRoutes:
+    site = tmp_path / "site"
+    write(site, "site.yml", PLAYBOOK)
+    write(site, "inventory.ini", INVENTORY)
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", ORG)
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {site} }}\n")
+    write(root, "orgs/web/projects/site/templates/hello.yml", TEMPLATE)
+    watcher = ConfigWatcher(root)
+    assert watcher.config.problems == []
+    auth: Any = FakeAuth()
+    orgs   = OrgRoutes(watcher, ActivityLog(tmp_path / "state"), auth)
+    runner = Runner(tmp_path / "runs", tmp_path / "state", Vault(tmp_path / "state", None),
+                    ProjectFiles(tmp_path / "state"), lambda _: {})
+    return LaunchRoutes(orgs, runner)
+
+
+def finished(routes: LaunchRoutes, run_id: str) -> str:
+    for _ in range(300):
+        record = routes.runner.record("web", run_id)
+        if record is not None and record.state not in ("queued", "running"):
+            return record.state
+        time.sleep(0.1)
+    raise AssertionError("the run did not finish")
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_only_values_the_template_asks_for_may_change(routes: LaunchRoutes) -> None:
+    template = routes.orgs.watcher.config.organizations["web"].projects["site"].templates["hello"]
+    assert launch_values(template, {"limit": "web2"})["limit"] == "web2"  # type: ignore[index]
+    assert "does not let" in str(launch_values(template, {"check": True}))
+    assert "one line" in str(launch_values(template, {"limit": "a\nb"}))
+    assert "plain" in str(launch_values(template, {"vars": {"bad name": 1}}))
+    assert launch_values(template, {"check": False})["check"] is False  # type: ignore[index]
+
+
+def test_the_selection_check_lists_the_hosts_a_launch_would_target(routes: LaunchRoutes) -> None:
+    reply = routes.preview(SAM, None, {**BODY, "values": {"limit": "web2,web3"}})
+    assert sorted(reply.body["hosts"]) == ["web2", "web3"]
+    assert reply.body["tags"] == ["greet"]
+    assert routes.preview(SAM, None, BODY).body["hosts"] == ["web1"]
+
+
+def test_launching_needs_run_and_is_recorded(routes: LaunchRoutes, tmp_path: Path) -> None:
+    assert routes.launch(VIEWER, None, BODY).status == HTTPStatus.NOT_FOUND
+    reply = routes.launch(SAM, None, {**BODY, "values": {"vars": {"release": "v1"}}})
+    assert reply.status == HTTPStatus.ACCEPTED
+    run_id = reply.body["run"]
+    assert finished(routes, run_id) == "finished"
+    actions = [entry["action"] for entry in ActivityLog(tmp_path / "state").latest("web")]
+    assert actions[:2] == ["template.launch", "refused"]
+
+
+def test_running_again_repeats_what_was_asked(routes: LaunchRoutes) -> None:
+    first = routes.launch(SAM, None, {**BODY, "values": {"limit": "web3"}}).body["run"]
+    finished(routes, first)
+    again = routes.again(SAM, None, {"org": "web", "run": first})
+    assert again.status == HTTPStatus.ACCEPTED
+    second = routes.runner.record("web", again.body["run"])
+    assert second is not None and second.asked["limit"] == "web3"
+    assert routes.launch_of_run(VIEWER, "web", first).body["can_again"] is False
+    assert routes.again(VIEWER, None, {"org": "web", "run": first}).status == HTTPStatus.NOT_FOUND
+
+
+def test_listings_from_ansible_are_read_across_plays() -> None:
+    text = """\
+  play #1 (web): Web\tTAGS: []
+    pattern: ['web']
+    hosts (2):
+      web1
+      web2
+      TASK TAGS: [deploy, greet]
+  play #2 (db): Db\tTAGS: []
+    pattern: ['db']
+    hosts (1):
+      db1
+      TASK TAGS: []
+"""
+    assert parse_listing(text) == (["web1", "web2", "db1"], ["deploy", "greet"])
