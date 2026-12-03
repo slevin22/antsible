@@ -142,6 +142,13 @@ every page.
 | | **Activity** | Activity stream | Who changed or launched what? |
 | Bottom | Search, Guide, Colors, Hide | | |
 
+**Guide (later):** structured like a documentation wiki: a contents tree beside the page,
+search across every page, short task-based pages ("Add an organization", "Store an SSH key",
+"Write a workflow"), reference pages for each config file with every setting, and links from
+error messages and empty states straight to the page that helps.
+
+**Settings:** split into tabs by category, with the address naming the tab.
+
 That is 14 entries against AWX's roughly 25. **Built:** the bar shows all of them in their groups,
 with Settings at the end of Admin and Guide at the bottom; entries not built yet are dimmed, not
 clickable, and say when they arrive. The full log belongs to a run, so it is reached from the run
