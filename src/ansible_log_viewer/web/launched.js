@@ -1,4 +1,5 @@
-// For a run Antsible started: what was asked of it, and the Cancel and Run again buttons.
+// For a run Antsible started: what was asked of it, and the Cancel, Run again, and Edit and
+// relaunch buttons.
 // Runs started outside Antsible have no launch record, and show neither.
 
 // =============================================================================
@@ -74,6 +75,11 @@ function draw(parts) {
   parts.section.hidden = !launch;
   parts.cancel.hidden  = !launch?.can_cancel || !["queued", "running"].includes(launch.state);
   parts.again.hidden   = !launch?.can_again  ||  ["queued", "running"].includes(launch.state);
+  if (parts.edit) {
+    parts.edit.hidden = parts.again.hidden;
+    // The Launch page fills its form from this run, to change before running.
+    if (launch) parts.edit.href = `launch.html${inOrganization(`?from=${encodeURIComponent(shown.runId)}`, shown.organization)}#${encodeURIComponent(launch.project_slug)}/${encodeURIComponent(launch.template_slug)}`;
+  }
   parts.cancel.textContent = "Cancel";
   if (launch) parts.body.replaceChildren(facts(launch, shown.organization));
 }

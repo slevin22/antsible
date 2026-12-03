@@ -31,7 +31,7 @@ const CLOSED_STORAGE = "antsible-launch-closed";
 const page = Object.fromEntries(
   ["count", "templates", "template-name", "template-project", "template-about", "template-facts",
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
-   "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
+   "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
    "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]
     .map((id) => [id, document.getElementById(id)]));
@@ -54,6 +54,8 @@ let survey       = null;
 const seenTags   = new Map();
 let preset       = "";
 let closed       = readClosed();
+// A run to fill the form from (Edit and relaunch), with the template it ran; used once.
+let refill       = null;
 // Groups made on this page that hold nothing yet: folders appear on disk when something moves in.
 const madeGroups = [];
 
@@ -386,6 +388,33 @@ function runLabel(template) {
   return `Run ${template.name} on ${count} host${count === 1 ? "" : "s"}`;
 }
 
+// The launch values a run was given, by the form's names.
+function askedValues(asked) {
+  return { limit: asked.limit, tags: asked.tags, skip_tags: asked.skip_tags, check: asked.check,
+           diff: asked.diff, verbosity: asked.verbosity, vars: asked.variables };
+}
+
+// Edit and relaunch: the form as the run had it, said above the form. Passwords were never kept.
+function fillFromRun(template) {
+  const { asked, runId, labels } = refill;
+  refill = null;
+  history.replaceState(history.state, "", `launch.html${inOrganization("", organization)}${location.hash}`);
+  const values = askedValues(asked);
+  for (const name of template.ask) {
+    if (values[name] === undefined) continue;
+    page["launch-fields"].querySelector(`[name="${name}"]`)?.closest("label").replaceWith(field(name, values[name]));
+  }
+  const chip = [...page.presets.children][template.presets.findIndex((item) => item.slug === asked.preset)];
+  preset = chip ? asked.preset : "";
+  chip?.setAttribute("aria-pressed", "true");
+  const run  = element("a", "mono", runId);
+  run.href   = `run.html${inOrganization("", organization)}#${encodeURIComponent(runId)}`;
+  const secrets = (asked.secret_answers ?? []).map((name) => labels?.[name] ?? name);
+  page.refilled.replaceChildren("Filled in from run ", run, ". Change anything, then run it.",
+    ...(secrets.length ? [` ${secrets.join(", ")} ${secrets.length === 1 ? "was" : "were"} not kept; type ${secrets.length === 1 ? "it" : "them"} again.`] : []));
+  page.refilled.hidden = false;
+}
+
 function drawTemplate() {
   const template = chosen();
   closeBuilder();
@@ -395,6 +424,7 @@ function drawTemplate() {
   page["edit-workflow"].title  = template?.split ? "Edits the workflow's own file and its steps' files together" : "";
   markChosen();
   preset = "";
+  page.refilled.hidden = true;
   page["launch-form"].hidden    = !template?.can_launch;
   page["cannot-launch"].hidden  = !template || template.can_launch;
   if (!template) {
@@ -437,10 +467,13 @@ function drawTemplate() {
   page["presets-row"].hidden    = !template.presets.length && !template.can_edit;
   page.presets.replaceChildren(...template.presets.map((item) => presetChip(template, item)));
   page["survey-section"].hidden = !template.survey.length;
+  const refilling = refill && refill.key === keyOf(template) ? refill : null;
   survey = template.can_launch && template.survey.length
-    ? drawSurvey(page.survey, { org: organization, project: template.project, template: template.slug }, template.survey, {})
+    ? drawSurvey(page.survey, { org: organization, project: template.project, template: template.slug }, template.survey,
+                 refilling?.asked.answers ?? {})
     : null;
   if (!survey) page.survey.replaceChildren();
+  if (refilling) fillFromRun(template);
   page.run.textContent = runLabel(template);
   checkSoon();
 }
@@ -744,6 +777,11 @@ async function start() {
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
   ]);
   templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
+  const from = new URLSearchParams(location.search).get("from");
+  if (from) {
+    const run = await fetchJson(inOrganization(`api/launch-of?run=${encodeURIComponent(from)}`, organization)).catch(() => null);
+    if (run) refill = { key: `${run.project_slug}/${run.template_slug}`, asked: run.asked, labels: run.labels, runId: from };
+  }
   drawList();
   page.find.addEventListener("input", drawList);
   for (const button of page.kinds.querySelectorAll("button")) {

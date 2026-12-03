@@ -45,7 +45,7 @@ const page = Object.fromEntries(
    "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
-   "time-content", "message", "replay", "run-again", "cancel-run", "launch-problem", "asked-section",
+   "time-content", "message", "replay", "run-again", "run-edit", "cancel-run", "launch-problem", "asked-section",
    "asked"].map((id) => [id, document.getElementById(id)]));
 
 const unseen        = new Set();
@@ -66,7 +66,7 @@ let replay = null;
 const launchParts = { section: page["asked-section"], body: page.asked, cancel: page["cancel-run"],
                       artifacts: { section: document.getElementById("artifacts-section"),
                                    body: document.getElementById("artifacts") },
-                      again: page["run-again"],
+                      again: page["run-again"], edit: page["run-edit"],
                       workflow: { section: document.getElementById("workflow-section"),
                                   title: document.getElementById("workflow-title"),
                                   follow: document.getElementById("follow-workflow"),

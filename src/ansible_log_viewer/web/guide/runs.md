@@ -7,7 +7,11 @@ A run's page shows it live, and stays the same afterwards.
 At the left: how the run went, **Now** (what each host is doing, or did last), **Needs
 attention** (failures and unreachable hosts), the workflow it belongs to, the files it left, and
 **What was asked**: the template, project, preset, answers (never passwords) and who started it.
-**Run again**, **Cancel** and **Replay** are at the top.
+**Run again**, **Edit and relaunch**, **Cancel** and **Replay** are at the top. **Run again**
+starts the same run at once. **Edit and relaunch** opens the Launch page with the form filled in
+from this run (its launch values, answers and preset) to change before running; passwords were
+never kept, so they are typed again. It also works for a run that was given a password, which
+**Run again** cannot repeat.
 
 ## The log
 
