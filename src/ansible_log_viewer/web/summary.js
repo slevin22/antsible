@@ -198,7 +198,7 @@ function createTotalsHead() {
 
 function createTotalsLine() {
   const line = element("div", "totals");
-  line.append(element("span", "cut"), ...TOTAL_COLUMNS.map(() => element("span")));
+  line.append(element("a", "cut"), ...TOTAL_COLUMNS.map(() => element("span")));
   return line;
 }
 
@@ -215,7 +215,9 @@ function renderTotals(container, hosts) {
       const counts = countStatuses(rows.get(name), state.run.outcome);
       const [label, ...columns] = line.children;
       setText(label, short.get(name) ?? name);
-      label.title = name;
+      label.title = short.has(name) ? `${name}: open its page` : name;
+      if (short.has(name)) label.href = `host.html${location.search}#${encodeURIComponent(name)}`;
+      else label.removeAttribute("href");
       TOTAL_COLUMNS.forEach(([column, statuses], index) => {
         const count = statuses.reduce((sum, status) => sum + counts[status], 0);
         setText(columns[index], String(count));

@@ -27,7 +27,7 @@ const STATE_TEXT = { running: "Running", succeeded: "Succeeded", failed: "Failed
 const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", cancelled: "skipped",
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
-const page = pageParts(["run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "problem", "steps",
+const page = pageParts(["all-runs", "run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "problem", "steps",
    "asked", "others", "graph"]);
 
 let organization = "";
@@ -85,6 +85,7 @@ function draw(run) {
   page["run-state"].className = run.state;
   setText(page.elapsed, seconds(run.started_at, run.ended_at));
   setText(page["workflow-name"], run.definition.name);
+  page["all-runs"].href = `runs.html${inOrganization("", organization)}`;
   setText(page.headline, headline(run));
   page.cancel.hidden = !run.can_cancel || run.state !== "running";
   page["delete-run"].hidden = !run.can_delete || ["running", "waiting for approval", "waiting"].includes(run.state);

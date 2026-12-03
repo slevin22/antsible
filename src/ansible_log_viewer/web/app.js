@@ -6,7 +6,7 @@
 
 import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
 import { drawBackdrops }                      from "./backdrop.js";
-import { element, flash, setClass, setText, pageParts, say } from "./dom.js";
+import { element, flash, linkTo, setClass, setText, pageParts, say } from "./dom.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
 import { STATUSES, antPlaces, countStatuses } from "./logic.js";
@@ -40,7 +40,7 @@ const TABS            = ["log", "latest"];
 const REPLAY_STEP_MS  = 100;
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
-const page = pageParts(["brand", "strip-headline", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
+const page = pageParts(["run-links", "brand", "strip-headline", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
    "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
@@ -330,6 +330,22 @@ async function refreshRunList() {
     }
   }
   if (state.runId) page["run-picker"].value = state.runId;
+  drawRunLinks(runs.find((run) => run.id === state.runId));
+}
+
+// Where a run came from, each a link: every run, its project, its template, who launched it.
+function drawRunLinks(run) {
+  const inOrg = (address) => `${address}${inOrganization("", organization)}`;
+  const parts = [linkTo("‹ All runs", inOrg("runs.html"), "Back to the Runs page")];
+  if (run?.project) {
+    parts.push(linkTo(run.project_name ?? run.project, `${inOrg("projects.html")}#${encodeURIComponent(run.project)}`, "Open its project"));
+  }
+  if (run?.template && run.template_slug) {
+    parts.push(linkTo(run.template, `${inOrg("launch.html")}#${encodeURIComponent(run.project)}/${encodeURIComponent(run.template_slug)}`,
+                      "Open its template on Launch"));
+  }
+  if (run?.launched_by) parts.push(`by ${run.launched_by}`);
+  page["run-links"].replaceChildren(...parts.flatMap((part, index) => (index ? [" · ", part] : [part])));
 }
 
 async function runSearch() {

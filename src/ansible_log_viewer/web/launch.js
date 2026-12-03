@@ -235,7 +235,14 @@ function drawTemplate() {
   const parent = element("a", "", template.project_name);
   parent.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(template.project)}`;
   parent.title = "Open the project this belongs to";
-  page["template-project"].replaceChildren("in ", parent);
+  const parts = ["in ", parent];
+  if (!isWorkflow(template)) {
+    const runs = element("a", "", "its runs");
+    runs.href  = `runs.html${inOrganization("", organization)}#template=${encodeURIComponent(`${template.project}/${template.slug}`)}`;
+    runs.title = "The Runs page, showing only this template's runs";
+    parts.push(" · ", runs);
+  }
+  page["template-project"].replaceChildren(...parts);
   setText(page["template-about"], template.description);
   page["template-facts"].replaceChildren();
   page["workflow-graph"].hidden = !isWorkflow(template);

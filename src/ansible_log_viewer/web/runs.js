@@ -34,6 +34,7 @@ let table        = null;
 // From Home's history: one project and one local day, until cleared.
 let onlyDay      = "";
 let startProject = "";
+let startTemplate = "";
 // Runs this page asked to cancel, so their buttons stay "Cancelling…" until they end.
 const cancelling = new Set();
 // Choosing runs to delete.
@@ -214,6 +215,10 @@ function draw() {
         options: (found) => [...new Map(found.filter((run) => run.project).map((run) => [run.project, run.project_name ?? run.project]))]
           .sort(([, a], [, b]) => a.localeCompare(b)),
         match: (run, value) => run.project === value },
+      { key: "template", label: "Template", value: startTemplate, all: "Every template",
+        options: (found) => [...new Map(found.filter((run) => run.template_slug)
+          .map((run) => [`${run.project}/${run.template_slug}`, run.template]))].sort(([, a], [, b]) => a.localeCompare(b)),
+        match: (run, value) => `${run.project}/${run.template_slug}` === value },
     ],
     tools: [page.select, page["delete-selected"], page.clear],
     empty: "No runs yet.", noMatch: "No runs match these filters.",
@@ -299,6 +304,7 @@ async function start() {
   const asked = new URLSearchParams(location.hash.slice(1));
   if (/^\d{4}-\d{2}-\d{2}$/.test(asked.get("day") ?? "")) onlyDay = asked.get("day");
   startProject = asked.get("project") ?? "";
+  startTemplate = asked.get("template") ?? "";
   refresh();
 }
 
