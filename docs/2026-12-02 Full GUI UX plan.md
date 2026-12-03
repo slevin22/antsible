@@ -684,6 +684,12 @@ grants:
   `run` on everything it starts, so nobody can schedule what they could not launch themselves.
 - **People** come from the instance's sign-in rules; Antsible stores no passwords of its own.
 - **The GUI hides what a person cannot use**, and the server refuses it regardless.
+- **Roles (later):** every check already names an action (`key.set`, `project.sync`,
+  `template.launch`, and so on; the list is `ACTIONS` in `access.py`), and today each action is
+  granted by a level. Role-based access control replaces that mapping: a role is a named set of
+  actions, defined in `org.yml` (with built-in ones such as Operator, Auditor, Key keeper), given
+  to people and teams on a scope (the organization, a project, or one object). Levels become
+  built-in roles, so existing grants keep working.
 
 ### 6.8 Milestones
 

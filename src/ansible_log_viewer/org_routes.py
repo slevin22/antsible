@@ -14,7 +14,7 @@ from http            import HTTPStatus
 from pathlib         import PurePosixPath
 from typing          import Any
 
-from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, can, organizations_for
+from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, may, organizations_for
 from ansible_log_viewer.activity          import SYSTEM, ActivityLog, who
 from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.auth.service      import AuthService
@@ -92,14 +92,14 @@ class OrgRoutes:
         """With sign-in turned off, Antsible has one user, who may see and do everything."""
         return person is None and not self.auth.settings["access"]["require_sign_in"]
 
-    def _can(self, organization: Organization, person: Identity | None, level: str,
+    def _can(self, organization: Organization, person: Identity | None, action: str,
              thing: Thing) -> bool:
-        return self._is_open(person) or can(organization, person, level, thing)
+        return self._is_open(person) or may(organization, person, action, thing)
 
-    def allows(self, organization: Organization, person: Identity | None, level: str,
+    def allows(self, organization: Organization, person: Identity | None, action: str,
                thing: Thing) -> bool:
-        """Whether a person holds ``level`` on a thing; with sign-in off, the one user does."""
-        return self._can(organization, person, level, thing)
+        """Whether a person may take ``action`` on a thing; with sign-in off, the one user may."""
+        return self._can(organization, person, action, thing)
 
     def organizations_for(self, person: Identity | None) -> list[Organization]:
         """The organizations a person may enter."""
@@ -126,7 +126,7 @@ class OrgRoutes:
         found, thing = run_place(self.watcher.config, organization, project)
         if found is None:
             return self._is_admin(person)
-        return self._can(found, person, "view", thing)
+        return self._can(found, person, "run.view", thing)
 
     def runs_in(self, person: Identity | None, slug: str, runs: list[dict[str, Any]],
                 ) -> list[dict[str, Any]]:
@@ -143,7 +143,7 @@ class OrgRoutes:
             if found is None and self._is_admin(person):
                 shown.append({**run, "organization": None})
             elif (found is not None and found.slug == slug
-                  and self._can(found, person, "view", thing)):
+                  and self._can(found, person, "run.view", thing)):
                 project = found.projects.get(run.get("project") or "")
                 shown.append({**run, "project_name": project.name if project else None})
         return shown
@@ -181,7 +181,7 @@ class OrgRoutes:
                 if found is None:
                     if admin:
                         files.append(file)
-                elif self._can(found, person, "view", thing_of_file(found, file)):
+                elif self._can(found, person, "config.view", thing_of_file(found, file)):
                     files.append(file)
         return files
 
@@ -215,7 +215,7 @@ class OrgRoutes:
     def activity_of(self, person: Identity | None, slug: str) -> Reply:
         """An organization's latest activity, for its administrators."""
         found = self.watcher.config.organizations.get(slug)
-        if found is None or not self._can(found, person, "admin", WHOLE_ORGANIZATION):
+        if found is None or not self._can(found, person, "activity.view", WHOLE_ORGANIZATION):
             if found is not None and person is not None:
                 self.activity.record(slug, who(person), "refused", thing="activity")
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)

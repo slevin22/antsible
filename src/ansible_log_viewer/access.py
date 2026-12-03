@@ -21,6 +21,24 @@ from ansible_log_viewer.config.model  import EVERYONE, LEVELS, Config, Organizat
 
 NO_LEVEL = -1
 
+# Every action Antsible checks, and the access level that grants it today. Checks name the
+# action, never a level, so that roles (named sets of actions, given on a scope) can replace
+# levels later without touching the places that check.
+ACTIONS = {
+    "organization.view": "view",
+    "run.view"         : "view",
+    "run.cancel"       : "run",
+    "config.view"      : "view",
+    "activity.view"    : "admin",
+    "key.view"         : "view",
+    "key.set"          : "edit",
+    "key.remove"       : "edit",
+    "project.view"     : "view",
+    "project.sync"     : "run",
+    "template.view"    : "view",
+    "template.launch"  : "run",
+}
+
 # The plural each kind is granted by, as in ``can: view, on: templates``.
 PLURALS = {"project": "projects", "template": "templates", "workflow": "workflows",
            "schedule": "schedules", "inventory": "inventories", "key": "keys"}
@@ -101,6 +119,11 @@ def level_on(organization: Organization, identity: Identity | None, thing: Thing
 def can(organization: Organization, identity: Identity | None, level: str, thing: Thing) -> bool:
     """Whether a person holds at least ``level`` on a thing in an organization."""
     return level_on(organization, identity, thing) >= LEVELS.index(level)
+
+
+def may(organization: Organization, identity: Identity | None, action: str, thing: Thing) -> bool:
+    """Whether a person may take ``action`` (a name in ``ACTIONS``) on a thing."""
+    return can(organization, identity, ACTIONS[action], thing)
 
 
 def organizations_for(config: Config, identity: Identity | None) -> list[Organization]:

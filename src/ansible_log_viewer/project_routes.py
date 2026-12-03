@@ -40,7 +40,7 @@ class ProjectRoutes:
         self.orgs  = orgs
         self.files = files
 
-    def _found(self, person: Identity | None, slug: str, level: str,
+    def _found(self, person: Identity | None, slug: str, action: str,
                project_slug: str | None = None) -> tuple[Organization, list[Project]] | None:
         organization = self.orgs.watcher.config.organizations.get(slug)
         if organization is None or not any(org.slug == slug
@@ -48,11 +48,12 @@ class ProjectRoutes:
             return None
         shown = [project for project in organization.projects.values()
                  if (project_slug is None or project.slug == project_slug)
-                 and self.orgs.allows(organization, person, level, Thing("project", project.name))]
+                 and self.orgs.allows(organization, person, action, Thing("project", project.name))]
         return organization, shown
 
     def _view(self, organization: Organization, person: Identity | None,
               project: Project) -> dict[str, Any]:
+        thing = Thing("project", project.name)
         return {
             "slug"        : project.slug,
             "name"        : project.name,
@@ -62,13 +63,13 @@ class ProjectRoutes:
                 {"name": name, **_source_view(source),
                  "status": status_view(self.files.status(organization.slug, project, name))}
                 for name, source in project.repositories.items()],
-            "can_sync"    : (self.files.has_git(project) and self.orgs.allows(
-                                organization, person, "run", Thing("project", project.name))),
+            "can_sync"    : self.files.has_git(project) and self.orgs.allows(
+                                organization, person, "project.sync", thing),
         }
 
     def projects_of(self, person: Identity | None, slug: str) -> Reply:
         """The projects a person may view in an organization."""
-        found = self._found(person, slug, "view")
+        found = self._found(person, slug, "project.view")
         if found is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, projects = found
@@ -77,7 +78,7 @@ class ProjectRoutes:
 
     def project(self, person: Identity | None, slug: str, project_slug: str) -> Reply:
         """One project, with the playbooks in it."""
-        found = self._found(person, slug, "view", project_slug)
+        found = self._found(person, slug, "project.view", project_slug)
         if found is None or not found[1]:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
@@ -92,7 +93,7 @@ class ProjectRoutes:
         slug, project_slug = body.get("org"), body.get("project")
         if not isinstance(slug, str) or not isinstance(project_slug, str):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        found = self._found(person, slug, "run", project_slug)
+        found = self._found(person, slug, "project.sync", project_slug)
         if found is None or not found[1]:
             if found is not None:
                 self.orgs.activity.record(slug, who(person), "refused",

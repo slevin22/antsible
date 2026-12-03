@@ -86,7 +86,7 @@ class KeyRoutes:
         keys   = []
         for key in sorted(organization.keys.values(), key=lambda key: key.name.lower()):
             thing = Thing("key", key.name)
-            if not self.orgs.allows(organization, person, "view", thing):
+            if not self.orgs.allows(organization, person, "key.view", thing):
                 continue
             needed, optional = KEY_KINDS[key.kind]
             keys.append({
@@ -98,13 +98,13 @@ class KeyRoutes:
                 "may_have"   : list(optional),
                 "set"        : _stored_view(stored.get(key.name)),
                 "can_change" : (key.stored == IN_VAULT and self.vault.is_open
-                                and self.orgs.allows(organization, person, "edit", thing)),
+                                and self.orgs.allows(organization, person, "key.set", thing)),
             })
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
                       "keys": keys})
 
     def _changeable(self, person: Identity | None, signed_in_for: float | None,
-                    body: dict[str, Any]) -> tuple[Organization, Key] | Reply:
+                    body: dict[str, Any], action: str) -> tuple[Organization, Key] | Reply:
         """The key a change is for, or the reply refusing it."""
         slug, name   = body.get("org"), body.get("name")
         organization = self._organization(person, slug) if isinstance(slug, str) else None
@@ -113,7 +113,7 @@ class KeyRoutes:
             key = organization.keys.get(name)
         if organization is None or key is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        if not self.orgs.allows(organization, person, "edit", Thing("key", key.name)):
+        if not self.orgs.allows(organization, person, action, Thing("key", key.name)):
             self.orgs.activity.record(organization.slug, who(person), "refused",
                                       thing=f"key:{key.name}")
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
@@ -130,7 +130,7 @@ class KeyRoutes:
     def set_secret(self, person: Identity | None, signed_in_for: float | None,
                    body: dict[str, Any]) -> Reply:
         """Store a key's secret. The values are sealed at once and never sent back."""
-        found = self._changeable(person, signed_in_for, body)
+        found = self._changeable(person, signed_in_for, body, "key.set")
         if isinstance(found, Reply):
             return found
         organization, key = found
@@ -148,7 +148,7 @@ class KeyRoutes:
     def remove_secret(self, person: Identity | None, signed_in_for: float | None,
                       body: dict[str, Any]) -> Reply:
         """Delete every copy of a key's secret."""
-        found = self._changeable(person, signed_in_for, body)
+        found = self._changeable(person, signed_in_for, body, "key.remove")
         if isinstance(found, Reply):
             return found
         organization, key = found
