@@ -366,7 +366,7 @@ async function poll() {
     else if (!state.runId)      render();
     showMessage(null);
   } catch (error) {
-    showMessage(`Cannot reach the viewer: ${error.message}. Trying again.`);
+    showMessage(`Cannot reach Antsible: ${error.message}. Trying again.`);
   }
   setTimeout(poll, state.run.outcome === "running" ? liveRefresh : POLL_IDLE_MS);
 }

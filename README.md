@@ -19,7 +19,7 @@ in `antsible/web/guide/`.
 
 ## How it works
 
-- A callback plugin records each run to `~/.local/share/ansible-log-viewer/runs/<run>/`.
+- A callback plugin records each run to `~/.local/share/antsible/runs/<run>/`.
 - `serve` reads those folders and shows the page. It can stay running between playbooks.
 - `ordered.log` is written to the run's folder when the run ends or is interrupted.
 
@@ -33,7 +33,7 @@ somewhere and add to `ansible.cfg`:
 ```ini
 [defaults]
 callback_plugins  = /path/to/antsible/antsible/callback_plugins
-callbacks_enabled = log_viewer
+callbacks_enabled = antsible
 # ansible-core 2.21 and newer leave out module arguments unless this is set:
 inject_invocation = True
 ```
@@ -173,7 +173,7 @@ not look like a credential, secrets shorter than four characters, and a password
 `--ask-pass` or `--ask-become-pass` if a task prints it. Use `no_log: true` for those, or:
 
 ```ini
-[callback_log_viewer]
+[callback_antsible]
 extra_secret_keys     = door_code, license
 extra_secret_patterns = EMP-\d+
 safe_keys             = token_count
@@ -184,7 +184,7 @@ capture_debug         = True
 
 | Module | Purpose |
 |--------|---------|
-| `callback_plugins/log_viewer.py` | Ansible callbacks to events |
+| `callback_plugins/antsible.py` | Ansible callbacks to events |
 | `redaction.py`, `vault_secrets.py` | Find and mask secrets |
 | `debug_capture.py` | Record -vvv messages without a verbose terminal |
 | `events.py`, `runs.py` | Event files and the folder of runs |
@@ -211,9 +211,9 @@ capture_debug         = True
 ## Test
 
 ```bash
-podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
-podman run --rm --init -v "$PWD":/work:ro,z alv-test:2.21 pytest -q -p no:cacheprovider
-podman run --rm -v "$PWD":/work:ro,z alv-test:2.21 sh -c 'ruff check --no-cache . && mypy --cache-dir=/tmp/m'
+podman build --build-arg ANSIBLE_VERSION=2.21.7 -t antsible-test:2.21 -f tests/Containerfile tests
+podman run --rm --init -v "$PWD":/work:ro,z antsible-test:2.21 pytest -q -p no:cacheprovider
+podman run --rm -v "$PWD":/work:ro,z antsible-test:2.21 sh -c 'ruff check --no-cache . && mypy --cache-dir=/tmp/m'
 node --test tests/web/*.test.mjs
 ```
 

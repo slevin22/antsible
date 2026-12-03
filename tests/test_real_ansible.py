@@ -75,7 +75,7 @@ def model_of(run: PlaybookRun) -> RunModel:
 # =============================================================================
 
 def test_plugin_reports_no_problems(playbook_run: PlaybookRun) -> None:
-    assert "log_viewer:" not in playbook_run.output
+    assert "antsible:" not in playbook_run.output
     assert "Callback dispatch" not in playbook_run.output
     assert not [event for event in playbook_run.events if "withheld" in event]
 

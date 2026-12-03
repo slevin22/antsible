@@ -28,13 +28,13 @@ MAX_TEXT       = 1_000_000
 PRIVATE_DIR    = 0o700
 PRIVATE_FILE   = 0o600
 
-# Identifiers the viewer needs intact to match events to hosts and tasks. They hold names
+# Identifiers the pages need intact to match events to hosts and tasks. They hold names
 # Ansible already shows, never task output.
 STRUCTURAL = frozenset({"uuid", "host", "hosts", "status", "totals"})
 
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$")
 
-DEFAULT_RUN_DIR = "~/.local/share/ansible-log-viewer/runs"
+DEFAULT_RUN_DIR = "~/.local/share/antsible/runs"
 
 
 # =============================================================================

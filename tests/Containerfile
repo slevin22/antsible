@@ -1,5 +1,5 @@
 # Test image: one per supported ansible-core generation, plus real sign-in servers.
-# podman build --build-arg ANSIBLE_VERSION=2.21.7 -t alv-test:2.21 -f tests/Containerfile tests
+# podman build --build-arg ANSIBLE_VERSION=2.21.7 -t antsible-test:2.21 -f tests/Containerfile tests
 FROM ghcr.io/dexidp/dex:v2.43.1 AS dex
 
 FROM docker.io/library/python:3.12-slim

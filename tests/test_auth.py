@@ -27,7 +27,7 @@ from antsible.auth.sessions  import MAX_FAILURES, SessionStore
 from antsible.auth.settings  import InvalidSettings, defaults, merged, validate
 from antsible.request_info   import describe
 from antsible.runs           import RunStore
-from antsible.server         import ViewerServer
+from antsible.server         import AntsibleServer
 
 
 # =============================================================================
@@ -61,7 +61,7 @@ def auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuthService:
 
 @pytest.fixture
 def address(tmp_path: Path, auth: AuthService) -> Iterator[str]:
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
+    server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()

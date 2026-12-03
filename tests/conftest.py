@@ -78,8 +78,8 @@ def settings(runs: Path) -> dict[str, str]:
     return {
         **os.environ,
         "ANSIBLE_CALLBACK_PLUGINS"  : str(PLUGIN_DIR),
-        "ANSIBLE_CALLBACKS_ENABLED" : "log_viewer",
-        "ANSIBLE_LOG_VIEWER_DIR"    : str(runs),
+        "ANSIBLE_CALLBACKS_ENABLED" : "antsible",
+        "ANTSIBLE_RUN_DIR"          : str(runs),
         "ANSIBLE_NOCOLOR"           : "1",
         "ANSIBLE_FORKS"             : "10",
         "ANSIBLE_INJECT_INVOCATION" : "1",

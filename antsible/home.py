@@ -74,7 +74,7 @@ def home_view(runs: list[dict[str, Any]], store: RunStore, config_problems: int,
 
     finished  = [run for run in runs if run["outcome"] != RUNNING]
     # The last two weeks per project: when each run started and how it went, for the page to
-    # sort into the viewer's own days.
+    # sort into the reader's own days.
     history: dict[str, dict[str, Any]] = {}
     for item in runs:
         if not item.get("project") or now - (item.get("started") or 0) > HISTORY_DAYS * 86400:

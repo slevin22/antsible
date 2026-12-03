@@ -23,7 +23,7 @@ from antsible.auth.service import AuthService
 from antsible.events    import EventWriter
 from antsible.redaction import Redactor
 from antsible.runs      import RunStore
-from antsible.server    import ViewerServer
+from antsible.server    import AntsibleServer
 
 
 # =============================================================================
@@ -44,7 +44,7 @@ def writer(tmp_path: Path) -> EventWriter:
 @pytest.fixture
 def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
     auth   = AuthService(tmp_path / "config", loopback_only=True)
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
+    server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}"

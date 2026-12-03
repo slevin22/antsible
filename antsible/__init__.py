@@ -1,3 +1,3 @@
-"""Live, task-grouped viewer and ordered log writer for ansible-core."""
+"""Antsible: a small, safe web interface for running Ansible playbooks as a team."""
 
 __version__ = "0.1.0"

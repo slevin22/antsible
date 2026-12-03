@@ -1,4 +1,4 @@
-"""Web server for the viewer. Runs are read-only; only sign-in and settings change anything.
+"""Antsible's web server: its pages, and the API they and scripts use.
 
 Every request for an organization's data passes through ``OrgRoutes``, which decides what the
 person may see; a run is shown only to people who may view its organization or project.
@@ -243,10 +243,10 @@ STATIC_FILES = static_files()
 # Core Logic
 # =============================================================================
 
-class ViewerHandler(BaseHTTPRequestHandler):
+class Handler(BaseHTTPRequestHandler):
     """Serves the pages and their data."""
 
-    server: "ViewerServer"
+    server: "AntsibleServer"
 
     # Ends connections that send nothing, so they cannot pile up.
     timeout = IDLE_SECONDS
@@ -641,7 +641,7 @@ def known_host(host: str, public_url: str) -> bool:
         or (public is not None and name.lower() == public.lower())
 
 
-class ViewerServer(ThreadingHTTPServer):
+class AntsibleServer(ThreadingHTTPServer):
     """HTTP server that knows where the runs are."""
 
     daemon_threads = True
@@ -650,7 +650,7 @@ class ViewerServer(ThreadingHTTPServer):
                  orgs: OrgRoutes, tls: ssl.SSLContext | None = None,
                  vault: Vault | None = None, files: ProjectFiles | None = None,
                  runner: Runner | None = None) -> None:
-        super().__init__(address, ViewerHandler)
+        super().__init__(address, Handler)
         self.store       = store
         self.auth        = auth
         self.auth_routes = AuthRoutes(auth)

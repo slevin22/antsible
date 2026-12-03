@@ -10,7 +10,7 @@ same whether a person starts it here or Antsible does.
 Settings, from the environment:
 
 ``ANTSIBLE_RUN_DIR``       where runs are recorded (the server's ``--run-dir`` to show them
-                           on its Runs page; by default ~/.local/share/ansible-log-viewer/runs)
+                           on its Runs page; by default ~/.local/share/antsible/runs)
 ``ANTSIBLE_ORGANIZATION``  the organization a run belongs to (its folder name)
 ``ANTSIBLE_PROJECT``       the project a run belongs to (its folder name)
 """
@@ -33,8 +33,8 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR   = Path(__file__).resolve().parent / "callback_plugins"
 LOOKUP_DIR   = Path(__file__).resolve().parent / "lookup_plugins"
-DEFAULT_RUNS = "~/.local/share/ansible-log-viewer/runs"
-CALLBACK     = "log_viewer"
+DEFAULT_RUNS = "~/.local/share/antsible/runs"
+CALLBACK     = "antsible"
 
 # Each Antsible command and the Ansible command it runs.
 TOOLS = {
@@ -70,7 +70,7 @@ def antsible_environment(tool: str, run_dir: str | Path) -> dict[str, str]:
             "ANSIBLE_CALLBACKS_ENABLED"  : CALLBACK,
             # The ad hoc command loads callbacks only when asked to.
             "ANSIBLE_LOAD_CALLBACK_PLUGINS": "True",
-            "ANSIBLE_LOG_VIEWER_DIR"     : str(run_dir),
+            "ANTSIBLE_RUN_DIR"           : str(run_dir),
             "ANSIBLE_INJECT_INVOCATION"  : "True",
             "ANSIBLE_RETRY_FILES_ENABLED": "False",
         }

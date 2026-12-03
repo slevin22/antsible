@@ -24,7 +24,7 @@ from antsible.auth.local     import (AccountProblem, hash_password, password_mat
 from antsible.auth.service   import AuthService
 from antsible.auth.settings  import InvalidSettings
 from antsible.runs           import RunStore
-from antsible.server         import ViewerServer
+from antsible.server         import AntsibleServer
 
 from test_auth import request
 
@@ -73,7 +73,7 @@ def auth(tmp_path: Path) -> AuthService:
 
 @pytest.fixture
 def address(tmp_path: Path, auth: AuthService) -> Iterator[str]:
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
+    server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()

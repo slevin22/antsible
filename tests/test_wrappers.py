@@ -28,14 +28,14 @@ def test_each_name_stands_for_its_ansible_command() -> None:
 
 
 def test_the_persons_own_plugins_and_callbacks_are_kept() -> None:
-    env = command_environment("ansible-playbook", {"ANSIBLE_CALLBACKS_ENABLED": "timer,log_viewer",
+    env = command_environment("ansible-playbook", {"ANSIBLE_CALLBACKS_ENABLED": "timer,antsible",
                                                    "ANSIBLE_LOOKUP_PLUGINS": "/mine",
                                                    "ANTSIBLE_RUN_DIR": "/runs"})
-    assert env["ANSIBLE_CALLBACKS_ENABLED"] == "log_viewer,timer"
+    assert env["ANSIBLE_CALLBACKS_ENABLED"] == "antsible,timer"
     assert env["ANSIBLE_LOOKUP_PLUGINS"].endswith(":/mine")
-    assert env["ANSIBLE_LOG_VIEWER_DIR"] == "/runs"
+    assert env["ANTSIBLE_RUN_DIR"] == "/runs"
     # A command that runs nothing gets plugins but no recording.
-    assert "ANSIBLE_LOG_VIEWER_DIR" not in antsible_environment("ansible-doc", "/runs")
+    assert "ANTSIBLE_RUN_DIR" not in antsible_environment("ansible-doc", "/runs")
 
 
 def test_ant_playbook_records_its_run(tmp_path: Path) -> None:
@@ -51,7 +51,7 @@ def test_ant_playbook_records_its_run(tmp_path: Path) -> None:
         cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False,
         env={**command_environment("ansible-playbook", {"PATH": "/usr/local/bin:/usr/bin:/bin",
                                                         "HOME": str(tmp_path)}),
-             "ANTSIBLE_RUN_DIR": str(runs), "ANSIBLE_LOG_VIEWER_DIR": str(runs)})
+             "ANTSIBLE_RUN_DIR": str(runs)})
     assert done.returncode == 0, done.stderr[-2000:]
     (run,) = runs.iterdir()
     assert "hello from antsible" in (run / EVENTS_FILE).read_text()

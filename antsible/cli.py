@@ -30,7 +30,7 @@ from antsible.notifications    import Notifier
 from antsible.running          import Runner
 from antsible.running.containers import podman
 from antsible.runs            import RunStore
-from antsible.server          import ViewerServer
+from antsible.server          import AntsibleServer
 from antsible.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,
                                                 load_master_key)
 from antsible.vault.store     import Vault
@@ -55,8 +55,8 @@ PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
 
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser."""
-    parser  = argparse.ArgumentParser(prog="ansible-log-viewer", description=__doc__)
-    default = os.environ.get("ANSIBLE_LOG_VIEWER_DIR", DEFAULT_RUN_DIR)
+    parser  = argparse.ArgumentParser(prog="antsible-server", description=__doc__)
+    default = os.environ.get("ANTSIBLE_RUN_DIR", DEFAULT_RUN_DIR)
     parser.add_argument("--run-dir", type=Path, default=Path(default), help="folder of runs")
 
     commands = parser.add_subparsers(dest="command", required=True)
@@ -154,7 +154,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     if podman() is None:
         logging.warning("Podman is not installed, so runs are not separated from this server: "
                         "each runs as a plain process (see docs/SECURITY.md, section 5).")
-    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
+    server = AntsibleServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
                           runner)
     if server.scheduler is not None:
         server.scheduler.start()

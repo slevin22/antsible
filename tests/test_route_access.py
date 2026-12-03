@@ -21,7 +21,7 @@ from antsible.environments    import Environments
 from antsible.library         import Library
 from antsible.projects        import ProjectFiles
 from antsible.running         import Runner
-from antsible.server          import READS, ViewerServer
+from antsible.server          import READS, AntsibleServer
 from antsible.runs            import RunStore
 from antsible.vault.store     import Vault
 
@@ -112,7 +112,7 @@ def address(tmp_path: Path) -> Iterator[str]:
                     config_root=root, artifacts=ArtifactStore(state),
                     organization_of=lambda slug: orgs.watcher.config.organizations.get(slug))
     runner.environments = Environments(state, library)
-    server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path / "runs"), auth, orgs, vault=vault,
+    server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path / "runs"), auth, orgs, vault=vault,
                           files=files, runner=runner)
     assert orgs.watcher.config.problems == []
     threading.Thread(target=server.serve_forever, daemon=True).start()

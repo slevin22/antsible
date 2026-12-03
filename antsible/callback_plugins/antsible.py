@@ -1,4 +1,4 @@
-"""Ansible callback plugin that records a run for the log viewer."""
+"""Ansible callback plugin that records a run for Antsible."""
 
 # =============================================================================
 # Imports
@@ -41,48 +41,48 @@ from antsible.vault_secrets import VaultScanner
 REGISTERED_SECRET_FIELDS = ("stdout", "stdout_lines", "content", "value", "secret", "token")
 
 DOCUMENTATION = """
-    name: log_viewer
+    name: antsible
     type: notification
-    short_description: Record a run for the Ansible log viewer
+    short_description: Record a run for Antsible
     description:
       - Records every event of a run, with secrets masked, for live viewing.
       - Writes a log in playbook order when the run ends.
     requirements:
-      - Enable with C(callbacks_enabled = log_viewer).
+      - Enable with C(callbacks_enabled = antsible).
     options:
       run_dir:
         description: Folder that holds one subfolder per run.
         type: path
-        default: ~/.local/share/ansible-log-viewer/runs
-        env: [{name: ANSIBLE_LOG_VIEWER_DIR}]
-        ini: [{section: callback_log_viewer, key: run_dir}]
+        default: ~/.local/share/antsible/runs
+        env: [{name: ANTSIBLE_RUN_DIR}]
+        ini: [{section: callback_antsible, key: run_dir}]
       capture_debug:
         description: Record -vvv level messages, shown only when a result is opened.
         type: bool
         default: true
-        env: [{name: ANSIBLE_LOG_VIEWER_DEBUG}]
-        ini: [{section: callback_log_viewer, key: capture_debug}]
+        env: [{name: ANTSIBLE_DEBUG}]
+        ini: [{section: callback_antsible, key: capture_debug}]
       extra_secret_keys:
         description: More variable or field names whose values are always masked.
         type: list
         elements: str
         default: []
-        env: [{name: ANSIBLE_LOG_VIEWER_SECRET_KEYS}]
-        ini: [{section: callback_log_viewer, key: extra_secret_keys}]
+        env: [{name: ANTSIBLE_SECRET_KEYS}]
+        ini: [{section: callback_antsible, key: extra_secret_keys}]
       extra_secret_patterns:
         description: Regular expressions whose matches are always masked.
         type: list
         elements: str
         default: []
-        env: [{name: ANSIBLE_LOG_VIEWER_SECRET_PATTERNS}]
-        ini: [{section: callback_log_viewer, key: extra_secret_patterns}]
+        env: [{name: ANTSIBLE_SECRET_PATTERNS}]
+        ini: [{section: callback_antsible, key: extra_secret_patterns}]
       safe_keys:
         description: Field names that look secret but should be shown.
         type: list
         elements: str
         default: []
-        env: [{name: ANSIBLE_LOG_VIEWER_SAFE_KEYS}]
-        ini: [{section: callback_log_viewer, key: safe_keys}]
+        env: [{name: ANTSIBLE_SAFE_KEYS}]
+        ini: [{section: callback_antsible, key: safe_keys}]
 """
 
 # Playbook keywords and connection settings that hold passwords by definition.
@@ -143,11 +143,11 @@ def include_chain(task: Any) -> list[str]:
 # =============================================================================
 
 class CallbackModule(CallbackBase):
-    """Translates Ansible callbacks into viewer events."""
+    """Translates Ansible callbacks into Antsible's run events."""
 
     CALLBACK_VERSION       = 2.0
     CALLBACK_TYPE          = "notification"
-    CALLBACK_NAME          = "log_viewer"
+    CALLBACK_NAME          = "antsible"
     CALLBACK_NEEDS_ENABLED = True
 
     def __init__(self) -> None:
@@ -171,7 +171,7 @@ class CallbackModule(CallbackBase):
             return
         self._reported = True
         detail         = self._redactor.text(str(error))
-        self._display.warning(f"log_viewer: {where}: {type(error).__name__}: {detail}")
+        self._display.warning(f"antsible: {where}: {type(error).__name__}: {detail}")
 
     # -- run lifecycle --------------------------------------------------------
 

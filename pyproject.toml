@@ -3,8 +3,8 @@ requires      = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
-name            = "ansible-log-viewer"
-description     = "Live, task-grouped viewer and ordered log writer for ansible-core"
+name            = "antsible"
+description     = "A small, safe web interface for running Ansible playbooks as a team"
 readme          = "README.md"
 requires-python = ">=3.10"
 dependencies    = []
@@ -16,7 +16,7 @@ oidc = ["PyJWT[crypto]==2.15.1"]
 dev  = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [project.scripts]
-ansible-log-viewer = "antsible.cli:main"
+antsible-server    = "antsible.cli:main"
 # Ansible's commands with Antsible's features, and short forms (no bare "ant": Apache Ant's).
 antsible           = "antsible.wrappers:main"
 antsible-playbook  = "antsible.wrappers:main"
