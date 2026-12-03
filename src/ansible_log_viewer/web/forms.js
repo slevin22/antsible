@@ -82,3 +82,26 @@ export function checkField(text, checked, change, help = "") {
   label.append(box, element("span", "name", text), element("span", "help", help));
   return label;
 }
+
+
+// Ticks that share a row with fields sit level with the fields' boxes (beside-fields): worked
+// out after layout, whenever forms change or the window is resized.
+let aligning = 0;
+function alignTicks() {
+  aligning = 0;
+  for (const tickHolder of document.querySelectorAll(".form-field.bool, .ticks")) {
+    const row = tickHolder.parentElement;
+    if (!row) continue;
+    const top = tickHolder.offsetTop;
+    const beside = [...row.children].some((other) => other !== tickHolder && other.matches(".form-field:not(.bool)")
+      && Math.abs(other.offsetTop - top) < 4 && other.querySelector(".field"));
+    tickHolder.classList.toggle("beside-fields", beside);
+  }
+}
+function alignSoon() {
+  if (!aligning) aligning = requestAnimationFrame(alignTicks);
+}
+if (typeof window !== "undefined" && typeof MutationObserver !== "undefined" && typeof requestAnimationFrame === "function") {
+  new MutationObserver(alignSoon).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", alignSoon);
+}
