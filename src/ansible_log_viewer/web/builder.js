@@ -12,7 +12,7 @@ import { openEditor }           from "./editor.js";
 import { EXAMPLES }             from "./examples.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { attachFill }           from "./fillpreview.js";
-import { drawGraph }            from "./graph.js";
+import { drawGraph, markNode }  from "./graph.js";
 import { inOrganization }       from "./orgs.js";
 import { pickPeople }           from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
@@ -189,6 +189,31 @@ export function openBuilder(container, organization, workflow, templates, projec
     }
   }
 
+  // Each step as the builder opened it, to mark what changed; and what a step lacks.
+  const openedSteps = new Map(draft.steps.map((step) => [step.name, JSON.stringify(step)]));
+  function stepProblem(step) {
+    if (step.action === "run" && !templateOf(step.target)) return "Choose a template it runs.";
+    if (step.action === "switch" && !step.cases?.length) return "Name the cases it chooses between.";
+    if (step.action === "approve" && !step.approvers?.length) return "Name who may approve.";
+    if (step.action === "email" && !step.call?.to?.length) return "Name who it emails.";
+    if (step.action === "webhook" && !/^https?:\/\/\S+/.test(step.call?.url ?? "")) return "Give the address it calls.";
+    return null;
+  }
+  function marks() {
+    return Object.fromEntries(draft.steps.map((step) => {
+      const wrong = stepProblem(step);
+      if (wrong) return [step.name, { kind: "problem", text: wrong }];
+      return openedSteps.get(step.name) === JSON.stringify(step) ? [step.name, null] : [step.name, { kind: "changed", text: "Changed" }];
+    }).filter(([, mark]) => mark));
+  }
+
+  // The marks follow edits in the step form, without drawing the graph again.
+  function refreshMarks() {
+    const found = marks();
+    for (const node of graph.querySelectorAll("[data-step]")) markNode(node, found[node.getAttribute("data-step")]);
+  }
+  for (const kind of ["input", "change"]) form.addEventListener(kind, () => queueMicrotask(refreshMarks));
+
   function drawSteps() {
     if (!draft.steps.length && !draft.notes.length) {
       graph.replaceChildren(element("p", "empty builder-empty", "No steps yet. Add a step to start; each new step waits for the one chosen before it."));
@@ -200,7 +225,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       chosenNote = chosenLine = null;
       drawSteps();
     }, chosen, {
-      layout: draft.layout, notes: draft.notes, pickedNote: chosenNote,
+      marks: marks(), layout: draft.layout, notes: draft.notes, pickedNote: chosenNote,
       pickedLine: chosenLine ? `${chosenLine.from}>${chosenLine.to}` : null,
       connect(from, to) {
         const target = draft.steps.find((item) => item.name === to);

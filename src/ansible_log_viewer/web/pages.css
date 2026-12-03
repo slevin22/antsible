@@ -764,3 +764,11 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .changed-value       { display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .changed-value .tag  { padding: 0 6px; border-radius: 4px; font-size: 0.6875rem; font-weight: 600;
                        background: color-mix(in oklab, var(--changed) 22%, transparent); color: var(--text); }
+
+/* A wizard step that changed (a plain dot) or has a problem (red). */
+.wizard-step         { position: relative; }
+.step-mark           { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%;
+                       vertical-align: 2px; background: var(--muted); }
+.step-mark.problem   { background: var(--failed); }
+.wf-mark             { fill: var(--muted); }
+.wf-mark.problem     { fill: var(--failed); }

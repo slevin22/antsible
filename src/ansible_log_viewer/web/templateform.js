@@ -126,6 +126,8 @@ export function openTemplateForm(container, organization, template, projects, gr
   const actions = element("div", "form-actions");
   actions.append(back, next, save, text, quit);
   container.replaceChildren(steps, body, note, actions);
+  // The markers follow every change made in the form.
+  for (const kind of ["input", "change", "click"]) body.addEventListener(kind, () => queueMicrotask(markSteps));
 
   async function readProject() {
     const [found, held] = await Promise.all([
@@ -140,6 +142,40 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (held) keys = held.keys.map((key) => key.name);
   }
 
+  // What each step holds, to tell which steps changed since the form opened.
+  const parts = () => [
+    [draft.name, draft.description, draft.project, draft.slug, draft.group, draft.playbook, draft.repository, draft.inventory, draft.inventories],
+    [draft.defaults, draft.forks, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
+    [draft.keys], [draft.survey], [draft.presets]].map((part) => JSON.stringify(part));
+  const opened = parts();
+
+  // Each step's problem, if it has one.
+  function problems() {
+    const found = [null, null, null, null, null];
+    if (!draft.name.trim()) found[0] = "Give the template a name.";
+    else if (!template && !SLUG.test(draft.slug)) found[0] = "Give the template a file name.";
+    else if (!draft.playbook) found[0] = "Choose the playbook it runs.";
+    else if (!draft.inventory && !draft.inventories.length) found[0] = "Choose where its hosts come from.";
+    found[3] = surveyProblem(draft.survey) || null;
+    found[4] = presetsProblem(draft.presets) || null;
+    return found;
+  }
+
+  // A red dot for a step with a problem, a plain one for a step that changed.
+  function markSteps() {
+    const now = parts();
+    const wrong = problems();
+    steps.querySelectorAll(".wizard-step").forEach((button, index) => {
+      button.querySelector(".step-mark")?.remove();
+      const kind = wrong[index] ? "problem" : now[index] !== opened[index] ? "changed" : "";
+      if (!kind) return;
+      const mark = element("span", `step-mark ${kind}`);
+      mark.title = wrong[index] ?? "Changed";
+      mark.setAttribute("aria-label", wrong[index] ? `Problem: ${wrong[index]}` : "Changed");
+      button.append(mark);
+    });
+  }
+
   function drawSteps() {
     steps.replaceChildren(...STEPS.map(([, title], index) => {
       const item = element("li", "", "");
@@ -150,6 +186,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       item.append(button);
       return item;
     }));
+    markSteps();
     back.disabled = step === 0;
     next.hidden = step === STEPS.length - 1;
     save.className = step === STEPS.length - 1 ? "button-primary" : "button";

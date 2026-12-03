@@ -122,6 +122,17 @@ function orderRows(rows) {
 // ``extras`` may hold ``layout`` (saved places of steps), ``notes``, and, in the builder,
 // ``move(kind, name, x, y)`` for dragging steps and notes, ``chooseNote(note)`` and
 // ``pickedNote``.
+// The builder's mark on a step: a red dot for a problem, a plain one for a change; none clears it.
+export function markNode(group, mark) {
+  group.querySelector(".wf-mark")?.remove();
+  if (!mark) return;
+  const dot = svg("circle", { cx: String(BOX_W - 8), cy: "8", r: "4", class: `wf-mark ${mark.kind}` });
+  const said = svg("title");
+  said.textContent = mark.kind === "problem" ? `Problem: ${mark.text}` : "Changed";
+  dot.append(said);
+  group.append(dot);
+}
+
 export function drawGraph(container, steps, states = null, choose = null, picked = null, extras = {}) {
   const laid  = rowsOf(steps);
   const rows  = orderRows(laid.rows);
@@ -232,6 +243,8 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       ? svg("rect", { width: BOX_W, height: BOX_H, rx: "26", class: "wf-box switch" })
       : svg("rect", { width: BOX_W, height: BOX_H, rx: "8", class: "wf-box" });
     group.append(title, box, name, what);
+    group.setAttribute("data-step", step.name);
+    markNode(group, extras.marks?.[step.name]);
     if (state) {
       const badge = svg("text", { x: String(BOX_W - 12), y: "22", class: "wf-state", "text-anchor": "end" });
       const route = states?.[step.name]?.route;
