@@ -70,6 +70,21 @@ def test_page_is_served_with_a_content_security_policy(address: str) -> None:
         assert "default-src 'none'" in response.headers["Content-Security-Policy"]
 
 
+def test_editor_pages_get_a_fresh_style_nonce_and_others_none(address: str) -> None:
+    seen = []
+    for _ in range(2):
+        with urllib.request.urlopen(f"{address}/config.html", timeout=5) as response:
+            policy = response.headers["Content-Security-Policy"]
+            page   = response.read().decode()
+        nonce = policy.split("'nonce-")[1].split("'")[0]
+        assert f'content="{nonce}"' in page and "__CSP_NONCE__" not in page
+        assert "script-src 'self';" in policy
+        seen.append(nonce)
+    assert seen[0] != seen[1]
+    with urllib.request.urlopen(f"{address}/runs.html", timeout=5) as response:
+        assert "nonce" not in response.headers["Content-Security-Policy"]
+
+
 def test_log_lines_are_linked_to_results_and_sent_once(address: str, writer: EventWriter) -> None:
     first = get(f"{address}/api/runs/run-1/lines?since=0")
     task  = next(group for group in first["groups"] if group["task"])

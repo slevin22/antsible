@@ -10,6 +10,7 @@ person may see; a run is shown only to people who may view its organization or p
 
 import json
 import logging
+import secrets
 import ssl
 import time
 import urllib.parse
@@ -56,6 +57,11 @@ CONTENT_TYPES = {
     ".woff2": "font/woff2",
     ".txt"  : "text/plain; charset=utf-8",
 }
+
+# Pages name this where a fresh nonce goes; the code editor gives it to the styles it adds, and
+# the policy allows styles with that nonce and no others beyond the page's own files.
+NONCE_MARK = b"__CSP_NONCE__"
+CSP        = "Content-Security-Policy"
 
 # Task output is untrusted text. Only the page's own files may run or be loaded.
 SECURITY_HEADERS = {
@@ -363,7 +369,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def _send_static(self, path: str) -> None:
         file, content_type = STATIC_FILES[path]
-        self._send(HTTPStatus.OK, file.read_bytes(), content_type)
+        body  = file.read_bytes()
+        nonce = None
+        if content_type.startswith("text/html") and NONCE_MARK in body:
+            nonce = secrets.token_urlsafe(18)
+            body  = body.replace(NONCE_MARK, nonce.encode("ascii"))
+        self._send(HTTPStatus.OK, body, content_type, nonce=nonce)
 
     def _send_json(self, value: Any) -> None:
         self._send_reply(Reply(value))
@@ -376,13 +387,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._send(reply.status, body, "application/json", headers)
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str,
-              extra: list[tuple[str, str]] | None = None) -> None:
+              extra: list[tuple[str, str]] | None = None, nonce: str | None = None) -> None:
         self.send_response(status)
         for name, value in extra or []:
             self.send_header(name, value)
         if self.server.has_tls:
             self.send_header("Strict-Transport-Security", f"max-age={HSTS_SECONDS}")
         for name, value in SECURITY_HEADERS.items():
+            if name == CSP and nonce is not None:
+                value = value.replace("style-src 'self'", f"style-src 'self' 'nonce-{nonce}'")
             self.send_header(name, value)
         self.send_header("Content-Type",   content_type)
         self.send_header("Content-Length", str(len(body)))
