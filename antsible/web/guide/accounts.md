@@ -2,7 +2,7 @@
 
 Sign-in is set under **Server settings, Sign-in methods**. Antsible can use system accounts (PAM), a
 directory (LDAP or Active Directory), single sign-on (OpenID Connect), and its own **local
-accounts**. Step-by-step setup for each identity provider is in the [sign-in setup guide](help.html).
+accounts**. Step-by-step setup for each identity provider is in [Setting up sign-in](sign-in-setup.md).
 
 ## Who may sign in
 

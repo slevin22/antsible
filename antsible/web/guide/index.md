@@ -16,7 +16,7 @@ always showing the change before saving it. A hand edit appears in the pages wit
 - To run something: open **Launch**, choose a template, and press Run. [Templates and launching](templates.md) says more.
 - To set up a team: [Organizations and people](organizations.md), then [Projects](projects.md).
 - To store a password or SSH key: [Credentials and credential types](credentials.md).
-- To set up signing in: [Signing in and accounts](accounts.md).
+- To set up signing in: [Setting up sign-in](sign-in-setup.md), then [Signing in and accounts](accounts.md).
 
 ## The page bar
 

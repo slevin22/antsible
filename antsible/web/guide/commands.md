@@ -24,7 +24,7 @@ ants-playbook -i inventories/production site.yml --limit web --check
 
 ## Where runs go
 
-By default runs are recorded in `~/.local/share/antsible/runs`. To see them on a
+By default runs are recorded in `/var/lib/antsible/runs`. To see them on a
 server's Runs page, record them where that server reads runs (its `--run-dir`), and say which
 organization and project they belong to:
 

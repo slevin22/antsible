@@ -12,7 +12,9 @@
   - [Artifacts](artifacts.md)
   - [Reading a run](runs.md)
 - Looking after Antsible
+  - [Installing and running](install.md)
   - [Signing in and accounts](accounts.md)
+  - [Setting up sign-in](sign-in-setup.md)
   - [Settings and retention](settings.md)
   - [Security](security.md)
 - Reference
@@ -21,3 +23,4 @@
   - [The API](api.md)
   - [Commands](commands.md)
   - [Keyboard and editor](editor.md)
+  - [The source](source.md)

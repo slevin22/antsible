@@ -51,4 +51,4 @@ retention:
 ## Colors
 
 The **Colors** button in the bar chooses brightness and color scheme, and the accent for the
-organization you are in (see [Organizations and people](organizations.md)).
+organization you are in (see [Organizations and people](organizations.md)). There are 14 schemes: six of Antsible's own and eight after published terminal themes.

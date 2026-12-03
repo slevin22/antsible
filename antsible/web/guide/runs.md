@@ -24,6 +24,26 @@ Results open where they happened. Secrets are masked before anything is written.
 At the right, a grid of tasks by host shows the whole run at a glance; below it, **Where the
 time went** shows the slowest tasks.
 
+## Reading the log
+
+- Choosing a box in the task map goes to its lines; choosing a line opens its **Result**.
+  Headings fold.
+- The task map has a lane for each host: slim beside the log, wide above it for many hosts, and
+  bars when even that does not fit. Choose a host's name to see it alone.
+- **Now** shows what each host is doing, with an arch for its place among the tasks seen so far.
+  Above 12 hosts, hosts on the same task share a line.
+- **Needs attention** collects failures, unreachable hosts, and tasks much slower than on other
+  hosts. Failures a host carried on from are dimmed.
+- **Latest output** shows the last line each host printed. Ansible reports output when a task or
+  loop item finishes, so it does not change in the middle of one.
+- **Follow** keeps the view at the bottom. Scrolling up or opening a task turns it off, as does
+  opening a finished run at its first failure.
+- **Log** opens the run as text with a download button. **Order** switches between playbook order
+  and as it happened, which is how Ansible prints free mode.
+- **Skipped** brings back skipped rows, and tasks every host skipped.
+- Most areas fold away (the arrows, **Filters**, **Hide**); the headline and log stay. The choice is
+  kept in that browser.
+
 ## Panels
 
 Every page with several panels lets you drag the gap between two to resize them, drag a panel's

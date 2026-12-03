@@ -27,6 +27,33 @@ capability dropped and cannot gain privileges.
 Without Podman, runs are plain processes of Antsible's own user, as before, and can read what that
 user can, the master key included; the Configurations page tells administrators so, and the
 server says so when it starts. Let only people you trust with the server write playbooks then.
+Runs of every organization run as the same system user, so organizations are separated in
+Antsible but not on disk.
+
+## What is masked
+
+Data is masked before it is written, so files, pages, search and the log never hold the original.
+If masking fails, the content is withheld.
+
+| Layer | What it masks |
+|---|---|
+| `no_log` | Ansible removes the output; debug lines for these tasks are never recorded |
+| Keys | Values under names such as `password`, `token`, `api_key`, `secret_id` |
+| Values | Vault-encrypted values, private prompts, password variables, also base64, URL-quoted and JSON-escaped |
+| Patterns | Private keys, bearer tokens, URLs with passwords, `--password x`, common token formats |
+
+What it cannot recognize: a secret under an innocent name that is not in a vault and does not look
+like a credential, secrets shorter than four characters, and a password typed at `--ask-pass` or
+`--ask-become-pass` if a task prints it. Use `no_log: true` for those, or add to the callback's
+settings in `ansible.cfg`:
+
+```ini
+[callback_antsible]
+extra_secret_keys     = door_code, license
+extra_secret_patterns = EMP-\d+
+safe_keys             = token_count
+capture_debug         = True
+```
 
 ## Guessing secrets by their masks
 

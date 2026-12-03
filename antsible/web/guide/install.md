@@ -1,0 +1,112 @@
+# Installing and running
+
+Antsible needs Python 3.10 or newer, Git and OpenSSH on the control node. The packages bring
+ansible-core with them.
+
+## Install
+
+Packages are built for Ubuntu 24.04, Debian 13, Fedora 43 and newer, and RHEL, AlmaLinux and
+Rocky 9 and 10:
+
+```bash
+sudo apt install ./antsible_0.9.0_all.deb               # Ubuntu, Debian
+sudo dnf install ./antsible-0.9.0-1.fc43.noarch.rpm     # Fedora, RHEL and its rebuilds
+```
+
+A package installs Antsible under `/usr/lib/antsible`, with its commands in `/usr/bin`, and
+brings the ansible-core it is tested with. On install it:
+
+- makes the `antsible` user and gives it `/etc/antsible`;
+- adds subordinate user and group IDs for it when Podman is installed, for rootless runs;
+- makes the vault's master key, sealed with `systemd-creds`;
+- enables and starts the `antsible` service, which runs as that user.
+
+If you install Podman later, run `sudo /usr/lib/antsible/post-install` once to add the IDs; it
+changes nothing that is already there.
+
+LDAP and OpenID Connect sign-in need `python3-ldap` and `python3-jwt`, which the packages
+recommend. EL9 has neither for its Python 3.12, so there they are installed with pip; on EL10,
+`python3-jwt` comes from EPEL. See [Setting up sign-in](sign-in-setup.md).
+
+Removing the package stops the service and keeps the configuration, the vault and past runs.
+Purging it (`apt purge`) deletes `/etc/antsible` and `/var/lib/antsible` too. The `antsible` user
+is kept either way.
+
+From a copy of the source, the same layout is made by `packaging/install-tree.sh`, and
+`packaging/build.py deb` or `rpm` builds the packages in a container. To run straight from the
+source instead, with ansible-core installed:
+
+```bash
+cd /path/to/antsible && python3 -m antsible serve
+```
+
+## Run
+
+A package starts the service on install. To start, stop or follow it:
+
+```bash
+sudo systemctl enable --now antsible
+sudo systemctl stop antsible
+sudo journalctl -u antsible -f
+```
+
+Then open `https://<control node>:8765/`. The server listens on every interface, over HTTPS with a
+self-signed certificate until you set your own. Use `--host 127.0.0.1` to keep it local, and
+`--port` to change the port. Sign-in is required. Each time it starts, the server writes a one-time
+setup code to its log (`journalctl -u antsible`); see [Setting up sign-in](sign-in-setup.md) for
+what to do with it.
+
+## Where things are
+
+| Where | What |
+|---|---|
+| `/etc/antsible/` | Configuration: `settings.json`, `antsible.d/` and `examples/` (see [Config files](config-files.md)) |
+| `/var/lib/antsible/` | State: the activity log, the vault, sign-in sessions |
+| `/var/lib/antsible/runs/` | Every run, one folder each |
+| `/etc/antsible/master-key.cred` | The vault's master key, sealed for this machine |
+
+The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other folders.
+
+## Podman
+
+**Install Podman before you share a server.** With it, every run is a container of its project's
+environment that sees only its own files. Without it, runs are plain processes of Antsible's user
+and can read what that user can, the vault's master key included. See [Security](security.md).
+
+Rootless Podman is fine. The first run of an environment builds it. A server that itself runs in a
+container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach the network.
+
+## The master key
+
+Runs that use credentials hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a
+tmpfs), and are refused without one, so credentials never touch the disk. A desktop session and
+the systemd service both have one.
+
+The vault is sealed with a master key. Keep it in systemd's credentials (encrypted at rest). To
+make one by hand:
+
+```bash
+antsible-server make-master-key /path/to/key
+```
+
+The server starts with the vault closed when there is no key, and refuses to start when a key
+exists but cannot be used. Back the key up: without it, stored credentials cannot be read.
+
+## Recording runs started by hand
+
+Antsible's own commands record the runs you start yourself ([Commands](commands.md)). To make a
+plain `ansible-playbook` do the same, add to `ansible.cfg`:
+
+```ini
+[defaults]
+callback_plugins  = /path/to/antsible/callback_plugins
+callbacks_enabled = antsible
+# ansible-core 2.21 and newer leave out module arguments unless this is set:
+inject_invocation = True
+```
+
+`antsible-server plugin-path` prints the folder. A callback plugin writes each run to a folder
+under the server's run folder; the server reads those folders and shows the page, and can stay
+running between playbooks. `ordered.log` is written when the run ends or is interrupted. For a run
+that was killed outright, rebuild its log with `antsible-server log <run>`. Your normal terminal
+output is unchanged.
