@@ -22,6 +22,7 @@ from typing          import Any, Protocol
 from ansible_log_viewer.config.kinds      import KEY, VARIABLE
 from ansible_log_viewer.config.model      import FileProblem
 from ansible_log_viewer.config.schema     import Record
+from ansible_log_viewer.config.schedules  import SCHEDULE_FILE, schedule_fits
 from ansible_log_viewer.config.survey     import PRESET, QUESTION, survey_fits
 from ansible_log_viewer.config.workflows  import STEP, STEP_NAME, WORKFLOW_FILE, workflow_fits
 from ansible_log_viewer.config.yaml_lines import Located
@@ -169,6 +170,13 @@ def assemble_workflow(base: Path, folder: Path | None, reader: Reader,
     steps = Part("steps", STEPS_FOLDER, STEP, re.compile(STEP_NAME), "step")
     return assemble("workflow", base, folder, WORKFLOW_FILE, (steps, QUESTION_PART, PRESET_PART),
                     workflow_fits, reader, inside)
+
+
+def assemble_schedule(base: Path, folder: Path | None, reader: Reader,
+                      inside: Callable[[Path], bool]) -> tuple[dict[str, Any] | None,
+                                                               list[tuple[str, Path, Read]]]:
+    """A schedule, from ``<name>.yml`` (a schedule has no pieces)."""
+    return assemble("schedule", base, None, SCHEDULE_FILE, (), schedule_fits, reader, inside)
 
 
 def assemble_template(base: Path, folder: Path | None, spec: Record, reader: Reader,

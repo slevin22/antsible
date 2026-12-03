@@ -186,6 +186,30 @@ class Workflow:
 
 
 @dataclass(frozen=True)
+class Schedule:
+    """When a template or workflow runs by itself, and with what.
+
+    ``rule`` is the readable rule (``every``) or, when ``cron`` is true, five cron fields;
+    ``if_running`` says what happens when the last run it started is still going.
+    """
+
+    slug       : str
+    name       : str
+    description: str
+    kind       : str
+    target     : str
+    rule       : str
+    cron       : bool
+    timezone   : str
+    if_running : str
+    values     : dict[str, Any]
+    answers    : dict[str, Any]
+    paused     : bool
+    file       : str
+    group      : tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Project:
     """One or more repositories and everything about them.
 
@@ -201,6 +225,7 @@ class Project:
     file        : str
     templates   : dict[str, Template] = field(default_factory=dict)
     workflows   : dict[str, Workflow] = field(default_factory=dict)
+    schedules   : dict[str, Schedule] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

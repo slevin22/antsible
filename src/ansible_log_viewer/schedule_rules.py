@@ -153,7 +153,7 @@ def _field(text: str, low: int, high: int, name: str) -> frozenset[int] | None:
 # =============================================================================
 
 @dataclass(frozen=True)
-class Schedule:
+class Timing:
     """A rule, and for the readable form the exact times of day it names (so "08:00 and
     20:30" means those two times, not every pairing of their hours and minutes)."""
 
@@ -166,7 +166,7 @@ class Schedule:
         return sorted((hour, minute) for hour in self.rule.hours for minute in self.rule.minutes)
 
 
-def parse_every(text: str) -> Schedule:
+def parse_every(text: str) -> Timing:
     """Read the readable grammar. Raises RuleProblem with a plain reason."""
     words = " ".join(text.lower().split())
     every_n = EVERY_N.match(words)
@@ -182,11 +182,11 @@ def parse_every(text: str) -> Schedule:
                 raise RuleProblem("Every so many hours takes 1 to 23.")
             rule = Rule(frozenset({0}), frozenset(range(0, 24, count)), None, None, None, None,
                         f"every {count} hour{'s' if count > 1 else ''}, on the hour")
-        return Schedule(rule)
+        return Timing(rule)
     hourly = HOURLY.match(words)
     if hourly:
         minute = int(hourly.group(1))
-        return Schedule(Rule(frozenset({minute}), frozenset(range(24)), None, None, None, None,
+        return Timing(Rule(frozenset({minute}), frozenset(range(24)), None, None, None, None,
                              f"every hour at :{minute:02d}"))
     if " at " not in words:
         raise RuleProblem("Say when, such as “weekday at 02:00”, “15 minutes” or “hour at :15”.")
@@ -214,10 +214,10 @@ def parse_every(text: str) -> Schedule:
         names = [DAYS[day].capitalize() for day in days]
         listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"
         rule = Rule(minutes, hours, None, None, frozenset(days), None, f"every {listed} at {said}")
-    return Schedule(rule, exact)
+    return Timing(rule, exact)
 
 
-def parse_cron(text: str) -> Schedule:
+def parse_cron(text: str) -> Timing:
     """Read a five-field cron rule. Raises RuleProblem with a plain reason."""
     fields = text.split()
     if len(fields) != 5:
@@ -229,7 +229,7 @@ def parse_cron(text: str) -> Schedule:
     weekdays = _field(fields[4], 0, 7, "weekday")
     # Cron counts Sunday as 0 or 7; these rules count Monday as 0.
     weekdays = frozenset((day - 1) % 7 for day in weekdays) if weekdays is not None else None
-    return Schedule(Rule(minutes if minutes is not None else frozenset(range(60)),
+    return Timing(Rule(minutes if minutes is not None else frozenset(range(60)),
                          hours if hours is not None else frozenset(range(24)),
                          days, months, weekdays, None, f"cron “{text}”"))
 
@@ -242,7 +242,7 @@ def zone(name: str) -> ZoneInfo:
         raise RuleProblem(f"“{name}” is not a timezone, such as Europe/London or UTC.") from error
 
 
-def next_times(schedule: Schedule, timezone: ZoneInfo, after: datetime.datetime,
+def next_times(schedule: Timing, timezone: ZoneInfo, after: datetime.datetime,
                count: int) -> list[datetime.datetime]:
     """The next ``count`` times (in UTC) strictly after ``after``."""
     found: list[datetime.datetime] = []
@@ -264,6 +264,6 @@ def next_times(schedule: Schedule, timezone: ZoneInfo, after: datetime.datetime,
     return found
 
 
-def describe(schedule: Schedule, timezone_name: str) -> str:
+def describe(schedule: Timing, timezone_name: str) -> str:
     """The rule in plain words, with its timezone."""
     return f"{schedule.rule.words[0].upper()}{schedule.rule.words[1:]} ({timezone_name})"

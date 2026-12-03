@@ -7,7 +7,7 @@
 import difflib
 
 from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Organization, Project,
-                                                 Template)
+                                                 Template, Workflow)
 from ansible_log_viewer.config.survey    import answer_problem
 from ansible_log_viewer.config.workflows import references_to_workflow
 
@@ -97,6 +97,54 @@ def find_template(organization: Organization, project: Project, target: str,
     return (place, found) if found is not None else None
 
 
+def find_workflow(organization: Organization, project: Project, target: str,
+                  ) -> tuple[Project, Workflow] | None:
+    """The workflow a schedule names, as find_template finds templates."""
+    place: Project | None = project
+    if "/" in target:
+        wanted, target = target.split("/", 1)
+        place = organization.projects.get(wanted) or next(
+            (other for other in organization.projects.values()
+             if other.name.lower() == wanted.lower()), None)
+    if place is None:
+        return None
+    found = place.workflows.get(target) or next(
+        (workflow for workflow in place.workflows.values()
+         if workflow.name.lower() == target.lower()), None)
+    return (place, found) if found is not None else None
+
+
+def _schedule_problems(organization: Organization) -> list[FileProblem]:
+    """Each schedule runs something that exists, with only what it allows."""
+    problems = []
+    for project in organization.projects.values():
+        for schedule in project.schedules.values():
+            place = f"Schedule “{schedule.name}”"
+            found = (find_template(organization, project, schedule.target)
+                     if schedule.kind == "template"
+                     else find_workflow(organization, project, schedule.target))
+            if found is None:
+                problems.append(FileProblem(schedule.file, 1,
+                    f"{place} runs “{schedule.target}”, which is not a {schedule.kind} here."))
+                continue
+            owner = found[1]
+            if isinstance(owner, Template):
+                problems += [FileProblem(schedule.file, 1,
+                                         f"{place}: {owner.name} does not let “{name}” be changed.")
+                             for name in schedule.values if name not in owner.ask]
+            for name, value in schedule.answers.items():
+                question = owner.question(name)
+                if question is None:
+                    message = f"{owner.name} has no question “{name}”."
+                elif question.type == "password":
+                    message = f"“{name}” is a password, which is never written in a file."
+                else:
+                    message = answer_problem(question, value) or ""
+                if message:
+                    problems.append(FileProblem(schedule.file, 1, f"{place}: {message}"))
+    return problems
+
+
 def _step_problems(organization: Organization) -> list[FileProblem]:
     """Each step runs a template that exists, with only what that template lets change."""
     problems = []
@@ -167,6 +215,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
     problems += _template_problems(organization)
     problems += _link_problems(organization)
     problems += _step_problems(organization)
+    problems += _schedule_problems(organization)
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:

@@ -21,12 +21,14 @@ from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGA
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                                   MAIN_REPOSITORY, Key, Organization, Project,
-                                                  Template, Workflow,
+                                                  Schedule, Template, Workflow,
                                                   stand_in_organization)
+from ansible_log_viewer.config.schedules  import schedule_of
 from ansible_log_viewer.config.workflows  import workflow_of
 from ansible_log_viewer.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
-                                                  WORKFLOW_PIECE, Read, assemble_template,
-                                                  assemble_workflow, gather_keys)
+                                                  WORKFLOW_PIECE, Read, assemble_schedule,
+                                                  assemble_template, assemble_workflow,
+                                                  gather_keys)
 from ansible_log_viewer.config.references import check_references
 from ansible_log_viewer.config.schema     import Record
 from ansible_log_viewer.config.yaml_lines import Located, YamlProblem, read_yaml
@@ -42,6 +44,7 @@ ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
 TEMPLATES_FOLDER  = "templates"
 WORKFLOWS_FOLDER  = "workflows"
+SCHEDULES_FOLDER  = "schedules"
 DEFAULT_FORKS     = 5
 PROJECTS_FOLDER   = "projects"
 PROJECT_NAME      = "project.yml"
@@ -275,8 +278,9 @@ class _OrgLoad:
             if located is not None:
                 slug           = project_folder.name
                 templates      = self._templates(project_folder, _repositories(located.value))
-                projects[slug] = _project(slug, read.relative, located, templates,
-                                          self._workflows(project_folder))
+                projects[slug] = replace(_project(slug, read.relative, located, templates,
+                                                  self._workflows(project_folder)),
+                                         schedules=self._schedules(project_folder))
         return projects
 
     def _entries(self, folder: Path, group: tuple[str, ...] = (),
@@ -356,6 +360,13 @@ class _OrgLoad:
         return {slug: replace(_template(slug, relative, value, repositories), group=group,
                               also_in=also_in)
                 for slug, (relative, value, group, also_in) in found.items()}
+
+    def _schedules(self, project_folder: Path) -> dict[str, Schedule]:
+        """A project's schedules."""
+        found = self._pieces(project_folder / SCHEDULES_FOLDER, "schedule", "schedule.yml",
+                             assemble_schedule)
+        return {slug: replace(schedule_of(slug, relative, value), group=group)
+                for slug, (relative, value, group, _) in found.items()}
 
     def _workflows(self, project_folder: Path) -> dict[str, Workflow]:
         """A project's workflows."""
