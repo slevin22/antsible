@@ -8,7 +8,6 @@
 
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText } from "./dom.js";
-import { createCodeEditor } from "./codeeditor.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
 import { statusShape }      from "./shapes.js";
@@ -90,7 +89,7 @@ function problemList(problems, path, jump) {
 // Open an editor in ``container`` for ``file`` ({path, text, base}), starting from ``draft`` when
 // given (a builder's output) or the file's own text. ``done(saved)`` is called when it closes.
 // ``visual(workflow)``, when given, offers a way back to the builder with what the text says.
-export function openEditor(container, organization, file, done, draft = null, visual = null) {
+export async function openEditor(container, organization, file, done, draft = null, visual = null) {
   const code    = element("div", "editor-code");
   let editor    = null;
   const status  = element("p", "small muted editor-status", "Checking…");
@@ -114,6 +113,9 @@ export function openEditor(container, organization, file, done, draft = null, vi
   const body    = element("div", "editor-body");
   body.append(code, graph);
   container.replaceChildren(status, body, found, review, actions);
+  // The editor (CodeMirror, about 170 KB) loads the first time one is opened, not with every
+  // page that might open one.
+  const { createCodeEditor } = await import("./codeeditor.js");
   editor = createCodeEditor(code, draft ?? file.text, {
     label: `Text of ${file.path}`, onChange: () => checkSoon(), onSave: () => save.click(),
   });
