@@ -263,3 +263,65 @@ def test_changing_accounts_or_settings_needs_a_recent_sign_in(
         assert status == 403 and json.loads(said)["sign_in_again"], path
     # Reading them, or changing one's own preferences, needs no fresh sign-in.
     assert request(f"{address}/api/accounts", Cookie=admin)[0] == 200
+
+
+def test_a_new_account_gets_its_password_and_admin_rights_in_one_save(
+        address: str, auth: AuthService) -> None:
+    admin = sign_in(address, "root", GOOD)
+    status, body, _ = request(f"{address}/api/accounts/save",
+                              {"username": "pat", "name": "Pat", "email": "",
+                               "password": "short"}, Cookie=admin)
+    assert status == 422 and auth.accounts.get("pat") is None
+    status, body, _ = request(f"{address}/api/accounts/save",
+                              {"username": "pat", "name": "Pat", "email": "", "password": GOOD,
+                               "must_change": False, "admin": True}, Cookie=admin)
+    shown = json.loads(body)["account"]
+    assert status == 200 and shown["has_password"] and shown["admin"] and shown["admin_rule"]
+    assert "local:pat" in auth.settings["access"]["admins"]
+    pat = sign_in(address, "pat", GOOD)
+    assert request(f"{address}/api/accounts", Cookie=pat)[0] == 200
+    status, _, _ = request(f"{address}/api/accounts/save",
+                           {"username": "pat", "name": "Pat", "email": "", "admin": False},
+                           Cookie=admin)
+    assert status == 200 and "local:pat" not in auth.settings["access"]["admins"]
+    assert request(f"{address}/api/accounts", Cookie=pat)[0] == 401
+
+
+def test_nobody_takes_away_their_own_admin_rights(address: str, auth: AuthService) -> None:
+    admin = sign_in(address, "root", GOOD)
+    status, body, _ = request(f"{address}/api/accounts/save",
+                              {"username": "root", "name": "Root", "email": "root@example.com",
+                               "admin": False}, Cookie=admin)
+    assert status == 422 and "Another administrator" in json.loads(body)["error"]
+    assert "local:root" in auth.settings["access"]["admins"]
+
+
+def test_a_setup_code_makes_the_first_administrator_and_signs_it_in(tmp_path: Path) -> None:
+    fresh  = AuthService(tmp_path / "fresh", loopback_only=True, state_dir=tmp_path / "fresh-state")
+    server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), fresh,
+                            org_routes(tmp_path, fresh))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_port}"
+    try:
+        assert request(f"{address}/api/setup/admin", {"username": "admin", "password": GOOD})[0] \
+            == 401
+        status, _, headers = request(f"{address}/api/setup", {"code": fresh._setup_code})
+        setup = headers["Set-Cookie"].split(";")[0]
+        status, _, _ = request(f"{address}/api/setup/admin",
+                               {"username": "admin", "name": "Admin", "password": "weak"},
+                               Cookie=setup)
+        assert status == 422 and fresh.accounts.get("admin") is None
+        status, _, headers = request(f"{address}/api/setup/admin",
+                                     {"username": "Admin", "name": "Admin", "password": GOOD},
+                                     Cookie=setup)
+        assert status == 200
+        admin = headers["Set-Cookie"].split(";")[0]
+        assert fresh.settings["local"]["enabled"]
+        assert fresh.local_admin("admin") == (True, True)
+        assert request(f"{address}/api/accounts", Cookie=admin)[0] == 200
+        # The setup code's session ends once it has done its work.
+        assert request(f"{address}/api/accounts", Cookie=setup)[0] == 401
+        sign_in(address, "admin", GOOD)
+    finally:
+        server.shutdown()
+        server.server_close()

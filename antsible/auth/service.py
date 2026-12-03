@@ -14,7 +14,7 @@ from typing      import Any
 
 from antsible.auth          import ldap_login, mail, oidc, pam
 from antsible.auth.local    import (METHOD, AccountProblem, LocalAccounts,
-                                    temporary_password)
+                                    password_problem, temporary_password)
 from antsible.auth.identity import (
                                     METHODS,
                                     SETUP_METHOD,
@@ -253,6 +253,59 @@ class AuthService:
         LOGGER.info("Temporary password set for local:%r by %s:%r", username, who.method,
                     who.username)
         return password
+
+    def set_password_for(self, username: str, password: str, must_change: bool,
+                         who: Identity) -> None:
+        """An administrator sets an account's password, as typed in the Accounts tab. The
+        account's other browsers and tokens end, unless it is the administrator's own."""
+        self.accounts.set_password(username, password, must_change)
+        if who != Identity(METHOD, username):
+            self._sessions.end_for(Identity(METHOD, username))
+            self._end_tokens(Identity(METHOD, username))
+        LOGGER.info("Password set for local:%r by %s:%r", username, who.method, who.username)
+
+    def local_admin(self, username: str) -> tuple[bool, bool]:
+        """Whether a local account is an administrator, and whether through its own rule
+        (``local:<username>``), the one the Accounts tab switches on and off."""
+        admins = self.settings["access"]["admins"]
+        return (any_rule_matches(admins, Identity(METHOD, username)),
+                f"{METHOD}:{username}" in admins)
+
+    def set_local_admin(self, username: str, admin: bool, who: Identity) -> None:
+        """Add or remove a local account's own administrator rule. Nobody removes their own,
+        so the last administrator cannot shut everyone out by a slip; another does it."""
+        rule   = f"{METHOD}:{username}"
+        admins = list(self.settings["access"]["admins"])
+        if admin == (rule in admins):
+            return
+        if not admin and who == Identity(METHOD, username):
+            raise AccountProblem("Another administrator must take away your own "
+                                 "administrator rights.")
+        admins = [*admins, rule] if admin else [kept for kept in admins if kept != rule]
+        self.change_settings({"access": {"admins": admins}}, who)
+
+    def make_first_admin(self, username: str, name: str, password: str, who: Identity,
+                         client: str) -> str:
+        """From a setup-code session: switch local accounts on, give the account this password
+        (making it if needed), make it an administrator, and sign it in. Returns its session
+        token. An existing account keeps its email, so a forgotten admin password can be
+        replaced the same way."""
+        if who.method != SETUP_METHOD:
+            raise AccountProblem("Only a setup code makes the first administrator.")
+        problem = password_problem(password, username)
+        if problem:
+            raise AccountProblem(problem)
+        existing = self.accounts.get(username)
+        self.accounts.save(username, name, existing.email if existing else "", False)
+        self.accounts.set_password(username, password, must_change=False)
+        rule   = f"{METHOD}:{username}"
+        admins = self.settings["access"]["admins"]
+        self.change_settings({"local" : {"enabled": True},
+                              "access": {"admins": admins if rule in admins
+                                         else [*admins, rule]}}, who)
+        LOGGER.info("First administrator local:%r made with a setup code from %s", username,
+                    client)
+        return self.start_session(Identity(METHOD, username), client)
 
     def reset_address(self, token: str) -> str:
         """The link a reset email carries. The token is in the fragment, so it never reaches

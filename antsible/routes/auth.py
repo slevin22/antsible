@@ -13,7 +13,7 @@ from typing      import Any
 
 from antsible.auth          import mail
 from antsible.auth.identity import METHODS, Identity, MethodUnavailable, SignInFailed
-from antsible.auth.local    import EMAIL, AccountProblem
+from antsible.auth.local    import EMAIL, AccountProblem, password_problem
 from antsible.auth.service  import AuthService, TooManyAttempts
 from antsible.auth.settings import InvalidSettings, schema, without_secrets
 from antsible.request_info  import STATE_COOKIE, RequestInfo
@@ -109,6 +109,7 @@ class AuthRoutes:
             "/api/logout"       : self._logout,
             "/api/login"        : self._login,
             "/api/setup"        : self._setup,
+            "/api/setup/admin"  : self._first_admin,
             "/api/settings"     : self._save,
             "/api/settings/test": self._test,
             "/api/settings/test-email": self._test_email,
@@ -139,6 +140,9 @@ class AuthRoutes:
             return problem(str(error), HTTPStatus.UNPROCESSABLE_ENTITY)
         except MethodUnavailable as error:
             return problem(str(error), HTTPStatus.SERVICE_UNAVAILABLE)
+        except InvalidSettings as error:
+            return Reply({"error": " ".join(error.problems), "problems": error.problems},
+                         HTTPStatus.BAD_REQUEST)
 
     # -- password sign-in -----------------------------------------------------
 
@@ -159,6 +163,17 @@ class AuthRoutes:
     def _setup(self, body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
         return self._signed_in(self._auth.use_setup_code(text_field(body, "code"), info.client),
                                info)
+
+    def _first_admin(self, body: dict[str, Any], info: RequestInfo,
+                     who: Identity | None) -> Reply:
+        """A setup-code session makes the first administrator and is swapped for its sign-in."""
+        if who is None:
+            return problem("Enter the setup code first.", HTTPStatus.UNAUTHORIZED)
+        token = self._auth.make_first_admin(text_field(body, "username").strip().lower(),
+                                            text_field(body, "name").strip(),
+                                            text_field(body, "password"), who, info.client)
+        self._auth.sign_out(info.session_token)
+        return self._signed_in(token, info)
 
     def _logout(self, _body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
         self._auth.sign_out(info.session_token)
@@ -212,12 +227,19 @@ class AuthRoutes:
         """Every local account, for admins. Never a hash."""
         if not self._auth.is_admin(who):
             return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
-        return Reply({"accounts": [account.view() for account in self._auth.accounts.accounts()],
+        return Reply({"accounts": [self._account_view(account)
+                                   for account in self._auth.accounts.accounts()],
                       "enabled": "local" in self._auth.enabled_methods(),
                       "email": mail.is_ready(self._auth.settings["smtp"]),
                       "signed_in": self._auth.signed_in(),
                       "rules": {"allow": self._auth.settings["access"]["allow"],
                                 "admins": self._auth.settings["access"]["admins"]}})
+
+    def _account_view(self, account: Any) -> dict[str, Any]:
+        """An account as the Accounts tab shows it, with whether it is an administrator and
+        whether through its own rule (the one its Administrator box switches)."""
+        admin, own_rule = self._auth.local_admin(account.username)
+        return {**account.view(), "admin": admin, "admin_rule": own_rule}
 
     def _change_password(self, body: dict[str, Any], info: RequestInfo,
                          who: Identity | None) -> Reply:
@@ -244,16 +266,28 @@ class AuthRoutes:
 
     def _save_account(self, body: dict[str, Any], _info: RequestInfo,
                       who: Identity | None) -> Reply:
-        admin = self._admin(who)
-        account = self._auth.accounts.save(text_field(body, "username").strip().lower(),
-                                           text_field(body, "name").strip(),
+        admin    = self._admin(who)
+        username = text_field(body, "username").strip().lower()
+        password = text_field(body, "password")
+        # The password is checked before anything is saved, so a refused one leaves no account
+        # behind without a password.
+        refused = password_problem(password, username) if password else None
+        if refused:
+            raise AccountProblem(refused)
+        account = self._auth.accounts.save(username, text_field(body, "name").strip(),
                                            text_field(body, "email").strip(),
                                            body.get("disabled") is True)
+        if password:
+            self._auth.set_password_for(username, password, body.get("must_change") is True,
+                                        admin)
+        if isinstance(body.get("admin"), bool):
+            self._auth.set_local_admin(username, body["admin"], admin)
         if account.disabled:
             self._auth.end_sessions_of(Identity("local", account.username))
         LOGGER.info("Local account %r saved by %s:%r", account.username, admin.method,
                     admin.username)
-        return Reply({"account": account.view()})
+        return Reply({"account": self._account_view(self._auth.accounts.get(username)
+                                                     or account)})
 
     def _delete_account(self, body: dict[str, Any], _info: RequestInfo,
                         who: Identity | None) -> Reply:
