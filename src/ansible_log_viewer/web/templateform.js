@@ -12,10 +12,10 @@ import { checkField, choice, input, labelled }    from "./forms.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { EXAMPLES }                               from "./examples.js";
+import { attachFill }                             from "./fillpreview.js";
 import { inOrganization }                         from "./orgs.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
-import { attachFill }      from "./fillpreview.js";
 import { toYaml }                                 from "./yamlout.js";
 
 

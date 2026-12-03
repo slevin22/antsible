@@ -10,6 +10,7 @@ import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES as FILE_EXAMPLES } from "./examples.js";
+import { attachFill, NOW_NAMES } from "./fillpreview.js";
 import { inOrganization }   from "./orgs.js";
 import { send }             from "./session.js";
 import { toYaml }           from "./yamlout.js";
@@ -173,7 +174,10 @@ export function openScheduleForm(container, organization, schedule, targets, pro
         else delete draft.values.limit;
       });
       parts.push(labelled("Limit", limit));
+      attachFill(limit, null, [...(found.survey ?? []).filter((question) => question.type !== "password")
+        .map((question) => `survey.${question.name}`), ...NOW_NAMES, "template.name", "project.name", "who"]);
     }
+    const answerNames = [...NOW_NAMES, "schedule.name", "project.name"];
     for (const question of found?.survey ?? []) {
       if (question.type === "password") continue;
       const value = draft.answers[question.name];
@@ -185,6 +189,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
         else delete draft.answers[question.name];
       });
       parts.push(labelled(question.label, answer, question.help));
+      if (answer.tagName !== "SELECT") attachFill(answer, null, answerNames);
     }
     extra.replaceChildren(...(parts.length ? parts : [element("p", "small muted", "Nothing to set: it runs with its own defaults.")]));
   }

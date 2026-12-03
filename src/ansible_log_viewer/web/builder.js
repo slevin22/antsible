@@ -11,6 +11,7 @@ import { choice, input, labelled } from "./forms.js";
 import { openEditor }           from "./editor.js";
 import { EXAMPLES }             from "./examples.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
+import { attachFill }           from "./fillpreview.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
@@ -277,6 +278,18 @@ export function openBuilder(container, organization, workflow, templates, projec
                          element("p", "small muted", "Delete or Backspace removes the chosen connection."), remove);
   }
 
+  // What {{ }} reads in a step: the workflow's answers (passwords too in a run step's answers,
+  // which pass them on; never in an email or webhook), and for those the steps' states.
+  function workflowNames(withPasswords = false) {
+    return draft.survey.filter((question) => question.name && (withPasswords || question.type !== "password"))
+      .map((question) => `workflow.${question.name}`);
+  }
+
+  function emailNames() {
+    return [...workflowNames(), ...draft.steps.filter((item) => item.name)
+      .flatMap((item) => [`steps.${item.name}.state`, `steps.${item.name}.route`])];
+  }
+
   function drawForm() {
     if (chosenLine) {
       drawLineForm(chosenLine);
@@ -335,6 +348,8 @@ export function openBuilder(container, organization, workflow, templates, projec
         const limit = input(step.values.limit, "Every host");
         limit.addEventListener("input", () => { step.values.limit = limit.value; if (!limit.value) delete step.values.limit; });
         parts.push(labelled("Limit", limit));
+        attachFill(limit, null, [...workflowNames(), ...(template.survey ?? [])
+          .filter((question) => question.type !== "password").map((question) => `survey.${question.name}`)]);
       }
       for (const question of template?.survey ?? []) {
         if (question.type === "password") continue;
@@ -345,6 +360,7 @@ export function openBuilder(container, organization, workflow, templates, projec
           else delete step.answers[question.name];
         });
         parts.push(labelled(`Answer: ${question.label}`, answer));
+        attachFill(answer, null, workflowNames(true));
       }
     }
     if (step.action === "switch") {
@@ -373,6 +389,8 @@ export function openBuilder(container, organization, workflow, templates, projec
       parts.push(labelled("To", to, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
                  labelled("Subject", subject, "May hold {{ workflow.name }} and {{ steps.name.state }}"),
                  labelled("Text", text, "Never passwords: the workflow's password answers cannot be read here"));
+      attachFill(subject, null, emailNames());
+      attachFill(text, null, emailNames());
     }
     if (step.action === "webhook") {
       step.call ??= {};

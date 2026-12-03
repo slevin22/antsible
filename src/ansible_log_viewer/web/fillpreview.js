@@ -16,6 +16,10 @@ import { send }             from "./session.js";
 const WAIT_MS = 400;
 
 
+// What {{ now.* }} reads, wherever it may be used.
+export const NOW_NAMES = ["now.date", "now.time", "now.weekday", "now.iso"];
+
+
 // =============================================================================
 // Core logic
 // =============================================================================
@@ -82,6 +86,12 @@ export function attachFill(field, ask, names = null) {
     }
     drawList();
     list.hidden = !list.hidden;
+  });
+  list.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { list.hidden = true; open.focus(); }
+  });
+  document.addEventListener("click", (event) => {
+    if (!list.hidden && !list.contains(event.target) && event.target !== open) list.hidden = true;
   });
   field.addEventListener("input", () => {
     clearTimeout(timer);
