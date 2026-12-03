@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { reviewFiles } from "./filereview.js";
 import { backBar } from "./forms.js";
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText, sayProblem } from "./dom.js";
@@ -92,7 +93,20 @@ function problemList(problems, path, jump) {
 // Open an editor in ``container`` for ``file`` ({path, text, base}), starting from ``draft`` when
 // given (a builder's output) or the file's own text. ``done(saved)`` is called when it closes.
 // ``visual(workflow)``, when given, offers a way back to the builder with what the text says.
-export async function openEditor(container, organization, file, done, draft = null, visual = null) {
+//
+// With ``review`` (a form's Review and save), the change goes straight to the review: its
+// summary, its lines, any problems, and Save. Two clicks from the form to saved. Back to the
+// form puts the form back as it was left; Edit as text opens this editor with the same text.
+export async function openEditor(container, organization, file, done, draft = null, visual = null,
+                                 { review: reviewFirst = false } = {}) {
+  if (reviewFirst && draft !== null) {
+    const form = [...container.childNodes];
+    return reviewFiles(container, organization, {
+      wanted: [[file.path, draft]], focus: file.path, done, saveText: "Save",
+      back: () => container.replaceChildren(...form),
+      edit: () => openEditor(container, organization, file, done, draft, visual),
+    });
+  }
   const code    = element("div", "editor-code");
   let editor    = null;
   const status  = element("p", "small muted editor-status", "Checking…");

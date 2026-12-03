@@ -40,7 +40,8 @@ export const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "")
 // ``back()`` returns to the form; ``done(true)`` follows a save. ``textAddress`` opens the files.
 // ``folders`` are removed whole, with every file in them; ``intro`` says what the change is.
 export async function reviewFiles(container, organization, { wanted, removed = [], folders = [], focus, back, done,
-                                                             textAddress, intro = "", saveText = "", before = null }) {
+                                                             textAddress, intro = "", saveText = "", before = null,
+                                                             edit = null }) {
   const files = [], remove = [], shown = [];
   for (const [path, text] of wanted) {
     const current = await readFile(organization, path);
@@ -74,8 +75,12 @@ export async function reviewFiles(container, organization, { wanted, removed = [
   }
   const confirm = element("button", "button-primary", saveText || "Save these changes");
   const backButton = element("button", "button", "Back to the form");
-  const text    = element("a", "button", "Edit the files as text");
-  text.href     = textAddress;
+  // Edit as text: in this panel's editor when there is one file to edit, else on Configurations.
+  const text    = element(edit ? "button" : "a", "button", edit ? "Edit as text" : "Edit the files as text");
+  if (edit) {
+    text.type = "button";
+    text.addEventListener("click", edit);
+  } else text.href = textAddress;
   const actions = element("div", "form-actions");
   actions.append(confirm, backButton, text);
   const problems = element("div", "editor-problems");

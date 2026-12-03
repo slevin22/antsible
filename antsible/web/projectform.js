@@ -197,7 +197,8 @@ export function openProjectForm(container, organization, project, done, availabl
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? projectYaml(draft) : project ? null : EXAMPLES.project({ name: draft.name }));
+               fromForm ? projectYaml(draft) : project ? null : EXAMPLES.project({ name: draft.name }),
+               null, { review: fromForm });
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));

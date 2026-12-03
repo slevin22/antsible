@@ -199,7 +199,8 @@ export function openKeyTypeForm(container, organization, kind, folder, done) {
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? keyTypeYaml(draft) : kind ? null : KEY_TYPE_EXAMPLE(draft.name || undefined));
+               fromForm ? keyTypeYaml(draft) : kind ? null : KEY_TYPE_EXAMPLE(draft.name || undefined),
+               null, { review: fromForm });
   }
 
   addField.addEventListener("click", () => {

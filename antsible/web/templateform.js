@@ -464,7 +464,8 @@ export function openTemplateForm(container, organization, template, projects, gr
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, closed,
                fromForm ? templateYaml(finished())
-                 : template ? null : EXAMPLES.template({ name: draft.name, playbook: draft.playbook, inventory: draft.inventory }));
+                 : template ? null : EXAMPLES.template({ name: draft.name, playbook: draft.playbook, inventory: draft.inventory }),
+               null, { review: fromForm });
   }
 
   // A template split into a .d folder: its own file, and one file per survey question kept in

@@ -606,7 +606,8 @@ export function openBuilder(container, organization, workflow, templates, projec
     const file = response.ok ? await response.json() : { text: "", base: "" };
     const example = () => EXAMPLES.workflow({ name: draft.name, target: targets()[0]?.[0] });
     openEditor(container, organization, { ...file, path: place }, done,
-               fromBuilder ? workflowYaml(finished()) : workflow ? null : example(), (parsed) => reopen(parsed));
+               fromBuilder ? workflowYaml(finished()) : workflow ? null : example(), (parsed) => reopen(parsed),
+               { review: fromBuilder });
   }
 
 

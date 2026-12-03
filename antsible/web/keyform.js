@@ -179,7 +179,8 @@ export function openKeyForm(container, organization, key, view, done, options = 
     const written = !fromForm ? (key ? null : EXAMPLES.key({ kind: draft.kind }))
       : inKeysFile ? spliceEntry(file.text, key.line, key.name, definition)
       : `${toYaml(definition)}\n`;
-    openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written);
+    openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written, null,
+               { review: fromForm });
   }
   save.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));

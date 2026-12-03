@@ -198,7 +198,8 @@ export async function openInventoryForm(container, organization, inventory, list
     }
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
-    openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug), written);
+    openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug), written, null,
+               { review: fromForm });
   }
   save.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));

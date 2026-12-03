@@ -217,7 +217,8 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft),
-               fromForm ? scheduleYaml(draft) : schedule ? null : FILE_EXAMPLES.schedule({ name: draft.name, target: draft.target }));
+               fromForm ? scheduleYaml(draft) : schedule ? null : FILE_EXAMPLES.schedule({ name: draft.name, target: draft.target }),
+               null, { review: fromForm });
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
