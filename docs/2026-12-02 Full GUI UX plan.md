@@ -433,6 +433,16 @@ are state, kept in the data folder, one folder per organization.
 - **Reloaded when it changes**, without a restart.
 - **Defaults are written nowhere.** A minimal config is short; the Config page can show the full
   effective config with defaults filled in.
+- **Say a thing once.** Anything made of pieces can be a `.d` folder with one piece per file, so
+  a piece can be shared instead of copied: a template as `templates/deploy.d/` holding
+  `template.yml`, `survey.d/10-environment.yml` (one question per file, in name order, the number
+  dropped from the name) and `presets.d/hotfix.yml`; keys as `keys.d/<name>.yml`. Shared pieces
+  live under the organization's `shared/` folder and are linked into each `.d` folder that uses
+  them; a link that leads outside the config folder is ignored. New kinds of file follow the same
+  pattern (grants, teams, schedules and workflow steps next).
+- **Linked key fields.** A key may take a field from another key
+  (`links: { password: database-admin }`), so one rotation changes every key that uses it. Links
+  go one level deep, to the key that holds the secret.
 
 ### 5.3 Editing in the GUI
 
