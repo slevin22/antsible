@@ -229,6 +229,7 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         diff        = value.get("diff", False),
         verbosity   = value.get("verbosity", 0),
         forks       = value.get("forks", DEFAULT_FORKS),
+        time_limit  = value.get("time_limit"),
         become      = value.get("become", False),
         keys        = _as_list(value.get("keys")),
         vars        = dict(value.get("vars", {})),

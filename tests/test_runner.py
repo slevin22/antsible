@@ -181,3 +181,19 @@ def test_extra_variables_leave_the_private_folder_once_the_run_has_started(setup
     time.sleep(0.6)
     assert private.is_dir() and not (private / "vars.yml").exists()
     assert wait_for(runner, run_id, ("finished", "failed")) == "finished"
+
+
+def test_a_run_past_its_time_limit_is_stopped_and_says_so(
+        setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from ansible_log_viewer.running import runner as runner_module
+    runner, organization, _ = setup
+    monkeypatch.setattr(runner_module, "MINUTE_S", 1.5)
+    project  = organization.projects["site"]
+    template = replace(project.templates["use-token"], time_limit=1)
+    limited  = replace(launch(organization, {"pause": 30}), template=template)
+    run_id   = runner.launch(limited)
+    assert wait_for(runner, run_id, ("timed out", "finished", "failed"), seconds=40) == "timed out"
+    record = runner.record("web", run_id)
+    assert record is not None and "time limit of 1 minute" in record.message

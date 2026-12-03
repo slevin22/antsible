@@ -145,6 +145,8 @@ class Template:
     survey     : tuple[Question, ...] = ()
     presets    : dict[str, Preset]    = field(default_factory=dict)
     inventories: tuple[str, ...]      = ()
+    # Minutes a run may take before it is stopped; None for no limit.
+    time_limit : int | None           = None
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""

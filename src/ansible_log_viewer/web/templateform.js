@@ -67,6 +67,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     check: defaults.check || undefined, diff: defaults.diff || undefined,
     verbosity: defaults.verbosity || undefined,
     forks: template.forks !== 5 ? template.forks : undefined,
+    time_limit: template.time_limit || undefined,
     become: template.become || undefined,
     keys: template.keys.length ? template.keys : undefined,
     ask: template.ask.length ? template.ask : undefined,
@@ -244,10 +245,14 @@ export function openTemplateForm(container, organization, template, projects, gr
     const forks = input(draft.forks, "5");
     forks.inputMode = "numeric";
     forks.addEventListener("input", () => { draft.forks = Number.parseInt(forks.value, 10) || 5; });
+    const timeLimit = input(draft.time_limit ?? "", "None");
+    timeLimit.inputMode = "numeric";
+    timeLimit.addEventListener("input", () => { draft.time_limit = Number.parseInt(timeLimit.value, 10) || undefined; });
     const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
     verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
     grid.append(labelled("Limit", limit), labelled("Tags", tags, "Separated by commas"),
                 labelled("Skipped tags", skip, "Separated by commas"), labelled("Forks", forks, "Hosts worked on at once"),
+                labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its keys go with it"),
                 labelled("Verbosity", verbosity));
     const flags = element("div", "builder-head");
     flags.append(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),

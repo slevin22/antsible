@@ -23,6 +23,7 @@ RUNNING   = "running"
 FINISHED  = "finished"
 FAILED    = "failed"
 CANCELLED = "cancelled"
+TIMED_OUT = "timed out"
 
 
 # =============================================================================

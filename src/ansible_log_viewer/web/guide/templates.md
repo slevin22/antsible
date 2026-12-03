@@ -46,3 +46,10 @@ again to skip it). Before anything starts, a confirmation lists the hosts and th
 
 **Save as preset** on the Launch page turns what the form holds now into a preset (never
 passwords). Presets live in the template's file, or one per file in `presets.d/`.
+
+## Time limit
+
+`time_limit: 30` (minutes; **Time limit** in the form) stops a run that takes longer, as **Cancel**
+would, and marks it *timed out*. Its SSH keys stay loaded in the run's agent only that long, and
+five minutes more. Without one, a run may take as long as it needs, and its keys stay loaded for
+up to 12 hours.

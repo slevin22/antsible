@@ -37,6 +37,7 @@ from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for
 from ansible_log_viewer.running.containers  import (EnvironmentNotReady, podman_environment,
                                                     remove, wrap)
 from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED, QUEUED, RUNNING,
+                                                    TIMED_OUT,
                                                     Launch, LaunchRecord, LaunchRefused, asked_of,
                                                     now, refused_variables)
 from ansible_log_viewer.running.listings    import INVENTORY_TIMEOUT_S, Listings
@@ -53,6 +54,10 @@ from ansible_log_viewer.vault.store         import Vault, VaultClosed
 MAX_PARALLEL   = 4
 CANCEL_GRACE_S = 10
 STARTED_POLL_S = 0.2
+# SSH keys stay loaded this much longer than a run's time limit, so a run stopped at its limit
+# still has them while it stops.
+KEY_GRACE_S    = 300
+MINUTE_S       = 60
 STARTED_LOOK_BYTES = 1024 * 1024
 
 LOGGER = logging.getLogger(__name__)
@@ -83,6 +88,7 @@ class Runner:
         self._lock     = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
         self._cancels  : set[str] = set()
+        self._timed_out: set[str] = set()
         self._prep.sweep()
         # The organizations' environments, when the server builds them (set by whoever starts
         # the server; routes use it to list and build them).
@@ -160,9 +166,12 @@ class Runner:
             raise HandoffFailed(NOT_IN_MEMORY)
         private = make_private(base, record.run_id, "tmp", ARTIFACTS_FOLDER)
         roots   = prep.files.roots(launch.organization, launch.project)
+        limit   = launch.template.time_limit
+        # Keys stay in the run's agent no longer than the run may take, and a little.
         handoff = hand_over(private, prep.vault.of(launch.organization), prep.keys(launch),
                             launch.all_variables(), prep.built_in_fields(),
-                            prep.keys_of(launch.organization))
+                            prep.keys_of(launch.organization),
+                            lifetime=limit * 60 + KEY_GRACE_S if limit else None)
         output  = self.records.output(launch.organization, record.run_id)
         sandbox = None
         try:
@@ -187,7 +196,7 @@ class Runner:
                 threading.Thread(target=self._forget_when_started,
                                  args=(handoff, run_folder, process), daemon=True,
                                  name=f"forget-{record.run_id}").start()
-                code = process.wait()
+                code = self._wait(process, record.run_id, limit)
                 # Anything the run left running in its own process group goes with it.
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(process.pid, signal.SIGKILL)
@@ -200,9 +209,27 @@ class Runner:
             self._keep_artifacts(launch, record, private)
             shutil.rmtree(private, ignore_errors=True)
         cancelled = record.run_id in self._cancels
-        state     = CANCELLED if cancelled else FINISHED if code == 0 else FAILED
+        timed_out = record.run_id in self._timed_out
+        state     = (TIMED_OUT if timed_out else CANCELLED if cancelled
+                     else FINISHED if code == 0 else FAILED)
         latest    = self.record(launch.organization, record.run_id) or record
-        self.records.save(replace(latest, state=state, ended_at=now(), exit_code=code))
+        message   = (f"Stopped after its time limit of {limit} minute{'s' if limit != 1 else ''}."
+                     if timed_out else latest.message)
+        self.records.save(replace(latest, state=state, ended_at=now(), exit_code=code,
+                                  message=message))
+        self._timed_out.discard(record.run_id)
+
+    def _wait(self, process: subprocess.Popen[bytes], run_id: str, limit: int | None) -> int:
+        """Wait for a run to end; past its time limit, stop it as a cancel would."""
+        if not limit:
+            return process.wait()
+        try:
+            return process.wait(timeout=limit * MINUTE_S)
+        except subprocess.TimeoutExpired:
+            LOGGER.info("Run %s reached its time limit of %d minutes", run_id, limit)
+            self._timed_out.add(run_id)
+            self._stop(process)
+            return process.wait()
 
     @staticmethod
     def _forget_when_started(handoff: Any, run_folder: Path, process: Any) -> None:

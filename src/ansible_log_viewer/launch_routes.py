@@ -194,6 +194,7 @@ class LaunchRoutes:
                     "can_edit"    : self.orgs.is_admin(person) or allows(
                                         organization, person, "config.edit", thing),
                     "forks"       : template.forks, "become": template.become,
+                    "time_limit"  : template.time_limit,
                     "ansible_cfg" : self._cached_config(configs, organization.slug, project,
                                                         template.repository),
                     "allow_vars"  : list(template.allow_vars),

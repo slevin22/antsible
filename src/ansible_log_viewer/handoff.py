@@ -84,6 +84,8 @@ class Handoff:
     done      : threading.Event      = field(default_factory=threading.Event)
     # The extra-variables file, removed as soon as the run has read it.
     variables_file: Path | None      = None
+    # How long SSH keys stay loaded in the run's agent: the run's time limit, and a little.
+    lifetime  : int                  = KEY_LIFETIME
 
 
 # =============================================================================
@@ -308,7 +310,7 @@ def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, byt
         handoff.files += [phrase_file, helper]
         environment |= {"SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": ":0"}
     program = shutil.which("ssh-add") or "ssh-add"
-    added   = run_bounded([program, "-t", str(KEY_LIFETIME), "-"],
+    added   = run_bounded([program, "-t", str(handoff.lifetime), "-"],
                              input=bytes(secret["private_key"]), env=environment,
                              capture_output=True, timeout=30, check=False)
     if added.returncode != 0:
@@ -375,13 +377,14 @@ def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytear
 # =============================================================================
 
 def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: dict[str, Any],
-              first_fields: dict[str, str], all_keys: dict[str, Key] | None = None) -> Handoff:
+              first_fields: dict[str, str], all_keys: dict[str, Key] | None = None,
+              lifetime: int | None = None) -> Handoff:
     """Prepare a run's keys in ``folder``. Undo with ``take_back`` when the run ends.
 
     ``first_fields`` names, for each kind, the field a secret from a file or environment
     variable fills. ``all_keys`` holds the organization's keys, for fields linked to them.
     """
-    handoff = Handoff()
+    handoff = Handoff(lifetime=lifetime or KEY_LIFETIME)
     in_manager = any(key.stored.startswith("op://") for key in (all_keys or {}).values())
     outside, forget = outside_reader(vault, all_keys or {}) if in_manager \
         else (None, lambda: None)

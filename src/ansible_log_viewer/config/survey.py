@@ -424,6 +424,8 @@ TEMPLATE_FILE = Record(
         "diff"       : Flag(),
         "verbosity"  : Whole(0, 4),
         "forks"      : Whole(1, 500),
+        # Minutes a run may take before it is stopped, and its keys with it.
+        "time_limit" : Whole(1, 10080),
         "become"     : Flag(),
         "keys"       : ListOf(KEY_NAME),
         "vars"       : MapOf(VARIABLE, Plain()),

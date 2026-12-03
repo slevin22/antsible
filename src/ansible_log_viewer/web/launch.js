@@ -171,6 +171,7 @@ function drawFacts(template) {
     facts.append(element("dt", "", "Inventories"), holder);
   } else fact(facts, "Inventory", template.inventory);
   fact(facts, "Keys", template.keys.join(", "));
+  if (template.time_limit) fact(facts, "Time limit", plural(template.time_limit, "minute"));
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.
   const { ignored = [], warnings = [] } = template.ansible_cfg ?? {};
   for (const warning of warnings) fact(facts, "Note", warning);
