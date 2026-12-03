@@ -49,6 +49,7 @@ HELP: dict[str, str] = {
     "too-many-requests" : "guide.html#security",
     "cross-site"        : "guide.html#api/signing-your-requests",
     "not-for-tokens"    : "guide.html#accounts/api-tokens",
+    "bad-token"         : "guide.html#accounts/api-tokens",
 }
 
 

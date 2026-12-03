@@ -175,3 +175,15 @@ def test_a_refusal_is_sent_as_problem_details(address: str) -> None:
     assert body["detail"] == body["error"] == "Cross-site request refused."
     assert body["code"] == "cross-site" and body["type"].endswith(":cross-site")
     assert body["help"] == "guide.html#api/signing-your-requests"
+
+
+def test_a_token_that_does_not_work_is_refused_even_with_sign_in_off(address: str) -> None:
+    """With sign-in off everyone is the one person, but a bearer that names no token is a
+    script holding a wrong or revoked token: it gets 401, never the open door."""
+    for method, body in (("GET", None), ("POST", b"{}")):
+        call = urllib.request.Request(f"{address}/api/orgs", data=body, method=method,
+                                      headers={"Authorization": "Bearer ant_nothing"})
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(call, timeout=5)
+        assert error.value.code == 401
+        assert json.loads(error.value.read())["code"] == "bad-token"

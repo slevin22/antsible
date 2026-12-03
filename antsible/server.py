@@ -270,6 +270,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 # own name to this address, to reach Antsible from the person's browser.
                 self._send(HTTPStatus.MISDIRECTED_REQUEST, b"unknown host\n", "text/plain")
                 return
+            bearer = self._bearer()
+            if bearer is not None and (self.server.tokens is None
+                                       or self.server.tokens.identify(bearer) is None):
+                # A wrong, revoked or expired token is refused outright, also with sign-in
+                # off, where an unknown caller would otherwise pass as the one person.
+                self._send_reply(Reply({"error": "That API token does not work: it is wrong, "
+                                                 "revoked or expired.", "code": "bad-token"},
+                                       HTTPStatus.UNAUTHORIZED))
+                return
             answer()
         except NotFound:
             self._send(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")

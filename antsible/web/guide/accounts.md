@@ -49,3 +49,6 @@ server administrator, and cannot make tokens, sign in or change passwords. It ch
 secret only when made at edit level or above (a person needs a recent sign-in instead). Making and revoking tokens, and every change made with
 one, are written to the organization's activity log. Server administrators see and may revoke
 everyone's tokens.
+
+A request with a token that does not work (wrong, revoked or expired) is refused with 401, even
+on a server with sign-in off.
