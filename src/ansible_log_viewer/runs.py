@@ -25,17 +25,31 @@ from ansible_log_viewer.model  import RUNNING, RunModel
 MAX_CACHED_RUNS = 8
 TAIL_BYTES      = 4096
 INTERRUPTED     = "interrupted"
+# In a run's folder: the process on this server that holds the run's container.
+HOST_PROCESS    = "host-process.json"
 
 
 # =============================================================================
 # Helpers
 # =============================================================================
 
-def is_still_running(start: dict[str, Any]) -> bool:
+def is_still_running(start: dict[str, Any], run_dir: Path | None = None) -> bool:
     """Return whether the process that began a run is alive.
 
-    A run recorded on another machine is assumed alive, since its process is not visible.
+    A run in a container recorded the container's own process; Antsible wrote the process on
+    this server that holds the container (podman) into the run's folder, so that one is
+    checked. A run recorded on another machine is assumed alive, since its process is not
+    visible.
     """
+    if start.get("contained"):
+        try:
+            holder = json.loads((run_dir / HOST_PROCESS).read_text()) if run_dir else None
+        except (OSError, ValueError):
+            holder = None
+        if not isinstance(holder, dict):
+            return True   # Just starting: the holder is written as soon as it is.
+        start = {**start, "machine": socket.gethostname(), "pid": holder.get("pid"),
+                 "pid_started": holder.get("pid_started")}
     if start.get("machine") != socket.gethostname():
         return True
     started = start.get("pid_started")
@@ -79,9 +93,9 @@ def hosts_in_trouble(tail: list[dict[str, Any]]) -> int | None:
                if counts.get("failures", 0) or counts.get("unreachable", 0))
 
 
-def outcome_of(recorded: str, start: dict[str, Any]) -> str:
+def outcome_of(recorded: str, start: dict[str, Any], run_dir: Path | None = None) -> str:
     """Return a run's outcome, noticing runs that stopped without saying so."""
-    if recorded == RUNNING and start and not is_still_running(start):
+    if recorded == RUNNING and start and not is_still_running(start, run_dir):
         return INTERRUPTED
     return recorded
 
@@ -96,6 +110,7 @@ class Run:
     def __init__(self, run_dir: Path) -> None:
         self.lock    = threading.Lock()
         self.model   = RunModel()
+        self.run_dir = run_dir
         self._reader = EventReader(run_dir)
 
     def refresh(self) -> None:
@@ -105,7 +120,7 @@ class Run:
 
     def outcome(self) -> str:
         """Return the run's current outcome."""
-        return outcome_of(self.model.outcome, self.model.start)
+        return outcome_of(self.model.outcome, self.model.start, self.run_dir)
 
 
 class RunStore:
@@ -187,7 +202,7 @@ class RunStore:
             "playbook"    : Path(first.get("playbook", "")).name,
             "started"     : first.get("t"),
             "ended"       : ended,
-            "outcome"     : outcome_of(recorded, first),
+            "outcome"     : outcome_of(recorded, first, path.parent),
             "trouble"     : hosts_in_trouble(tail),
             "organization": first.get("organization") or None,
             "project"     : first.get("project") or None,

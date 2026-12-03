@@ -109,6 +109,8 @@ class EventWriter:
             organization = organization,
             project      = project,
             machine      = socket.gethostname(),
+            # In a container its process is the container's own; Antsible tracks the holder.
+            contained    = os.environ.get("ANTSIBLE_CONTAINED") == "1",
             pid          = pid,
             pid_started  = process_start_time(pid),
         )

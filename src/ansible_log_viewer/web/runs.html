@@ -24,6 +24,11 @@
         <button id="delete-selected" class="button-danger" type="button" hidden>Delete</button>
         <button id="clear" class="button" type="button" hidden>Clear history</button>
       </div>
+      <section id="queue-section" class="queue" aria-labelledby="queue-title" hidden>
+        <h2 id="queue-title" class="section-title">Waiting to start</h2>
+        <p id="queue-why" class="small muted"></p>
+        <div id="queue" class="action-list"></div>
+      </section>
       <p id="count" class="small muted" role="status">Reading…</p>
       <div id="runs" class="home-list runs-list"></div>
     </main>

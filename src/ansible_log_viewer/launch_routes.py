@@ -15,7 +15,7 @@ import re
 from http   import HTTPStatus
 from typing import Any
 
-from ansible_log_viewer.access        import Thing
+from ansible_log_viewer.access        import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
@@ -344,6 +344,52 @@ class LaunchRoutes:
                        "diff": asked["diff"], "verbosity": asked["verbosity"],
                        "vars": asked["variables"]},
             "answers": asked.get("answers", {}), "preset": asked.get("preset", "")})
+
+    def queue_of(self, person: Identity | None, slug: str) -> Reply:
+        """The organization's runs waiting to start that a person may see: each with its place
+        in the whole line, and why it waits."""
+        organization = self.organization_for(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        queue  = self.runner.queue
+        admin  = self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "organization.admin", WHOLE_ORGANIZATION)
+        listed = []
+        for waiting in queue.waiting(organization.slug):
+            record   = self.runner.record(organization.slug, waiting.run_id)
+            project  = organization.projects.get(record.project) if record else None
+            template = project.templates.get(record.template) if project and record else None
+            if record is None or project is None or template is None or not self.orgs.allows(
+                    organization, person, "template.view", thing_of(project, template)):
+                continue
+            listed.append({"run": waiting.run_id, "place": waiting.place,
+                           "template": template.name, "project": project.name,
+                           "template_slug": template.slug, "project_slug": project.slug,
+                           "who": record.who, "queued_at": record.queued_at,
+                           "can_cancel": self.orgs.allows(organization, person, "run.cancel",
+                                                          thing_of(project, template)),
+                           "can_move": admin and waiting.place > 1})
+        return Reply({"waiting": listed, "running": queue.running(), "slots": queue.slots})
+
+    def run_next(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Move a waiting run forward: server administrators to the front of the line, an
+        organization's administrators ahead of that organization's other waiting runs."""
+        organization = self.organization_for(person, body.get("org"))
+        run_id = body.get("run")
+        if organization is None or not isinstance(run_id, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        server_admin = self.orgs.is_admin(person)
+        if not server_admin and not self.orgs.allows(organization, person, "organization.admin",
+                                                     WHOLE_ORGANIZATION):
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"run:{run_id}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not any(item.run_id == run_id for item in self.runner.queue.waiting(organization.slug)):
+            return problem("That run is not waiting.", HTTPStatus.CONFLICT)
+        self.runner.queue.move_first(run_id, None if server_admin else organization.slug)
+        self.orgs.activity.record(organization.slug, who(person), "run.moved",
+                                  thing=f"run:{run_id}", detail="moved forward in the queue")
+        return Reply({"moved": run_id})
 
     def cancellable(self, person: Identity | None, slug: str, run_ids: list[str]) -> set[str]:
         """Which of these running runs the person may cancel. Asking refuses nothing, so no

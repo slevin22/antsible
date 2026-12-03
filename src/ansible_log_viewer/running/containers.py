@@ -123,7 +123,8 @@ def wrap(command: list[str], env: dict[str, str], cwd: Path, sandbox: Sandbox) -
             continue
         seen.add(resolved)
         mounts += ["--volume", f"{resolved}:{resolved}:{mode}"]
-    variables = [item for name, value in sorted(env.items()) if name not in FROM_IMAGE
+    inside    = {**env, "ANTSIBLE_CONTAINED": "1"}
+    variables = [item for name, value in sorted(inside.items()) if name not in FROM_IMAGE
                  for item in ("--env", f"{name}={value}")]
     return [program, "run", "--rm", *(["--init"] if has_init() else []), "--name", sandbox.name,
             *(["--userns=keep-id"] if rootless else []),

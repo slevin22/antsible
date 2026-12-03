@@ -43,3 +43,22 @@ def test_a_timed_out_command_takes_what_it_started_with_it(tmp_path: Path) -> No
         run_bounded(["sh", "-c", script], timeout=0.5)
     time.sleep(3.5)
     assert not marker.exists()
+
+
+def test_a_contained_run_is_alive_while_its_holder_is(tmp_path: Path) -> None:
+    import json
+    import os
+    import socket
+    import subprocess
+
+    from ansible_log_viewer.events import process_start_time
+    from ansible_log_viewer.runs   import HOST_PROCESS, is_still_running
+    start = {"contained": True, "machine": socket.gethostname(), "pid": 1, "pid_started": "x"}
+    assert is_still_running(start, tmp_path)   # Its holder is not written yet.
+    (tmp_path / HOST_PROCESS).write_text(json.dumps(
+        {"pid": os.getpid(), "pid_started": process_start_time(os.getpid())}))
+    assert is_still_running(start, tmp_path)
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    (tmp_path / HOST_PROCESS).write_text(json.dumps({"pid": gone.pid, "pid_started": "0"}))
+    assert not is_still_running(start, tmp_path)

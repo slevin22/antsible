@@ -13,6 +13,7 @@ in the organization's state folder; secrets never appear in it.
 # =============================================================================
 
 import contextlib
+import json
 import logging
 import os
 import secrets
@@ -28,7 +29,8 @@ from typing      import Any
 
 from ansible_log_viewer.artifacts           import ArtifactProblem, ArtifactStore
 from ansible_log_viewer.config.model        import Organization
-from ansible_log_viewer.events              import new_run_id
+from ansible_log_viewer.events              import new_run_id, process_start_time
+from ansible_log_viewer.runs                import HOST_PROCESS
 from ansible_log_viewer.handoff             import (HandoffFailed, forget_variables, hand_over,
                                                     take_back)
 from ansible_log_viewer.library             import Library
@@ -42,6 +44,7 @@ from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED,
                                                     now, refused_variables)
 from ansible_log_viewer.running.listings    import INVENTORY_TIMEOUT_S, Listings
 from ansible_log_viewer.running.preparation import Preparation
+from ansible_log_viewer.running.queue       import RunQueue
 from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from ansible_log_viewer.running.records     import LaunchRecords
 from ansible_log_viewer.vault.store         import Vault, VaultClosed
@@ -84,7 +87,7 @@ class Runner:
         self._prep     = Preparation(self.records, vault, files, keys_of, library, library_of,
                                      organization_of, config_root, artifacts, image_of)
         self._listings = Listings(self._prep, run_dir)
-        self._slots    = threading.BoundedSemaphore(max_parallel)
+        self.queue     = RunQueue(max_parallel)
         self._lock     = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
         self._cancels  : set[str] = set()
@@ -143,9 +146,11 @@ class Runner:
         return run_id
 
     def _run(self, launch: Launch, record: LaunchRecord) -> None:
-        with self._slots:
-            if record.run_id in self._cancels:
-                self.records.save(replace(record, state=CANCELLED, ended_at=now()))
+        started = self.queue.wait_turn(record.run_id, launch.organization)
+        try:
+            if not started or record.run_id in self._cancels:
+                latest = self.record(launch.organization, record.run_id) or record
+                self.records.save(replace(latest, state=CANCELLED, ended_at=now()))
                 return
             try:
                 self._start_and_wait(launch, record)
@@ -158,6 +163,9 @@ class Runner:
                 else:
                     message = str(error)
                 self.records.save(replace(record, state=FAILED, ended_at=now(), message=message))
+        finally:
+            if started:
+                self.queue.done()
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
         prep    = self._prep
@@ -192,6 +200,10 @@ class Runner:
                                            stderr=subprocess.STDOUT, start_new_session=True)
                 with self._lock:
                     self._running[record.run_id] = process
+                if sandbox is not None:
+                    # The run's own process is the container's; this is the one to watch.
+                    (run_folder / HOST_PROCESS).write_text(json.dumps(
+                        {"pid": process.pid, "pid_started": process_start_time(process.pid)}))
                 self.records.save(replace(record, state=RUNNING, started_at=now(), pid=process.pid))
                 threading.Thread(target=self._forget_when_started,
                                  args=(handoff, run_folder, process), daemon=True,
@@ -264,6 +276,7 @@ class Runner:
             return False
         self._cancels.add(run_id)
         self.records.save(replace(record, cancelled_by=who))
+        self.queue.take_out(run_id)
         with self._lock:
             process = self._running.get(run_id)
         if process is not None:

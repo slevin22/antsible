@@ -5,8 +5,9 @@
 // Imports
 // =============================================================================
 
+import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, formatSeconds, setText, pageParts }        from "./dom.js";
+import { element, formatSeconds, linkTo, pageParts, setText } from "./dom.js";
 import { RUN_STATES, ago, filterRuns, outcomeOf }            from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -24,7 +25,7 @@ import { plural }                                            from "./format.js";
 const REFRESH_MS = 5000;
 const MAX_SHOWN  = 500;
 
-const page = pageParts(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear"]);
+const page = pageParts(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
 
 const filters = { state: "all", project: "", text: "" };
 let organization = "";
@@ -174,7 +175,48 @@ function draw() {
 // Loading
 // =============================================================================
 
+// Runs waiting for a slot: each with its place in the whole line, and why it waits.
+function ordinal(place) {
+  const tail = place % 100 >= 11 && place % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] ?? "th");
+  return `${place}${tail}`;
+}
+
+async function drawQueue() {
+  const response = await fetch(inOrganization("api/queue", organization));
+  const queue = response.ok ? await response.json() : { waiting: [] };
+  page["queue-section"].hidden = !queue.waiting.length;
+  if (!queue.waiting.length) return;
+  setText(page["queue-why"], `Waiting for one of ${plural(queue.slots, "run slot")}: ${queue.running} going now.`);
+  page.queue.replaceChildren(...queue.waiting.map((item) => {
+    const actions = [];
+    if (item.can_move) {
+      const next = rowButton("Run next", "Move it ahead of the other runs waiting");
+      next.addEventListener("click", async () => {
+        const result = await send("api/queue/next", { org: organization, run: item.run });
+        if (!result.ok) setText(page.count, result.body.error);
+        await drawQueue();
+      });
+      actions.push(next);
+    }
+    if (item.can_cancel) {
+      const cancel = rowButton("Cancel", "Take it out of the line; it never starts");
+      cancel.addEventListener("click", async () => {
+        const result = await send("api/runs/cancel", { org: organization, run: item.run });
+        if (!result.ok) setText(page.count, result.body.error);
+        await drawQueue();
+      });
+      actions.push(cancel);
+    }
+    const name = linkTo(item.template, `launch.html${inOrganization("", organization)}#${encodeURIComponent(item.project_slug)}/${encodeURIComponent(item.template_slug)}`,
+                        `Open ${item.template} on Launch`);
+    name.className = "home-run-name";
+    return actionRow({ mark: statusShape("pending"), label: item.template, actions, body: [name,
+      element("span", "small muted", `${ordinal(item.place)} in line · ${item.project} · started by ${item.who}`)] });
+  }));
+}
+
 async function refresh() {
+  drawQueue().catch(() => {});
   try {
     const response = await fetch(inOrganization("api/runs", organization));
     if (response.status === 401) goToLogin();

@@ -34,3 +34,11 @@ preferences file; **Profile, Reset panel sizes and order** puts everything back.
 
 On the Runs page, choose runs and **Delete**, or **Clear history**; a confirmation comes first.
 How long runs are kept otherwise is a setting: see [Settings and retention](settings.md).
+
+## Waiting to start
+
+At most a few runs go at once (four by default); the rest wait their turn, first come, first
+served. The Runs page lists them above the others under **Waiting to start**, each with its
+place in the line. **Cancel** takes one out before it starts. **Run next** moves one forward:
+a server administrator's to the front of the line, an organization's administrator's ahead of
+that organization's other waiting runs only, never past another organization's.

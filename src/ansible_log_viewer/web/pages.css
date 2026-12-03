@@ -640,3 +640,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 /* A row of fields with a button: the button sits on the fields' line, not their labels'. */
 .form-actions:has(> .form-field) { align-items: end; }
 .form-actions:has(> .form-field) > .button, .form-actions:has(> .form-field) > .button-primary { height: 34px; }
+
+/* Runs: those waiting for a slot, above the list. */
+.queue               { display: grid; gap: 6px; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.queue .section-title { margin: 0; }
