@@ -173,4 +173,5 @@ def test_a_refusal_is_sent_as_problem_details(address: str) -> None:
     body = json.loads(error.value.read())
     assert body["status"] == 403 and body["title"] == "Forbidden"
     assert body["detail"] == body["error"] == "Cross-site request refused."
-    assert body["code"] == "not-allowed" and body["type"].endswith(":not-allowed")
+    assert body["code"] == "cross-site" and body["type"].endswith(":cross-site")
+    assert body["help"] == "guide.html#api/signing-your-requests"
