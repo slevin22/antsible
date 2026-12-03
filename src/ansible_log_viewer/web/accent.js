@@ -28,6 +28,9 @@ export const SWATCHES = [["#5b95ff", "Blue"], ["#8b93ff", "Indigo"], ["#b28cff",
 let mine    = {};
 let added   = [];
 let current = { org: "", accent: "", own: "" };
+// Every accent row on the page (the color menu's, Profile's), redrawn together.
+const rows = new Set();
+const drawAll = () => { for (const redraw of rows) redraw(); };
 
 
 // =============================================================================
@@ -108,8 +111,20 @@ export function accentRow(org, schemeName, title = "Accent") {
     const scheme = swatch(`${schemeName()}'s own accent`, "scheme", chosen === "scheme");
     scheme.classList.add("scheme-own");
     const ready = SWATCHES.map(([color, name]) => swatch(name, color, chosen === color, color));
-    const extra = added.filter((color) => !SWATCHES.some(([ready]) => ready === color))
-      .map((color) => swatch(`Your color ${color}`, color, chosen === color, color));
+    // Colors the person added, each with a × to remove it again.
+    const extra = added.filter((color) => !SWATCHES.some(([ready]) => ready === color)).map((color) => {
+      const holder = element("span", "accent-own");
+      const remove = element("button", "accent-remove", "×");
+      remove.type  = "button";
+      remove.title = `Remove your color ${color}`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.addEventListener("click", (event) => {
+        event.stopPropagation();
+        removeColor(color);
+      });
+      holder.append(swatch(`Your color ${color}`, color, chosen === color, color), remove);
+      return holder;
+    });
     const plus = element("label", "accent-choice accent-add");
     plus.title = "Add a color of your own";
     const picker = element("input", "accent-picker");
@@ -124,7 +139,7 @@ export function accentRow(org, schemeName, title = "Accent") {
       node.dataset.theme  = document.documentElement.dataset.theme || "dark";
     }
     row.replaceChildren(own, scheme, ...ready, ...extra, plus);
-    for (const button of row.querySelectorAll("button")) button.addEventListener("click", () => choose(button.dataset.value));
+    for (const button of row.querySelectorAll("button.accent-choice")) button.addEventListener("click", () => choose(button.dataset.value));
   }
 
   async function choose(value) {
@@ -138,7 +153,7 @@ export function accentRow(org, schemeName, title = "Accent") {
       current.accent = shown;
       apply();
     }
-    draw();
+    drawAll();
   }
 
   async function addColor(color) {
@@ -150,6 +165,16 @@ export function accentRow(org, schemeName, title = "Accent") {
     await choose(color);
   }
 
+  // Removing a color the organization is shown in goes back to the default.
+  async function removeColor(color) {
+    const result = await send("api/preferences/options", { options: { own_accents: added.filter((item) => item !== color) } });
+    if (!result.ok) return;
+    added = result.body.options.own_accents ?? [];
+    if ((mine[org.slug] ?? "") === color) await choose("");
+    else drawAll();
+  }
+
+  rows.add(draw);
   draw();
   part.append(label, row);
   // Swatches are drawn for the scheme and brightness now shown.
