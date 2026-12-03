@@ -45,7 +45,7 @@ curl -H "Authorization: Bearer ant_…" "https://antsible.example.com/api/templa
 
 A token acts as you, as you are now: if the access rules stop letting you in, it stops
 working too. With templates named, it can do no more than view everything else. It is never a
-server administrator, cannot make tokens, sign in or change passwords, and cannot change
-secrets (that needs a recent sign-in). Making and revoking tokens, and every change made with
+server administrator, and cannot make tokens, sign in or change passwords. It changes a key's
+secret only when made at edit level or above (a person needs a recent sign-in instead). Making and revoking tokens, and every change made with
 one, are written to the organization's activity log. Server administrators see and may revoke
 everyone's tokens.

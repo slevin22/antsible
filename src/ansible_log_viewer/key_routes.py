@@ -14,7 +14,7 @@ from ansible_log_viewer.access        import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
-from ansible_log_viewer.config.model  import Key, KeyType, Organization, builtin_types
+from ansible_log_viewer.config.model  import LEVELS, Key, KeyType, Organization, builtin_types
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.redaction     import MIN_KNOWN_LENGTH
 from ansible_log_viewer.vault.store   import SecretInfo, Vault
@@ -168,7 +168,13 @@ class KeyRoutes:
                            HTTPStatus.CONFLICT)
         if not self.vault.is_open:
             return problem(VAULT_CLOSED, HTTPStatus.CONFLICT)
-        if self.orgs.requires_sign_in(person) and (
+        # A person must have signed in lately; a script's token must be one made at edit level
+        # or above (its person's own right to the key was checked above, capped by it).
+        if person is not None and person.scope is not None:
+            if LEVELS.index(person.scope.level) < LEVELS.index("edit"):
+                return problem("Only a token made at edit level or above may change secrets.",
+                               HTTPStatus.FORBIDDEN)
+        elif self.orgs.requires_sign_in(person) and (
                 signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS):
             return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
         return organization, key

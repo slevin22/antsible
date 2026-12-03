@@ -125,3 +125,29 @@ def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
     assert may(organization, bot, "template.view", other)
     elsewhere = Identity("local", "sam", frozenset(), TokenScope("t2", "bot", "data", "run"))
     assert not may(organization, elsewhere, "template.view", named)
+
+
+def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
+    from ansible_log_viewer.activity        import ActivityLog
+    from ansible_log_viewer.auth.identity   import TokenScope
+    from ansible_log_viewer.config.watcher  import ConfigWatcher
+    from ansible_log_viewer.key_routes      import KeyRoutes
+    from ansible_log_viewer.org_routes      import OrgRoutes
+    from ansible_log_viewer.vault.store     import Vault
+    from ansible_log_viewer.vault.master    import create_key_file, load_master_key
+    from test_config     import write
+    from test_org_routes import FakeAuth
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
+                                    "grants:\n  - { to: local:sam, can: admin, on: all }\n")
+    write(root, "orgs/web/keys.yml", "keys:\n  api: { kind: token }\n")
+    auth: Any = FakeAuth()
+    orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    create_key_file(tmp_path / "master.key")
+    keys  = KeyRoutes(orgs, Vault(tmp_path / "state", load_master_key(tmp_path / "master.key")))
+    body  = {"org": "web", "name": "api", "values": {"token": "a-long-enough-secret"}}
+    run   = Identity("local", "sam", frozenset(), TokenScope("t1", "bot", "web", "run"))
+    edit  = Identity("local", "sam", frozenset(), TokenScope("t2", "bot", "web", "edit"))
+    assert keys.set_secret(run, None, body).status in (403, 404)
+    assert keys.set_secret(edit, None, body).status == 200
+    assert keys.remove_secret(edit, None, {"org": "web", "name": "api"}).body["removed"]

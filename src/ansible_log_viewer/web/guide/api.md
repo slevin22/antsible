@@ -26,7 +26,8 @@ curl -H "Authorization: Bearer $TOKEN" "$ANTSIBLE/api/orgs"
   `code` is fixed per kind (`not-found`, `invalid-request`, `conflict`…); `detail` is safe
   to show.
 - With a token, a few things are for people only: making tokens, signing in, changing
-  passwords, setting or removing key secrets, making webhook secrets, and server settings.
+  passwords, making webhook secrets, and server settings. Setting or removing a key's secret
+  (`/api/keys/set`, `/api/keys/remove`) needs a token made at edit level or above.
 
 ## Examples
 
