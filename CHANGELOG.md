@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to Antsible are recorded here.
+
+## [Unreleased]
+
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- Runs page with a live log, lines grouped by task, and a task map for many hosts.
+- Organizations, each with its own projects, templates, schedules, inventories and people.
+- Templates with surveys and presets, and a Launch page that checks selections before a run.
+- Workflows with steps, conditions, switches, approvals and notifications.
+- Schedules that run on time, written as readable or cron rules in any timezone.
+- Inventories read in the background, with an Inventory page and a hosts editor.
+- Credentials for passwords and SSH keys, with custom credential types and linked fields.
+- Galaxy library of collections for each organization.
+- Artifacts kept from runs, and versioned files for runs.
+- People and grants, with local accounts, password resets and email.
+- Sign-in through local accounts, PAM, LDAP or OpenID Connect.
+- HTTPS on by default, with a one-time setup code written to the server log.
+- Configuration as plain text files under /etc/antsible, with its history kept in Git.
+- Pages that only write those config files, showing each change before it is saved.
+- `antsible-*` and `ants-*` commands that record runs started from the terminal.
+- Colour schemes, with Professional as the default and a custom accent per organization.
+- The Guide, a built-in documentation wiki at `/guide`.
+- Webhooks and API tokens for launching templates and workflows from other tools.
+- `.deb` and `.rpm` packages that create the `antsible` user and start a systemd service as it.
+- A container image that runs as a non-root user, with its master key from a secret.
+
+### Security
+
+- The vault's master key can be sealed with systemd-creds, so it decrypts only on that host.
+- Secrets are masked in run logs and change summaries.
+- Runs execute in rootless Podman containers that see only their own files, if Podman is used.
+- Sign-in attempts, launches and vault writes are rate limited per account and per person.
+- Sessions end after two hours without use by default.
+- Changing access rules or sign-in settings needs a recent sign-in.
+- Fetches refuse any address that is not globally routable.
+- Webhook replays are refused.
+- Sign-in takes the same time whether or not an account exists.
