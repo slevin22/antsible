@@ -146,8 +146,11 @@ a.file-row          { color: var(--text); text-decoration: none; }
 .home-ant .ant      { display: block; width: 16px; height: 16px; }
 
 @media (max-width: 79.94em) {
-  .home-grid        { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow: auto; }
-  .home-grid > .panel { overflow: visible; }
+  /* One column, each panel as tall as its list: rows sized to their content, never squeezed
+     into the window's height (which let lists spill over the next panel). */
+  .home-grid        { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+                      grid-auto-rows: max-content; overflow: auto; }
+  .home-grid > .panel { overflow: visible; min-height: auto; }
 }
 @media (max-width: 56.19em) {
   .home-page .frame { overflow: auto; }
