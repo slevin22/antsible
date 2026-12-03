@@ -106,7 +106,7 @@ function collectionActions(item) {
                             `Install ${item.name} ${item.version} from Galaxy into the library`);
   install.disabled = item.status.state === "installing";
   install.addEventListener("click", () => startInstall(item.name, install));
-  const remove = rowButton("Remove", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
+  const remove = rowButton("Remove…", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
   remove.disabled = item.projects.length > 0;
   remove.addEventListener("click", () => openText({ [item.name]: null }));
   return [install, remove];

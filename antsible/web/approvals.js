@@ -8,7 +8,7 @@
 
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, linkTo, pageParts, setText, sayProblem }               from "./dom.js";
+import { element, emptyState, linkTo, pageParts, setText, sayProblem }   from "./dom.js";
 import { plural }                                            from "./format.js";
 import { input }                                             from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -24,6 +24,8 @@ import { statusShape }                                       from "./shapes.js";
 const page = pageParts(["count", "approvals"]);
 const REFRESH_MS = 5000;
 
+// What the list was last drawn from.
+let drawnKey = "";
 let organization = "";
 
 
@@ -77,8 +79,15 @@ function approvalRow(item) {
 async function refresh() {
   const { approvals } = await fetchJson(inOrganization("api/approvals", organization));
   const mine = approvals.filter((item) => item.can_answer).length;
-  setText(page.count, approvals.length ? `${plural(approvals.length, "approval")} waiting · ${mine} for you to answer` : "Nothing is waiting for approval.");
-  page.approvals.replaceChildren(...approvals.map(approvalRow));
+  setText(page.count, approvals.length ? `${plural(approvals.length, "approval")} waiting · ${mine} for you to answer` : "");
+  // Redrawn when something changed, and each minute for the times shown, but never while a
+  // reason is being typed.
+  const typing = [...page.approvals.querySelectorAll("input")].some((box) => box.value);
+  const key = JSON.stringify(approvals) + (typing ? drawnKey.slice(-12) : String(Math.floor(Date.now() / 60000)).padStart(12));
+  if (key === drawnKey) return;
+  drawnKey = key;
+  page.approvals.replaceChildren(...(approvals.length ? approvals.map(approvalRow)
+    : [emptyState("Nothing is waiting for approval.", "workflows/approvals")]));
 }
 
 async function start() {

@@ -63,10 +63,13 @@ const HUES = ["var(--brand)", "var(--live)", "var(--ignored)", "var(--ok)", "var
 // Drawing
 // =============================================================================
 
+// Time zones such as America/New_York may break after their slash, never inside a word.
+const breakable = (text) => text.replace(/\//g, "/\u200b");
+
 function scheduleRow(item) {
   const next = item.paused || !item.next.length ? "" : when(item.next[0]);
   return listRow({ href: `#${encodeURIComponent(keyOf(item))}`, data: { key: keyOf(item) }, name: item.name,
-                   detail: item.paused ? `Paused · ${item.words}` : item.words, end: next,
+                   detail: breakable(item.paused ? `Paused · ${item.words}` : item.words), end: next,
                    mark: item.paused ? statusShape("skipped") : item.kind === "workflow" ? workflowShape() : statusShape("ok"),
                    title: item.paused ? `${item.name} is paused` : `${item.name}: ${item.words}` });
 }

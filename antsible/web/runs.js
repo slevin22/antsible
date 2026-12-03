@@ -166,7 +166,7 @@ function drawActions() {
   page.select.textContent = selecting ? "Done" : "Select";
   page["delete-selected"].hidden = !selecting;
   page["delete-selected"].disabled = !chosen.size;
-  page["delete-selected"].textContent = chosen.size ? `Delete ${plural(chosen.size, "run")}` : "Delete";
+  page["delete-selected"].textContent = chosen.size ? `Delete ${plural(chosen.size, "run")}…` : "Delete…";
   page.clear.hidden = !deletable;
 }
 
