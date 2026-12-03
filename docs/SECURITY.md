@@ -131,7 +131,7 @@ config, and with it every project's secrets.
   new one.
 - **After suspected compromise:** rotate the master and organization keys and also **change the
   credentials themselves** at their source, since an attacker may already hold them in plain
-  form. The Keys page lists every key with when it was last changed.
+  form. The Credentials page lists every credential with when it was last changed.
 - Retired keys are kept only as long as backups made with them, then destroyed. Rotation is
   tested in the test suite before it is ever needed (OWASP Key Management).
 
@@ -142,11 +142,11 @@ config, and with it every project's secrets.
 - Reads return the metadata and a placeholder, never the value. Sending the placeholder back
   means "unchanged".
 - **There is no endpoint that returns a secret.** The only code that decrypts one is the code
-  that hands it to a run or to a key's Test action.
+  that hands it to a run or to a credential's Test action.
 - Saving or changing a secret asks the person to confirm their identity again if their sign-in
   is older than 15 minutes (ASVS V7).
 - Every create, change, test, use in a run, failed use and deletion is written to the activity
-  log with who, when, which key, and which run. The value is never logged.
+  log with who, when, which credential, and which run. The value is never logged.
 - Every vault endpoint checks access itself, for reads as well as writes. Semaphore UI's
   CVE-2026-91994 let low-privilege users read secrets because read requests skipped the check.
 
@@ -172,11 +172,11 @@ that receives decrypted secrets.
 - **Never on the command line or in the environment.** `/proc/<pid>/cmdline` is readable by
   every user, and `/proc/<pid>/environ` by the same user; the environment is also inherited by
   every module and callback the run starts.
-- **Short secrets and host names:** the log hides known secrets of 4 characters or more, so a key
-  field or survey password shorter than that is refused. Host names in the log's host fields
-  are shown in full, since inventories already show them, unless a whole name equals a secret;
-  in free text every secret is hidden wherever it appears. A secret saved that is part of a host
-  name is kept with a warning that it is probably easy to guess (which host is never said).
+- **Short secrets and host names:** the log hides known secrets of 4 characters or more, so a
+  credential field or survey password shorter than that is refused. Host names in the log's host
+  fields are shown in full, since inventories already show them, unless a whole name equals a
+  secret; in free text every secret is hidden wherever it appears. A secret saved that is part of a
+  host name is kept with a warning that it is probably easy to guess (which host is never said).
   (Due a review of its own for flaws; see the review decisions.)
 - **Guessing by the mask** (`probes.py`): values a person types are checked against the secrets
   their run would mask, in every form the redactor masks (as typed, base64, URL and JSON
@@ -205,12 +205,11 @@ that receives decrypted secrets.
   private folder, passed as `--vault-password-file`. A thread gives the password to the first
   reader (Ansible, as it starts), then removes the pipe; it gives up when the run ends unread.
   The password is never a file, not even in memory, and a second read finds nothing.
-- **Become passwords and secret variables (done, 2026-12-03):** a vars file in the run's
-  private folder, mode 0600, passed with `-e @file` (Ansible accepts only a regular file
-  there), shredded as soon as the run's first play starts (Ansible has read it by then), or at
-  the latest when the run ends. Key types may still hand secrets over in environment variables
-  or files; those stay in the run's 0700 private folder (in memory) until it ends, and are
-  shredded then.
+- **Become passwords and secret variables (done, 2026-12-03):** a vars file in the run's private
+  folder, mode 0600, passed with `-e @file` (Ansible accepts only a regular file there), shredded as
+  soon as the run's first play starts (Ansible has read it by then), or at the latest when the run
+  ends. Credential types may still hand secrets over in environment variables or files; those stay
+  in the run's 0700 private folder (in memory) until it ends, and are shredded then.
 - **Child processes** inherit `RLIMIT_CORE=0`.
 - **Output redaction:** every secret value handed to a run is also given to the callback
   plugin's redactor (which already hides `no_log` results, secret-looking keys and known vault
@@ -229,14 +228,14 @@ that receives decrypted secrets.
 ## 4. Outside secret managers
 
 **1Password: Milestone 5. Others: Later.** Every manager sits behind one interface: given a
-key's reference, return the secret for one run. Nothing else in Antsible knows which manager
+credential's reference, return the secret for one run. Nothing else in Antsible knows which manager
 is in use.
 
 ### 4.1 1Password
 
 - **Service accounts** first (no extra infrastructure); **1Password Connect** as an option for
   heavy use, since Connect has no rate limits.
-- A key stores a **secret reference**, `op://vault/item/field` (and `?ssh-format=openssh` for
+- A credential stores a **secret reference**, `op://vault/item/field` (and `?ssh-format=openssh` for
   SSH keys), never the value.
 - The **service account token** is itself a secret in Antsible's vault, one per organization,
   so organizations never share 1Password access. Its vault access is fixed when it is created
@@ -246,7 +245,7 @@ is in use.
   in-memory cache (under a minute) may be used to stay inside rate limits when many runs start
   together; never written to disk.
 - **Rate limits** (service accounts): 1,000 to 10,000 reads per hour per token, and a daily
-  limit per account, depending on plan. The Keys page shows recent use, and a run that hits a
+  limit per account, depending on plan. The Credentials page shows recent use, and a run that hits a
   limit fails with that reason in plain words.
 - **Client:** the official `onepassword-sdk` for Python (0.x, so pinned exactly and read before
   each update) or the `op` command; chosen when built.
@@ -319,7 +318,7 @@ own.
 | One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
 | A run or file someone may not see answers exactly like one that does not exist | Done |
 | Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done: every route is listed with the level it needs (`READS` and `CHANGES` in `server.py`), and `tests/test_route_access.py` walks each against a running server signed out, as a non-member, and as a viewer, runner, editor and organization administrator; reads about one run, workflow run, host or config version are asked about real ones, and an address that is not a webhook is answered before its body is read |
-| Signing in again before changing secrets, grants or sign-in settings | Done: a sign-in within 15 minutes is needed to set or remove a key's secret, make an API token or a webhook secret, change an organization's `org.yml` (members and grants), change sign-in settings or local accounts, or delete an organization; a token never counts as a recent sign-in |
+| Signing in again before changing secrets, grants or sign-in settings | Done: a sign-in within 15 minutes is needed to set or remove a credential's secret, make an API token or a webhook secret, change an organization's `org.yml` (members and grants), change sign-in settings or local accounts, or delete an organization; a token never counts as a recent sign-in |
 | A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
 | Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |
 | API tokens: hashed, scoped to one organization and a level no higher than their person's, never acting through a group; refused while the person no longer passes the access rules or their local account is off or gone; removed when they are signed out everywhere or their password is reset; a token that does not work gets 401 | Done |
@@ -332,7 +331,7 @@ own.
   aliases (a few lines can otherwise expand to gigabytes), no merge keys, no tags, no repeated
   keys, files up to 256 KiB, nesting up to 32 levels. YAML 1.2 booleans only, so `on`, `no` and
   `yes` stay text.
-- **No secrets in config.** The schema has no field that holds a secret value; keys only name
+- **No secrets in config.** The schema has no field that holds a secret value; credentials only name
   where a secret lives. The loader refuses known secret shapes (private key headers, tokens)
   in any field. (Milestone 2.)
 - **Paths come from names, never from requests.** Organization and project folders must match
@@ -367,13 +366,13 @@ own.
   real, a playbook, playbook folder, layout path or `ansible.cfg` reached through a link that
   leaves the repository is not listed, read or used; layout paths with `..` are ignored. So a
   repository cannot read another organization's checkout or any file the server can.
-- **Server-side request forgery:** an address a person supplies (survey option URLs, Galaxy
-  servers) is resolved, every resolved address must be globally routable (so no private,
-  shared 100.64.0.0/10, loopback, link-local or cloud-metadata address), the connection is made
-  to the checked address, and redirects are not followed. An administrator may allow named
-  internal hosts. Where a token key goes with the request (survey option URLs, webhook steps),
-  the host is written in the config: `{{ }}` may fill in only the path and query, so the person
-  launching cannot send the token elsewhere.
+- **Server-side request forgery:** an address a person supplies (survey option URLs, Galaxy servers)
+  is resolved, every resolved address must be globally routable (so no private, shared
+  100.64.0.0/10, loopback, link-local or cloud-metadata address), the connection is made to the
+  checked address, and redirects are not followed. An administrator may allow named internal hosts.
+  Where a token credential goes with the request (survey option URLs, webhook steps), the host is
+  written in the config: `{{ }}` may fill in only the path and query, so the person launching cannot
+  send the token elsewhere.
 - **Certificates are always verified.** There is no setting to turn verification off.
 - **Galaxy:** each install records the exact version of everything it put in place, and a
   reinstall installs exactly that set with `--no-deps`. Whether Galaxy has a signature for a
@@ -384,12 +383,11 @@ own.
   to the library needs `admin` in the organization, shows every dependency it pulls in, and is
   logged. Roles and collections run as code during runs, so the library is treated as part of
   the codebase.
-- **Key types cannot change how the run finds code or what it trusts.** The environment a key
-  type sets may not name the run's own variables (`PATH`, `HOME`, `ANSIBLE_*`, `PYTHON*`,
+- **Credential types cannot change how the run finds code or what it trusts.** The environment a
+  credential type sets may not name the run's own variables (`PATH`, `HOME`, `ANSIBLE_*`, `PYTHON*`,
   `LD_*`), nor those that make a shell, the C library or a tool load code (`BASH_ENV`, `ENV`,
-  `GCONV_PATH`, `NODE_OPTIONS`, Perl and Ruby library paths, `GIT_*`), nor certificate bundles
-  and resolver settings. Reading an inventory in a container sees only the projects its sources
-  are in.
+  `GCONV_PATH`, `NODE_OPTIONS`, Perl and Ruby library paths, `GIT_*`), nor certificate bundles and
+  resolver settings. Reading an inventory in a container sees only the projects its sources are in.
 
 ---
 
@@ -397,7 +395,7 @@ own.
 
 | Rule | Status |
 |---|---|
-| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: the nine pages that can open the code editor (Launch, Projects, Inventory, Keys, Schedules, People, Library, Configurations, Server settings) allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
+| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: the nine pages that can open the code editor (Launch, Projects, Inventory, Credentials, Schedules, People, Library, Configurations, Server settings) allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
 | `nosniff`, `no-referrer`, `no-store` on every response; HSTS when serving HTTPS | Done |
 | Page changes through `textContent` and DOM methods only; task output is untrusted text | Done |
 | Static files served from a list found at start; no request names a path | Done |

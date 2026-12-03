@@ -2,11 +2,11 @@
 
 Run Ansible playbooks for a team, in the spirit of AWX, and watch every run in a web page.
 Organizations, projects, templates with surveys and presets, workflows, schedules, inventories,
-keys (with your own key types and 1Password), a Galaxy library, artifacts, and people with
-grants. Everything is set in plain text files, and every page only writes those files, showing
-the change first. Works with plain ansible-core. It can also simply watch runs you start
-yourself: results are grouped under their task even in free mode, and each run ends with a log
-in playbook order.
+credentials (with your own credential types and 1Password), a Galaxy library, artifacts, and people
+with grants. Everything is set in plain text files, and every page only writes those files, showing
+the change first. Works with plain ansible-core. It can also simply watch runs you start yourself:
+results are grouped under their task even in free mode, and each run ends with a log in playbook
+order.
 
 The **Guide** in the page bar explains every part, with diagrams; its pages are Markdown files
 in `antsible/web/guide/`.
@@ -46,8 +46,8 @@ As the same user that runs playbooks (recorded files are readable only by that u
 cd /path/to/antsible && python3 -m antsible serve
 ```
 
-Runs that use keys hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a tmpfs), and
-are refused without one, so secrets never touch the disk. A desktop session and a systemd
+Runs that use credentials hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a tmpfs),
+and are refused without one, so secrets never touch the disk. A desktop session and a systemd
 service both have one; `deploy/antsible.service` is a ready unit, with the master key in an
 encrypted systemd credential.
 
@@ -91,7 +91,7 @@ antsible.d/
   orgs/<org>/org.yml               name, members, teams, grants
   orgs/<org>/projects/<p>/project.yml   name, owner, and repository (git and branch, or
                                    path), or repositories: several such, by name
-  orgs/<org>/keys.yml              keys: kind and where each secret lives
+  orgs/<org>/credentials.yml       credentials: kind and where each secret lives
 ```
 
 ```yaml
@@ -127,7 +127,8 @@ grants:
 - **Launch**: templates and workflows in their groups (folders), to run, make and edit; the
   template wizard, the workflow builder, surveys and presets.
 - **Projects**, **Inventory** (every host, filtered and combined inventories, a hosts editor),
-  **Library** (Galaxy), **Artifacts**, **Keys** (key types, linked fields), **Schedules**.
+  **Library** (Galaxy), **Artifacts**, **Credentials** (credential types, linked fields),
+  **Schedules**.
 - **People** (who can do what, and why; and every account, for server administrators).
 - **Admin**: **Server settings** (sign-in, email, HTTPS) and **Configurations** (every config
   file, and the instance's organizations and retention). **Settings**: **Colors** and
@@ -185,7 +186,7 @@ capture_debug         = True
 | Where | What |
 |---|---|
 | `antsible/server.py`, `cli.py` | The web server and the `antsible-server` command |
-| `antsible/routes/` | The API, one module per area (`keys.py`, `launch.py`, `runs.py`, …) |
+| `antsible/routes/` | The API, one module per area (`credentials.py`, `launch.py`, `runs.py`, …) |
 | `antsible/access.py` | The one access check every route goes through |
 | `antsible/auth/` | Sign-in (local accounts, PAM, LDAP, OIDC), sessions, settings, API tokens |
 | `antsible/config/` | Reading, checking, watching and editing `antsible.d/`, and its history |
@@ -215,7 +216,7 @@ node --test tests/web/*.test.mjs
 ```
 
 Test files are named for what they test: `test_<module>.py` for one module, with its package
-path joined by underscores (`routes/keys.py` is tested in `test_routes_keys.py`), and
+path joined by underscores (`routes/credentials.py` is tested in `test_routes_credentials.py`), and
 `test_<feature>.py` for a feature that spans several (`test_real_ansible.py`,
 `test_route_access.py`). Web tests are `tests/web/<module>.test.mjs`.
 
