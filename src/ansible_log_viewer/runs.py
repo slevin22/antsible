@@ -49,17 +49,33 @@ def is_still_running(start: dict[str, Any]) -> bool:
     return True
 
 
-def read_ends(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return a run's first event, and its last event when that can be read cheaply."""
+def read_ends(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Return a run's first event, and the last events that can be read cheaply, last first."""
     with path.open("rb") as handle:
         first = json.loads(handle.readline())
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - TAIL_BYTES))
         lines = handle.read().splitlines()
-    try:
-        return first, json.loads(lines[-1])
-    except (IndexError, ValueError):
-        return first, {}
+    tail = []
+    for line in reversed(lines):
+        try:
+            tail.append(json.loads(line))
+        except ValueError:
+            break
+    return first, tail
+
+
+def hosts_in_trouble(tail: list[dict[str, Any]]) -> int | None:
+    """How many hosts failed or could not be reached, from a finished run's final totals.
+
+    ``None`` when the totals are not among the events read, as for a run still going.
+    """
+    stats = next((event for event in tail if event.get("type") == "stats"), None)
+    if stats is None:
+        return None
+    totals = stats.get("totals", {})
+    return sum(1 for counts in totals.values()
+               if counts.get("failures", 0) or counts.get("unreachable", 0))
 
 
 def outcome_of(recorded: str, start: dict[str, Any]) -> str:
@@ -95,15 +111,37 @@ class RunStore:
     """All runs under one folder."""
 
     def __init__(self, root: Path) -> None:
-        self._root  = root
-        self._lock  = threading.Lock()
-        self._cache : OrderedDict[str, Run] = OrderedDict()
+        self._root      = root
+        self._lock      = threading.Lock()
+        self._cache     : OrderedDict[str, Run] = OrderedDict()
+        self._described : dict[Path, tuple[tuple[int, int], dict[str, Any] | None]] = {}
 
     def list_runs(self) -> list[dict[str, Any]]:
-        """Return a short description of each run, newest first."""
+        """Return a short description of each run, newest first.
+
+        Descriptions are kept until a run's file changes, so listing many finished runs reads
+        only the ones still being written.
+        """
         paths = sorted(self._root.glob(f"*/{EVENTS_FILE}"), reverse=True)
-        runs  = (self._describe(path) for path in paths)
+        runs  = (self._described_once(path) for path in paths)
         return [run for run in runs if run is not None]
+
+    def _described_once(self, path: Path) -> dict[str, Any] | None:
+        try:
+            status = path.stat()
+        except OSError:
+            return None
+        key    = (status.st_size, status.st_mtime_ns)
+        cached = self._described.get(path)
+        # A run still marked running may have died without writing anything, so it is looked
+        # at again every time; any other run is settled until its file changes.
+        if cached is not None and cached[0] == key and cached[1] is not None:
+            if cached[1]["outcome"] != RUNNING:
+                return cached[1]
+        described = self._describe(path)
+        with self._lock:
+            self._described[path] = (key, described)
+        return described
 
     def get(self, run_id: str) -> Run | None:
         """Return a run by its identifier, or None if there is no such run."""
@@ -123,15 +161,19 @@ class RunStore:
     @staticmethod
     def _describe(path: Path) -> dict[str, Any] | None:
         try:
-            first, last = read_ends(path)
+            first, tail = read_ends(path)
         except (OSError, ValueError):
             return None
-        recorded = last.get("outcome", RUNNING) if last.get("type") == "run_end" else RUNNING
+        last     = tail[0] if tail else {}
+        ended    = last.get("t") if last.get("type") == "run_end" else None
+        recorded = last.get("outcome", RUNNING) if ended is not None else RUNNING
         return {
             "id"          : path.parent.name,
             "playbook"    : Path(first.get("playbook", "")).name,
             "started"     : first.get("t"),
+            "ended"       : ended,
             "outcome"     : outcome_of(recorded, first),
+            "trouble"     : hosts_in_trouble(tail),
             "organization": first.get("organization") or None,
             "project"     : first.get("project") or None,
         }

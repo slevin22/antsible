@@ -11,6 +11,7 @@ person may see; a run is shown only to people who may view its organization or p
 import json
 import logging
 import ssl
+import time
 import urllib.parse
 
 from collections.abc import Callable
@@ -22,6 +23,7 @@ from typing      import Any
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
+from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
@@ -59,7 +61,7 @@ SECURITY_HEADERS = {
 }
 
 # Pages that show run data. The others hold nothing private until they call the API.
-PRIVATE_PAGES = frozenset({"/", "/index.html", "/log.html"})
+PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.html"})
 
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
@@ -216,6 +218,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(orgs.activity_of(who, org))
             case ["api", "runs"]:
                 self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
+            case ["api", "home"]:
+                runs = orgs.runs_in(who, org, self.server.store.list_runs())
+                self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),
+                                          time.time()))
             case ["api", "runs", run_id, *rest]:
                 self._send_run_data(self._run(run_id, who), rest, query)
             case _:

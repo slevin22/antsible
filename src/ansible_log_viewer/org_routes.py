@@ -131,7 +131,8 @@ class OrgRoutes:
                 shown.append({**run, "organization": None})
             elif (found is not None and found.slug == slug
                   and self._can(found, person, "view", thing)):
-                shown.append(run)
+                project = found.projects.get(run.get("project") or "")
+                shown.append({**run, "project_name": project.name if project else None})
         return shown
 
     # -- organizations --------------------------------------------------------
@@ -170,6 +171,10 @@ class OrgRoutes:
                 elif self._can(found, person, "view", thing_of_file(found, file)):
                     files.append(file)
         return files
+
+    def visible_problems(self, person: Identity | None, slug: str) -> int:
+        """How many problems there are in the config files a person may read."""
+        return sum(len(file.problems) for file in self._visible_files(person, slug))
 
     def config_overview(self, person: Identity | None, slug: str) -> Reply:
         """The config files a person may read in an organization, with their problems."""
