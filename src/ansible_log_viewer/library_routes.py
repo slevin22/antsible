@@ -19,7 +19,7 @@ from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.config.model  import Organization
-from ansible_log_viewer.library       import Library
+from ansible_log_viewer.library       import InstallRules, Library
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 
 
@@ -62,6 +62,8 @@ class LibraryRoutes:
         return Reply({
             "file"       : LIBRARY_FILE.format(org=organization.slug),
             "can_edit"   : self._can_edit(organization, person),
+            "signed_only": organization.signed_only,
+            "keyring"    : bool(self.orgs.watcher.config.instance.galaxy_keyring),
             "collections": [
                 {"name": name, "version": version,
                  "status": asdict(self.library.status(organization.slug, name, version)),
@@ -92,7 +94,9 @@ class LibraryRoutes:
         if version is None:
             return problem("That collection is not in the library. Add it first.",
                            HTTPStatus.NOT_FOUND)
-        started = self.library.install(organization.slug, name, version)
+        rules   = InstallRules(organization.signed_only,
+                               self.orgs.watcher.config.instance.galaxy_keyring)
+        started = self.library.install(organization.slug, name, version, rules)
         if started:
             self.orgs.activity.record(organization.slug, who(person), "library.install",
                                       thing=f"collection:{name}", detail=version)

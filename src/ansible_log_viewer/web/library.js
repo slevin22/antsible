@@ -67,6 +67,28 @@ function collectionRow(item) {
     : item.status.state === "failed" ? `Install of ${item.version} failed`
     : item.status.state === "installing" ? `Installing ${item.version}…` : `${item.version}, not installed yet`;
   const body = [element("span", "home-run-name mono", item.name), element("span", "small muted", said)];
+  // Whether Galaxy signed this version, whether that was checked, and the exact set it put in place.
+  const marks = element("div", "chips");
+  if (item.status.signed === false) {
+    const chip = element("span", "chip warn-chip", "Unsigned");
+    chip.title = "Galaxy has no signature for this version, so nobody vouches that it is what its author published.";
+    marks.append(chip);
+  } else if (item.status.verified) {
+    const chip = element("span", "chip", "Signature checked");
+    chip.title = "Galaxy's signature was checked against this server's keyring when it was installed.";
+    marks.append(chip);
+  } else if (item.status.signed) {
+    const chip = element("span", "chip", "Signed");
+    chip.title = "Galaxy has a signature for this version; set galaxy_keyring in instance.yml to check it when installing.";
+    marks.append(chip);
+  }
+  if (marks.childElementCount) body.push(marks);
+  const others = Object.entries(item.status.contents ?? {}).filter(([name]) => name !== item.name);
+  if (others.length) {
+    const pulled = element("span", "small muted", `With ${others.map(([name, version]) => `${name} ${version}`).join(", ")}`);
+    pulled.title = "What it needed, at these exact versions; installing it again installs exactly these.";
+    body.push(pulled);
+  }
   if (item.projects.length) {
     const used = element("div", "chips");
     used.append(...item.projects.map(projectLink));

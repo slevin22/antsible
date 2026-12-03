@@ -21,7 +21,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib     import Path
 from typing      import Any
 
@@ -32,6 +32,8 @@ from typing      import Any
 
 GALAXY          = "https://galaxy.ansible.com"
 SEARCH_PATH     = "/api/v3/plugin/ansible/search/collection-versions/"
+VERSION_PATH    = ("/api/v3/plugin/ansible/content/published/collections/index/"
+                   "{namespace}/{name}/versions/{version}/")
 SEARCH_LIMIT    = 25
 SEARCH_TIMEOUT  = 10
 SEARCH_BYTES    = 2 * 1024 * 1024
@@ -54,11 +56,24 @@ FAILED     = "failed"
 
 @dataclass(frozen=True)
 class InstallStatus:
-    """How one collection version's install went."""
+    """How one collection version's install went: whether Galaxy has a signature for it,
+    whether that signature was checked against the instance's keyring, and every collection it
+    put in place with its exact version (what a reinstall installs again, so nothing drifts)."""
 
-    state  : str
-    at     : str = ""
-    message: str = ""
+    state   : str
+    at      : str = ""
+    message : str = ""
+    signed  : bool | None = None
+    verified: bool = False
+    contents: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class InstallRules:
+    """What an install must meet: only signed versions, and a keyring to check them with."""
+
+    signed_only: bool = False
+    keyring    : str  = ""
 
 
 # =============================================================================
@@ -67,6 +82,19 @@ class InstallStatus:
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def installed_versions(collections: Path) -> dict[str, str]:
+    """Every collection under a collections folder, with its exact version, from each one's
+    MANIFEST.json."""
+    found: dict[str, str] = {}
+    for manifest in sorted(collections.glob("ansible_collections/*/*/MANIFEST.json")):
+        try:
+            info = json.loads(manifest.read_text(encoding="utf-8")).get("collection_info", {})
+            found[f"{info['namespace']}.{info['name']}"] = str(info["version"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return found
 
 
 def _result_view(item: dict[str, Any]) -> dict[str, Any] | None:
@@ -108,6 +136,10 @@ class Library:
         """How a collection version's install stands."""
         if (organization, name, version) in self._busy:
             return InstallStatus(INSTALLING)
+        return self._saved(organization, name, version)
+
+    def _saved(self, organization: str, name: str, version: str) -> InstallStatus:
+        """How the last install of a collection version went, as kept on disk."""
         try:
             folder = self._folder(organization, name, version)
             saved  = json.loads((folder / STATUS_FILE).read_text())
@@ -115,7 +147,8 @@ class Library:
         except (OSError, ValueError, TypeError):
             return InstallStatus(NEVER)
 
-    def install(self, organization: str, name: str, version: str) -> bool:
+    def install(self, organization: str, name: str, version: str,
+                rules: InstallRules = InstallRules()) -> bool:
         """Start installing a collection version and what it needs. False when it is already
         being installed."""
         key = (organization, name, version)
@@ -123,39 +156,91 @@ class Library:
             if key in self._busy:
                 return False
             self._busy.add(key)
-        threading.Thread(target=self._install, args=key, daemon=True,
+        threading.Thread(target=self._install, args=(*key, rules), daemon=True,
                          name=f"install-{name}").start()
         return True
 
-    def _install(self, organization: str, name: str, version: str) -> None:
+    def signed(self, name: str, version: str) -> bool | None:
+        """Whether Galaxy has a signature for this version, or None when it cannot say."""
+        namespace, _, collection = name.partition(".")
+        address = GALAXY + VERSION_PATH.format(namespace=urllib.parse.quote(namespace),
+                                               name=urllib.parse.quote(collection),
+                                               version=urllib.parse.quote(version))
+        try:
+            # The address is fixed but for names the config schema checked, each quoted.
+            with urllib.request.urlopen(address, timeout=SEARCH_TIMEOUT) as reply:  # noqa: S310
+                body = reply.read(SEARCH_BYTES + 1)
+            found = json.loads(body) if len(body) <= SEARCH_BYTES else {}
+        except (OSError, ValueError):
+            return None
+        signatures = found.get("signatures") if isinstance(found, dict) else None
+        return bool(signatures) if isinstance(signatures, list) else None
+
+    def _install(self, organization: str, name: str, version: str, rules: InstallRules) -> None:
         folder = self._folder(organization, name, version)
         try:
+            earlier = self._saved(organization, name, version)
+            signed  = self.signed(name, version)
+            if rules.signed_only and signed is not True:
+                said = ("Galaxy has no signature for this version, and this organization's "
+                        "library takes only signed collections (require_signatures)."
+                        if signed is False else "Galaxy could not say whether this version is "
+                        "signed, and this organization's library takes only signed ones.")
+                self._keep(folder, InstallStatus(FAILED, _now(), said, signed))
+                return
             staging = folder.with_name(f".{version}.installing")
             shutil.rmtree(staging, ignore_errors=True)
             staging.mkdir(mode=0o700, parents=True)
-            program = shutil.which("ansible-galaxy") or "ansible-galaxy"
-            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(staging),
-                   "LANG": "C.UTF-8", "ANSIBLE_GALAXY_SERVER": GALAXY}
-            try:
-                # A list, never a shell; the name and version were checked by the config schema.
-                done = subprocess.run([program, "collection", "install", f"{name}:=={version}",  # noqa: S603
-                                       "-p", str(staging / "collections")], env=env,
-                                      capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
-                                      check=False)
-                ok, said = done.returncode == 0, (done.stdout + done.stderr)[-OUTPUT_LIMIT:]
-            except subprocess.TimeoutExpired:
-                ok, said = False, "ansible-galaxy took too long and was stopped."
+            ok, said = self._run_galaxy(name, version, staging, rules,
+                                        earlier.contents if earlier.state == INSTALLED else {})
+            contents = installed_versions(staging / "collections") if ok else {}
             if ok:
                 shutil.rmtree(folder, ignore_errors=True)
                 os.replace(staging, folder)
             else:
                 shutil.rmtree(staging, ignore_errors=True)
-                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-            status = InstallStatus(INSTALLED if ok else FAILED, _now(), said.strip())
-            (folder / STATUS_FILE).write_text(json.dumps(asdict(status)))
+            self._keep(folder, InstallStatus(INSTALLED if ok else FAILED, _now(), said.strip(),
+                                             signed, ok and bool(rules.keyring) and bool(signed),
+                                             contents))
         finally:
             with self._lock:
                 self._busy.discard((organization, name, version))
+
+    @staticmethod
+    def _keep(folder: Path, status: InstallStatus) -> None:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (folder / STATUS_FILE).write_text(json.dumps(asdict(status)))
+
+    @staticmethod
+    def _run_galaxy(name: str, version: str, staging: Path, rules: InstallRules,
+                    pinned: dict[str, str]) -> tuple[bool, str]:
+        """Install with ansible-galaxy: the pinned set when there is one (exact versions, no
+        dependency resolving), else the version and what it needs."""
+        program = shutil.which("ansible-galaxy") or "ansible-galaxy"
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(staging),
+               "LANG": "C.UTF-8", "ANSIBLE_GALAXY_SERVER": GALAXY}
+        if pinned:
+            requirements = staging / "requirements.yml"
+            requirements.write_text(json.dumps({"collections": [
+                {"name": item, "version": f"=={found}"}
+                for item, found in sorted(pinned.items())]}))
+            wanted = ["-r", str(requirements), "--no-deps"]
+        else:
+            wanted = [f"{name}:=={version}"]
+        checks = []
+        if rules.keyring:
+            checks = ["--keyring", rules.keyring]
+            if rules.signed_only:
+                checks += ["--required-valid-signature-count", "+1"]
+        try:
+            # A list, never a shell; names and versions were checked by the config schema.
+            done = subprocess.run([program, "collection", "install", *wanted, *checks,  # noqa: S603
+                                   "-p", str(staging / "collections")], env=env,
+                                  capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
+                                  check=False)
+        except subprocess.TimeoutExpired:
+            return False, "ansible-galaxy took too long and was stopped."
+        return done.returncode == 0, (done.stdout + done.stderr)[-OUTPUT_LIMIT:]
 
     def collections_path(self, organization: str, wanted: dict[str, str], into: Path) -> Path:
         """Make ``into`` a collections folder holding just the wanted collections (and what

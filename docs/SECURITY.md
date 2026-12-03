@@ -349,9 +349,12 @@ own.
   link-local and cloud-metadata ranges, the connection is made to the checked address, and
   redirects are not followed. An administrator may allow named internal hosts.
 - **Certificates are always verified.** There is no setting to turn verification off.
-- **Galaxy:** versions are pinned; installs verify signatures where the server provides them
-  (`ansible-galaxy collection verify` with a keyring,
-  `GALAXY_REQUIRED_VALID_SIGNATURE_COUNT`), and `GALAXY_DISABLE_GPG_VERIFY` is never set. Adding
+- **Galaxy:** each install records the exact version of everything it put in place, and a
+  reinstall installs exactly that set with `--no-deps`. Whether Galaxy has a signature for a
+  version is recorded and shown ("Unsigned"); `require_signatures: true` in `library.yml` refuses
+  unsigned versions; with `galaxy_keyring` in `instance.yml`, installs pass `--keyring` (and
+  `--required-valid-signature-count +1` when signatures are required), so Galaxy's signatures
+  are checked, and `GALAXY_DISABLE_GPG_VERIFY` is never set. (**Done**, 2026-12-03.) Adding
   to the library needs `admin` in the organization, shows every dependency it pulls in, and is
   logged. Roles and collections run as code during runs, so the library is treated as part of
   the codebase.

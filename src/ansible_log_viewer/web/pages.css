@@ -625,3 +625,5 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .new-menu > button   { min-height: 34px; padding: 0 10px; border-radius: calc(6px * var(--smooth)); color: var(--text);
                        text-align: left; }
 .new-menu > button:hover, .new-menu > button:focus-visible { background: var(--raised); }
+/* A chip that asks for care: an unsigned collection, say. */
+.chip.warn-chip      { border-color: var(--changed); color: var(--changed); }

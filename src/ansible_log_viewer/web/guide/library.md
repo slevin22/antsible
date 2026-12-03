@@ -21,3 +21,15 @@ organization's admin level, since collections run as code during runs.
 A project ticks the collections it uses (in its form, or `collections:` in `project.yml`). Each
 run gets a collections folder holding just those; the project's own `collections/` folder comes
 first, so a project can always carry its own copy.
+
+## Signatures and exact versions
+
+Each collection shows whether Galaxy has a signature for its version (**Unsigned** when it has
+none). To take only signed ones, set `require_signatures: true` in the organization's
+`library.yml`: unsigned versions are then refused. To check the signatures themselves, an
+instance administrator sets `galaxy_keyring: /etc/antsible/galaxy.kbx` (a GnuPG keyring of the
+signing keys) in `instance.yml`; installs are then checked against it (**Signature checked**).
+
+An install records every collection it put in place, with its exact version (**With …**).
+Installing it again installs exactly that set, without working out dependencies afresh, so a
+library does not change under its runs.

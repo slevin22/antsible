@@ -260,14 +260,15 @@ class _OrgLoad:
         types    = self._key_types()
         keys     = {name: replace(key, type=types.get(key.kind))
                     for name, key in self._keys().items()}
-        library  = self._library()
+        library, signed_only = self._library()
         inventories = self._inventories()
 
         organization = None
         located      = org_read.clean()
         if located is not None:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
-                                                 keys), library=library, key_types=types,
+                                                 keys), library=library, signed_only=signed_only,
+                                   key_types=types,
                                    inventories=inventories)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
@@ -353,18 +354,20 @@ class _OrgLoad:
                 files=dict(inject.get("files", {})), file=read.relative)
         return types
 
-    def _library(self) -> dict[str, str]:
-        """The organization's library: collections by name, with their versions."""
+    def _library(self) -> tuple[dict[str, str], bool]:
+        """The organization's library: collections by name, with their versions, and whether
+        it takes only signed ones."""
         path = self.folder / LIBRARY_NAME
         if not path.is_file() or not _inside(self.folder, path):
-            return {}
+            return {}, False
         read = _read(self.root, path, LIBRARY_FILE)
         self.reads[path] = ("library", read)
         located = read.clean()
         if located is None:
-            return {}
+            return {}, False
         entries = located.value.get("collections", {})
-        return {name: entry["version"] for name, entry in entries.items()}
+        return ({name: entry["version"] for name, entry in entries.items()},
+                located.value.get("require_signatures") is True)
 
     def _inside(self, path: Path) -> bool:
         return _inside(self.folder, path)
@@ -526,7 +529,8 @@ def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:
     return Instance(name=value.get("name", DEFAULT_INSTANCE.name),
                     default_organization=value.get("default_organization"),
                     retention={part: dict(rules)
-                               for part, rules in value.get("retention", {}).items()})
+                               for part, rules in value.get("retention", {}).items()},
+                    galaxy_keyring=value.get("galaxy_keyring", ""))
 
 
 def load_config(root: Path, previous: Config | None = None) -> Config:

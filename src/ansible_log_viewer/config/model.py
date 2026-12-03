@@ -360,6 +360,8 @@ class Organization:
     keys       : dict[str, Key]     = field(default_factory=dict)
     file       : str | None         = None
     library    : dict[str, str]     = field(default_factory=dict)
+    # Whether the library takes only collection versions Galaxy has signed.
+    signed_only: bool               = False
     key_types  : dict[str, KeyType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
     accent     : str = ""
@@ -377,6 +379,7 @@ class Instance:
     name                : str
     default_organization: str | None
     retention           : dict[str, dict[str, int]] = field(default_factory=dict)
+    galaxy_keyring      : str                       = ""
 
 
 @dataclass(frozen=True)

@@ -5,16 +5,20 @@
 # =============================================================================
 
 import json
+import time
 
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
+import pytest
+
 from ansible_log_viewer.activity       import ActivityLog
 from ansible_log_viewer.auth.identity  import Identity
 from ansible_log_viewer.config.loader  import load_config
 from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer.library        import INSTALLED, NEVER, Library, _result_view
+from ansible_log_viewer                import library as library_module
+from ansible_log_viewer.library        import INSTALLED, NEVER, InstallRules, Library, _result_view
 from ansible_log_viewer.library_routes import LibraryRoutes
 from ansible_log_viewer.org_routes     import OrgRoutes
 
@@ -131,3 +135,70 @@ def test_routes_list_and_guard_installs(tmp_path: Path) -> None:
     missing = routes.install(Identity("pam", "sam"), 0, {"org": "web", "name": "amazon.aws"})
     assert missing.status == HTTPStatus.NOT_FOUND
     assert routes.library_of(Identity("pam", "stranger"), "web").status == HTTPStatus.NOT_FOUND
+
+
+# -- signatures and pinned versions ------------------------------------------
+
+def _fake_galaxy(monkeypatch: pytest.MonkeyPatch, calls: list[list[str]],
+                 installs: dict[str, str]) -> None:
+    """ansible-galaxy that records its command and puts collections with MANIFEST.json files
+    in place."""
+    import json as json_module
+    import subprocess as subprocess_module
+
+    def run(command: list[str], **_: object) -> subprocess_module.CompletedProcess[str]:
+        calls.append(command)
+        target = Path(command[command.index("-p") + 1]) / "ansible_collections"
+        for full, version in installs.items():
+            namespace, name = full.split(".")
+            folder = target / namespace / name
+            folder.mkdir(parents=True)
+            (folder / "MANIFEST.json").write_text(json_module.dumps({"collection_info": {
+                "namespace": namespace, "name": name, "version": version}}))
+        return subprocess_module.CompletedProcess(command, 0, "installed", "")
+    monkeypatch.setattr(library_module.subprocess, "run", run)
+
+
+def _wait(library: Library, name: str, version: str) -> Any:
+    for _ in range(100):
+        status = library.status("web", name, version)
+        if status.state not in ("installing", "not installed"):
+            return status
+        time.sleep(0.05)
+    raise AssertionError("the install never ended")
+
+
+def test_an_install_records_its_exact_set_and_a_reinstall_keeps_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    _fake_galaxy(monkeypatch, calls, {"community.general": "9.5.0", "ansible.utils": "4.1.0"})
+    library = Library(tmp_path)
+    monkeypatch.setattr(library, "signed", lambda *_: False)
+    library.install("web", "community.general", "9.5.0")
+    status = _wait(library, "community.general", "9.5.0")
+    assert status.state == "installed" and status.signed is False and not status.verified
+    assert status.contents == {"community.general": "9.5.0", "ansible.utils": "4.1.0"}
+    assert "community.general:==9.5.0" in calls[0]
+    library.install("web", "community.general", "9.5.0")
+    time.sleep(0.2)
+    _wait(library, "community.general", "9.5.0")
+    assert "--no-deps" in calls[1] and "-r" in calls[1]
+
+
+def test_a_library_of_signed_only_refuses_unsigned_and_checks_with_the_keyring(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    _fake_galaxy(monkeypatch, calls, {"community.general": "9.5.0"})
+    library = Library(tmp_path)
+    rules = InstallRules(signed_only=True, keyring="/etc/antsible/galaxy.kbx")
+    monkeypatch.setattr(library, "signed", lambda *_: False)
+    library.install("web", "community.general", "9.5.0", rules)
+    refused = _wait(library, "community.general", "9.5.0")
+    assert refused.state == "failed" and "no signature" in refused.message and calls == []
+    monkeypatch.setattr(library, "signed", lambda *_: True)
+    library.install("web", "community.general", "9.5.0", rules)
+    time.sleep(0.2)
+    checked = _wait(library, "community.general", "9.5.0")
+    assert checked.state == "installed" and checked.verified
+    assert calls[0][calls[0].index("--keyring") + 1] == "/etc/antsible/galaxy.kbx"
+    assert "+1" in calls[0]

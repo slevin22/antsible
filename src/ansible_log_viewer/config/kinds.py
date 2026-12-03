@@ -95,6 +95,9 @@ ACTIVITY_FLOOR_DAYS = 30
 INSTANCE_FILE = Record(
     fields = {
         "name"                : NAME,
+        # A GnuPG keyring of the signing keys Galaxy's signatures are checked against.
+        "galaxy_keyring"      : Text(r"/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_./@+-]{1,250}",
+                                     "a keyring file on the server, starting with /"),
         "default_organization": Text(SLUG, "an organization's folder name"),
         "retention"           : Record(fields={
             "runs"    : RUN_RETENTION,
@@ -265,6 +268,8 @@ INVENTORY_FILE = Record(
 )
 
 LIBRARY_FILE = Record(fields={
+    # Refuse collection versions Galaxy has no signature for.
+    "require_signatures": Flag(),
     "collections": MapOf(COLLECTION, Record(
         fields   = {"version": Text(r"[0-9][0-9A-Za-z.+-]{0,63}", "a version such as 9.5.0"),
                     "source" : Choice(("galaxy",))},
