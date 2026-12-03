@@ -44,11 +44,11 @@ the library, inventories, key types, local accounts, artifacts and retention wer
 
 | Finding | Status |
 |---|---|
-| **Runs are not isolated from the server (critical).** A playbook runs as the service user and can read what it can: a master key in a key file, other runs' folders, other organizations' files. | Known gap, stated in `SECURITY.md` section 5 and to be stated in the README and on the Config page. Until the Podman runner or per-organization users: keep the master key in systemd credentials. |
+| **Runs are not isolated from the server (critical).** A playbook runs as the service user and can read what it can: the master key (a key file, or the decrypted copy of a systemd credential, corrected after review), other runs' folders, other organizations' files. | Known gap, stated in `SECURITY.md` section 5, the README and on the Configurations page. Closed only by the Podman runner, which v1 waits for. |
 | Vault passwords are a file for the whole run, not a one-time socket; `vars.yml` is kept until the run ends | Planned (section 3 now says how it is built) |
 | Galaxy installs are not signature-checked; dependencies are not pinned | Planned: `ansible-galaxy collection verify` with a keyring |
 | No time limit on runs; `ssh-add` lifetime is a fixed 12 hours; subprocess timeouts end only the direct child | Planned with run time limits |
-| Without `$XDG_RUNTIME_DIR` the private folder is on disk | Accepted: the README recommends a tmpfs runtime folder; files are shredded |
+| Without `$XDG_RUNTIME_DIR` the private folder is on disk | Fixed after review: runs with secrets are refused unless their folder is in memory |
 | `/api/activity` and `/api/launch-of` record refusals on GET | Accepted: they record, they change nothing |
 | A repository's own `ansible.cfg` applies to runs (it could set `log_path`) | Accepted for now: projects rely on it; to be reviewed with the runner work |
 | Short secrets (under 4 characters) are not masked | Accepted: masking them would hide ordinary text |

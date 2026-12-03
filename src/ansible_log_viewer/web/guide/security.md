@@ -19,7 +19,9 @@ The full rules are in `docs/SECURITY.md`; the latest audit is in `docs/2026-12-0
 
 Until runs are separated (a container runner, or a system user per organization), every
 playbook runs as Antsible's own service user and can read what that user can: other
-organizations' files, and the vault's master key **if it is kept in a key file**.
+organizations' files, and the vault's master key: a key file, and also the decrypted copy of a
+systemd credential, which systemd makes readable to the service's own user.
 
-> Keep the master key in systemd's credentials (`LoadCredential=`), which runs cannot read, and
-> let only people you trust with the server write playbooks until runs are separated.
+> Keep the master key in systemd's credentials (encrypted at rest, hidden from other users; see
+> `deploy/antsible.service`), and let only people you trust with the server write playbooks until
+> runs are separated into containers.

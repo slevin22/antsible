@@ -25,7 +25,7 @@ from ansible_log_viewer.running.commands    import (command_for, environment_for
                                                     parse_listing)
 from ansible_log_viewer.running.launches    import Launch
 from ansible_log_viewer.running.preparation import Preparation
-from ansible_log_viewer.running.private     import make_private
+from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from ansible_log_viewer.vault.store         import VaultClosed
 
 
@@ -75,10 +75,13 @@ class Listings:
         """Run a listing command for a launch without starting a run, or say why it failed."""
         prep    = self._prep
         run_id  = f"preview-{secrets.token_hex(4)}"
-        private = make_private(prep.private_base(launch.organization), run_id)
-        roots   = prep.files.roots(launch.organization, launch.project)
         sources = prep.source_keys(launch)
         keys    = [key for key in prep.keys(launch) if key.kind == "vault" or key.name in sources]
+        base    = prep.private_base(launch.organization)
+        if keys and not in_memory(base):
+            return NOT_IN_MEMORY
+        private = make_private(base, run_id)
+        roots   = prep.files.roots(launch.organization, launch.project)
         try:
             handoff = hand_over(private, prep.vault.of(launch.organization), keys, {},
                                 prep.built_in_fields(), prep.keys_of(launch.organization))
@@ -131,10 +134,12 @@ class Listings:
         prep = self._prep
         if prep.inventory_paths is None:
             return "Named inventories cannot be read on this server."
-        private = make_private(prep.private_base(organization.slug),
-                               f"inventory-{secrets.token_hex(4)}", "home")
         keys = [organization.keys[name] for name in keys_for(organization, [slug])
                 if name in organization.keys]
+        base = prep.private_base(organization.slug)
+        if keys and not in_memory(base):
+            return NOT_IN_MEMORY
+        private = make_private(base, f"inventory-{secrets.token_hex(4)}", "home")
         try:
             handoff = hand_over(private, prep.vault.of(organization.slug), keys, {}, {},
                                 organization.keys)

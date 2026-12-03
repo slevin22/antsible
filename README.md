@@ -12,9 +12,10 @@ The **Guide** in the page bar explains every part, with diagrams; its pages are 
 in `src/ansible_log_viewer/web/guide/`.
 
 > **Before you share a server:** runs are not yet separated from the server itself. Every
-> playbook runs as Antsible's service user and can read what that user can. Keep the vault's
-> master key in systemd's credentials, not a key file, and let only people you trust with the
-> server write playbooks. See `docs/SECURITY.md`, section 5.
+> playbook runs as Antsible's service user and can read what that user can, the vault's master
+> key included. Keep the key in systemd's credentials (encrypted at rest; see
+> `deploy/antsible.service`), not a key file, and let only people you trust with the server write
+> playbooks. See `docs/SECURITY.md`, section 5.
 
 ## How it works
 
@@ -44,6 +45,11 @@ As the same user that runs playbooks (recorded files are readable only by that u
 ```bash
 cd /path/to/ansible_log_viewer/src && python3 -m ansible_log_viewer serve
 ```
+
+Runs that use keys hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a tmpfs), and
+are refused without one, so secrets never touch the disk. A desktop session and a systemd
+service both have one; `deploy/antsible.service` is a ready unit, with the master key in an
+encrypted systemd credential.
 
 Then open `http://<control node>:8765/`. The server listens on every interface by default;
 use `--host 127.0.0.1` to keep it local, `--port` to change the port. Anyone who can reach it

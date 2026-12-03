@@ -3,8 +3,8 @@
 Looked for in order (docs/SECURITY.md 2.2):
 
 1. A systemd credential named ``antsible-master-key``, in ``$CREDENTIALS_DIRECTORY``. Encrypted
-   at rest with ``systemd-creds``, readable only by this service, not inherited by child
-   processes.
+   at rest with ``systemd-creds`` and hidden from other users; its decrypted copy is readable by
+   the service's own user, so by runs too until they are separated (docs/SECURITY.md 5).
 2. A key file, by default ``/etc/antsible/master.key``. Refused if anyone but its owner and group
    could read it.
 

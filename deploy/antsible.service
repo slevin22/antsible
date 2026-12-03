@@ -1,0 +1,52 @@
+# Antsible as a systemd service.
+#
+# Copy to /etc/systemd/system/antsible.service, adjust the paths and the user, then:
+#   systemctl daemon-reload && systemctl enable --now antsible
+#
+# The vault's master key comes from systemd's credentials, encrypted at rest, never a plain key
+# file. Make it once (as root), from a key made with `python3 -m ansible_log_viewer
+# make-master-key /root/antsible.key`:
+#   systemd-creds encrypt --name=antsible-master-key /root/antsible.key /etc/antsible/master-key.cred
+#   shred -u /root/antsible.key
+#
+# Until runs are separated into containers, playbooks run as this service's user and could read
+# the credential's decrypted copy under /run/credentials; let only people you trust with the
+# server write playbooks (docs/SECURITY.md, section 5).
+
+[Unit]
+Description=Antsible, a web front end for Ansible
+Documentation=file:///opt/antsible/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=antsible
+Group=antsible
+WorkingDirectory=/opt/antsible/src
+ExecStart=/usr/bin/python3 -m ansible_log_viewer --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
+
+# The master key, from an encrypted credential (LoadCredential= takes a plain file instead).
+LoadCredentialEncrypted=antsible-master-key:/etc/antsible/master-key.cred
+
+# Runs hand their keys over in a folder in memory (tmpfs); Antsible refuses runs with secrets
+# without one. RuntimeDirectory= makes /run/antsible, private to this service.
+RuntimeDirectory=antsible
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/antsible
+StateDirectory=antsible
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening that playbooks still run under. NoNewPrivileges= would stop `become` on this host
+# (sudo), so it is left out; add it if no playbook becomes another user locally.
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

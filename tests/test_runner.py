@@ -150,3 +150,18 @@ def test_launch_records_hold_what_was_asked_not_secrets(setup) -> None:
     saved = json.loads(path.read_text())
     assert saved["asked"]["variables"] == {"release": "v2"}
     assert TOKEN not in json.dumps(saved)
+
+
+def test_a_run_with_secrets_is_refused_when_they_would_touch_the_disk(
+        setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, organization, tmp_path = setup
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    from ansible_log_viewer.running import private, runner as runner_module
+    monkeypatch.setattr(private, "in_memory", lambda _path: False)
+    monkeypatch.setattr(runner_module, "in_memory", lambda _path: False)
+    run_id = runner.launch(launch(organization))
+    assert wait_for(runner, run_id, ("failed",)) == "failed"
+    record = runner.record("web", run_id)
+    assert record is not None and "XDG_RUNTIME_DIR" in record.message
+    assert not any(TOKEN.encode() in path.read_bytes() for path in tmp_path.rglob("*")
+                   if path.is_file())

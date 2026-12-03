@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 
 from dataclasses import dataclass
 from pathlib     import Path
@@ -89,6 +90,20 @@ def settings(runs: Path) -> dict[str, str]:
 # =============================================================================
 # Fixtures
 # =============================================================================
+
+@pytest.fixture(autouse=True)
+def runtime_in_memory(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory,
+                      ) -> None:
+    """Runs with secrets start only with their private folders in memory, so tests give them
+    a folder in /dev/shm (tmpfs) where there is one, and otherwise say the folder is."""
+    shm = Path("/dev/shm")
+    if shm.is_dir() and os.access(shm, os.W_OK):
+        folder = Path(tempfile.mkdtemp(prefix="antsible-test-", dir=shm))
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(folder))
+    else:
+        from ansible_log_viewer.running import private
+        monkeypatch.setattr(private, "in_memory", lambda _path: True)
+
 
 @pytest.fixture(scope="session")
 def playbook_run(tmp_path_factory: pytest.TempPathFactory) -> PlaybookRun:

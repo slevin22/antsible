@@ -173,7 +173,9 @@ that receives decrypted secrets.
   every user, and `/proc/<pid>/environ` by the same user; the environment is also inherited by
   every module and callback the run starts.
 - **Per-run private folder:** each run gets a folder under `$XDG_RUNTIME_DIR` (tmpfs), mode
-  0700, removed when the run ends, whatever its outcome.
+  0700, removed when the run ends, whatever its outcome. A run, preview or inventory read that
+  needs secrets is refused when that folder would not be in memory (the mount table decides),
+  saying how to fix it.
 - **SSH keys:** a separate `ssh-agent` for each run, its socket in that folder; the key is added
   through `ssh-add -` on standard input with a lifetime no longer than the run's time limit;
   the agent is killed when the run ends. ansible-core 2.19 and later can be pointed at it with
@@ -256,15 +258,16 @@ own.
   config, runs and activity.)
 - Names, search, links and errors never reveal that another organization or its objects exist.
 - **Known gap, critical (audit, 2026-12-03):** a playbook can read anything the service user
-  can, which includes a master key kept in a key file. Until runs are separated, keep the key in
-  systemd's credentials (`LoadCredential=`), which runs do not inherit, and never in a key file
-  on a server where people other than administrators write playbooks.
+  can, which includes the master key: a key file, and also the decrypted copy of a systemd
+  credential under `/run/credentials/<unit>/`, which systemd makes readable to the service's own
+  user (corrected 2026-12-03; an earlier note here said runs could not read it). Credentials still
+  keep the key encrypted at rest and from other users, so prefer them (`deploy/antsible.service`),
+  but only separating runs (containers, without that folder) closes the gap.
 - **Known gap (until the Podman runner or per-organization system users exist):** all local
   runs execute as the Antsible service user. A playbook in one organization can read files that
   user can read, including other organizations' project folders. **The vault is not exposed**
-  (it is encrypted, and the master key is not readable from a run: under systemd it is in the
-  service's private credentials folder, which child processes do not inherit), but project
-  files and run output are. The Config page and README say this plainly.
+  (it is encrypted), but its master key is readable from a run as described above, and so are
+  project files and run output. The Config page and README say this plainly.
 - Closing the gap, in order of preference: run each organization's playbooks as its own system
   user (needs a small privileged helper), or run them in Podman containers that mount only
   that organization's folders.

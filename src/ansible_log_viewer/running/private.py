@@ -22,6 +22,14 @@ from ansible_log_viewer.handoff import shred
 
 PRIVATE_FOLDER = "private"
 RUNTIME_FOLDER = "antsible"
+MOUNT_TABLE    = Path("/proc/self/mountinfo")
+IN_MEMORY      = frozenset({"tmpfs", "ramfs"})
+
+# Why a run with secrets did not start, and what to do: safe to show anyone who may launch.
+NOT_IN_MEMORY = ("This run needs secrets, and the server has no memory-backed folder to hand "
+                 "them over in, so they would be written to disk. Run Antsible with "
+                 "$XDG_RUNTIME_DIR set to a tmpfs folder (a systemd service gets one; see the "
+                 "README), then try again.")
 
 
 # =============================================================================
@@ -35,6 +43,32 @@ def private_base(organization: str, on_disk: Path) -> Path:
     if runtime and os.access(runtime, os.W_OK):
         return Path(runtime) / RUNTIME_FOLDER / organization
     return on_disk
+
+
+def _mount_type(path: Path, table: str) -> str:
+    """The file system type of the mount holding ``path``, from a mountinfo table."""
+    best, kind = "", ""
+    for line in table.splitlines():
+        fields = line.split(" ")
+        if "-" not in fields:
+            continue
+        point = fields[4].replace("\\040", " ")
+        inside = str(path) == point or str(path).startswith(point.rstrip("/") + "/")
+        if inside and len(point) >= len(best):
+            best, kind = point, fields[fields.index("-") + 1]
+    return kind
+
+
+def in_memory(path: Path) -> bool:
+    """Whether files under ``path`` live in memory (tmpfs), never on a disk."""
+    try:
+        table = MOUNT_TABLE.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    place = path
+    while not place.exists() and place != place.parent:
+        place = place.parent
+    return _mount_type(place.resolve(), table) in IN_MEMORY
 
 
 def make_private(base: Path, name: str, *folders: str) -> Path:

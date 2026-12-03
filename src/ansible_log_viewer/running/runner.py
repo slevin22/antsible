@@ -38,7 +38,7 @@ from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED,
                                                     now, refused_variables)
 from ansible_log_viewer.running.listings    import INVENTORY_TIMEOUT_S, Listings
 from ansible_log_viewer.running.preparation import Preparation
-from ansible_log_viewer.running.private     import make_private
+from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from ansible_log_viewer.running.records     import LaunchRecords
 from ansible_log_viewer.vault.store         import Vault, VaultClosed
 
@@ -144,8 +144,10 @@ class Runner:
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
         prep    = self._prep
-        private = make_private(prep.private_base(launch.organization), record.run_id,
-                               "tmp", ARTIFACTS_FOLDER)
+        base    = prep.private_base(launch.organization)
+        if (prep.keys(launch) or launch.secrets) and not in_memory(base):
+            raise HandoffFailed(NOT_IN_MEMORY)
+        private = make_private(base, record.run_id, "tmp", ARTIFACTS_FOLDER)
         roots   = prep.files.roots(launch.organization, launch.project)
         handoff = hand_over(private, prep.vault.of(launch.organization), prep.keys(launch),
                             launch.all_variables(), prep.built_in_fields(),
