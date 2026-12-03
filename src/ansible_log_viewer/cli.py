@@ -19,6 +19,7 @@ from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
+from ansible_log_viewer.vault.master    import DEFAULT_KEY_FILE, create_key_file
 
 
 # =============================================================================
@@ -58,6 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
     log.add_argument("run_id")
 
     commands.add_parser("plugin-path", help="print the folder for callback_plugins")
+
+    key = commands.add_parser("make-master-key", help="create the vault's master key file")
+    key.add_argument("path", type=Path, nargs="?", default=DEFAULT_KEY_FILE,
+                     help=f"where to write it (default {DEFAULT_KEY_FILE})")
     return parser
 
 
@@ -95,6 +100,21 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     return 0
 
 
+def make_master_key(path: Path) -> int:
+    """Create the vault's master key file, readable only by its owner. Never overwrites one."""
+    try:
+        made = create_key_file(path)
+    except FileExistsError:
+        logging.error("%s already exists; it was left as it is", path)
+        return 1
+    except OSError as error:
+        logging.error("Could not write %s: %s", path, error.strerror)
+        return 1
+    logging.info("Master key %s written to %s (mode 0400). Keep a copy somewhere safe: "
+                 "without it, the vault cannot be opened.", made, path)
+    return 0
+
+
 def rewrite_log(run_dir: Path, run_id: str) -> int:
     """Rebuild one run's ordered log, for runs that were killed outright."""
     if not RUN_ID.match(run_id) or not (run_dir / run_id / EVENTS_FILE).is_file():
@@ -119,6 +139,8 @@ def main() -> int:
                      arguments.config_dir.expanduser(), arguments.state_dir.expanduser())
     if arguments.command == "log":
         return rewrite_log(run_dir, arguments.run_id)
+    if arguments.command == "make-master-key":
+        return make_master_key(arguments.path)
 
     print(PLUGIN_DIR)
     return 0

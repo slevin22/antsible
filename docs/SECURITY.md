@@ -55,7 +55,10 @@ Version 0.1, 2026-12-02. Research for this version is listed in section 13. Each
 ## 2. Antsible's own vault
 
 **Milestone 2.** The first place secrets live. Design below; any change to it updates this
-section first.
+section first. **Done:** sealing, envelope encryption, associated data, the store, and master
+keys from a systemd credential or key file (`vault/`, tested in `tests/test_vault.py`, including
+swapped ciphertexts, copied databases, other master keys and tampering). **Still to do:** the
+passphrase option, rotation commands, and the write-only API (2.4).
 
 ### 2.1 Encryption at rest
 
@@ -78,9 +81,11 @@ section first.
   same object (CVE-2026-84686).
 - **Key ids on everything:** each wrapped key and ciphertext records the id of the key that
   wrapped it, so keys can be rotated without guessing.
-- **Storage:** one SQLite file per organization in its state folder, mode 0600, owned by the
-  Antsible service user. Rows hold metadata (name, kind, fingerprint, who set it, when, version)
-  beside the ciphertext. No plain secret is ever written to it.
+- **Storage:** one SQLite file per organization in its state folder, mode 0600, in a folder
+  only the service user can open (0700), with write-ahead logging. Rows hold metadata (name,
+  kind, field names, who set it, when, version) beside the ciphertext. No plain secret, and no
+  hash of one (which would allow guessing weak passwords offline), is ever written to it.
+  Replacing a secret deletes the old version.
 - **Nonce-misuse-resistant mode** (`AESGCMSIV`) is not needed with fresh random nonces and
   per-version data keys, so it is not used; it also depends on the OpenSSL build.
 
@@ -99,7 +104,9 @@ the server log say which one is in use.
 2. **A key file outside the state folder,** for example `/etc/antsible/master.key`, mode 0400,
    owned by root and readable by the service through its group or `LoadCredential=`. Simple
    and unattended, but anyone with root or a full disk image has it. Never in the config
-   folder, a repository, or an environment variable.
+   folder, a repository, or an environment variable. Antsible refuses a key file that every
+   user can read. `python3 -m ansible_log_viewer make-master-key [path]` creates one (0400,
+   never overwriting).
 3. **A passphrase entered at start** (optional, for high-security installs). The master key is
    derived with Argon2id (`cryptography` 44.0 and later) using a random 16-byte salt and RFC
    9106's second recommended setting: 64 MiB memory, 3 passes, 4 lanes, 32-byte output. Until
