@@ -32,6 +32,8 @@ from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.key_routes    import KeyRoutes
+from ansible_log_viewer.library       import Library
+from ansible_log_viewer.library_routes import LibraryRoutes
 from ansible_log_viewer.launch_routes import LaunchRoutes
 from ansible_log_viewer.project_routes import ProjectRoutes
 from ansible_log_viewer.projects      import ProjectFiles
@@ -107,6 +109,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
+    "/api/library/install"      : ("library", LibraryRoutes.install),
 }
 
 DEFAULT_STATE   = "~/.local/state/antsible"
@@ -285,6 +288,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.launches.templates_of(who, org))
             case ["api", "schedules"] if self.server.schedules is not None:
                 self._send_reply(self.server.schedules.schedules_of(who, org))
+            case ["api", "library"]:
+                self._send_reply(self.server.library.library_of(who, org))
+            case ["api", "library", "search"]:
+                self._send_reply(self.server.library.search(who, org, query.get("q", "")))
             case ["api", "people"]:
                 self._send_reply(self.server.people.people_of(who, org))
             case ["api", "preferences"]:
@@ -444,6 +451,9 @@ class ViewerServer(ThreadingHTTPServer):
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
         self.people       = PeopleRoutes(orgs)
+        self.library      = LibraryRoutes(orgs, runner.library if runner is not None
+                                          and runner.library is not None
+                                          else Library(unused_state))
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)

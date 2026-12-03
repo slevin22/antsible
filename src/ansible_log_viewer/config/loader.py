@@ -16,8 +16,8 @@ from dataclasses import dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGANIZATION_FILE,
-                                                  PROJECT_FILE, SLUG)
+from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, LIBRARY_FILE,
+                                                  ORGANIZATION_FILE, PROJECT_FILE, SLUG)
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                                   MAIN_REPOSITORY, Key, Organization, Project,
@@ -42,6 +42,7 @@ INSTANCE_NAME     = "instance.yml"
 ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
+LIBRARY_NAME      = "library.yml"
 TEMPLATES_FOLDER  = "templates"
 WORKFLOWS_FOLDER  = "workflows"
 SCHEDULES_FOLDER  = "schedules"
@@ -164,7 +165,8 @@ def _project(slug: str, relative: str, located: Located,
     value = located.value
     return Project(slug=slug, name=value["name"], description=value.get("description", ""),
                    owner=value.get("owner"), repositories=_repositories(value),
-                   file=relative, templates=templates, workflows=workflows)
+                   file=relative, templates=templates, workflows=workflows,
+                   collections=_as_list(value.get("collections")))
 
 
 def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],
@@ -216,11 +218,13 @@ class _OrgLoad:
         self.reads[org_path] = ("organization", org_read)
         projects = self._projects()
         keys     = self._keys()
+        library  = self._library()
 
         organization = None
         located      = org_read.clean()
         if located is not None:
-            organization = _organization(self.slug, org_read.relative, located, projects, keys)
+            organization = replace(_organization(self.slug, org_read.relative, located, projects,
+                                                 keys), library=library)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
                     if read.relative == problem.file:
@@ -235,6 +239,19 @@ class _OrgLoad:
                   if path not in self.reads and _inside(self.root, path)]
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
+
+    def _library(self) -> dict[str, str]:
+        """The organization's library: collections by name, with their versions."""
+        path = self.folder / LIBRARY_NAME
+        if not path.is_file() or not _inside(self.root, path):
+            return {}
+        read = _read(self.root, path, LIBRARY_FILE)
+        self.reads[path] = ("library", read)
+        located = read.clean()
+        if located is None:
+            return {}
+        entries = located.value.get("collections", {})
+        return {name: entry["version"] for name, entry in entries.items()}
 
     def _inside(self, path: Path) -> bool:
         return _inside(self.root, path)

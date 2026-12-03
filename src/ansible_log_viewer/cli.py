@@ -17,6 +17,7 @@ from ansible_log_viewer.config.model    import Key
 from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.events          import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
 from ansible_log_viewer.hardening       import harden_process
+from ansible_log_viewer.library         import Library
 from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
@@ -79,6 +80,12 @@ def build_parser() -> argparse.ArgumentParser:
 # Core Logic
 # =============================================================================
 
+def library_of(watcher: ConfigWatcher, organization: str) -> dict[str, str]:
+    """An organization's library collections and versions, from the current config."""
+    found = watcher.config.organizations.get(organization)
+    return dict(found.library) if found is not None else {}
+
+
 def keys_of(watcher: ConfigWatcher, organization: str) -> dict[str, Key]:
     """An organization's keys as the config now says, for the runner."""
     found = watcher.config.organizations.get(organization)
@@ -124,7 +131,8 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
 
     orgs   = OrgRoutes(watcher, activity, auth)
     files  = ProjectFiles(state_dir)
-    runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug))
+    runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug),
+                    library=Library(state_dir), library_of=lambda slug: library_of(watcher, slug))
     server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
                           runner)
     if server.scheduler is not None:

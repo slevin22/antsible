@@ -226,6 +226,7 @@ class Project:
     templates   : dict[str, Template] = field(default_factory=dict)
     workflows   : dict[str, Workflow] = field(default_factory=dict)
     schedules   : dict[str, Schedule] = field(default_factory=dict)
+    collections : tuple[str, ...]     = ()
 
 
 @dataclass(frozen=True)
@@ -261,6 +262,7 @@ class Organization:
     projects   : dict[str, Project] = field(default_factory=dict)
     keys       : dict[str, Key]     = field(default_factory=dict)
     file       : str | None         = None
+    library    : dict[str, str]     = field(default_factory=dict)
 
     @property
     def is_stand_in(self) -> bool:

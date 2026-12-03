@@ -30,6 +30,7 @@ from typing      import Any
 from ansible_log_viewer.config.kinds import CONNECTION_VARIABLE
 from ansible_log_viewer.config.model import KEY_KINDS, Key, Project, Template
 from ansible_log_viewer.events       import new_run_id
+from ansible_log_viewer.library      import Library
 from ansible_log_viewer.handoff      import HandoffFailed, Handoff, hand_over, shred, take_back
 from ansible_log_viewer.projects     import ProjectFiles
 from ansible_log_viewer.vault.store  import Vault, VaultClosed
@@ -158,10 +159,14 @@ def command_for(launch: Launch, playbook_root: Path, handoff: Handoff) -> list[s
 
 
 def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
-                    roots: dict[str, Path], handoff: Handoff) -> dict[str, str]:
-    """A small environment: what Ansible and the callback plugin need, and nothing else."""
+                    roots: dict[str, Path], handoff: Handoff,
+                    library: Path | None = None) -> dict[str, str]:
+    """A small environment: what Ansible and the callback plugin need, and nothing else. The
+    project's own collections come before the library's, so they win."""
     paths = [str(root / "roles") for root in roots.values()]
     collections = [str(root / "collections") for root in roots.values()]
+    if library is not None:
+        collections.append(str(library))
     home = private / "home"
     home.mkdir(mode=0o700, exist_ok=True)
     return {
@@ -217,7 +222,8 @@ class Runner:
     """Queues and starts runs, and cancels them."""
 
     def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
-                 keys_of: Any, max_parallel: int = MAX_PARALLEL) -> None:
+                 keys_of: Any, max_parallel: int = MAX_PARALLEL,
+                 library: Library | None = None, library_of: Any = None) -> None:
         self.run_dir   = run_dir
         self.state_dir = state_dir
         self.files     = files
@@ -225,6 +231,8 @@ class Runner:
         self._vault    = vault
         self._files    = files
         self._keys_of  = keys_of
+        self.library   = library
+        self._library_of: Any = library_of or (lambda _organization: {})
         self._slots    = threading.BoundedSemaphore(max_parallel)
         self._lock     = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
@@ -232,6 +240,14 @@ class Runner:
         self._sweep()
 
     # -- private folders ------------------------------------------------------
+
+    def _collections(self, launch: Launch, private: Path) -> Path | None:
+        """A collections folder holding only the library collections the project ticked."""
+        if self.library is None or not launch.project.collections:
+            return None
+        versions = self._library_of(launch.organization)
+        wanted = {name: versions[name] for name in launch.project.collections if name in versions}
+        return self.library.collections_path(launch.organization, wanted, private / "library")
 
     def _private_base(self, organization: str) -> Path:
         """Where runs' private folders go: memory-backed $XDG_RUNTIME_DIR when there is one."""
@@ -322,7 +338,8 @@ class Runner:
         try:
             root    = roots[launch.template.repository]
             command = command_for(launch, root, handoff)
-            env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff)
+            env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
+                                      self._collections(launch, private))
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
                 process = subprocess.Popen(command, cwd=root, env=env,  # noqa: S603 - a list
@@ -366,7 +383,8 @@ class Runner:
         try:
             root    = roots[launch.template.repository]
             command = command_of(root, handoff)
-            env = environment_for(launch, run_id, self.run_dir, private, roots, handoff)
+            env = environment_for(launch, run_id, self.run_dir, private, roots, handoff,
+                                  self._collections(launch, private))
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
             return subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603

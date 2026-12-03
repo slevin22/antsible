@@ -161,6 +161,17 @@ CONNECTION_VARIABLE = re.compile(
 # What a template may let people change when they launch it.
 ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
 
+# A collection's full name, namespace.name, as Galaxy writes it.
+COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "
+                  "community.general")
+
+LIBRARY_FILE = Record(fields={
+    "collections": MapOf(COLLECTION, Record(
+        fields   = {"version": Text(r"[0-9][0-9A-Za-z.+-]{0,63}", "a version such as 9.5.0"),
+                    "source" : Choice(("galaxy",))},
+        required = frozenset({"version"}))),
+})
+
 PROJECT_FILE = Record(
     fields   = {
         "name"        : NAME,
@@ -169,6 +180,7 @@ PROJECT_FILE = Record(
                               "a team such as team:web-ops, or a person"),
         "repository"  : REPOSITORY,
         "repositories": MapOf(REPOSITORY_NAME, REPOSITORY),
+        "collections" : ListOf(COLLECTION),
     },
     required = frozenset({"name"}),
     checks   = (one_way_to_name_repositories,),
