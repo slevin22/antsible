@@ -7,8 +7,8 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
-import { input, labelled } from "./forms.js";
-import { EXAMPLES }       from "./examples.js";
+import { input, labelled }  from "./forms.js";
+import { EXAMPLES }         from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";

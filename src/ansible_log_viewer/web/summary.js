@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { element, formatSeconds, hostButton, setClass, setText, syncChildren } from "./dom.js";
-import { elapsed }                                                             from "./format.js";
+import { elapsed, plural }                                                     from "./format.js";
 import { attentionItems, countStatuses, groupActivities, headline, hostActivity, hostProgress,
          latestOutput, longestTasks, markers, ringParts, shortHosts } from "./logic.js";
 import { arch, attentionShape, halfRing, setArch, statusShape, timeDrawing }   from "./shapes.js";
@@ -126,7 +126,7 @@ function updateGroupLine(line, group) {
   const [count, what, time] = line.children;
   const running = group.state === "running";
   setClass(line, `now-line grouped ${group.state}`);
-  setText(count, `${group.hosts.length} host${group.hosts.length === 1 ? "" : "s"}`);
+  setText(count, `${plural(group.hosts.length, "host")}`);
   setText(what, running ? state.tasks.get(group.key)?.name ?? "" : `${STATE_MARK[group.state]} ${STATE_TEXT[group.state]}`);
   what.disabled = !running;
   if (running) what.dataset.jump = group.key;
@@ -227,7 +227,7 @@ function renderTotals(container, hosts) {
 function renderRing(block, hosts) {
   const parts = ringParts(hosts);
   const text  = parts.map(({ state: name, count }) => `${STATE_MARK[name]} ${count} ${STATE_TEXT[name]}`).join(", ");
-  const title = `${hosts.length} host${hosts.length === 1 ? "" : "s"}`;
+  const title = `${plural(hosts.length, "host")}`;
   block.hidden = hosts.length <= MAX_LISTED_HOSTS;
   if (block.hidden || block.dataset.drawn === text) return;
   block.dataset.drawn = text;

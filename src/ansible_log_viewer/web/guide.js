@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { drawBackdrops }                    from "./backdrop.js";
-import { element, setText }                 from "./dom.js";
+import { element, setText, pageParts }      from "./dom.js";
 import { plainText, renderMarkdown, slug }  from "./markdown.js";
 import { drawNavbar }                       from "./navbar.js";
 import { startPanels }                      from "./panels.js";
@@ -18,7 +18,7 @@ import { startPanels }                      from "./panels.js";
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(["find", "results", "contents", "article"].map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["find", "results", "contents", "article"]);
 const FIRST = "index";
 const SVG_ALLOWED = new Set(["svg", "g", "rect", "circle", "ellipse", "line", "path", "polyline", "polygon", "text",
                              "tspan", "title", "desc", "defs", "marker", "use"]);

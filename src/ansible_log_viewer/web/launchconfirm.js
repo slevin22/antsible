@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { confirmAction }        from "./confirm.js";
-import { element }              from "./dom.js";
+import { element, addFact }     from "./dom.js";
 import { hostChips }            from "./launchcheck.js";
 import { FIELDS }               from "./launchvalues.js";
 
@@ -41,12 +41,7 @@ function valueText(name, value) {
 export function launchSummary(item, values, context) {
   const holder = element("div", "launch-summary");
   const facts  = element("dl", "facts");
-  const add = (term, value) => {
-    if (value === undefined || value === null || value === "") return;
-    const cell = element("dd");
-    cell.append(value);
-    facts.append(element("dt", "", term), cell);
-  };
+  const add = (term, value) => addFact(facts, term, value);
   if (!context.workflow) {
     const { selected } = context;
     if (selected.ok) {

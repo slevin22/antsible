@@ -6,21 +6,20 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts }                       from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { openOrgForm }                                       from "./orgform.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { fetchJson }                                         from "./session.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "members", "teams", "edit-people", "grid-holder", "why", "people-form"]
-    .map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["count", "members", "teams", "edit-people", "grid-holder", "why", "people-form"]);
 
 const LEVEL_TEXT = { view: "View", use: "Use", run: "Run", edit: "Edit", admin: "Admin" };
 
@@ -45,7 +44,7 @@ function sayPrincipal(principal) {
 
 function drawPeople() {
   const teamCount = Object.keys(people.teams).length;
-  setText(page.count, `${people.members.length} member rule${people.members.length === 1 ? "" : "s"}, ${teamCount} team${teamCount === 1 ? "" : "s"}`);
+  setText(page.count, `${people.members.length} member rule${people.members.length === 1 ? "" : "s"}, ${plural(teamCount, "team")}`);
   page.members.replaceChildren(...(people.members.length ? people.members.map((rule) => element("span", "chip mono", rule))
     : [element("p", "empty", "No members yet.")]));
   page.teams.replaceChildren(...(teamCount ? Object.entries(people.teams).map(([name, rules]) => {

@@ -6,23 +6,23 @@
 // Imports
 // =============================================================================
 
-import { groupFiles, shortName, withGuides, yamlParts }  from "./configview.js";
-import { element, setText }                               from "./dom.js";
+import { groupFiles, shortName, withGuides, yamlParts }   from "./configview.js";
+import { element, setText, pageParts }                    from "./dom.js";
 import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { fetchJson }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
 import { startPanels }                                    from "./panels.js";
 import { openEditor }                                     from "./editor.js";
+import { plural, dateText }                               from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
-   "file-problems", "file", "edit", "editor", "link-note"].map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
+   "file-problems", "file", "edit", "editor", "link-note"]);
 
 const NO_FILES = "No config files yet. Organizations are read from the antsible.d folder beside "
                + "Antsible's settings, usually ~/.config/antsible/antsible.d.";
@@ -36,13 +36,7 @@ let shown        = null;
 // Helpers
 // =============================================================================
 
-function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function when(isoTime) {
-  return new Date(isoTime).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
-}
+const when = (iso) => dateText(iso, "exact");
 
 
 // =============================================================================

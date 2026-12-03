@@ -8,13 +8,14 @@
 // Imports
 // =============================================================================
 
-import { element, setText }                 from "./dom.js";
-import { input } from "./forms.js";
+import { element, setText, fillOptions }    from "./dom.js";
+import { input }                            from "./forms.js";
 import { openEditor }                       from "./editor.js";
 import { reviewFiles }                      from "./filereview.js";
 import { inOrganization }                   from "./orgs.js";
 import { readValue, showValue }             from "./templateform.js";
 import { EMPTY_MAP, toYaml }                from "./yamlout.js";
+import { plural }                           from "./format.js";
 
 
 // =============================================================================
@@ -203,7 +204,7 @@ export async function openHostsEditor(container, organization, inventory, done) 
   const changed = () => {};
 
   function drawNames() {
-    names.replaceChildren(...groups.map((group) => { const option = element("option"); option.value = group.name; return option; }));
+    fillOptions(names, groups.map((group) => group.name));
   }
 
   function drawHosts() {
@@ -218,14 +219,14 @@ export async function openHostsEditor(container, organization, inventory, done) 
       groupsBox.addEventListener("click", (event) => event.preventDefault());
       groupsBox.addEventListener("keydown", (event) => { if (event.key === " ") event.stopPropagation(); });
       groupsBox.addEventListener("input", () => { host.groups = words(groupsBox.value); });
-      const count  = element("span", "small muted", `${Object.keys(host.vars).length} variable${Object.keys(host.vars).length === 1 ? "" : "s"}`);
+      const count  = element("span", "small muted", `${plural(Object.keys(host.vars).length, "variable")}`);
       const remove = element("button", "button small-button", "Remove");
       remove.type  = "button";
       remove.addEventListener("click", (event) => { event.preventDefault(); hosts.splice(index, 1); drawHosts(); });
       head.prepend(element("span", "fold-caret", ""));
       head.append(name, groupsBox, count, remove);
       const vars = element("div", "edit-vars");
-      variableRows(vars, host.vars, () => setText(count, `${Object.keys(host.vars).length} variable${Object.keys(host.vars).length === 1 ? "" : "s"}`));
+      variableRows(vars, host.vars, () => setText(count, `${plural(Object.keys(host.vars).length, "variable")}`));
       row.append(head, vars);
       return row;
     }));

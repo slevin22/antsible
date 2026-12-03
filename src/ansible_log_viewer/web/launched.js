@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText }  from "./dom.js";
+import { element, setText, linkTo } from "./dom.js";
 import { sizeText }          from "./format.js";
 import { inOrganization }    from "./orgs.js";
 import { send }              from "./session.js";
@@ -33,11 +33,7 @@ let shown = { runId: null, organization: "", launch: null, state: "" };
 // Drawing
 // =============================================================================
 
-function link(text, address) {
-  const node = element("a", "", text);
-  node.href  = address;
-  return node;
-}
+const link = linkTo;
 
 function facts(launch, organization) {
   const list = element("dl", "facts");

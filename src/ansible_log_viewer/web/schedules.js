@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts, linkTo, addFact }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -15,16 +15,15 @@ import { startPanels }                                       from "./panels.js";
 import { openScheduleForm }                                  from "./scheduleform.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
+import { plural, dateText }                                  from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "schedules", "new-schedule", "agenda", "schedule-name", "schedule-project", "pause",
-   "edit-schedule", "schedule-problem", "schedule-detail", "schedule-form"]
-    .map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["count", "schedules", "new-schedule", "agenda", "schedule-name", "schedule-project", "pause",
+   "edit-schedule", "schedule-problem", "schedule-detail", "schedule-form"]);
 
 const REFRESH_MS = 30000;
 const DAY_MS     = 24 * 60 * 60 * 1000;
@@ -44,16 +43,8 @@ let targets      = [];
 const keyOf  = (item) => `${item.project}/${item.slug}`;
 const chosen = () => schedules.find((item) => keyOf(item) === decodeURIComponent(location.hash.slice(1))) ?? null;
 
-function when(iso) {
-  return new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short",
-                                            hour: "2-digit", minute: "2-digit" });
-}
-
-function link(text, address) {
-  const node = element("a", "", text);
-  node.href  = address;
-  return node;
-}
+const when = (iso) => dateText(iso, "day");
+const link = linkTo;
 
 function targetAddress(item) {
   const found = targets.find((target) => target.kind === item.kind && target.project === item.project
@@ -79,7 +70,7 @@ function scheduleRow(item) {
 }
 
 function drawList() {
-  setText(page.count, `${schedules.length} schedule${schedules.length === 1 ? "" : "s"}`);
+  setText(page.count, `${plural(schedules.length, "schedule")}`);
   // Schedules by project, as folders that fold.
   page.schedules.replaceChildren(...(schedules.length
     ? drawTree(treeOf(schedules, (item) => [item.project_name]), scheduleRow, { storage: "antsible-schedules-closed" })
@@ -154,12 +145,7 @@ function drawDetail() {
   page["schedule-project"].replaceChildren("in ", link(item.project_name, `projects.html${inOrganization("", organization)}#${encodeURIComponent(item.project)}`));
   setText(page.pause, item.paused ? "Resume" : "Pause");
   const facts = element("dl", "facts");
-  const add = (term, value) => {
-    if (!value) return;
-    const holder = element("dd");
-    holder.append(value);
-    facts.append(element("dt", "", term), holder);
-  };
+  const add = (term, value) => addFact(facts, term, value);
   const address = targetAddress(item);
   add("Runs", address ? link(item.target, address) : item.target);
   add("When", item.paused ? `${item.words}, paused` : item.words);

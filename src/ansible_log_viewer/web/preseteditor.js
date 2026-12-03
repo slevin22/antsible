@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element } from "./dom.js";
+import { element }         from "./dom.js";
 import { input, labelled } from "./forms.js";
 
 

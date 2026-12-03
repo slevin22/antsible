@@ -40,3 +40,17 @@ test("groups by project include parents, links and made groups, sorted", () => {
   const found = groupsByProject([{ project: "p", group: ["a", "b"], also_in: [["c"]] }], [{ project: "p", groups: ["a", "d"] }]);
   assert.deepEqual(found.get("p").map((path) => path.join("/")), ["a", "a/b", "a/d", "c"]);
 });
+
+import { dateText, plural } from "../../src/ansible_log_viewer/web/format.js";
+
+test("counts take their word's plural", () => {
+  assert.equal(plural(1, "host"), "1 host");
+  assert.equal(plural(0, "host"), "0 hosts");
+  assert.equal(plural(2, "inventory", "inventories"), "2 inventories");
+});
+
+test("a missing time reads as never, or as given", () => {
+  assert.equal(dateText(""), "never");
+  assert.equal(dateText(null, "day", "not yet"), "not yet");
+  assert.ok(dateText("2026-12-03T10:00:00Z", "year").includes("2026"));
+});

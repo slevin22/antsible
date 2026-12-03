@@ -5,14 +5,15 @@
 // Imports
 // =============================================================================
 
-import { drawBackdrops }                                     from "./backdrop.js";
-import { element, formatSeconds, setText }                   from "./dom.js";
-import { drawGraph }                                         from "./graph.js";
-import { drawNavbar }                                        from "./navbar.js";
+import { drawBackdrops }                                         from "./backdrop.js";
+import { element, formatSeconds, setText, pageParts, linkTo }    from "./dom.js";
+import { drawGraph }                                             from "./graph.js";
+import { drawNavbar }                                            from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                           from "./panels.js";
-import { fetchJson, send }                                   from "./session.js";
-import { statusShape }                                       from "./shapes.js";
+import { fetchJson, send }                                       from "./session.js";
+import { statusShape }                                           from "./shapes.js";
+import { plural }                                                from "./format.js";
 
 
 // =============================================================================
@@ -26,9 +27,8 @@ const STATE_TEXT = { running: "Running", succeeded: "Succeeded", failed: "Failed
 const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", cancelled: "skipped",
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
-const page = Object.fromEntries(
-  ["run-state", "elapsed", "workflow-name", "headline", "cancel", "watch", "again", "problem", "steps",
-   "asked", "others", "graph"].map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["run-state", "elapsed", "workflow-name", "headline", "cancel", "watch", "again", "problem", "steps",
+   "asked", "others", "graph"]);
 
 let organization = "";
 let drawnKey     = "";
@@ -57,7 +57,7 @@ function headline(run) {
   }
   if (run.state === "cancelled") return `Cancelled by ${run.cancelled_by}`;
   if (run.state === "interrupted") return "Antsible stopped while this ran";
-  return `${count("failed")} step${count("failed") === 1 ? "" : "s"} failed`;
+  return `${plural(count("failed"), "step")} failed`;
 }
 
 function runAddress(run) {
@@ -102,11 +102,7 @@ function draw(run) {
   asked.replaceChildren();
   const add = (term, value) => value && asked.append(element("dt", "", term), element("dd", "", value));
   const place = inOrganization("", organization);
-  const link  = (text, address) => {
-    const node = element("a", "", text);
-    node.href  = address;
-    return node;
-  };
+  const link  = linkTo;
   const addLink = (term, node) => {
     const holder = element("dd");
     holder.append(node);

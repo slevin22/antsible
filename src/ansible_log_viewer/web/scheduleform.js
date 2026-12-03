@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
+import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES as FILE_EXAMPLES } from "./examples.js";
@@ -149,7 +149,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const timezone = input(draft.timezone, "UTC");
     const list = element("datalist");
     list.id = "schedule-zones";
-    list.append(...zones().map((name) => { const option = element("option"); option.value = name; return option; }));
+    fillOptions(list, zones());
     timezone.setAttribute("list", list.id);
     timezone.addEventListener("input", () => { draft.timezone = timezone.value.trim(); previewSoon(); });
     const paused = element("input");

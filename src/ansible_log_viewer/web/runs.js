@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, formatSeconds, setText }                   from "./dom.js";
+import { element, formatSeconds, setText, pageParts }        from "./dom.js";
 import { RUN_STATES, ago, filterRuns, outcomeOf }            from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -14,6 +14,7 @@ import { goToLogin, send }                                   from "./session.js"
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
 import { confirmAction }                                     from "./confirm.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
@@ -23,8 +24,7 @@ import { confirmAction }                                     from "./confirm.js"
 const REFRESH_MS = 5000;
 const MAX_SHOWN  = 500;
 
-const page = Object.fromEntries(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear"]
-  .map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear"]);
 
 const filters = { state: "all", project: "", text: "" };
 let organization = "";
@@ -126,12 +126,12 @@ function drawActions() {
   page.select.textContent = selecting ? "Done" : "Select";
   page["delete-selected"].hidden = !selecting;
   page["delete-selected"].disabled = !chosen.size;
-  page["delete-selected"].textContent = chosen.size ? `Delete ${chosen.size} run${chosen.size === 1 ? "" : "s"}` : "Delete";
+  page["delete-selected"].textContent = chosen.size ? `Delete ${plural(chosen.size, "run")}` : "Delete";
   page.clear.hidden = !deletable;
 }
 
 async function deleteRuns(ids) {
-  const sure = await confirmAction(`Delete ${ids.length} run${ids.length === 1 ? "" : "s"}?`,
+  const sure = await confirmAction(`Delete ${plural(ids.length, "run")}?`,
     "Their logs and records are removed for good. This cannot be undone.", "Delete");
   if (!sure) return;
   const result = await send("api/runs/delete", { org: organization, runs: ids });
@@ -159,7 +159,7 @@ function draw() {
   const now   = Date.now() / 1000;
   const found = filterRuns(runs, filters.state, filters.project, filters.text);
   setText(page.count, found.length === runs.length
-    ? `${runs.length} run${runs.length === 1 ? "" : "s"}`
+    ? `${plural(runs.length, "run")}`
     : `${found.length} of ${runs.length} runs`);
   page.runs.classList.toggle("cancellable", found.some((run) => run.can_cancel));
   page.runs.classList.toggle("selecting", selecting);

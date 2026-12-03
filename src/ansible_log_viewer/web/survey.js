@@ -7,7 +7,8 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
-import { send }             from "./session.js";
+import { send }   from "./session.js";
+import { plural } from "./format.js";
 
 
 // =============================================================================
@@ -186,7 +187,7 @@ export function drawSurvey(container, place, survey, answers) {
           retry.type = "button";
           retry.addEventListener("click", () => workOut(question));
           state.append(element("span", "", result.error), retry);
-        } else setText(state, `${result.options.length} option${result.options.length === 1 ? "" : "s"}`);
+        } else setText(state, `${plural(result.options.length, "option")}`);
       }
       const options = question.worked_out ? worked.get(question.name)?.options : question.options;
       return fieldFor(question, current[question.name], options, state);

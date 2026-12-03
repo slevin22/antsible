@@ -9,6 +9,7 @@ import { element }                 from "./dom.js";
 import { colourLines, lineDiff }   from "./editor.js";
 import { inOrganization }          from "./orgs.js";
 import { send }                    from "./session.js";
+import { plural }                  from "./format.js";
 
 
 // =============================================================================
@@ -82,8 +83,8 @@ export async function reviewFiles(container, organization, { wanted, removed = [
   }
   const checked = await send("api/config/check-many", { org: organization, files, remove, focus });
   const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
-  status.textContent = found.length ? `${found.length} problem${found.length === 1 ? "" : "s"}; it would not be saved.`
-                                    : `${shown.length} file${shown.length === 1 ? "" : "s"} change. Antsible would load this.`;
+  status.textContent = found.length ? `${plural(found.length, "problem")}; it would not be saved.`
+                                    : `${plural(shown.length, "file")} change. Antsible would load this.`;
   status.className = `small ${found.length ? "failed" : "muted"}`;
   problems.replaceChildren(...found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`)));
   confirm.disabled = Boolean(found.length);

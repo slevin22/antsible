@@ -7,9 +7,9 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
-import { element, setText }                                  from "./dom.js";
-import { listRow }                                          from "./listrow.js";
-import { sizeText }                                          from "./format.js";
+import { element, setText, pageParts, fillOptions }          from "./dom.js";
+import { listRow }                                           from "./listrow.js";
+import { sizeText, plural, dateText }                        from "./format.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
@@ -21,10 +21,9 @@ import { statusShape }                                       from "./shapes.js";
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "projects", "project-name", "upload-open", "upload-form", "upload-name", "upload-version",
+const page = pageParts(["count", "projects", "project-name", "upload-open", "upload-form", "upload-name", "upload-version",
    "upload-file", "upload-note", "upload-progress", "upload-said", "upload-close", "artifacts",
-   "artifact-names"].map((id) => [id, document.getElementById(id)]));
+   "artifact-names"]);
 
 let organization = "";
 let projects     = [];
@@ -36,9 +35,7 @@ let projects     = [];
 
 const chosen = () => projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null;
 
-function when(iso) {
-  return new Date(iso).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+const when = (iso) => dateText(iso, "year");
 
 
 // =============================================================================
@@ -46,11 +43,11 @@ function when(iso) {
 // =============================================================================
 
 function drawProjects() {
-  setText(page.count, `${projects.length} project${projects.length === 1 ? "" : "s"}`);
+  setText(page.count, `${plural(projects.length, "project")}`);
   page.projects.replaceChildren(...projects.map((project) => {
     const count = project.artifacts.length;
     const row = listRow({ href: `#${encodeURIComponent(project.slug)}`, name: project.name, mark: statusShape(count ? "ok" : null),
-                          detail: count ? `${count} artifact${count === 1 ? "" : "s"}` : "None yet",
+                          detail: count ? `${plural(count, "artifact")}` : "None yet",
                           title: `${project.name}'s versioned files` });
     row.setAttribute("aria-current", String(project === chosen()));
     return row;
@@ -70,7 +67,7 @@ function drawProject() {
   const link = element("a", "", project.name);
   link.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}`;
   page["project-name"].replaceChildren(link);
-  page["artifact-names"].replaceChildren(...project.artifacts.map((item) => { const option = element("option"); option.value = item.name; return option; }));
+  fillOptions(page["artifact-names"], project.artifacts.map((item) => item.name));
   page.artifacts.replaceChildren(...(project.artifacts.length ? project.artifacts.map((item) => {
     const block = element("section", "artifact-block");
     block.append(element("h3", "mono", item.name));

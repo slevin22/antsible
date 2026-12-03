@@ -4,8 +4,8 @@
 // Imports
 // =============================================================================
 
-import { drawBackdrops }      from "./backdrop.js";
-import { element, setText }  from "./dom.js";
+import { drawBackdrops }                from "./backdrop.js";
+import { element, setText, pageParts, say } from "./dom.js";
 import { readSession, returnAddress, send } from "./session.js";
 
 
@@ -18,11 +18,10 @@ const PROBLEMS = {
   unavailable: "That sign-in method is not working right now.",
 };
 
-const page = Object.fromEntries(
-  ["problem", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
+const page = pageParts(["problem", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
    "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
    "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
-   "new-password", "new-password-again", "current-label"].map((id) => [id, document.getElementById(id)]));
+   "new-password", "new-password-again", "current-label"]);
 
 
 // =============================================================================
@@ -30,8 +29,7 @@ const page = Object.fromEntries(
 // =============================================================================
 
 function showProblem(text) {
-  page.problem.hidden = !text;
-  setText(page.problem, text ?? "");
+  say(page.problem, text);
 }
 
 async function submit(path, body, destination) {

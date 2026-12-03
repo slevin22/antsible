@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts, addFact }              from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -16,6 +16,7 @@ import { statusShape, workflowShape }                        from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
 import { openProjectForm }                                   from "./projectform.js";
 import { colourLines }                                       from "./editor.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
@@ -24,10 +25,9 @@ import { colourLines }                                       from "./editor.js";
 
 const SYNC_POLL_MS = 1500;
 
-const page = Object.fromEntries(
-  ["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
+const page = pageParts(["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
    "playbooks-section", "playbooks", "new-project", "edit-project", "project-form", "children-section",
-   "children", "playbook-view"].map((id) => [id, document.getElementById(id)]));
+   "children", "playbook-view"]);
 
 // The parts of the detail panel the form takes the place of while it is open.
 const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section"];
@@ -79,10 +79,7 @@ function projectState(project) {
   return stateOf(states.sort((a, b) => URGENCY.indexOf(a.state) - URGENCY.indexOf(b.state))[0]);
 }
 
-function fact(list, term, value) {
-  if (!value) return;
-  list.append(element("dt", "", term), element("dd", "", value));
-}
+const fact = addFact;
 
 
 // =============================================================================
@@ -101,7 +98,7 @@ function playbookRow(book, named) {
   return listRow({ href: playbookAddress(shownProject.slug, book), title: "Open this playbook", mono: true,
                    name: named ? `${book.repository} / ${book.path}` : book.path, mark: statusShape("ok"),
                    detail: book.plays.filter(Boolean).join(" · ") || "Unnamed play",
-                   end: `${book.plays.length} play${book.plays.length === 1 ? "" : "s"}` });
+                   end: `${plural(book.plays.length, "play")}` });
 }
 
 // One repository: where it comes from, how its files were last synced, and git's reason when a
@@ -203,11 +200,7 @@ async function showPlaybook(slug, book) {
   const back = element("a", "", `← ${shownProject?.name ?? slug}`);
   back.href  = `#${encodeURIComponent(slug)}`;
   const facts = element("dl", "facts");
-  const add = (term, value) => {
-    const holder = element("dd");
-    holder.append(value);
-    facts.append(element("dt", "", term), holder);
-  };
+  const add = (term, value) => addFact(facts, term, value);
   if (found.named) add("Repository", found.repository);
   add("Plays", found.plays.filter(Boolean).join(" · ") || "Unnamed play");
   const users = element("span", "link-list");
@@ -255,7 +248,7 @@ async function showChosen() {
 
 async function refresh() {
   projects = await fetchJson(inOrganization("api/projects", organization));
-  setText(page.count, `${projects.length} project${projects.length === 1 ? "" : "s"}`);
+  setText(page.count, `${plural(projects.length, "project")}`);
   page.projects.replaceChildren(...(projects.length ? projects.map(projectRow)
     : [element("p", "empty", "No projects yet. Each lives in projects/<name>/project.yml.")]));
   if (!location.hash && projects.length) {

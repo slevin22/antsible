@@ -6,13 +6,14 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, formatSeconds, setText }                   from "./dom.js";
+import { element, formatSeconds, setText, pageParts }        from "./dom.js";
 import { ago, finishedOrder, homeHeadline, outcomeOf, progressText } from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { fetchJson }                                         from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
@@ -22,9 +23,7 @@ import { startPanels }                                       from "./panels.js";
 const LIVE_MS  = 2000;
 const QUIET_MS = 10000;
 
-const page = Object.fromEntries(
-  ["organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]
-    .map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
 
 let organization = "";
 
@@ -74,7 +73,7 @@ function configRow(problems) {
   row.href  = inOrganization("config.html", organization);
   const text = element("span", "home-run-text");
   text.append(element("span", "home-run-name", "Config"),
-              element("span", "small muted", `${problems} problem${problems === 1 ? "" : "s"} in the config files`));
+              element("span", "small muted", `${plural(problems, "problem")} in the config files`));
   row.append(statusShape("failed"), text, element("span"));
   return row;
 }

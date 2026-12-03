@@ -10,7 +10,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts, linkTo, addFact }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable }                                     from "./hosttable.js";
@@ -21,16 +21,16 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { plural, dateText }                                  from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
+const page = pageParts(["count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
    "edit-inventory", "about", "facts", "status", "groups-part", "groups", "table", "inventory-form",
-   "host-name", "host-detail"].map((id) => [id, document.getElementById(id)]));
+   "host-name", "host-detail"]);
 
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
                 filtered: "Filtered", combined: "Combined" };
@@ -57,15 +57,8 @@ function go(inventory, host = "") {
   history.replaceState(history.state, "", `#${encodeURIComponent(view)}${host ? `|${encodeURIComponent(host)}` : ""}`);
 }
 
-function when(iso) {
-  return iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
-}
-
-function link(text, href) {
-  const node = element("a", "", text);
-  node.href  = href;
-  return node;
-}
+const when = (iso) => dateText(iso, "short");
+const link = linkTo;
 
 const inventoryLink = (slug) => {
   const found = listing.inventories.find((item) => item.slug === slug);
@@ -92,7 +85,7 @@ function varsList(vars) {
 // =============================================================================
 
 function inventoryRow(item) {
-  const state = item.state === "synced" ? `${item.host_count} host${item.host_count === 1 ? "" : "s"}`
+  const state = item.state === "synced" ? `${plural(item.host_count, "host")}`
     : item.state === "failed" ? "Could not be read" : item.state === "syncing" ? "Reading…" : "Not read yet";
   const mark  = item.state === "synced" ? "ok" : item.state === "failed" ? "failed" : item.state === "syncing" ? "running" : null;
   return listRow({ href: `#${encodeURIComponent(`i:${item.slug}`)}`, data: { slug: item.slug }, name: item.name,
@@ -148,7 +141,7 @@ function drawGroups(groups) {
     const item  = element("details", "group-item");
     const head  = element("summary");
     head.append(element("span", "mono", name),
-                element("span", "small muted", [group.hosts.length ? `${group.hosts.length} host${group.hosts.length === 1 ? "" : "s"}` : "",
+                element("span", "small muted", [group.hosts.length ? `${plural(group.hosts.length, "host")}` : "",
                                                  group.children.length ? `groups: ${group.children.join(", ")}` : ""].filter(Boolean).join(" · ")));
     item.append(head, varsList(group.vars));
     return item;
@@ -205,12 +198,7 @@ async function drawMain() {
 function drawFacts(item) {
   const facts = page.facts;
   facts.replaceChildren();
-  const add = (term, ...value) => {
-    if (!value.length || value.every((part) => !part)) return;
-    const holder = element("dd");
-    holder.append(...value);
-    facts.append(element("dt", "", term), holder);
-  };
+  const add = (term, ...value) => addFact(facts, term, ...value);
   const joined = (nodes) => nodes.flatMap((node, index) => (index ? [", ", node] : [node]));
   if (item.kind === "files") add("Files", link(`${item.folder}/hosts/`, `config.html${inOrganization("", organization)}#${encodeURIComponent(item.file)}`));
   if (item.kind === "source") {

@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element }        from "./dom.js";
+import { element, fillOptions } from "./dom.js";
 import { input, labelled } from "./forms.js";
 import { openEditor }     from "./editor.js";
 import { inOrganization } from "./orgs.js";
@@ -55,7 +55,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   principals.id = "org-principals";
   const things = element("datalist");
   things.id = "org-targets";
-  things.append(...targets.map((target) => { const option = element("option"); option.value = target; return option; }));
+  fillOptions(things, targets);
   lists.append(principals, things);
 
   const name = input(draft.name, "Web team");
@@ -99,7 +99,7 @@ export function openOrgForm(container, organization, people, targets, done) {
 
   function drawPrincipals() {
     const known = [...draft.members, ...draft.teams.filter((team) => team.name).map((team) => `team:${team.name}`), "everyone"];
-    principals.replaceChildren(...[...new Set(known)].map((name) => { const option = element("option"); option.value = name; return option; }));
+    fillOptions(principals, [...new Set(known)]);
   }
 
   function drawTeams() {
@@ -123,7 +123,7 @@ export function openOrgForm(container, organization, people, targets, done) {
       const to  = input(grant.to, "team:web-ops", { list: principals.id });
       to.addEventListener("input", () => { grant.to = to.value.trim(); });
       const level = element("select", "field");
-      level.append(...LEVELS.map(([value, label]) => { const option = element("option", "", label); option.value = value; return option; }));
+      fillOptions(level, LEVELS);
       level.value = grant.can;
       level.addEventListener("change", () => { grant.can = level.value; });
       const on = input(grant.on.join(", "), "projects, project:Website", { list: things.id });

@@ -30,3 +30,20 @@ export function sizeText(bytes) {
   }
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
+
+// A count and its word: "1 host", "3 hosts", "2 inventories" (with ``many`` given).
+export function plural(count, word, many = `${word}s`) {
+  return `${count} ${count === 1 ? word : many}`;
+}
+
+const DATE_STYLES = {
+  short: { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+  year : { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
+  day  : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+  exact: { dateStyle: "short", timeStyle: "medium" },
+};
+
+// A time in the reader's own zone, in one of a few styles; ``never`` when there is none.
+export function dateText(iso, style = "short", never = "never") {
+  return iso ? new Date(iso).toLocaleString([], DATE_STYLES[style]) : never;
+}

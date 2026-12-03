@@ -5,8 +5,8 @@
 // =============================================================================
 
 import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
-import { drawBackdrops }                     from "./backdrop.js";
-import { element, flash, setClass, setText }  from "./dom.js";
+import { drawBackdrops }                      from "./backdrop.js";
+import { element, flash, setClass, setText, pageParts, say } from "./dom.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
 import { STATUSES, antPlaces, countStatuses } from "./logic.js";
@@ -21,8 +21,8 @@ import { statusShape }                        from "./shapes.js";
 import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
          skippedTaskCount, state } from "./state.js";
 import { replayFrame, replaySpeed }           from "./replay.js";
-import { showLaunch, wireLaunchButtons }       from "./launched.js";
-import { runPageSplits, startPanels }          from "./panels.js";
+import { showLaunch, wireLaunchButtons }      from "./launched.js";
+import { runPageSplits, startPanels }         from "./panels.js";
 import { renderSummary }                      from "./summary.js";
 
 
@@ -40,13 +40,12 @@ const TABS            = ["log", "latest"];
 const REPLAY_STEP_MS  = 100;
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
-const page = Object.fromEntries(
-  ["brand", "strip-headline", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
+const page = pageParts(["brand", "strip-headline", "run-picker", "run-state", "run-version", "headline", "reason", "main-button", "now",
    "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
    "time-content", "message", "replay", "run-again", "run-edit", "cancel-run", "launch-problem", "asked-section",
-   "asked"].map((id) => [id, document.getElementById(id)]));
+   "asked"]);
 
 const unseen        = new Set();
 let runListKey      = "";
@@ -82,8 +81,7 @@ let organization = "";
 // =============================================================================
 
 function showMessage(text) {
-  page.message.hidden = !text;
-  setText(page.message, text ?? "");
+  say(page.message, text);
 }
 
 function report(action) {
@@ -605,8 +603,7 @@ async function start() {
   connectControls();
   if (!fullPage) startPanels("run", runPageSplits(page.layout));
   wireLaunchButtons(launchParts, (message) => {
-    page["launch-problem"].hidden = !message;
-    setText(page["launch-problem"], message ?? "");
+    say(page["launch-problem"], message);
   });
   poll();
 }

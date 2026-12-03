@@ -4,8 +4,8 @@
 // Imports
 // =============================================================================
 
-import { element, formatSeconds, setText, syncChildren }  from "./dom.js";
-import { elapsed }                                        from "./format.js";
+import { element, formatSeconds, setText, syncChildren }    from "./dom.js";
+import { elapsed }                                          from "./format.js";
 import { longest, shownStatus, splitHeading, taskProgress } from "./logic.js";
 import { createLine, fitNumbers, plainHeading, updateLine } from "./loglines.js";
 import { cellsOfTask, isFiltering, serverNow, showsRow, showsTask, state } from "./state.js";

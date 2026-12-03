@@ -7,7 +7,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
+import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES }         from "./examples.js";
@@ -143,7 +143,7 @@ export function openKeyForm(container, organization, key, view, done, options = 
       const fill = () => {
         const other = others.find((item) => item.name === from.value);
         const fields = other ? fieldsOf(other.kind) : [];
-        fromField.replaceChildren(...fields.map((item) => { const option = element("option", "", item); option.value = item; return option; }));
+        fillOptions(fromField, fields);
         fromField.value = fields.includes(field) ? field : fields.includes(own) ? own : fields[0] ?? "";
         fromField.disabled = !other;
       };

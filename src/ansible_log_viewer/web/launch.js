@@ -9,7 +9,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { openBuilder }                                       from "./builder.js";
-import { element, setText }                                  from "./dom.js";
+import { addFact, element, fillOptions, pageParts, say, setText } from "./dom.js";
 import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch }                                     from "./launchconfirm.js";
@@ -22,19 +22,18 @@ import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { drawSurvey }                                        from "./survey.js";
 import { openTemplateForm }                                  from "./templateform.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "templates", "template-name", "template-project", "template-about", "template-facts",
+const page = pageParts(["count", "templates", "template-name", "template-project", "template-about", "template-facts",
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]
-    .map((id) => [id, document.getElementById(id)]));
+   "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 let organization = "";
 let templates    = [];
@@ -56,10 +55,7 @@ function chosen() {
   return templates.find((item) => keyOf(item) === wanted) ?? null;
 }
 
-function fact(list, term, value) {
-  if (!value) return;
-  list.append(element("dt", "", term), element("dd", "", value));
-}
+const fact = addFact;
 
 const showProblem = (text) => setText(page.count, text);
 const valuesOf    = (template) => readValues(page["launch-form"], template.ask);
@@ -69,7 +65,7 @@ function runLabel(template) {
   const selected = selection.selected();
   if (!selected.ok) return `Run ${template.name}`;
   const count = selected.hosts.length;
-  return `Run ${template.name} on ${count} host${count === 1 ? "" : "s"}`;
+  return `Run ${template.name} on ${plural(count, "host")}`;
 }
 
 const projectsOf = () => [...new Map(templates.map((item) => [item.project, { slug: item.project, name: item.project_name }])).values()];
@@ -298,8 +294,7 @@ function confirmContext(workflow) {
 }
 
 function launchProblem(text) {
-  page["launch-problem"].hidden = !text;
-  setText(page["launch-problem"], text ?? "");
+  say(page["launch-problem"], text);
 }
 
 async function launchWorkflow(workflow) {
@@ -389,8 +384,7 @@ async function start() {
   page["save-preset"].addEventListener("click", saveAsPreset);
   page["new-group"].addEventListener("click", () => {
     page["group-form"].hidden = !page["group-form"].hidden;
-    page["group-project"].replaceChildren(...[...new Map(templates.map((item) => [item.project, item.project_name]))]
-      .map(([slug, name]) => { const option = element("option", "", name); option.value = slug; return option; }));
+    fillOptions(page["group-project"], [...new Map(templates.map((item) => [item.project, item.project_name]))]);
     page["group-name"].focus();
   });
   page["group-form"].addEventListener("submit", makeGroup);

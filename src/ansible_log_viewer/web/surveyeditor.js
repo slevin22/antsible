@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element } from "./dom.js";
+import { element, fillOptions } from "./dom.js";
 import { input, labelled } from "./forms.js";
 
 
@@ -72,7 +72,7 @@ export function drawSurveyEditor(container, questions) {
     const label = input(question.label, "What the person is asked");
     label.addEventListener("input", () => { question.label = label.value; });
     const type = element("select", "field");
-    type.append(...TYPES.map(([value, text]) => { const option = element("option", "", text); option.value = value; return option; }));
+    fillOptions(type, TYPES);
     type.value = question.type;
     type.addEventListener("change", () => { question.type = type.value; draw(); });
     const help = input(question.help, "A hint shown under the field");

@@ -8,7 +8,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { actionRow, rowButton }                              from "./actionrow.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts }                       from "./dom.js";
 import { EXAMPLES }                                          from "./examples.js";
 import { openEditor }                                        from "./editor.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -18,15 +18,15 @@ import { fetchJson, send }                                   from "./session.js"
 import { statusShape }                                       from "./shapes.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { toYaml }                                            from "./yamlout.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["count", "collections", "edit-library", "search-form", "search", "search-note", "results",
-   "library-form", "heading"].map((id) => [id, document.getElementById(id)]));
+const page = pageParts(["count", "collections", "edit-library", "search-form", "search", "search-note", "results",
+   "library-form", "heading"]);
 
 const POLL_MS = 3000;
 const STATE_SHAPE = { installed: "ok", failed: "failed", installing: "running", "not installed": "skipped" };
@@ -93,7 +93,7 @@ function collectionRow(item) {
 
 function drawLibrary() {
   const count = library.collections.length;
-  setText(page.count, `${count} collection${count === 1 ? "" : "s"}`);
+  setText(page.count, `${plural(count, "collection")}`);
   page["edit-library"].hidden = !library.can_edit;
   // Collections by namespace, as folders that fold.
   page.collections.replaceChildren(...(count

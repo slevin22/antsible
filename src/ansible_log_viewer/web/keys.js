@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText }                                  from "./dom.js";
+import { element, setText, pageParts, say }                  from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { openKeyTypeForm }                                   from "./keytypeform.js";
@@ -18,16 +18,16 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
+import { plural }                                            from "./format.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = Object.fromEntries(
-  ["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
+const page = pageParts(["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"].map((id) => [id, document.getElementById(id)]));
+   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"]);
 
 let organization = "";
 let keys         = [];
@@ -64,8 +64,7 @@ function setDescription(key) {
 }
 
 function showProblem(text) {
-  page["form-problem"].hidden = !text;
-  setText(page["form-problem"], text ?? "");
+  say(page["form-problem"], text);
 }
 
 
@@ -175,7 +174,7 @@ function addFieldControl(key, optional, holder) {
 function typeRow(slug, kind) {
   const used = keys.filter((key) => key.kind === slug).length;
   return listRow({ href: `#type:${encodeURIComponent(slug)}`, data: { type: slug }, name: kind.name,
-                   detail: `${kind.builtin ? "Built in" : slug} · ${used} key${used === 1 ? "" : "s"}`,
+                   detail: `${kind.builtin ? "Built in" : slug} · ${plural(used, "key")}`,
                    mark: statusShape(kind.builtin ? "skipped" : "ok"),
                    title: kind.builtin ? `${kind.name}, built in` : `${kind.name}, defined in this organization` });
 }

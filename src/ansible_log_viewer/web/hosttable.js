@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
+import { plural }           from "./format.js";
 
 
 // =============================================================================
@@ -99,7 +100,7 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
 
   function draw() {
     const found = filtered();
-    setText(count, `${found.length} of ${rows.length} host${rows.length === 1 ? "" : "s"}`);
+    setText(count, `${found.length} of ${plural(rows.length, "host")}`);
     const table = element("table", "host-table");
     const head  = element("tr");
     for (const [key, title] of columns) {

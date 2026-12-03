@@ -9,7 +9,7 @@
 import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { element, setText } from "./dom.js";
-import { input, labelled } from "./forms.js";
+import { input, labelled }  from "./forms.js";
 import { send }             from "./session.js";
 
 

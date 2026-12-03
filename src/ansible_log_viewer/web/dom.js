@@ -73,3 +73,47 @@ export function flash(node) {
   node.classList.remove(FLASH_CLASS);
   requestAnimationFrame(() => node.classList.add(FLASH_CLASS));
 }
+
+
+// =============================================================================
+// Page parts
+// =============================================================================
+
+// A page's elements by id, as an object: ``parts(["count", "list"]).count``.
+export function pageParts(ids) {
+  return Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
+}
+
+// A term and its value in a ``dl`` list; nothing when every value is empty. Values are text or
+// nodes.
+export function addFact(list, term, ...values) {
+  if (!values.length || values.every((value) => value === undefined || value === null || value === "")) return;
+  const holder = element("dd");
+  holder.append(...values.filter((value) => value !== undefined && value !== null));
+  list.append(element("dt", "", term), holder);
+}
+
+// Fill a select with options: each a value, or a [value, label] pair.
+export function fillOptions(select, choices) {
+  select.replaceChildren(...choices.map((choice) => {
+    const [value, label] = Array.isArray(choice) ? choice : [choice, choice];
+    const option = element("option", "", label);
+    option.value = value;
+    return option;
+  }));
+  return select;
+}
+
+// A line that says something, shown only while it has something to say.
+export function say(node, text) {
+  node.hidden = !text;
+  setText(node, text ?? "");
+}
+
+// A link with its text, address and, when given, a tooltip.
+export function linkTo(text, address, title = "") {
+  const node = element("a", "", text);
+  node.href  = address;
+  if (title) node.title = title;
+  return node;
+}

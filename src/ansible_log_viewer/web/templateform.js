@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                       from "./dom.js";
-import { checkField, choice, input, labelled } from "./forms.js";
+import { checkField, choice, input, labelled }    from "./forms.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { EXAMPLES }                               from "./examples.js";

@@ -9,6 +9,7 @@
 import { element, setText } from "./dom.js";
 import { words }            from "./launchvalues.js";
 import { send }             from "./session.js";
+import { plural }           from "./format.js";
 
 
 // =============================================================================
@@ -91,7 +92,7 @@ export function selectionCheck(parts, { organization, current, values, keyOf, dr
   function show(template, result) {
     selected = { hosts: result.hosts, ok: !result.error };
     setText(parts.state, result.error ? "Could not list the hosts"
-      : `${result.hosts.length} host${result.hosts.length === 1 ? "" : "s"}`);
+      : `${plural(result.hosts.length, "host")}`);
     hostChips(parts.hosts, result.hosts);
     // Ansible lists only the chosen tags once some are chosen, so remember every tag seen.
     const seen = seenTags.get(keyOf(template)) ?? new Set();
