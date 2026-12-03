@@ -11,7 +11,7 @@ import { addFact, element, fillOptions, linkTo, say, sayProblem, emptyState } fr
 import { openEditor }                              from "./editor.js";
 import { EXAMPLES }                                from "./examples.js";
 import { reviewFiles }                             from "./filereview.js";
-import { plural }                                  from "./format.js";
+import { plural, dateText }                                  from "./format.js";
 import { input, labelled }                         from "./forms.js";
 import { listRow, markCurrent }                    from "./listrow.js";
 import { inOrganization }                          from "./orgs.js";
@@ -118,7 +118,7 @@ export function showEnvironment(detail, environment, context) {
   const state = element("p", "env-state");
   state.append(statusShape(mark), element("span", "", ` ${words}`));
   if (environment.status.message && environment.status.state === "failed") state.append(element("span", "small failed", ` · ${environment.status.message}`));
-  if (environment.status.at) state.append(element("span", "small muted", ` · last build ${new Date(environment.status.at).toLocaleString()}`));
+  if (environment.status.at) state.append(element("span", "small muted", ` · last build ${dateText(environment.status.at)}`));
 
   const results = element("div", "env-results");
   results.setAttribute("aria-live", "polite");

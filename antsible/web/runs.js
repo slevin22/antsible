@@ -11,7 +11,7 @@ import { drawBackdrops }                                     from "./backdrop.js
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
 import { element, formatSeconds, linkTo, pageParts, setText, sayProblem } from "./dom.js";
-import { plural }                                            from "./format.js";
+import { plural, dateText }                                            from "./format.js";
 import { RUN_STATES, ago, dayOf, outcomeOf }                 from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -93,7 +93,7 @@ function statusCell(run) {
 
 function nameCell(run) {
   const cell = element("span", "home-run-text");
-  const link = linkTo(run.playbook, runAddress(run), new Date(run.started * 1000).toLocaleString());
+  const link = linkTo(run.playbook, runAddress(run), dateText(run.started, "exact"));
   link.className = "home-run-name";
   cell.append(link, element("span", "small muted", run.project_name ?? run.project ?? (run.organization === null ? "No organization" : "")));
   return cell;

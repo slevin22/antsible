@@ -13,7 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                           from "./panels.js";
 import { fetchJson, send }                                       from "./session.js";
 import { statusShape }                                           from "./shapes.js";
-import { plural }                                                from "./format.js";
+import { plural, dateText }                                                from "./format.js";
 
 
 // =============================================================================
@@ -133,7 +133,7 @@ function drawOthers(runs) {
     row.setAttribute("aria-current", String(run.id === runId()));
     const text = element("span", "home-run-text");
     text.append(element("span", "home-run-name", run.workflow),
-                element("span", "small muted", `${STATE_TEXT[run.state] ?? run.state} · ${new Date(run.started).toLocaleString()}`));
+                element("span", "small muted", `${STATE_TEXT[run.state] ?? run.state} · ${dateText(run.started)}`));
     row.append(statusShape(SHAPE[run.state] ?? null), text, element("span"));
     return row;
   }));

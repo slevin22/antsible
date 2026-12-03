@@ -42,7 +42,7 @@ let organization = "";
 // Helpers
 // =============================================================================
 
-const at = (seconds) => dateText(new Date(seconds * 1000).toISOString(), "short");
+const at = (seconds) => dateText(seconds);
 const inOrg = (address) => `${address.split("?")[0]}${inOrganization("", organization)}`;
 
 function factText(name, facts) {

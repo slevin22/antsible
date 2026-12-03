@@ -23,7 +23,7 @@ import { send }                      from "./session.js";
 const LEVELS = [["view", "View: read runs and settings"], ["use", "Use"], ["run", "Run: launch"],
                 ["edit", "Edit: change the config"], ["admin", "Admin"]];
 
-const when = (seconds) => dateText(new Date(seconds * 1000).toISOString(), "day");
+const when = (seconds) => dateText(seconds);
 
 
 // =============================================================================

@@ -52,7 +52,13 @@ test("counts take their word's plural", () => {
 test("a missing time reads as never, or as given", () => {
   assert.equal(dateText(""), "never");
   assert.equal(dateText(null, "day", "not yet"), "not yet");
-  assert.ok(dateText("2026-12-03T10:00:00Z", "year").includes("2026"));
+});
+
+test("dates carry their year only when it is not this one", () => {
+  const thisYear = new Date().getFullYear();
+  assert.ok(!dateText(`${thisYear}-06-03T10:00:00Z`).includes(String(thisYear)));
+  assert.ok(dateText("2001-06-03T10:00:00Z").includes("2001"));
+  assert.equal(dateText(Date.parse("2001-06-03T10:00:00Z") / 1000), dateText("2001-06-03T10:00:00Z"));
 });
 
 import { environmentYaml } from "../../antsible/web/envtab.js";

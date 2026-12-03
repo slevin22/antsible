@@ -14,7 +14,7 @@ import { openOrgForm }                                       from "./orgform.js"
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, readSession, send }                      from "./session.js";
-import { plural }                                            from "./format.js";
+import { plural, dateText }                                            from "./format.js";
 
 
 // =============================================================================
@@ -173,7 +173,7 @@ async function drawPaused() {
       if (result.ok) await drawPaused();
     });
     return actionRow({ label: item.person, actions: [release], body: [element("span", "home-run-name mono", item.person),
-      element("span", "small muted", `${plural(item.probes, "matching value")} · since ${new Date(item.since * 1000).toLocaleString()}`)] });
+      element("span", "small muted", `${plural(item.probes, "matching value")} · since ${dateText(item.since)}`)] });
   }));
 }
 

@@ -36,7 +36,7 @@ let projects     = [];
 
 const chosen = () => projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null;
 
-const when = (iso) => dateText(iso, "year");
+const when = (iso) => dateText(iso);
 
 
 // =============================================================================

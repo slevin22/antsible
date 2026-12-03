@@ -55,7 +55,7 @@ export async function showHistory(container, organization, file, { restore, clos
     return;
   }
   const versions = reply.versions;
-  const choices = [[NOW, "Now"], ...versions.map((item) => [item.commit, `${dateText(item.at, "year")} · ${item.author}`])];
+  const choices = [[NOW, "Now"], ...versions.map((item) => [item.commit, `${dateText(item.at)} · ${item.author}`])];
   const from = element("select", "field");
   const to   = element("select", "field");
   fillOptions(from, choices);
@@ -85,7 +85,7 @@ export async function showHistory(container, organization, file, { restore, clos
     id: "history", search: "Find versions", noun: "version", sort: "at", down: true,
     rowKey: (item) => item.commit, empty: "No versions yet.", noMatch: "No version matches these filters.",
     columns: [
-      { key: "at", label: "When", value: (item) => item.at, render: (item) => dateText(item.at, "year"), className: "small" },
+      { key: "at", label: "When", value: (item) => item.at, render: (item) => dateText(item.at), className: "small" },
       { key: "author", label: "Who", value: (item) => item.author },
       { key: "message", label: "Change", value: (item) => item.message, fixed: true,
         render: (item) => (item.index === 0 ? [item.message, element("span", "small muted", " · the current version")] : item.message) },

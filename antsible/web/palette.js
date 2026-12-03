@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element }        from "./dom.js";
+import { dateText }       from "./format.js";
 import { inOrganization } from "./orgs.js";
 
 
@@ -83,7 +84,7 @@ async function gather(pages, organization) {
     items.push({ kind: "Host", text: item.name, address: `${at("host.html")}#${encodeURIComponent(item.name)}` });
   }
   for (const item of (Array.isArray(runs) ? runs : []).slice(0, 50)) {
-    const when = new Date(item.started * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const when = dateText(item.started);
     items.push({ kind: "Run", text: `${item.template ?? item.playbook} · ${when} · ${item.outcome}`,
                  address: `${at("run.html")}#${encodeURIComponent(item.id)}` });
   }

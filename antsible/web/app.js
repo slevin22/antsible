@@ -7,6 +7,7 @@
 import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
 import { drawBackdrops }                      from "./backdrop.js";
 import { element, flash, linkTo, setClass, setText, pageParts, say } from "./dom.js";
+import { dateText }                           from "./format.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
 import { STATUSES, antPlaces, countStatuses } from "./logic.js";
@@ -312,7 +313,7 @@ async function refreshRunList() {
   if (key !== runListKey) {
     runListKey = key;
     page["run-picker"].replaceChildren(...runs.map((run) => {
-      const when   = new Date(run.started * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+      const when   = dateText(run.started);
       const option = element("option", "", `${run.playbook} · ${when} · ${run.outcome}`);
       option.value = run.id;
       return option;

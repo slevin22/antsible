@@ -21,7 +21,7 @@ import { reviewRemoval }                                     from "./removal.js"
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
-import { plural }                                            from "./format.js";
+import { plural, dateText }                                            from "./format.js";
 
 
 // =============================================================================
@@ -62,7 +62,7 @@ function setDescription(key) {
   if (key.stored_in.startsWith("op://")) return `Its secret is kept in 1Password, at ${key.stored_in}, and read once per run.${linked}`;
   if (key.stored_in !== "vault") return `Its secret is kept on the server, in ${key.stored_in}.${linked}`;
   if (!key.set) return (key.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
-  const when = new Date(key.set.at).toLocaleString();
+  const when = dateText(key.set.at);
   return `Secret stored (${key.set.fields.join(", ")}), set by ${key.set.by} on ${when}.${linked}`;
 }
 

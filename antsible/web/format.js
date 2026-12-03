@@ -36,14 +36,20 @@ export function plural(count, word, many = `${word}s`) {
   return `${count} ${count === 1 ? word : many}`;
 }
 
+// Every date on every page is written one of these ways: "Dec 3, 12:29 PM" (with the year when
+// it is not this one), "Thu, Dec 3, 12:29 PM" for days ahead, and with seconds on run pages.
 const DATE_STYLES = {
   short: { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
-  year : { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
   day  : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
-  exact: { dateStyle: "short", timeStyle: "medium" },
+  exact: { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" },
 };
 
-// A time in the reader's own zone, in one of a few styles; ``never`` when there is none.
-export function dateText(iso, style = "short", never = "never") {
-  return iso ? new Date(iso).toLocaleString([], DATE_STYLES[style]) : never;
+// A time in the reader's own zone, in one of the styles above; ``never`` when there is none.
+// ``value`` is an ISO text, a Date, or seconds since 1970 (as the server sends run times).
+export function dateText(value, style = "short", never = "never") {
+  if (value === null || value === undefined || value === "") return never;
+  const date  = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+  const shape = { ...(DATE_STYLES[style] ?? DATE_STYLES.short) };
+  if (date.getFullYear() !== new Date().getFullYear()) shape.year = "numeric";
+  return date.toLocaleString([], shape);
 }
