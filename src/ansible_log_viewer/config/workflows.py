@@ -1,0 +1,232 @@
+"""Workflows' files: named steps that run templates or sync the project, each saying what it
+waits for. Checked as a whole when loaded: steps named in ``after`` exist, nothing waits on
+itself in a loop, and ``{{ workflow.name }}`` names a question of the workflow's survey.
+
+A workflow is ``workflows/<name>.yml`` or a folder ``workflows/<name>.d/`` holding
+``workflow.yml`` with ``steps.d/`` (one step per file), ``survey.d/`` and ``presets.d/``.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import re
+
+from typing import Any
+
+from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, TAG, VARIABLE
+from ansible_log_viewer.config.model      import Preset, Question, Step, Workflow
+from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
+                                                  Record, Spec, Text, Whole)
+from ansible_log_viewer.config.survey     import (PRESET, QUESTION, presets_of, questions_of,
+                                                  survey_fits)
+from ansible_log_viewer.config.yaml_lines import Path
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+STEP_NAME   = r"[a-z0-9][a-z0-9_-]{0,40}"
+OUTCOMES    = ("succeeded", "failed", "finished")
+JOINS       = ("all", "any")
+MAX_STEPS   = 100
+STEP_VALUES = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
+
+# ``{{ workflow.name }}`` in a step's values is filled with the workflow's answer.
+WORKFLOW_REFERENCE = re.compile(r"\{\{\s*workflow\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+
+
+# =============================================================================
+# Types
+# =============================================================================
+
+class After(Spec):
+    """What a step waits for: a step, a list of steps, or steps mapped to an outcome."""
+
+    def check(self, value: Any, path: Path) -> list[Problem]:
+        name = Text(STEP_NAME, "a step's name")
+        if isinstance(value, str):
+            return name.check(value, path)
+        if isinstance(value, list):
+            return ListOf(name, allow_single=False).check(value, path)
+        if isinstance(value, dict):
+            return MapOf(name, Choice(OUTCOMES)).check(value, path)
+        return [Problem(path, f"This should be {self.describe()}.")]
+
+    def describe(self) -> str:
+        return "a step, a list of steps, or steps with succeeded, failed or finished"
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def after_of(value: Any) -> dict[str, str]:
+    """``after`` as step names mapped to the outcome each must reach."""
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        return {value: "succeeded"}
+    if isinstance(value, list):
+        return dict.fromkeys(value, "succeeded")
+    return dict(value)
+
+
+def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A step either runs something or syncs the project."""
+    if ("run" in value) == ("sync" in value):
+        return [Problem(path, "Give a step either “run” (a template) or “sync: project”.")]
+    if "sync" in value and any(name in value for name in (*STEP_VALUES, "answers")):
+        return [Problem(path, "A sync step takes no launch values or answers.")]
+    return []
+
+
+def references_to_workflow(value: Any) -> list[str]:
+    """The workflow answers a step's values name."""
+    if isinstance(value, str):
+        return WORKFLOW_REFERENCE.findall(value)
+    if isinstance(value, list):
+        return [name for item in value for name in references_to_workflow(item)]
+    if isinstance(value, dict):
+        return [name for item in value.values() for name in references_to_workflow(item)]
+    return []
+
+
+def fill_workflow(value: Any, answers: dict[str, Any]) -> Any:
+    """A step's value with ``{{ workflow.name }}`` filled in. A value that is only a reference
+    takes the answer as it is, so lists and numbers keep their type."""
+    if isinstance(value, str):
+        whole = WORKFLOW_REFERENCE.fullmatch(value.strip())
+        if whole:
+            return answers.get(whole.group(1))
+        def answer(match: re.Match[str]) -> str:
+            found = answers.get(match.group(1), "")
+            return ",".join(map(str, found)) if isinstance(found, list) else str(found)
+        return WORKFLOW_REFERENCE.sub(answer, value)
+    if isinstance(value, list):
+        return [fill_workflow(item, answers) for item in value]
+    if isinstance(value, dict):
+        return {name: fill_workflow(item, answers) for name, item in value.items()}
+    return value
+
+
+def _loop_in(steps: dict[str, dict[str, str]]) -> list[str] | None:
+    """A loop of steps waiting on each other, or ``None``."""
+    state: dict[str, str] = {}
+
+    def visit(name: str, trail: list[str]) -> list[str] | None:
+        if state.get(name) == "done":
+            return None
+        if state.get(name) == "open":
+            return [*trail[trail.index(name):], name]
+        state[name] = "open"
+        for before in steps.get(name, {}):
+            found = visit(before, [*trail, name])
+            if found:
+                return found
+        state[name] = "done"
+        return None
+
+    for name in steps:
+        found = visit(name, [])
+        if found:
+            return found
+    return None
+
+
+def workflow_fits(value: dict[str, Any], path: Path) -> list[Problem]:
+    """Checks across a workflow: its survey, what steps wait for, loops and references."""
+    steps    = value.get("steps", {})
+    problems = survey_fits(value, path)
+    if not steps:
+        problems.append(Problem((*path, "steps"), "A workflow needs at least one step."))
+    if len(steps) > MAX_STEPS:
+        problems.append(Problem((*path, "steps"), f"A workflow has at most {MAX_STEPS} steps."))
+    questions = set(value.get("survey", {}))
+    waits     = {name: after_of(step.get("after")) for name, step in steps.items()}
+    for name, step in steps.items():
+        for before in waits[name]:
+            if before not in steps or before == name:
+                problems.append(Problem((*path, "steps", name, "after"),
+                                        f"“{before}” is not another step of this workflow."))
+        for asked in references_to_workflow({key: step.get(key) for key in
+                                             (*STEP_VALUES, "answers") if key in step}):
+            if asked not in questions:
+                problems.append(Problem((*path, "steps", name),
+                                        f"“workflow.{asked}” is not a question of this "
+                                        f"workflow's survey."))
+    if not problems:
+        loop = _loop_in(waits)
+        if loop:
+            problems.append(Problem((*path, "steps", loop[0], "after"),
+                                    f"These steps wait on each other: {' → '.join(loop)}."))
+    return problems
+
+
+# =============================================================================
+# Specs
+# =============================================================================
+
+STEP_TAG = Text(rf"{TAG.pattern}|\{{\{{\s*workflow\.[A-Za-z_][A-Za-z0-9_]*\s*\}}\}}",
+                "a tag, or {{ workflow.name }}")
+
+STEP = Record(
+    fields = {
+        "run"      : Text(r"(?:[a-z0-9][a-z0-9-]{0,62}/)?[^/\n]{1,120}",
+                          "a template in this project, or project/template"),
+        "sync"     : Choice(("project",)),
+        "after"    : After(),
+        "join"     : Choice(JOINS),
+        "limit"    : Text(r"[^\n]*", "hosts or groups, separated by commas", 500),
+        "tags"     : ListOf(STEP_TAG),
+        "skip_tags": ListOf(STEP_TAG),
+        "check"    : Flag(),
+        "diff"     : Flag(),
+        "verbosity": Whole(0, 4),
+        "vars"     : MapOf(VARIABLE, Plain()),
+        "answers"  : MapOf(VARIABLE, Plain()),
+    },
+    checks = (one_action,),
+)
+
+WORKFLOW_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "group"      : Text(r"[^/\n]{1,60}(?:/[^/\n]{1,60}){0,5}",
+                            "group names separated by “/”, such as Deploys / Web"),
+        "steps"      : MapOf(Text(STEP_NAME, "a step name: lowercase letters, digits, - and _"),
+                             STEP),
+        "survey"     : MapOf(VARIABLE, QUESTION),
+        "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name"), PRESET),
+    },
+    required = frozenset({"name"}),
+)
+
+
+# =============================================================================
+# Building
+# =============================================================================
+
+def survey_and_presets(value: dict[str, Any]) -> tuple[tuple[Question, ...], dict[str, Preset]]:
+    """A workflow's questions and presets, built as a template's are."""
+    return questions_of(value.get("survey", {})), presets_of(value.get("presets", {}))
+
+
+def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
+    """A checked workflow file's values as a Workflow."""
+    steps = tuple(
+        Step(name    = name,
+             action  = "sync" if "sync" in step else "run",
+             target  = step.get("run", ""),
+             after   = after_of(step.get("after")),
+             join    = step.get("join", "all"),
+             values  = {key: step[key] for key in STEP_VALUES if key in step},
+             answers = dict(step.get("answers", {})))
+        for name, step in value.get("steps", {}).items())
+    survey, presets = survey_and_presets(value)
+    group = tuple(part.strip() for part in value.get("group", "").split("/") if part.strip())
+    return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
+                    group=group, steps=steps, survey=survey, presets=presets, file=relative,
+                    line=1)

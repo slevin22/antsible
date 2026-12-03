@@ -15,6 +15,7 @@ organization's ``shared/`` folder, and many templates then use the same question
 import re
 
 from collections.abc import Callable
+from dataclasses     import dataclass
 from pathlib         import Path
 from typing          import Any, Protocol
 
@@ -22,6 +23,7 @@ from ansible_log_viewer.config.kinds      import KEY, VARIABLE
 from ansible_log_viewer.config.model      import FileProblem
 from ansible_log_viewer.config.schema     import Record
 from ansible_log_viewer.config.survey     import PRESET, QUESTION, survey_fits
+from ansible_log_viewer.config.workflows  import STEP, STEP_NAME, WORKFLOW_FILE, workflow_fits
 from ansible_log_viewer.config.yaml_lines import Located
 
 
@@ -32,6 +34,8 @@ from ansible_log_viewer.config.yaml_lines import Located
 TEMPLATE_PIECE = "template.yml"
 SURVEY_FOLDER  = "survey.d"
 PRESETS_FOLDER = "presets.d"
+STEPS_FOLDER   = "steps.d"
+WORKFLOW_PIECE = "workflow.yml"
 KEYS_FOLDER    = "keys.d"
 FOLDER_SUFFIX  = ".d"
 SHARED_FOLDER  = "shared"
@@ -102,50 +106,77 @@ def _gather(folder: Path, spec: Record, pattern: re.Pattern[str], what: str,
 # Core Logic
 # =============================================================================
 
-def assemble_template(base: Path, folder: Path | None, spec: Record, reader: Reader,
-                      inside: Callable[[Path], bool]) -> tuple[dict[str, Any] | None,
-                                                               list[tuple[str, Path, Read]]]:
-    """Read a template, from one file or a ``.d`` folder, and check it as a whole.
+@dataclass(frozen=True)
+class Part:
+    """One kind of piece a ``.d`` folder may hold: the field it fills and how to read it."""
 
-    Returns the template's values (``None`` when anything is wrong) and every file read, with
-    its problems, for the Config page.
+    field  : str
+    folder : str
+    spec   : Record
+    pattern: re.Pattern[str]
+    what   : str
+
+
+QUESTION_PART = Part("survey", SURVEY_FOLDER, QUESTION, re.compile(VARIABLE.pattern or ""),
+                     "question")
+PRESET_PART   = Part("presets", PRESETS_FOLDER, PRESET, PRESET_NAME, "preset")
+
+
+def assemble(kind: str, base: Path, folder: Path | None, spec: Record, parts: tuple[Part, ...],
+             whole: Callable[[dict[str, Any], tuple[Any, ...]], list[Any]], reader: Reader,
+             inside: Callable[[Path], bool]) -> tuple[dict[str, Any] | None,
+                                                      list[tuple[str, Path, Read]]]:
+    """Read a thing from one file or a ``.d`` folder of pieces, then check it as a whole.
+
+    Returns its values (``None`` when anything is wrong) and every file read, with its
+    problems, for the Config page. Problems from ``whole`` are shown in the piece they concern.
     """
     base_read = reader(base, spec)
-    reads: list[tuple[str, Path, Read]] = [("template", base, base_read)]
-    questions: dict[str, tuple[Read, Located]] = {}
-    presets  : dict[str, tuple[Read, Located]] = {}
-    if folder is not None:
-        variable  = re.compile(VARIABLE.pattern or "")
-        questions = _gather(folder / SURVEY_FOLDER, QUESTION, variable, "question",
-                            reader, inside, reads)
-        presets   = _gather(folder / PRESETS_FOLDER, PRESET, PRESET_NAME, "preset",
-                            reader, inside, reads)
+    reads: list[tuple[str, Path, Read]] = [(kind, base, base_read)]
+    gathered = {part.field: _gather(folder / part.folder, part.spec, part.pattern, part.what,
+                                    reader, inside, reads) if folder is not None else {}
+                for part in parts}
     located = base_read.clean()
     if located is None or any(read.problems for _, _, read in reads):
         return None, reads
 
     merged = dict(located.value)
-    for part, pieces in (("survey", questions), ("presets", presets)):
-        written = dict(merged.get(part, {}))
+    for field, pieces in gathered.items():
+        written = dict(merged.get(field, {}))
         for name, (read, piece) in pieces.items():
             if name in written:
                 _problem(read, piece, (), f"“{name}” is also in {base_read.relative}.")
             written[name] = piece.value
         if written:
-            merged[part] = written
+            merged[field] = written
     if any(read.problems for _, _, read in reads):
         return None, reads
 
-    for problem in survey_fits(merged, ()):
-        path   = problem.path
-        pieces = questions if path[:1] == ("survey",) else presets if path[:1] == ("presets",) \
-            else {}
-        owner  = pieces.get(str(path[1])) if len(path) > 1 else None
+    for problem in whole(merged, ()):
+        path  = problem.path
+        owner = gathered.get(str(path[0]), {}).get(str(path[1])) if len(path) > 1 else None
         if owner is not None:
             _problem(owner[0], owner[1], path[2:], problem.message)
         else:
             _problem(base_read, located, path, problem.message)
     return (None if any(read.problems for _, _, read in reads) else merged), reads
+
+
+def assemble_workflow(base: Path, folder: Path | None, reader: Reader,
+                      inside: Callable[[Path], bool]) -> tuple[dict[str, Any] | None,
+                                                               list[tuple[str, Path, Read]]]:
+    """A workflow, from ``<name>.yml`` or ``<name>.d/`` with ``workflow.yml`` and ``steps.d/``."""
+    steps = Part("steps", STEPS_FOLDER, STEP, re.compile(STEP_NAME), "step")
+    return assemble("workflow", base, folder, WORKFLOW_FILE, (steps, QUESTION_PART, PRESET_PART),
+                    workflow_fits, reader, inside)
+
+
+def assemble_template(base: Path, folder: Path | None, spec: Record, reader: Reader,
+                      inside: Callable[[Path], bool]) -> tuple[dict[str, Any] | None,
+                                                               list[tuple[str, Path, Read]]]:
+    """A template, from ``<name>.yml`` or ``<name>.d/`` with ``template.yml``."""
+    return assemble("template", base, folder, spec, (QUESTION_PART, PRESET_PART), survey_fits,
+                    reader, inside)
 
 
 def gather_keys(folder: Path, reader: Reader, inside: Callable[[Path], bool],

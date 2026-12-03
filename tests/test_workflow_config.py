@@ -1,0 +1,113 @@
+"""Workflow files: steps, what they wait for, loops, references, and ``.d`` folders."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from pathlib import Path
+
+import pytest
+
+from ansible_log_viewer.config.loader    import load_config
+from ansible_log_viewer.config.model     import Config
+from ansible_log_viewer.config.workflows import after_of, fill_workflow
+
+from test_config import write
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PROJECT  = "name: Site\nrepository: { path: /srv/site }\n"
+TEMPLATE = """\
+name: Deploy web
+playbook: site.yml
+inventory: inventory.ini
+ask: [limit, vars]
+survey:
+  release: { type: text }
+"""
+WORKFLOW = """\
+name: Release
+survey:
+  release: { label: Release, type: text, required: true }
+steps:
+  pull:
+    sync: project
+  web:
+    run: Deploy web
+    after: pull
+    limit: web
+    answers: { release: "{{ workflow.release }}" }
+  smoke:
+    run: deploy-web
+    after: web
+  rollback:
+    run: site/Deploy web
+    after: { web: failed, smoke: failed }
+    join: any
+"""
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def load(tmp_path: Path, workflow: str, place: str = "workflows/release.yml") -> Config:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/projects/site/project.yml", PROJECT)
+    write(root, "orgs/web/projects/site/templates/deploy-web.yml", TEMPLATE)
+    write(root, f"orgs/web/projects/site/{place}", workflow)
+    return load_config(root)
+
+
+def messages(config: Config) -> list[str]:
+    return [problem.message for problem in config.problems]
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_a_workflow_loads_with_its_steps(tmp_path: Path) -> None:
+    config = load(tmp_path, WORKFLOW)
+    assert messages(config) == []
+    workflow = config.organizations["web"].projects["site"].workflows["release"]
+    assert [step.name for step in workflow.steps] == ["pull", "web", "smoke", "rollback"]
+    assert workflow.step("rollback").after == {"web": "failed", "smoke": "failed"}
+    assert workflow.step("rollback").join == "any"
+    assert workflow.step("pull").action == "sync"
+    assert workflow.step("web").values == {"limit": "web"}
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (("after: pull\n    limit", "after: nowhere\n    limit"), "not another step"),
+    (("    after: web\n", "    after: rollback\n"), "wait on each other"),
+    (("run: deploy-web", "run: missing"), "not a template here"),
+    (("limit: web", "check: true"), "does not let “check”"),
+    (("{{ workflow.release }}", "{{ workflow.nope }}"), "not a question"),
+    (("    sync: project\n", "    sync: project\n    run: deploy-web\n"), "either “run”"),
+])
+def test_workflow_mistakes_are_reported(tmp_path: Path, change: tuple[str, str],
+                                        message: str) -> None:
+    found = messages(load(tmp_path, WORKFLOW.replace(*change)))
+    assert any(message in text for text in found), found
+
+
+def test_a_workflow_can_be_a_folder_with_one_step_per_file(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    load(tmp_path, "name: Release\nsteps:\n  pull: { sync: project }\n",
+         "workflows/release.d/workflow.yml")
+    write(root, "orgs/web/projects/site/workflows/release.d/steps.d/web.yml",
+          "run: deploy-web\nafter: pull\n")
+    workflow = load_config(root).organizations["web"].projects["site"].workflows["release"]
+    assert [step.name for step in workflow.steps] == ["pull", "web"]
+
+
+def test_after_and_workflow_answers_are_read() -> None:
+    assert after_of("a") == {"a": "succeeded"}
+    assert after_of(["a", "b"]) == {"a": "succeeded", "b": "succeeded"}
+    assert fill_workflow({"x": "{{ workflow.n }}", "y": "v{{ workflow.n }}"}, {"n": 3}) == \
+        {"x": 3, "y": "v3"}

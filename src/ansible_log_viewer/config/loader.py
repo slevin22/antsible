@@ -21,10 +21,12 @@ from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGA
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                                   MAIN_REPOSITORY, Key, Organization, Project,
-                                                  Template,
+                                                  Template, Workflow,
                                                   stand_in_organization)
+from ansible_log_viewer.config.workflows  import workflow_of
 from ansible_log_viewer.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
-                                                  Read, assemble_template, gather_keys)
+                                                  WORKFLOW_PIECE, Read, assemble_template,
+                                                  assemble_workflow, gather_keys)
 from ansible_log_viewer.config.references import check_references
 from ansible_log_viewer.config.schema     import Record
 from ansible_log_viewer.config.yaml_lines import Located, YamlProblem, read_yaml
@@ -39,6 +41,7 @@ ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
 TEMPLATES_FOLDER  = "templates"
+WORKFLOWS_FOLDER  = "workflows"
 DEFAULT_FORKS     = 5
 PROJECTS_FOLDER   = "projects"
 PROJECT_NAME      = "project.yml"
@@ -152,11 +155,11 @@ def _repositories(value: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _project(slug: str, relative: str, located: Located,
-             templates: dict[str, Template]) -> Project:
+             templates: dict[str, Template], workflows: dict[str, Workflow]) -> Project:
     value = located.value
     return Project(slug=slug, name=value["name"], description=value.get("description", ""),
                    owner=value.get("owner"), repositories=_repositories(value),
-                   file=relative, templates=templates)
+                   file=relative, templates=templates, workflows=workflows)
 
 
 def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],
@@ -272,13 +275,15 @@ class _OrgLoad:
             if located is not None:
                 slug           = project_folder.name
                 templates      = self._templates(project_folder, _repositories(located.value))
-                projects[slug] = _project(slug, read.relative, located, templates)
+                projects[slug] = _project(slug, read.relative, located, templates,
+                                          self._workflows(project_folder))
         return projects
 
-    def _templates(self, project_folder: Path, repositories: dict[str, Any]) -> dict[str, Template]:
-        """Templates written as one file each, or as ``<name>.d/`` folders of pieces."""
-        templates: dict[str, Template] = {}
-        folder  = project_folder / TEMPLATES_FOLDER
+    def _pieces(self, folder: Path, kind: str, piece: str,
+                assembler: Any) -> dict[str, tuple[str, dict[str, Any]]]:
+        """Things written as one file each, or as ``<name>.d/`` folders of pieces, by name,
+        with the file that holds each and its checked values."""
+        found: dict[str, tuple[str, dict[str, Any]]] = {}
         entries = sorted(folder.iterdir()) if folder.is_dir() else []
         singles = {path.stem: path for path in entries
                    if path.suffix in YAML_SUFFIXES and path.is_file() and _inside(self.root, path)}
@@ -287,25 +292,40 @@ class _OrgLoad:
                    and _inside(self.root, path)}
         for slug in sorted(singles.keys() | folders.keys()):
             piece_folder = folders.get(slug)
-            base = singles.get(slug) if piece_folder is None else piece_folder / TEMPLATE_PIECE
+            base = singles.get(slug) if piece_folder is None else piece_folder / piece
             if base is None or not base.is_file():
                 continue
-            value, reads = assemble_template(base, piece_folder, TEMPLATE_FILE, self._reader,
-                                             self._inside)
-            for kind, path, read in reads:
-                self.reads[path] = (kind, read)
+            value, reads = assembler(base, piece_folder, self._reader, self._inside)
+            for read_kind, path, read in reads:
+                self.reads[path] = (read_kind, read)
             first = reads[0][2]
             if not re.fullmatch(SLUG, slug):
                 first.problems.append(FileProblem(first.relative, 1,
-                    "A template's name must be lowercase letters, digits and dashes."))
+                    f"A {kind}'s name must be lowercase letters, digits and dashes."))
                 value = None
             if slug in singles and piece_folder is not None:
                 first.problems.append(FileProblem(first.relative, 1,
-                    f"There is also {slug}.yml; keep the template in one place."))
+                    f"There is also {slug}.yml; keep the {kind} in one place."))
                 value = None
             if value is not None:
-                templates[slug] = _template(slug, first.relative, value, repositories)
-        return templates
+                found[slug] = (first.relative, value)
+        return found
+
+    def _templates(self, project_folder: Path, repositories: dict[str, Any]) -> dict[str, Template]:
+        """A project's templates."""
+        def assembler(base: Path, folder: Path | None, reader: Any, inside: Any) -> Any:
+            return assemble_template(base, folder, TEMPLATE_FILE, reader, inside)
+        found = self._pieces(project_folder / TEMPLATES_FOLDER, "template", TEMPLATE_PIECE,
+                             assembler)
+        return {slug: _template(slug, relative, value, repositories)
+                for slug, (relative, value) in found.items()}
+
+    def _workflows(self, project_folder: Path) -> dict[str, Workflow]:
+        """A project's workflows."""
+        found = self._pieces(project_folder / WORKFLOWS_FOLDER, "workflow", WORKFLOW_PIECE,
+                             assemble_workflow)
+        return {slug: workflow_of(slug, relative, value)
+                for slug, (relative, value) in found.items()}
 
 
 def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:

@@ -128,6 +128,47 @@ class Template:
 
 
 @dataclass(frozen=True)
+class Step:
+    """One step of a workflow: run a template, or sync the project, once its ``after`` is met.
+
+    ``after`` maps earlier steps to the outcome each must reach (succeeded, failed or
+    finished); ``join`` says whether all of them must, or any one. ``target`` is the template's
+    name as written (``project/name`` for another project).
+    """
+
+    name   : str
+    action : str
+    target : str
+    after  : dict[str, str]
+    join   : str
+    values : dict[str, Any]
+    answers: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Workflow:
+    """Named steps, run in the order their ``after`` allows, with a survey of its own."""
+
+    slug       : str
+    name       : str
+    description: str
+    group      : tuple[str, ...]
+    steps      : tuple[Step, ...]
+    survey     : tuple[Question, ...]
+    presets    : dict[str, Preset]
+    file       : str
+    line       : int
+
+    def step(self, name: str) -> Step | None:
+        """The step called ``name``."""
+        return next((step for step in self.steps if step.name == name), None)
+
+    def question(self, name: str) -> Question | None:
+        """The survey question whose answer is ``name``."""
+        return next((question for question in self.survey if question.name == name), None)
+
+
+@dataclass(frozen=True)
 class Project:
     """One or more repositories and everything about them.
 
@@ -142,6 +183,7 @@ class Project:
     repositories: dict[str, dict[str, Any]]
     file        : str
     templates   : dict[str, Template] = field(default_factory=dict)
+    workflows   : dict[str, Workflow] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

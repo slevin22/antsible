@@ -6,7 +6,10 @@
 
 import difflib
 
-from ansible_log_viewer.config.model import KEY_KINDS, FileProblem, Organization
+from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Organization, Project,
+                                                 Template)
+from ansible_log_viewer.config.survey    import answer_problem
+from ansible_log_viewer.config.workflows import references_to_workflow
 
 
 # =============================================================================
@@ -76,6 +79,59 @@ def _template_problems(organization: Organization) -> list[FileProblem]:
     return problems
 
 
+def find_template(organization: Organization, project: Project, target: str,
+                  ) -> tuple[Project, Template] | None:
+    """The template a workflow step names: by file name or name, in its project or, written
+    ``project/template``, in another project of the organization."""
+    place: Project | None = project
+    if "/" in target:
+        wanted, target = target.split("/", 1)
+        place = organization.projects.get(wanted) or next(
+            (other for other in organization.projects.values()
+             if other.name.lower() == wanted.lower()), None)
+    if place is None:
+        return None
+    found = place.templates.get(target) or next(
+        (template for template in place.templates.values()
+         if template.name.lower() == target.lower()), None)
+    return (place, found) if found is not None else None
+
+
+def _step_problems(organization: Organization) -> list[FileProblem]:
+    """Each step runs a template that exists, with only what that template lets change."""
+    problems = []
+    for project in organization.projects.values():
+        for workflow in project.workflows.values():
+            for step in workflow.steps:
+                if step.action != "run":
+                    continue
+                place   = f"Step “{step.name}”"
+                found   = find_template(organization, project, step.target)
+                if found is None:
+                    problems.append(FileProblem(workflow.file, workflow.line,
+                        f"{place} runs “{step.target}”, which is not a template here."))
+                    continue
+                _, template = found
+                for name in step.values:
+                    if name not in template.ask:
+                        problems.append(FileProblem(workflow.file, workflow.line,
+                            f"{place}: {template.name} does not let “{name}” be changed."))
+                for name, value in step.answers.items():
+                    question = template.question(name)
+                    if question is None:
+                        message = f"{template.name} has no question “{name}”."
+                    elif question.type == "password":
+                        message = f"“{name}” is a password, which is never written in a file."
+                    elif references_to_workflow(value):
+                        continue
+                    else:
+                        message = answer_problem(question, value) or ""
+                    if message:
+                        problems.append(FileProblem(workflow.file, workflow.line,
+                                                    f"{place}: {message}"))
+    return problems
+
+
 def _link_problems(organization: Organization) -> list[FileProblem]:
     """Each linked field names a key that exists, has that field, and is not itself linked."""
     problems = []
@@ -110,6 +166,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
 
     problems += _template_problems(organization)
     problems += _link_problems(organization)
+    problems += _step_problems(organization)
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:
