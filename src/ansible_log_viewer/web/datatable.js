@@ -1,0 +1,277 @@
+// The table engine every list of records uses: columns that sort on a click and can be chosen
+// (Columns…, remembered per person in their preferences), a search box, filters, a count, rows
+// chosen with a click or the keyboard, and long tables shown a part at a time.
+//
+//   dataTable(holder, rows, {
+//     id:      "hosts",                       // remembers the chosen columns
+//     columns: [{ key, label, value(row), render(row), shown: true, fixed: false, className }],
+//     more:    (rows) => [column, …],         // columns that may be added (a host's variables)
+//     search:  "Find hosts",                  // placeholder; text searched is every column's value
+//     filters: [{ key, label, kind: "select"|"text"|"tick", options(rows), match(row, value) }],
+//     rowKey:  (row) => row.name, chosen, pick(row), actions(row) => [buttons],
+//     sort:    "name", empty: "No hosts yet.", noMatch: "No host matches these filters.",
+//     noun:    "host",                        // the count says "3 of 41 hosts"
+//   })
+//
+// Returns { draw(rows) } to draw new rows with the same choices.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText } from "./dom.js";
+import { plural }           from "./format.js";
+import { pickMany }         from "./pickmany.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const SHOWN_AT_ONCE = 300;
+let preferences = null;
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+export const plainText = (value) => (value === null || value === undefined ? ""
+  : Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value));
+
+// Two values in order: numbers as numbers, the rest as text with numbers inside (web2 < web10).
+export function compare(left, right) {
+  if (typeof left === "number" && typeof right === "number") return left - right;
+  return plainText(left).localeCompare(plainText(right), undefined, { numeric: true, sensitivity: "base" });
+}
+
+// Rows that hold every word searched for, in any column's value.
+export function searched(rows, columns, words) {
+  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!wanted.length) return rows;
+  return rows.filter((row) => {
+    const haystack = columns.map((column) => plainText(column.value(row))).join(" ").toLowerCase();
+    return wanted.every((word) => haystack.includes(word));
+  });
+}
+
+async function chosenColumns(id) {
+  preferences ??= fetch("api/preferences").then((reply) => (reply.ok ? reply.json() : {}))
+    .then((found) => found.options?.tables ?? {}).catch(() => ({}));
+  return (await preferences)[id] ?? null;
+}
+
+async function keepColumns(id, keys) {
+  const tables = { ...(await preferences ?? {}), [id]: keys };
+  preferences = Promise.resolve(tables);
+  try {
+    await fetch("api/preferences/options", { method: "POST", headers: { "Content-Type": "application/json", "X-Antsible": "1" },
+                                              body: JSON.stringify({ options: { tables } }) });
+  } catch {
+    // Kept for this page only.
+  }
+}
+
+function select(label, options, value) {
+  const box = element("select", "field");
+  box.setAttribute("aria-label", label);
+  for (const [key, text] of options) box.append(new Option(text, key));
+  box.value = value;
+  return box;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+export function dataTable(holder, rows, options) {
+  const { id, search = null, filters = [], rowKey = (row) => row.id, pick = null, actions = null,
+          empty = "Nothing here yet.", noMatch = "Nothing matches these filters.", more = null } = options;
+  const state = { words: "", values: {}, sort: options.sort ?? options.columns[0].key, down: false, all: false,
+                  chosen: options.chosen ?? null, keys: null };
+  const bar   = element("div", "table-bar");
+  const count = element("p", "small muted table-count");
+  count.setAttribute("role", "status");
+  const scroll = element("div", "table-scroll");
+  holder.replaceChildren(bar, count, scroll);
+
+  // Every column there could be: the table's own, then those it offers (variables, say).
+  const everyColumn = () => [...options.columns, ...(more ? more(rows) : [])];
+  const shownColumns = () => {
+    const all = everyColumn();
+    const keys = state.keys ?? options.columns.filter((column) => column.shown !== false).map((column) => column.key);
+    return all.filter((column) => column.fixed || keys.includes(column.key));
+  };
+
+  // The bar: search, filters, and Columns….
+  if (search) {
+    const box = element("input", "field");
+    box.type = "search";
+    box.placeholder = search;
+    box.setAttribute("aria-label", search);
+    box.addEventListener("input", () => { state.words = box.value; draw(); });
+    bar.append(box);
+  }
+  for (const filter of filters) {
+    if (filter.kind === "tick") {
+      const tick = element("label", "tick");
+      const box = element("input");
+      box.type = "checkbox";
+      box.addEventListener("change", () => { state.values[filter.key] = box.checked; draw(); });
+      tick.append(box, element("span", "", filter.label));
+      if (filter.when?.(rows) !== false) bar.append(tick);
+    } else if (filter.kind === "text") {
+      const box = element("input", "field");
+      box.placeholder = filter.label;
+      box.setAttribute("aria-label", filter.label);
+      box.spellcheck = false;
+      box.addEventListener("input", () => { state.values[filter.key] = box.value; draw(); });
+      bar.append(box);
+    } else {
+      const choices = filter.options(rows);
+      const box = select(filter.label, [["", filter.all ?? `Every ${filter.label.toLowerCase()}`], ...choices], "");
+      box.addEventListener("change", () => { state.values[filter.key] = box.value; draw(); });
+      if (choices.length > 1 || filter.always) bar.append(box);
+    }
+  }
+  const columnsHolder = element("div", "table-columns");
+  const opener = element("button", "button", "Columns…");
+  opener.type = "button";
+  opener.title = "Choose the columns this table shows; kept for you";
+  opener.setAttribute("aria-expanded", "false");
+  const menu = element("div", "columns-menu");
+  menu.hidden = true;
+  const showMenu = (on) => {
+    menu.hidden = !on;
+    opener.setAttribute("aria-expanded", String(on));
+    if (on) drawMenu();
+  };
+  opener.addEventListener("click", (event) => { event.stopPropagation(); showMenu(menu.hidden); });
+  document.addEventListener("click", (event) => { if (!columnsHolder.contains(event.target)) showMenu(false); });
+  columnsHolder.append(opener, menu);
+  bar.append(columnsHolder);
+
+  function setKeys(keys) {
+    state.keys = keys;
+    if (id) keepColumns(id, keys);
+    draw();
+  }
+
+  function drawMenu() {
+    const keys = shownColumns().map((column) => column.key);
+    const own = options.columns.filter((column) => !column.fixed).map((column) => {
+      const tick = element("label", "tick");
+      const box = element("input");
+      box.type = "checkbox";
+      box.checked = keys.includes(column.key);
+      box.addEventListener("change", () => setKeys(box.checked ? [...keys, column.key] : keys.filter((key) => key !== column.key)));
+      tick.append(box, element("span", "", column.label));
+      return tick;
+    });
+    const parts = [...own];
+    const offered = more ? more(rows) : [];
+    if (offered.length) {
+      parts.push(element("p", "small muted", options.moreLabel ?? "More columns"), pickMany({
+        options: offered.map((column) => column.key), chosen: keys.filter((key) => offered.some((column) => column.key === key)),
+        labels: Object.fromEntries(offered.map((column) => [column.key, column.label])),
+        change: (list) => setKeys([...keys.filter((key) => !offered.some((column) => column.key === key)), ...list]),
+        placeholder: "Search", label: options.moreLabel ?? "Add a column",
+      }));
+    }
+    menu.replaceChildren(...parts);
+  }
+
+  function filtered() {
+    const columns = everyColumn();
+    let found = searched(rows, columns.filter((column) => column.searched !== false), state.words);
+    for (const filter of filters) {
+      const value = state.values[filter.key];
+      if (value) found = found.filter((row) => filter.match(row, value));
+    }
+    const sorting = columns.find((column) => column.key === state.sort) ?? columns[0];
+    return [...found].sort((a, b) => (state.down ? -1 : 1) * compare(sorting.sortValue?.(a) ?? sorting.value(a),
+                                                                     sorting.sortValue?.(b) ?? sorting.value(b)));
+  }
+
+  function draw() {
+    const found = filtered();
+    const columns = shownColumns();
+    const total = options.noun ? plural(rows.length, options.noun, options.nouns) : String(rows.length);
+    setText(count, found.length === rows.length ? total : `${found.length} of ${total}`);
+    count.hidden = !rows.length;
+    const table = element("table", "data-table");
+    const head = element("tr");
+    for (const column of columns) {
+      const cell = element("th");
+      const sort = element("button", "sort-button", column.label);
+      sort.type = "button";
+      sort.title = `Sort by ${column.label.toLowerCase()}`;
+      cell.setAttribute("aria-sort", state.sort === column.key ? (state.down ? "descending" : "ascending") : "none");
+      sort.addEventListener("click", () => {
+        state.down = state.sort === column.key ? !state.down : false;
+        state.sort = column.key;
+        draw();
+      });
+      cell.append(sort);
+      head.append(cell);
+    }
+    if (actions) head.append(element("th", "table-actions-head"));
+    const thead = element("thead");
+    thead.append(head);
+    const body = element("tbody");
+    for (const row of state.all ? found : found.slice(0, SHOWN_AT_ONCE)) {
+      const line = element("tr", options.rowClass?.(row) ?? "");
+      const key = rowKey(row);
+      line.dataset.key = key;
+      line.append(...columns.map((column) => {
+        const cell = element("td", column.className ?? "");
+        const shown = column.render ? column.render(row) : plainText(column.value(row));
+        if (shown instanceof Node) cell.append(shown);
+        else cell.textContent = shown;
+        return cell;
+      }));
+      if (actions) {
+        const cell = element("td", "table-actions");
+        cell.append(...actions(row));
+        line.append(cell);
+      }
+      if (pick) {
+        line.tabIndex = 0;
+        line.setAttribute("aria-selected", String(key === state.chosen));
+        const choose = (event) => {
+          if (event.target.closest("button, a, input, select")) return;
+          state.chosen = key;
+          for (const other of body.querySelectorAll("tr")) other.setAttribute("aria-selected", String(other === line));
+          pick(row);
+        };
+        line.addEventListener("click", choose);
+        line.addEventListener("keydown", (event) => {
+          if ((event.key === "Enter" || event.key === " ") && event.target === line) {
+            event.preventDefault();
+            choose(event);
+          }
+        });
+      }
+      body.append(line);
+    }
+    table.append(thead, body);
+    const parts = found.length ? [table] : [element("p", "empty", rows.length ? noMatch : empty)];
+    if (!state.all && found.length > SHOWN_AT_ONCE) {
+      const all = element("button", "button", `Show all ${found.length}`);
+      all.type = "button";
+      all.addEventListener("click", () => { state.all = true; draw(); });
+      parts.push(all);
+    }
+    scroll.replaceChildren(...parts);
+  }
+
+  draw();
+  if (id) chosenColumns(id).then((keys) => { if (keys) { state.keys = keys; draw(); } });
+  return {
+    draw(next) {
+      rows = next;
+      draw();
+    },
+  };
+}

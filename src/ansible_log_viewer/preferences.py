@@ -92,6 +92,24 @@ def _run_columns(value: Any) -> str | None:
     return None
 
 
+# Each table's chosen columns, by the table's name.
+TABLE_NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+COLUMN_KEY = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
+
+
+def _table(name: Any, keys: Any) -> bool:
+    return (isinstance(name, str) and TABLE_NAME.match(name) is not None
+            and isinstance(keys, list) and len(keys) <= 60
+            and all(isinstance(key, str) and COLUMN_KEY.match(key) for key in keys))
+
+
+def _tables(value: Any) -> str | None:
+    if not (isinstance(value, dict) and len(value) <= 50
+            and all(_table(name, keys) for name, keys in value.items())):
+        return "Tables by name, each with up to 60 column names."
+    return None
+
+
 SUBSCRIBED  = re.compile(r"^(?:template|workflow):[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$")
 MAX_SUBSCRIPTIONS = 100
 
@@ -114,6 +132,7 @@ OPTIONS: dict[str, Callable[[Any], str | None]] = {
     "own_accents"  : _colors,    # Colors a person added to their accent row.
     "host_columns" : _columns,   # Variables the host tables show as columns.
     "run_columns"  : _run_columns,  # The Runs page's extra columns.
+    "tables"       : _tables,    # Each table's chosen columns.
     "subscriptions": _subscriptions,  # Templates and workflows the person hears about.
 }
 

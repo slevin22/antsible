@@ -800,3 +800,25 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .palette-list li.active, .palette-list li:hover { background: var(--raised); }
 .palette-kind        { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.6875rem; }
 .shortcuts dt        { white-space: nowrap; }
+
+/* The table engine: a bar of search, filters and Columns…, a count, and the table. */
+.table-bar           { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.table-bar > .field  { flex: 1 1 10rem; min-width: 8rem; }
+.table-bar > select.field { flex: 0 1 12rem; }
+.table-columns       { position: relative; margin-left: auto; }
+.table-columns .columns-menu { right: 0; left: auto; min-width: 14rem; }
+.table-scroll        { overflow: auto; min-height: 0; }
+.data-table          { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
+.data-table th       { position: sticky; top: 0; z-index: 1; padding: 0; text-align: left; background: var(--panel); }
+.data-table th .sort-button { width: 100%; padding: 6px 12px 6px 8px; text-align: left; color: var(--muted); font-weight: 600; }
+.data-table td       { padding: 6px 12px 6px 8px; border-top: 1px solid var(--line); vertical-align: top;
+                       min-width: 4rem; max-width: 24rem; overflow-wrap: break-word; }
+.data-table td.mono  { white-space: nowrap; }
+.data-table .chip    { white-space: nowrap; }
+.data-table tr[tabindex] { cursor: pointer; }
+.data-table tbody tr:hover td { background: color-mix(in oklab, var(--text) 5%, var(--panel)); }
+.data-table tr[aria-selected="true"] td { background: color-mix(in oklab, var(--brand) 14%, var(--panel)); }
+.data-table th[aria-sort="ascending"] .sort-button::after { content: " ↑"; }
+.data-table th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
+.table-actions       { width: 1%; white-space: nowrap; text-align: right; }
+.table-actions > * + * { margin-left: 6px; }
