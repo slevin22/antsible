@@ -696,3 +696,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .launch-ask          { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border: 1px solid var(--edge);
                        border-radius: calc(8px * var(--smooth)); }
 .launch-ask .name    { font-weight: 600; min-width: 8rem; }
+
+/* An inventory read long ago: amber, so its hosts are not taken on trust. */
+.file-row.stale .small, .file-row.stale .detail { color: var(--changed); }
+.stale-text          { color: var(--changed); }

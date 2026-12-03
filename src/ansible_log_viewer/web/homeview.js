@@ -26,6 +26,17 @@ export function ago(seconds) {
   return count(Math.floor(seconds / DAY), "day") + " ago";
 }
 
+// Past this, an inventory's hosts are shown as possibly out of date.
+export const STALE_DAYS = 7;
+
+// How fresh what was read at ``iso`` is: "read 3 days ago", and whether it is getting old.
+export function freshness(iso, now = Date.now()) {
+  const when = Date.parse(iso ?? "");
+  if (Number.isNaN(when)) return null;
+  const seconds = Math.max(0, (now - when) / 1000);
+  return { text: `read ${ago(seconds)}`, stale: seconds > STALE_DAYS * DAY };
+}
+
 // The page's answer to "how is everything?", in one line, loudest first.
 export function homeHeadline(home) {
   const needs   = home.needs_you.length + (home.config_problems ? 1 : 0);

@@ -23,6 +23,7 @@ import { reviewRemoval }                                     from "./removal.js"
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { plural, dateText }                                  from "./format.js";
+import { freshness, STALE_DAYS }                             from "./homeview.js";
 
 
 // =============================================================================
@@ -72,11 +73,14 @@ const inventoryLink = (slug) => {
 // =============================================================================
 
 function inventoryRow(item) {
-  const state = item.state === "synced" ? `${plural(item.host_count, "host")}`
+  const fresh = item.state === "synced" ? freshness(item.at) : null;
+  const state = item.state === "synced" ? `${plural(item.host_count, "host")}${fresh ? ` · ${fresh.text}` : ""}`
     : item.state === "failed" ? "Could not be read" : item.state === "syncing" ? "Reading…" : "Not read yet";
   const mark  = item.state === "synced" ? "ok" : item.state === "failed" ? "failed" : item.state === "syncing" ? "running" : null;
   return listRow({ href: `#${encodeURIComponent(`i:${item.slug}`)}`, data: { slug: item.slug }, name: item.name,
-                   detail: state, mark: statusShape(mark), title: item.description || `${item.name}: ${KINDS[item.kind]}` });
+                   detail: state, mark: statusShape(mark), className: fresh?.stale ? "stale" : "",
+                   title: fresh?.stale ? `${item.name}: read more than ${STALE_DAYS} days ago, so its hosts may have changed`
+                                       : item.description || `${item.name}: ${KINDS[item.kind]}` });
 }
 
 function drawList() {
@@ -176,8 +180,10 @@ async function drawMain() {
   drawFacts(shown);
   setText(page.status, shown.state === "syncing" ? "Reading…"
     : shown.state === "failed" ? `Could not be read ${when(shown.at)}: ${shown.message}`
-    : shown.state === "synced" ? `Read ${when(shown.at)}.` : "Not read yet. Read it to see its hosts.");
-  page.status.className = `small ${shown.state === "failed" ? "failed" : "muted"}`;
+    : shown.state === "synced" ? `Read ${when(shown.at)} (${freshness(shown.at)?.text.replace(/^read /, "") ?? ""}).`
+      + (freshness(shown.at)?.stale ? ` That is more than ${STALE_DAYS} days; read it again to be sure of its hosts.` : "")
+    : "Not read yet. Read it to see its hosts.");
+  page.status.className = `small ${shown.state === "failed" ? "failed" : freshness(shown.at)?.stale ? "stale-text" : "muted"}`;
   drawGroups(shown.groups ?? {});
   drawHostTable(page.table, rowsOf(shown.hosts, shown.name), { chosen: host, pick: (name) => { go(inventory, name); drawHost(); } });
   drawHost();

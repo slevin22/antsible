@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { ago, filterRuns, finishedOrder, homeHeadline, outcomeOf, progressText }
+import { ago, filterRuns, freshness, finishedOrder, homeHeadline, outcomeOf, progressText }
   from "../../src/ansible_log_viewer/web/homeview.js";
 
 const HOME = { running: [], needs_you: [], finished: [], config_problems: 0 };
@@ -46,4 +46,11 @@ test("runs filter by state, project and playbook name together", () => {
   assert.deepEqual(ids(filterRuns(runs, "trouble", "", "")), ["b"]);
   assert.deepEqual(ids(filterRuns(runs, "finished", "", "SITE")), ["c"]);
   assert.deepEqual(ids(filterRuns(runs, "all", "web", "site")), ["a"]);
+});
+
+test("an inventory read over a week ago is stale", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.deepEqual(freshness("2026-12-10T09:00:00Z", now), { text: "read 3 h ago", stale: false });
+  assert.deepEqual(freshness("2026-12-02T12:00:00Z", now), { text: "read 8 days ago", stale: true });
+  assert.equal(freshness("", now), null);
 });
