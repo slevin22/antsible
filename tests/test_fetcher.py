@@ -51,3 +51,35 @@ def test_only_https_without_credentials(url: str, said: str) -> None:
 def test_odd_methods_are_refused() -> None:
     with pytest.raises(FetchRefused, match="method"):
         fetch("https://example.com/", method="DELETE")
+
+
+def test_a_slow_answer_is_cut_off_at_the_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server that answers a byte at a time cannot hold the request past the limit: the
+    limit is for the whole request, not each read."""
+    import threading
+    import time
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+
+    def drip() -> None:
+        connection, _ = listener.accept()
+        connection.recv(4096)
+        connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n")
+        try:
+            for _ in range(40):
+                connection.sendall(b"x")
+                time.sleep(0.15)
+        except OSError:
+            pass
+        connection.close()
+
+    threading.Thread(target=drip, daemon=True).start()
+    monkeypatch.setattr(fetcher, "TIMEOUT_S", 1)
+    started = time.monotonic()
+    with pytest.raises(FetchRefused, match="took longer"):
+        fetch(f"http://127.0.0.1:{port}/", allowed=frozenset({"127.0.0.1"}))
+    assert time.monotonic() - started < 3
+    listener.close()

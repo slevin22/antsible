@@ -6,7 +6,8 @@ addresses: no private, shared (100.64.0.0/10), loopback, link-local, multicast, 
 cloud-metadata address, unless the organization allows that
 host by name), and the connection is made to the checked address, so a second lookup cannot
 point it elsewhere. HTTPS is verified against the system's certificates; plain HTTP is only for
-hosts the organization allows. Redirects are not followed; answers are capped in size and time.
+hosts the organization allows. Redirects are not followed; answers are capped in size, and the
+whole request in time.
 """
 
 # =============================================================================
@@ -18,6 +19,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import threading
 import urllib.parse
 
 from dataclasses import dataclass, field
@@ -137,14 +139,34 @@ def fetch(url: str, *, method: str = "GET", body: bytes | None = None,
                                               if parts.scheme == "https"
                                               else _PinnedPlain(host, address, port))
     sent = {"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})}
+    # The time limit is for the whole request: a server answering a byte at a time would pass
+    # every per-read timeout. When it runs out, the socket is shut, which ends any read.
+    out_of_time = threading.Event()
+
+    def cut_off() -> None:
+        out_of_time.set()
+        if connection.sock is not None:
+            try:
+                connection.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    timer = threading.Timer(TIMEOUT_S, cut_off)
+    timer.daemon = True
+    timer.start()
     try:
         connection.request(method, path, body=body, headers=sent)
         reply = connection.getresponse()
         data  = reply.read(MAX_BYTES + 1)
     except (OSError, http.client.HTTPException, ssl.SSLError) as error:
+        if out_of_time.is_set():
+            raise FetchRefused(f"{host} took longer than {TIMEOUT_S} seconds.") from error
         raise FetchRefused(f"{host} could not be reached: {type(error).__name__}.") from error
     finally:
+        timer.cancel()
         connection.close()
+    if out_of_time.is_set():
+        raise FetchRefused(f"{host} took longer than {TIMEOUT_S} seconds.")
     if len(data) > MAX_BYTES:
         raise FetchRefused(f"{host}'s answer was larger than 2 MiB.")
     if 300 <= reply.status < 400:
