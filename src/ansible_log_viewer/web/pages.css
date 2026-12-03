@@ -99,7 +99,9 @@
 .yaml-key           { color: var(--live); }
 .yaml-text          { color: var(--brand); }
 .yaml-literal       { color: var(--ignored); }
-.yaml-comment       { color: var(--muted); }
+.yaml-comment       { color: var(--muted); font-style: italic; }
+.yaml-template      { color: var(--changed, var(--live)); }
+.yaml-punct         { color: var(--muted); }
 .failed             { color: var(--failed); }
 
 @media (max-width: 56.19em) {
@@ -250,8 +252,16 @@
 
 .editor              { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .editor-body         { display: flex; gap: 12px; flex: 1; min-height: 12rem; }
-.editor-text         { flex: 1; min-width: 0; min-height: 12rem; padding: 12px; resize: none;
-                       background: var(--panel); font: 0.8125rem/1.6 var(--mono); tab-size: 2; }
+.editor-code         { position: relative; flex: 1; min-width: 0; min-height: 12rem; display: flex;
+                       border-radius: calc(6px * var(--smooth)); background: var(--panel); }
+.editor-colour, .editor-text { margin: 0; padding: 12px; border: 1px solid transparent;
+                       font: 0.8125rem/1.6 var(--mono); tab-size: 2; white-space: pre;
+                       overflow-wrap: normal; letter-spacing: 0; }
+.editor-colour       { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--text); }
+.editor-text         { position: relative; flex: 1; min-width: 0; resize: none; overflow: auto;
+                       color: transparent; caret-color: var(--text); background: transparent;
+                       border-color: var(--edge); }
+.editor-text::selection { color: transparent; background: color-mix(in oklab, var(--live) 30%, transparent); }
 .editor-graph        { flex: 0 1 45%; max-height: none; min-width: 0; }
 .editor-graph .wf-graph { width: 100%; height: auto; max-width: var(--graph-width); }
 .editor-problems     { display: grid; gap: 4px; max-height: 8rem; overflow: auto; }

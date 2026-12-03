@@ -41,6 +41,29 @@ export function shortName(path) {
   return path.replace(PROJECT_FILE, "").replace(/^orgs\/[^/]+\//, "");
 }
 
+// Inside a value: quoted text (with {{ templating }} picked out), keys of inline mappings,
+// literals, and the brackets and commas between them.
+const VALUE_TOKEN = /("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')|(\{\{.*?\}\})|([A-Za-z0-9_.-]+)(?=:\s|:$)|((?<![\w.-])(?:true|false|null|~|-?\d+(?:\.\d+)?)(?![\w.-]))|([{}\[\],])/g;
+
+function valueParts(value) {
+  const parts = [];
+  let last = 0;
+  for (const found of value.matchAll(VALUE_TOKEN)) {
+    if (found.index > last) parts.push({ text: value.slice(last, found.index), kind: "plain" });
+    const [whole, quoted, template, key, literal] = found;
+    if (quoted) parts.push(...quotedParts(quoted));
+    else parts.push({ text: whole, kind: template ? "template" : key ? "key" : literal ? "literal" : "punct" });
+    last = found.index + whole.length;
+  }
+  if (last < value.length) parts.push({ text: value.slice(last), kind: "plain" });
+  return parts;
+}
+
+function quotedParts(quoted) {
+  return quoted.split(/(\{\{.*?\}\})/).filter(Boolean)
+    .map((text) => ({ text, kind: text.startsWith("{{") ? "template" : "text" }));
+}
+
 // The parts of one line of YAML, each with a kind the stylesheet colors: key, comment, text
 // (quoted), literal (true, false, numbers), or plain. Good enough to read by; not a parser.
 export function yamlParts(line) {
@@ -59,10 +82,7 @@ export function yamlParts(line) {
     parts.push({ text: key[1], kind: "plain" }, { text: key[2], kind: "key" }, { text: key[3], kind: "plain" });
     rest = rest.slice(key[0].length);
   }
-  if (rest) {
-    const kind = QUOTED.test(rest) ? "text" : LITERALS.test(rest) ? "literal" : "plain";
-    parts.push({ text: rest, kind });
-  }
+  if (rest) parts.push(...valueParts(rest));
   if (note) parts.push({ text: note, kind: "comment" });
   return parts.filter((part) => part.text !== "");
 }

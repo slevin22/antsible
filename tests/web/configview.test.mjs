@@ -23,7 +23,11 @@ test("files group as instance, organization, then each project", () => {
 test("a YAML line splits into keys, values and comments", () => {
   assert.deepEqual(kinds("  - to: team:web-ops  # the operators"),
                    ["plain:  - ", "key:to", "plain::", "plain: team:web-ops  ", "comment:# the operators"]);
-  assert.deepEqual(kinds("paused: false"), ["key:paused", "plain::", "literal: false"]);
-  assert.deepEqual(kinds('name: "Web # team"'), ["key:name", "plain::", 'text: "Web # team"']);
+  assert.deepEqual(kinds("paused: false"), ["key:paused", "plain::", "plain: ", "literal:false"]);
+  assert.deepEqual(kinds('name: "Web # team"'), ["key:name", "plain::", "plain: ", 'text:"Web # team"']);
+  assert.deepEqual(kinds('x: { run: a, n: 3, r: "{{ workflow.r }}" }'),
+                   ["key:x", "plain::", "plain: ", "punct:{", "plain: ", "key:run", "plain:: a", "punct:,",
+                    "plain: ", "key:n", "plain:: ", "literal:3", "punct:,", "plain: ", "key:r", "plain:: ",
+                    'text:"', "template:{{ workflow.r }}", 'text:"', "plain: ", "punct:}"]);
   assert.deepEqual(kinds("# only a comment"), ["comment:# only a comment"]);
 });

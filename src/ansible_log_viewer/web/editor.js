@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { yamlParts }        from "./configview.js";
 import { element, setText } from "./dom.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
@@ -56,6 +57,14 @@ export function lineDiff(before, after) {
     || lines.slice(Math.max(0, index - 2), index + 3).some((near) => near.kind !== "same"));
 }
 
+// YAML text as coloured spans, line by line.
+function colourLines(text) {
+  return text.split("\n").flatMap((line, index) => [
+    ...(index ? ["\n"] : []),
+    ...yamlParts(line).map((part) => element("span", `yaml-${part.kind}`, part.text)),
+  ]);
+}
+
 function problemList(problems, path) {
   const list = element("div", "editor-problems");
   for (const found of problems) {
@@ -79,6 +88,21 @@ export function openEditor(container, organization, file, done, draft = null, vi
   const area    = element("textarea", "field editor-text");
   area.value    = draft ?? file.text;
   area.spellcheck = false;
+  area.wrap     = "off";
+  // The text box's own text is see-through; the coloured copy under it is what shows.
+  const colour  = element("pre", "editor-colour");
+  colour.setAttribute("aria-hidden", "true");
+  const code    = element("div", "editor-code");
+  code.append(colour, area);
+  const paint   = () => {
+    colour.replaceChildren(...colourLines(area.value), "\n");
+    colour.scrollTop  = area.scrollTop;
+    colour.scrollLeft = area.scrollLeft;
+  };
+  area.addEventListener("scroll", () => {
+    colour.scrollTop  = area.scrollTop;
+    colour.scrollLeft = area.scrollLeft;
+  });
   area.setAttribute("aria-label", `Text of ${file.path}`);
   const status  = element("p", "small muted editor-status", "Checking…");
   status.setAttribute("role", "status");
@@ -95,7 +119,7 @@ export function openEditor(container, organization, file, done, draft = null, vi
   actions.append(save, back, cancel);
   let parsed    = null;
   const body    = element("div", "editor-body");
-  body.append(area, graph);
+  body.append(code, graph);
   container.replaceChildren(status, body, found, review, actions);
   area.focus();
 
@@ -132,11 +156,15 @@ export function openEditor(container, organization, file, done, draft = null, vi
     timer = setTimeout(() => check().catch(() => {}), CHECK_DELAY_MS);
   }
 
-  area.addEventListener("input", checkSoon);
+  area.addEventListener("input", () => {
+    paint();
+    checkSoon();
+  });
   area.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || event.shiftKey) return;
     event.preventDefault();
     area.setRangeText(INDENT, area.selectionStart, area.selectionEnd, "end");
+    paint();
     checkSoon();
   });
   cancel.addEventListener("click", () => done(false));
@@ -147,8 +175,11 @@ export function openEditor(container, organization, file, done, draft = null, vi
       const lines = lineDiff(file.text, area.value);
       const changed = lines.filter((line) => line.kind !== "same").length;
       review.replaceChildren(element("p", "small", changed ? `${changed} line${changed === 1 ? "" : "s"} change:` : "Nothing has changed."),
-        ...lines.map((line) => element("div", `diff-line ${line.kind}`,
-          `${{ added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]}${line.text}`)));
+        ...lines.map((line) => {
+          const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
+          row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
+          return row;
+        }));
       review.hidden = false;
       save.textContent = "Save these changes";
       save.disabled = !changed || !clean;
@@ -166,5 +197,6 @@ export function openEditor(container, organization, file, done, draft = null, vi
     if (reply.body.problems) found.replaceChildren(problemList(reply.body.problems, file.path));
   });
 
+  paint();
   check().catch(() => {});
 }
