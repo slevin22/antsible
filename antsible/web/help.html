@@ -28,8 +28,8 @@
       <h2>First steps</h2>
       <ol>
         <li>Set up <a href="#https">HTTPS</a>. Signing in is refused on an unencrypted connection, unless you
-          open <span class="ant-part">Ant</span>sible on the server itself as <code>localhost</code>.</li>
-        <li>Open Settings and enter the setup code printed by the <span class="ant-part">Ant</span>sible server when it starts. Each code
+          open <span class="ant-part">Ants</span>ible on the server itself as <code>localhost</code>.</li>
+        <li>Open Settings and enter the setup code printed by the <span class="ant-part">Ants</span>ible server when it starts. Each code
           works once, lasts an hour once used, and a new one is printed after use.</li>
         <li>Configure one method, save, and use <em>Test saved connection</em>.</li>
         <li>Under Access, add yourself as an admin, then turn on <em>Require sign-in</em>.</li>
@@ -53,7 +53,7 @@
 
     <section id="https">
       <h2>HTTPS</h2>
-      <p><strong>Built in:</strong> set the certificate and key files, then restart <span class="ant-part">Ant</span>sible.</p>
+      <p><strong>Built in:</strong> set the certificate and key files, then restart <span class="ant-part">Ants</span>ible.</p>
       <p><strong>Behind a reverse proxy:</strong> list the proxy’s address under <em>Trusted reverse proxies</em>.
         It must keep the original <code>Host</code> header, set <code>X-Forwarded-Proto</code>, and append to
         <code>X-Forwarded-For</code>. With nginx:</p>
@@ -61,7 +61,7 @@
 proxy_set_header Host              $host;
 proxy_set_header X-Forwarded-Proto $scheme;
 proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
-      <p>Then start <span class="ant-part">Ant</span>sible with <code>--host 127.0.0.1</code> so that it can only be reached through the proxy.</p>
+      <p>Then start <span class="ant-part">Ants</span>ible with <code>--host 127.0.0.1</code> so that it can only be reached through the proxy.</p>
     </section>
 
     <section>
@@ -76,10 +76,10 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
     <section id="authentik">
       <h2>Authentik</h2>
       <ol>
-        <li>Applications → Applications → <em>Create with provider</em>. Name it <span class="ant-part">Ant</span>sible; note the slug.</li>
+        <li>Applications → Applications → <em>Create with provider</em>. Name it <span class="ant-part">Ants</span>ible; note the slug.</li>
         <li>Choose <em>OAuth2/OpenID Provider</em>, client type <em>Confidential</em>.</li>
         <li>Add the redirect address with <em>Strict</em> matching, and choose a signing key. Without one,
-          Authentik signs with the client secret, which <span class="ant-part">Ant</span>sible refuses.</li>
+          Authentik signs with the client secret, which <span class="ant-part">Ants</span>ible refuses.</li>
         <li>Keep the openid, profile and email scopes, and bind the groups that may use the application.</li>
       </ol>
       <table>
@@ -108,7 +108,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
     <section id="authelia">
       <h2>Authelia</h2>
       <p>Add a client to <code>identity_providers.oidc.clients</code>. Authelia stores a hash of the secret;
-        <span class="ant-part">Ant</span>sible needs the original.</p>
+        <span class="ant-part">Ants</span>ible needs the original.</p>
       <pre>- client_id: 'antsible'
   client_name: 'Antsible'
   client_secret: 'HASH OF THE SECRET'
@@ -165,7 +165,7 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
     <section id="ad">
       <h2>Active Directory</h2>
       <ol>
-        <li>Install <code>python3-ldap</code> on the <span class="ant-part">Ant</span>sible server.</li>
+        <li>Install <code>python3-ldap</code> on the <span class="ant-part">Ants</span>ible server.</li>
         <li>In Settings, under LDAP, open <em>Set up for Active Directory</em>. Enter the domain, a domain
           controller’s full name, and a search account. An ordinary domain user with no special rights will do.</li>
         <li>Press <em>Fill in</em>, enter the search account’s password, then Save and <em>Test saved connection</em>.</li>
@@ -197,8 +197,8 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;</pre>
 
     <section id="pam">
       <h2>PAM</h2>
-      <p>Uses the server’s own accounts. <span class="ant-part">Ant</span>sible does not need to be root, and should not be: then
-        <code>pam_unix</code> can check only the account <span class="ant-part">Ant</span>sible runs as. Accounts from SSSD (FreeIPA, Active
+      <p>Uses the server’s own accounts. <span class="ant-part">Ants</span>ible does not need to be root, and should not be: then
+        <code>pam_unix</code> can check only the account <span class="ant-part">Ants</span>ible runs as. Accounts from SSSD (FreeIPA, Active
         Directory) do not have that limit. To choose the rules yourself, create <code>/etc/pam.d/antsible</code>
         and set the service to <code>antsible</code>. Accounts that need a one-time code cannot sign in this way;
         use OpenID Connect.</p>
