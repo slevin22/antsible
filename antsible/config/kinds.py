@@ -164,10 +164,16 @@ KEY_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
 FIELD_NAME    = r"[a-z_][a-z0-9_]{0,39}"
 ENV_NAME      = r"[A-Z_][A-Z0-9_]{0,63}"
 
-# Environment variables a key type may not set: what the run itself depends on, and how Ansible
-# and Python find their code.
-RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_AUTH_SOCK"
-                          r"|PYTHON\w*|LD_\w*|ANSIBLE_\w*|ANTSIBLE_\w*|OP_\w*)$")
+# Environment variables a key type may not set: what the run itself depends on; how Ansible,
+# Python and the shells and tools it starts find their code (BASH_ENV, GCONV_PATH, NODE_OPTIONS
+# and the like run code of their own); and which certificates and names the run trusts.
+RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_AUTH_SOCK|IFS"
+                          r"|PYTHON\w*|LD_\w*|ANSIBLE_\w*|ANTSIBLE_\w*|OP_\w*"
+                          r"|BASH_ENV|ENV|BASH_FUNC_\w*|GCONV_PATH|LOCPATH|NLSPATH|MALLOC_\w*"
+                          r"|NODE_OPTIONS|NODE_PATH|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB"
+                          r"|GIT_\w*|XDG_\w*|CONTAINERS_\w*|PODMAN_\w*|DBUS_\w*"
+                          r"|SSL_CERT_FILE|SSL_CERT_DIR|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE"
+                          r"|HOSTALIASES|RES_OPTIONS|LOCALDOMAIN)$")
 
 
 def env_not_reserved(value: dict[str, Any], path: Path) -> list[Problem]:

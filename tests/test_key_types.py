@@ -86,6 +86,11 @@ def test_a_key_type_loads_and_its_keys_follow_it(tmp_path: Path) -> None:
     (CLOUD, "keys:\n  a: { kind: cloud, links: { password: b } }\n  b: { kind: password }\n",
      "has no field “password”"),
     (CLOUD.replace("CLOUD_REGION", "PATH"), KEYS, "may not set it"),
+    # Variables that make a shell, the C library or a tool run code, or trust other certificates.
+    (CLOUD.replace("CLOUD_REGION", "BASH_ENV"), KEYS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "GCONV_PATH"), KEYS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "GIT_SSH_COMMAND"), KEYS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "SSL_CERT_FILE"), KEYS, "may not set it"),
     (CLOUD.replace("fields.region", "fields.zone"), KEYS, "no field “zone”"),
     (CLOUD.replace("{{ files.config }}", "{{ secrets.x }}"), KEYS, "“secrets” is not known"),
     (CLOUD.replace("{{ fields.token }}\n", "{{ fields.token \n"), KEYS, "cannot be read"),
