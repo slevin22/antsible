@@ -180,10 +180,15 @@ def test_interrupted_run_still_gets_a_log(tmp_path: Path) -> None:
         cwd=tmp_path / "work", env=settings(tmp_path / "runs"),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     )
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline and not list(tmp_path.glob("runs/*/events.jsonl")):
+    # Interrupt once web1 has started a task, not after a guess at how long that takes.
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        found = list(tmp_path.glob("runs/*/events.jsonl"))
+        if found and '"host":"web1"' in found[0].read_text(encoding="utf-8"):
+            break
         time.sleep(0.1)
-    time.sleep(1.5)
+    else:
+        raise AssertionError("web1 never started a task")
     process.send_signal(2)
     process.wait(timeout=30)
 

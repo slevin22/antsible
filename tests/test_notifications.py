@@ -57,11 +57,11 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Notifier, An
 
 
 def delivered(sent: list, count: int) -> list:
-    for _ in range(50):
+    for _ in range(250):
         if len(sent) >= count:
-            break
+            return sent
         time.sleep(0.02)
-    return sent
+    raise AssertionError(f"only {len(sent)} of {count} messages were sent")
 
 
 # =============================================================================
