@@ -28,6 +28,7 @@ ACTIONS = {
     "organization.view": "view",
     "run.view"         : "view",
     "run.cancel"       : "run",
+    "run.delete"       : "edit",
     "config.view"      : "view",
     "config.edit"      : "edit",
     "activity.view"    : "admin",

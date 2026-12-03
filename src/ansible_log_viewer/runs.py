@@ -7,6 +7,7 @@
 import json
 import os
 import socket
+import shutil
 import threading
 
 from collections import OrderedDict
@@ -157,6 +158,20 @@ class RunStore:
             while len(self._cache) > MAX_CACHED_RUNS:
                 self._cache.popitem(last=False)
         return run
+
+    def delete(self, run_id: str) -> bool:
+        """Remove a finished run's folder. False for an unknown run or one still running."""
+        if not RUN_ID.match(run_id):
+            return False
+        path = self._root / run_id / EVENTS_FILE
+        described = self._described_once(path)
+        if described is None or described["outcome"] == RUNNING:
+            return False
+        shutil.rmtree(self._root / run_id, ignore_errors=True)
+        with self._lock:
+            self._cache.pop(run_id, None)
+            self._described.pop(path, None)
+        return True
 
     @staticmethod
     def _describe(path: Path) -> dict[str, Any] | None:

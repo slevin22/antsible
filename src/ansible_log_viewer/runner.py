@@ -413,6 +413,14 @@ class Runner:
             return "Ansible's inventory listing could not be read."
         return listing if isinstance(listing, dict) else "Ansible's inventory listing was empty."
 
+    def forget(self, organization: str, run_id: str) -> None:
+        """Remove a finished launch's record and output. A queued or running one is kept."""
+        record = self.record(organization, run_id)
+        if record is not None and record.state in (QUEUED, RUNNING):
+            return
+        for suffix in (".json", ".out"):
+            (self._launches(organization) / f"{run_id}{suffix}").unlink(missing_ok=True)
+
     # -- cancelling -----------------------------------------------------------
 
     def cancel(self, organization: str, run_id: str, who: str) -> bool:

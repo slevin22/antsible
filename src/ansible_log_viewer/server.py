@@ -23,6 +23,7 @@ from typing      import Any
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
 from ansible_log_viewer.preferences   import Preferences
+from ansible_log_viewer.run_history   import RunHistory
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
@@ -90,6 +91,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/config/save"          : ("config_edits", ConfigEdits.save),
     "/api/config/move"          : ("config_edits", ConfigEdits.move),
     "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
+    "/api/runs/delete"          : ("history", RunHistory.delete),
+    "/api/runs/clear"           : ("history", RunHistory.clear),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
@@ -279,6 +282,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     running = [run["id"] for run in runs if run["outcome"] == "running"]
                     allowed = self.server.launches.cancellable(who, org, running)
                     runs    = [{**run, "can_cancel": run["id"] in allowed} for run in runs]
+                deletable = self.server.history.can_delete(who, org)
+                runs = [{**run, "can_delete": run["id"] in deletable} for run in runs]
                 self._send_json(runs)
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
@@ -407,6 +412,7 @@ class ViewerServer(ThreadingHTTPServer):
                             if runner is not None else None)
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
+        self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         self.has_tls     = tls is not None
