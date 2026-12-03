@@ -312,7 +312,9 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 
 @media (max-width: 56.19em) {
   :root        { --gap: 8px; }
-  .frame       { flex-direction: column-reverse; }
+  /* Panels top to bottom in their order; the bar of pages at the foot. */
+  .frame       { flex-direction: column; }
+  .frame > .slim-bar { order: 1000; }
   .group       { flex-wrap: wrap; }
   .slim-bar    { flex-direction: row; width: auto; min-height: 56px; padding: 4px; gap: 3px;
                  border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth)); }
@@ -518,3 +520,15 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 
 /* The "How?" link to the Guide, after an empty state or a refusal. */
 .how-link { font-size: 0.85em; white-space: nowrap; }
+
+/* Phone mode: one panel at a time, with a tab for each (phone.js). */
+.phone-tabs { display: none; }
+@media (max-width: 56.19em) {
+  .phone-tabbed .frame { height: 100dvh; min-height: 0; }
+  .phone-tabs          { display: flex; flex: none; order: -1; flex-wrap: nowrap; overflow-x: auto; }
+  .phone-tabs > *      { flex: 1 0 auto; justify-content: center; }
+  .phone-tabbed .frame > .panel { flex: 1 1 auto !important; width: auto !important; height: auto !important;
+                                  min-height: 0; overflow: auto; }
+  .phone-tabbed .frame > .panel[data-phone-away] { display: none !important; }
+  .phone-tabbed .resize-handle, .phone-tabbed .panel-grip { display: none !important; }
+}

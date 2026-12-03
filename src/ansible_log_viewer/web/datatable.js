@@ -269,6 +269,8 @@ export function dataTable(holder, rows, options) {
           state.chosen = key;
           for (const other of body.querySelectorAll("tr")) other.setAttribute("aria-selected", String(other === line));
           pick(row);
+          // Phone mode opens the next panel for it (phone.js).
+          line.dispatchEvent(new CustomEvent("item-chosen", { bubbles: true }));
         };
         line.addEventListener("click", choose);
         line.addEventListener("keydown", (event) => {

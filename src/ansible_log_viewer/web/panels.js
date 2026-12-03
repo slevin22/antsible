@@ -11,7 +11,8 @@
 // Imports
 // =============================================================================
 
-import { send } from "./session.js";
+import { startPhoneTabs } from "./phone.js";
+import { send }           from "./session.js";
 
 
 // =============================================================================
@@ -24,7 +25,7 @@ const OVERLAP  = 40;
 const MIN_PX   = 160;
 const SAVE_MS  = 600;
 const GROUPS   = ".frame, .home-grid, #left";
-const SKIPPED  = ".slim-bar, .resize-handle, .pane-switch, .skip-link, script";
+const SKIPPED  = ".slim-bar, .resize-handle, .pane-switch, .phone-tabs, .skip-link, script";
 
 let layouts = {};
 let saving  = null;
@@ -472,6 +473,7 @@ export async function startPanels(page, extra = () => []) {
   for (const node of document.querySelectorAll(".panel")) watcher.observe(node);
   new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ["data-folded", "data-map", "data-pane"] });
   place();
+  startPhoneTabs();
   return { place };
 }
 

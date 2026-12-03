@@ -18,6 +18,13 @@ always showing the change before saving it. A hand edit appears in the pages wit
 - To store a password or SSH key: [Keys and key types](keys.md).
 - To set up signing in: [Signing in and accounts](accounts.md).
 
+## On a phone
+
+On a narrow screen each page shows one panel at a time, with a tab for each at the top
+(Templates | Launch, say), and the bar of pages at the foot. Choosing an item, or a button that
+opens a form, brings the next panel to the front; the tabs go back. The run page has its own
+two: Overview and Log.
+
 ## The pages
 
 | Page | What it is for |
