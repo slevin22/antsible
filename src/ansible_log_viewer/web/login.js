@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { element, setText }  from "./dom.js";
-import { readSession, send } from "./session.js";
+import { readSession, returnAddress, send } from "./session.js";
 
 
 // =============================================================================
@@ -70,7 +70,8 @@ async function start() {
 page["password-form"].addEventListener("submit", (event) => {
   event.preventDefault();
   const { method, username, password } = page;
-  submit("api/login", { method: method.value, username: username.value, password: password.value }, "./")
+  submit("api/login", { method: method.value, username: username.value, password: password.value },
+         returnAddress())
     .finally(() => { password.value = ""; });
 });
 page["setup-form"].addEventListener("submit", (event) => {

@@ -19,8 +19,16 @@ export async function send(path, body) {
   return { ok: response.ok, status: response.status, body: await response.json() };
 }
 
-export function goToLogin() {
-  location.href = "login.html";
+// After signing in, the sign-in page returns to ``next``: one of Antsible's own pages only.
+export function goToLogin(next = "") {
+  location.href = next ? `login.html?next=${encodeURIComponent(next)}` : "login.html";
+}
+
+const OWN_PAGE = /^[a-z][a-z-]*\.html(?:\?[\w=&%.-]*)?$/;
+
+export function returnAddress() {
+  const next = new URLSearchParams(location.search).get("next") ?? "";
+  return OWN_PAGE.test(next) ? next : "./";
 }
 
 export async function signOut() {

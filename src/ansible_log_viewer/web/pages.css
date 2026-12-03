@@ -73,10 +73,10 @@
    Config page: the files on the left, one file beside them
    ============================================================================= */
 
-#files-panel        { flex: none; width: 20rem; display: flex; flex-direction: column; gap: 12px;
+#files-panel, #keys-panel { flex: none; width: 20rem; display: flex; flex-direction: column; gap: 12px;
                       min-height: 0; overflow: auto; padding: 16px 12px 24px 16px; background: var(--raised);
                       border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)); }
-#files-panel h1     { font-size: 1.5rem; }
+#files-panel h1, #keys-panel h1 { font-size: 1.5rem; }
 .file-group         { display: grid; }
 .file-row           { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px;
                       align-items: center; width: 100%; min-height: 28px; padding: 0 6px;
@@ -90,7 +90,8 @@
 .activity-row       { display: grid; gap: 2px; padding: 6px 4px; border-top: 1px solid var(--line);
                       font-size: 0.75rem; overflow-wrap: anywhere; }
 
-#file-panel         { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+#file-panel, #key-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+                      overflow: auto;
                       border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .file-head          { display: flex; gap: 12px; align-items: baseline; padding-right: 32px; }
 .file-head h2       { font: 600 1rem var(--mono); overflow-wrap: anywhere; }
@@ -165,3 +166,23 @@
 .runs-head .field   { max-width: 240px; }
 .runs-list          { flex: 1; min-height: 0; overflow: auto; padding-right: 8px; }
 .runs-row           { grid-template-columns: 16px minmax(0, 1fr) minmax(8rem, auto) minmax(9rem, auto); }
+
+
+/* =============================================================================
+   Keys: the list beside one key, with a write-only form for its secret
+   ============================================================================= */
+
+.secret-form        { display: grid; gap: 12px; max-width: 40rem; padding: 16px;
+                      border-radius: calc(12px * var(--smooth)); background: var(--raised); }
+.secret-fields      { display: grid; gap: 12px; }
+.secret-form .field { width: 100%; background: var(--panel); min-height: 34px; }
+.secret-form textarea.field { height: auto; padding: 8px 12px; font: 0.75rem/1.5 var(--mono); }
+.form-actions       { display: flex; gap: 8px; flex-wrap: wrap; }
+.confirm            { display: grid; gap: 12px; max-width: 40rem; padding: 16px;
+                      border: 1px solid var(--failed); border-radius: calc(12px * var(--smooth));
+                      background: color-mix(in oklab, var(--failed) 8%, var(--panel)); }
+.note code          { font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
+@media (max-width: 56.19em) {
+  .keys-page .frame { overflow: auto; }
+  #keys-panel       { width: auto; overflow: visible; }
+}
