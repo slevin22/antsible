@@ -425,18 +425,40 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }
 
-/* Panel grips: a small bar at the top middle of each panel, shown on hover or focus, dragged
-   onto another panel to swap them. */
+/* Panel tools: a grip (drag onto another panel to swap them) and a fold button, at the top
+   middle of each panel, shown on hover or focus. */
 .panel               { position: relative; }
-.panel-grip          { position: absolute; z-index: 4; top: 4px; left: 50%; width: 40px; height: 12px;
-                       margin-left: -20px; padding: 0; border: 0; border-radius: 6px; cursor: grab;
+.panel-tools         { position: absolute; z-index: 4; top: 2px; left: 50%; transform: translateX(-50%);
+                       display: flex; gap: 6px; align-items: center; opacity: 0;
+                       transition: opacity var(--quick, 150ms); }
+.panel:hover > .panel-tools, .panel-tools:focus-within, body.moving-panel .panel-tools,
+.panel-collapsed > .panel-tools { opacity: 0.8; }
+.panel-grip          { width: 40px; height: 14px; padding: 0; border: 0; border-radius: 6px; cursor: grab;
                        background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 8px 6px repeat-x;
-                       opacity: 0; transition: opacity var(--quick, 150ms); touch-action: none; }
-.panel:hover > .panel-grip, .panel-grip:focus-visible, body.moving-panel .panel-grip { opacity: 0.7; }
-.panel-grip:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+                       touch-action: none; }
+.panel-fold          { width: 18px; height: 14px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+                       background: linear-gradient(var(--muted), var(--muted)) center / 10px 2px no-repeat; }
+.panel-collapsed > .panel-tools .panel-fold { background:
+                       linear-gradient(var(--muted), var(--muted)) center / 10px 2px no-repeat,
+                       linear-gradient(var(--muted), var(--muted)) center / 2px 10px no-repeat; }
+.panel-grip:focus-visible, .panel-fold:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
 body.moving-panel    { cursor: grabbing; user-select: none; }
-.panel-moving        { outline: 2px dashed var(--live); outline-offset: -2px; }
-@media (max-width: 56.19em) { .panel-grip { display: none; } }
+.panel-moving        { outline: 2px dashed var(--live); outline-offset: -2px; opacity: 0.75; }
+.panel-drop-target   { outline: 3px solid var(--live); outline-offset: -3px; }
+.panel-ghost         { position: fixed; z-index: 50; pointer-events: none; padding: 6px 12px;
+                       border-radius: calc(8px * var(--smooth)); background: var(--raised); color: var(--text);
+                       box-shadow: 0 4px 16px color-mix(in oklab, black 25%, transparent); font-weight: 600; }
+/* A folded panel keeps only a strip with its name. */
+.panel-collapsed     { overflow: hidden !important; min-width: 40px; min-height: 40px; }
+.panel-collapsed > :not(.panel-tools) { display: none !important; }
+.panel-collapsed::after { content: attr(data-label); position: absolute; inset: 24px 0 auto; text-align: center;
+                       writing-mode: vertical-rl; margin: 0 auto; color: var(--muted); font-weight: 600; }
+.panel-collapsed:not(.fold-down) > .panel-tools { flex-direction: column; top: 6px; }
+.panel-collapsed:not(.fold-down) > .panel-tools .panel-grip { width: 14px; height: 24px;
+                       background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 6px 8px repeat-y; }
+.panel-collapsed:not(.fold-down)::after { top: 56px; }
+.panel-collapsed.fold-down::after { writing-mode: horizontal-tb; inset: 18px 0 auto; }
+@media (max-width: 56.19em) { .panel-tools { display: none; } }
 
 /* Asking before something that cannot be undone. */
 .confirm-dialog      { max-width: min(28rem, calc(100vw - 32px)); padding: 20px 24px; border: 1px solid var(--edge);

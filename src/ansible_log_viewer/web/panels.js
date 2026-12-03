@@ -245,41 +245,116 @@ function applyOrder(slots, order) {
   slots.forEach((slot, index) => { slot.style.order = String(order.indexOf(keyOf(slot, index))); });
 }
 
-function addGrips(page, group, slots, saved, refresh) {
+function labelOf(slot, key) {
+  return slot.getAttribute("aria-label") ?? slot.querySelector("h1, h2")?.textContent?.trim() ?? key;
+}
+
+function addGrips(page, group, slots, saved, refresh, direction) {
   let order = orderOf(group, slots, saved);
   applyOrder(slots, order);
+  const swapped = (base, a, b) => {
+    const next = [...base];
+    const i = next.indexOf(a), j = next.indexOf(b);
+    if (i >= 0 && j >= 0) [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  };
   const swap = (a, b) => {
-    const i = order.indexOf(a), j = order.indexOf(b);
-    if (i < 0 || j < 0 || i === j) return;
-    order = [...order];
-    [order[i], order[j]] = [order[j], order[i]];
+    if (a === b) return;
+    order = swapped(order, a, b);
     applyOrder(slots, order);
     keep(page, (layout) => ({ ...layout, order: { ...layout.order, [groupKey(group)]: order } }));
     refresh();
   };
+  const folded = new Set(saved.collapsed?.[groupKey(group)] ?? []);
+  const fold = (slot, key, on) => {
+    slot.classList.toggle("panel-collapsed", on);
+    slot.classList.toggle("fold-down", direction === "y");
+    slot.dataset.label = labelOf(slot, key);
+    if (on) slot.style.flex = "0 0 40px";
+    else slot.style.flex = saved.sizes?.[`${groupKey(group)}:${key}`] ? `0 0 ${saved.sizes[`${groupKey(group)}:${key}`]}px` : "";
+    refresh();
+  };
+
   for (const [index, slot] of slots.entries()) {
     if (!slot.matches(".panel")) continue;
-    const key  = keyOf(slot, index);
+    const key   = keyOf(slot, index);
+    const label = labelOf(slot, key);
+    const tools = document.createElement("div");
+    tools.className = "panel-tools";
     const grip = document.createElement("button");
     grip.type = "button";
     grip.className = "panel-grip";
-    grip.setAttribute("aria-label", `Move the ${slot.getAttribute("aria-label") ?? key} panel; arrow keys swap it with a neighbour`);
+    grip.setAttribute("aria-label", `Move the ${label} panel; arrow keys swap it with a neighbour`);
     grip.title = "Drag onto another panel to swap them";
+    tools.append(grip);
+
+    if (direction !== "grid") {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "panel-fold";
+      const draw = () => {
+        const on = slot.classList.contains("panel-collapsed");
+        toggle.setAttribute("aria-label", `${on ? "Open" : "Fold"} the ${label} panel`);
+        toggle.setAttribute("aria-expanded", String(!on));
+        toggle.title = on ? "Open this panel" : "Fold this panel away";
+      };
+      toggle.addEventListener("click", () => {
+        const on = !slot.classList.contains("panel-collapsed");
+        fold(slot, key, on);
+        if (on) folded.add(key);
+        else folded.delete(key);
+        keep(page, (layout) => ({ ...layout, collapsed: { ...layout.collapsed, [groupKey(group)]: [...folded] } }));
+        draw();
+      });
+      if (folded.has(key)) fold(slot, key, true);
+      draw();
+      tools.append(toggle);
+    }
+
+    // Dragging shows where the panel would go: a label follows the pointer, the panel under it
+    // lights up, and the two trade places until the panel is dropped or taken back.
     grip.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       capture(grip, event);
       document.body.classList.add("moving-panel");
       slot.classList.add("panel-moving");
-      const up = (done) => {
+      const ghost = document.createElement("div");
+      ghost.className = "panel-ghost";
+      ghost.textContent = label;
+      document.body.append(ghost);
+      let target = null;
+      const under = (at) => document.elementsFromPoint(at.clientX, at.clientY)
+        .map((node) => slots.find((other) => other === node || other.contains(node)))
+        .find((other) => other && other !== slot && !other.contains(ghost)) ?? null;
+      const move = (next) => {
+        Object.assign(ghost.style, { left: `${next.clientX + 12}px`, top: `${next.clientY + 12}px` });
+        const found = under(next);
+        if (found === null || found === target) return;
+        target?.classList.remove("panel-drop-target");
+        target = found;
+        target.classList.add("panel-drop-target");
+        applyOrder(slots, swapped(order, key, keyOf(target, slots.indexOf(target))));
+        refresh();
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
         grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", cancel);
+        ghost.remove();
         document.body.classList.remove("moving-panel");
         slot.classList.remove("panel-moving");
-        const under = document.elementsFromPoint(done.clientX, done.clientY)
-          .map((node) => slots.find((other) => other === node || other.contains(node)))
-          .find((other) => other && other !== slot);
-        if (under) swap(key, keyOf(under, slots.indexOf(under)));
+        target?.classList.remove("panel-drop-target");
+        if (target) swap(key, keyOf(target, slots.indexOf(target)));
+        else applyOrder(slots, order);
+        refresh();
       };
+      const cancel = () => {
+        target = null;
+        up();
+      };
+      grip.addEventListener("pointermove", move);
       grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", cancel);
     });
     grip.addEventListener("keydown", (event) => {
       if (!["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) return;
@@ -289,7 +364,7 @@ function addGrips(page, group, slots, saved, refresh) {
       if (next >= 0 && next < order.length) swap(key, order[next]);
       grip.focus();
     });
-    slot.append(grip);
+    slot.append(tools);
   }
 }
 
@@ -305,6 +380,8 @@ export async function startPanels(page, extra = () => []) {
   const saved = layouts[page] ?? {};
   const host  = document.querySelector(".frame") ?? document.body;
   const pairs = [];
+  // Handles are made after the grips, so a redraw asked for while starting waits for them.
+  let handles   = [];
   const refresh = () => place();
   for (const group of document.querySelectorAll(GROUPS)) {
     const slots = slotsOf(group);
@@ -317,10 +394,10 @@ export async function startPanels(page, extra = () => []) {
         pairs.push(flexSplit(page, host, group, slots[index], slots[index + 1], direction, saved));
       }
     }
-    addGrips(page, group, slots, saved, refresh);
+    addGrips(page, group, slots, saved, refresh, direction);
   }
   pairs.push(...extra({ keep: (change) => keep(page, change), saved }));
-  const handles = pairs.map((split) => {
+  handles = pairs.map((split) => {
     const handle = makeHandle(host, split.label, split.axis);
     wire(handle, split);
     return [handle, split];
