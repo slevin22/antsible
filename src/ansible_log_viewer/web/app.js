@@ -64,7 +64,12 @@ let replay = null;
 
 // The run page's parts for a run Antsible started.
 const launchParts = { section: page["asked-section"], body: page.asked, cancel: page["cancel-run"],
-                      again: page["run-again"] };
+                      again: page["run-again"],
+                      workflow: { section: document.getElementById("workflow-section"),
+                                  title: document.getElementById("workflow-title"),
+                                  follow: document.getElementById("follow-workflow"),
+                                  note: document.getElementById("workflow-note"),
+                                  graph: document.getElementById("workflow-graph") } };
 
 // The organization whose runs are listed.
 let organization = "";

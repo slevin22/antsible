@@ -27,7 +27,7 @@ const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", canc
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
 const page = Object.fromEntries(
-  ["run-state", "elapsed", "workflow-name", "headline", "cancel", "again", "problem", "steps",
+  ["run-state", "elapsed", "workflow-name", "headline", "cancel", "watch", "again", "problem", "steps",
    "asked", "others", "graph"].map((id) => [id, document.getElementById(id)]));
 
 let organization = "";
@@ -94,6 +94,14 @@ function draw(run) {
   setText(page["workflow-name"], run.definition.name);
   setText(page.headline, headline(run));
   page.cancel.hidden = !run.can_cancel || run.state !== "running";
+  // Watch live: the running step's own page, following the workflow on to each next step.
+  const active = Object.values(run.steps).find((step) => step.state === "running" && step.run);
+  page.watch.hidden = !active;
+  if (active) {
+    const address = new URLSearchParams(inOrganization("", organization).slice(1));
+    address.set("follow", "1");
+    page.watch.href = `run.html?${address}#${encodeURIComponent(active.run)}`;
+  }
   page.again.hidden  = run.state === "running";
   page.again.href    = `launch.html${inOrganization("", organization)}#w:${run.project}/${run.workflow}`;
   page.steps.replaceChildren(...run.definition.steps.map((step) => stepRow(step.name, run.steps[step.name])));

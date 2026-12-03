@@ -88,6 +88,7 @@
 [data-folded~="now"]       #now,
 [data-folded~="attention"] #attention,
 [data-folded~="asked"]     #asked,
+[data-folded~="step-workflow"] #workflow-section > :not(h2),
 [data-folded~="totals"]    #totals,
 [data-folded~="time"]      #time-content,
 [data-folded~="filters"]   #status-filter { display: none; }
@@ -492,3 +493,10 @@ body[data-full][data-map] #layout { grid-template: "log" minmax(0, 1fr) / minmax
 body[data-full] #left, body[data-full] #map, body[data-full] #time,
 body[data-full] .pane-switch      { display: none; }
 body[data-full] #log-pane         { display: flex; }
+
+/* A workflow step's run: its workflow, live, in the summary. */
+.step-workflow       { display: grid; gap: 6px; }
+.follow-workflow     { display: flex; gap: 6px; align-items: center; }
+.follow-workflow input { accent-color: var(--live); }
+.step-workflow-graph { max-height: 18rem; }
+.step-workflow-graph .wf-graph { width: 100%; height: auto; max-width: var(--graph-width); }

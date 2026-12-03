@@ -8,6 +8,7 @@
 import { element, setText }  from "./dom.js";
 import { inOrganization }    from "./orgs.js";
 import { send }              from "./session.js";
+import { watchWorkflow }     from "./stepworkflow.js";
 
 
 // =============================================================================
@@ -92,6 +93,7 @@ export async function showLaunch(parts, organization, runId, outcome) {
   const launch = runId ? await read(organization, runId) : null;
   shown = { runId, organization, launch, state: outcome };
   draw(parts);
+  if (launch?.workflow_run && parts.workflow) watchWorkflow(parts.workflow, organization, launch.workflow_run, runId);
 }
 
 export function wireLaunchButtons(parts, problem) {
