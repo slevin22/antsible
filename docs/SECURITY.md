@@ -291,7 +291,7 @@ own.
 | GET never changes anything | Done |
 | One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
 | A run or file someone may not see answers exactly like one that does not exist | Done |
-| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done for the access check; route-level refusal tests due before the audit |
+| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done: every read route is listed in one table with the level it needs (`READS` in `server.py`), and `tests/test_route_access.py` walks each against a running server signed out, as a non-member, as a viewer and as an organization administrator |
 | Signing in again before changing secrets, grants or sign-in settings | Milestone 2 |
 | A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
 | Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |

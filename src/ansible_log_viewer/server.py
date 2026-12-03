@@ -127,6 +127,40 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync),
 }
 
+# Requests that read an organization's data: which routes answer each, the query values they
+# take (``org`` is the organization asked about), and the access they need, which
+# tests/test_route_access.py checks against the running server for every route here:
+#   person  anyone who may sign in (answers only with what is theirs or theirs to see)
+#   view    a member who may view the thing
+#   edit    a member who may edit it
+#   admin   the organization's administrators
+READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
+    "/api/orgs"           : ("orgs",        "organizations",   (), "person"),
+    "/api/preferences"    : ("preferences", "of",              (), "person"),
+    "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
+    "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
+    "/api/activity"       : ("orgs",        "activity_of",     ("org",), "admin"),
+    "/api/keys"           : ("keys",        "keys_of",         ("org",), "view"),
+    "/api/projects"       : ("projects",    "projects_of",     ("org",), "view"),
+    "/api/playbook"       : ("projects",    "playbook",
+                             ("org", "project", "repository", "path"), "view"),
+    "/api/project"        : ("projects",    "project",         ("org", "slug"), "view"),
+    "/api/templates"      : ("launches",    "templates_of",    ("org",), "view"),
+    "/api/schedules"      : ("schedules",   "schedules_of",    ("org",), "view"),
+    "/api/inventories"    : ("inventories", "inventories_of",  ("org",), "view"),
+    "/api/inventory"      : ("inventories", "inventory",       ("org", "slug"), "view"),
+    "/api/inventory/files": ("inventories", "files",           ("org", "slug"), "edit"),
+    "/api/hosts"          : ("inventories", "hosts",           ("org",), "view"),
+    "/api/library"        : ("library",     "library_of",      ("org",), "view"),
+    "/api/library/search" : ("library",     "search",          ("org", "q"), "view"),
+    "/api/people"         : ("people",      "people_of",       ("org",), "view"),
+    "/api/workflows"      : ("workflows",   "workflows_of",    ("org",), "view"),
+    "/api/workflow-runs"  : ("workflows",   "runs_of",         ("org",), "view"),
+    "/api/workflow-run"   : ("workflows",   "run_of",          ("org", "run"), "view"),
+    "/api/launch-of"      : ("launches",    "launch_of_run",   ("org", "run"), "view"),
+    "/api/artifacts"      : ("artifacts",   "artifacts_of",    ("org",), "view"),
+}
+
 DEFAULT_STATE   = "~/.local/state/antsible"
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
@@ -328,53 +362,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
     def _send_data(self, parts: list[str], query: dict[str, str], who: Identity | None) -> None:
         orgs = self.server.orgs
         org  = query.get("org", "")
+        read = READS.get("/" + "/".join(parts))
+        if read is not None:
+            attribute, method, values, _access = read
+            routes = getattr(self.server, attribute, None)
+            if routes is None:
+                raise NotFound
+            asked = [org if name == "org" else query.get(name, "") for name in values]
+            self._send_reply(getattr(routes, method)(who, *asked))
+            return
         match parts:
-            case ["api", "orgs"]:
-                self._send_reply(orgs.organizations(who))
-            case ["api", "config"]:
-                self._send_reply(orgs.config_overview(who, org))
-            case ["api", "config", "file"]:
-                self._send_reply(orgs.config_file(who, org, query.get("path", "")))
-            case ["api", "activity"]:
-                self._send_reply(orgs.activity_of(who, org))
-            case ["api", "keys"]:
-                self._send_reply(self.server.keys.keys_of(who, org))
-            case ["api", "projects"]:
-                self._send_reply(self.server.projects.projects_of(who, org))
-            case ["api", "playbook"]:
-                self._send_reply(self.server.projects.playbook(
-                    who, org, query.get("project", ""), query.get("repository", ""),
-                    query.get("path", "")))
-            case ["api", "project"]:
-                self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
-            case ["api", "templates"] if self.server.launches is not None:
-                self._send_reply(self.server.launches.templates_of(who, org))
-            case ["api", "schedules"] if self.server.schedules is not None:
-                self._send_reply(self.server.schedules.schedules_of(who, org))
-            case ["api", "inventories"] if self.server.inventories is not None:
-                self._send_reply(self.server.inventories.inventories_of(who, org))
-            case ["api", "inventory"] if self.server.inventories is not None:
-                self._send_reply(self.server.inventories.inventory(who, org, query.get("slug", "")))
-            case ["api", "inventory", "files"] if self.server.inventories is not None:
-                self._send_reply(self.server.inventories.files(who, org, query.get("slug", "")))
-            case ["api", "hosts"] if self.server.inventories is not None:
-                self._send_reply(self.server.inventories.hosts(who, org))
-            case ["api", "library"]:
-                self._send_reply(self.server.library.library_of(who, org))
-            case ["api", "library", "search"]:
-                self._send_reply(self.server.library.search(who, org, query.get("q", "")))
-            case ["api", "people"]:
-                self._send_reply(self.server.people.people_of(who, org))
-            case ["api", "preferences"]:
-                self._send_reply(self.server.preferences.of(who))
-            case ["api", "workflows"] if self.server.workflows is not None:
-                self._send_reply(self.server.workflows.workflows_of(who, org))
-            case ["api", "workflow-runs"] if self.server.workflows is not None:
-                self._send_reply(self.server.workflows.runs_of(who, org))
-            case ["api", "workflow-run"] if self.server.workflows is not None:
-                self._send_reply(self.server.workflows.run_of(who, org, query.get("run", "")))
-            case ["api", "launch-of"] if self.server.launches is not None:
-                self._send_reply(self.server.launches.launch_of_run(who, org, query.get("run", "")))
             case ["api", "runs"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 if self.server.launches is not None:
@@ -388,8 +385,6 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),
                                           time.time()))
-            case ["api", "artifacts"] if self.server.artifacts is not None:
-                self._send_reply(self.server.artifacts.artifacts_of(who, org))
             case ["api", "artifacts", "file"] if self.server.artifacts is not None:
                 found = self.server.artifacts.file(who, org, query.get("project", ""),
                                                    query.get("name", ""), query.get("version", ""))
