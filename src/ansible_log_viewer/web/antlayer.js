@@ -1,7 +1,7 @@
 // Ants that stand for running hosts, each on the progress bar of the task its host is running.
-// They stand in a row starting just after the task's name, a fixed distance apart, and a bar
-// holds only as many as fit before the count at the end of the line, so an ant never covers
-// text. When a host moves on, its ant moves to the next bar at once. They live in one layer
+// They stand in a row from the end of the line, just before the count, back toward the task's
+// name, a fixed distance apart; a bar holds only as many as fit before reaching the name, so an
+// ant never covers text. When a host moves on, its ant moves to the next bar at once. They live in one layer
 // inside the log, so the bars' own redrawing leaves them be.
 
 // =============================================================================
@@ -48,8 +48,9 @@ function antFor(layer, host) {
   return ant;
 }
 
-// The room on a bar between the end of the task's name and the count at the end of the line,
-// in the log's content coordinates so that ants scroll with the lines.
+// The room on a bar between the end of the task's name and the count at the end of the line.
+// ``x`` is where the first ant stands, at the end, in the log's content coordinates so that ants
+// scroll with the lines.
 function roomOn(bar, container, view) {
   const row   = bar.parentElement;
   const range = document.createRange();
@@ -60,7 +61,7 @@ function roomOn(bar, container, view) {
   const start = text + GAP_PX;
   const end   = count.width ? count.left - GAP_PX : box.right;
   return {
-    x       : start - view.left + container.scrollLeft,
+    x       : end - ANT_PX - view.left + container.scrollLeft,
     y       : box.top - view.top + container.scrollTop - ANT_PX + 1,
     capacity: Math.max(0, Math.floor((end - start - ANT_PX) / SLOT_PX) + 1),
   };
@@ -86,7 +87,7 @@ export function placeAnts(container, places) {
     const room = rooms.get(task);
     if (slot >= room.capacity) continue;
     placed.add(host);
-    const x = room.x + slot * SLOT_PX;
+    const x = room.x - slot * SLOT_PX;
     antFor(layer, host).style.transform = `translate(${Math.round(x)}px, ${Math.round(room.y)}px)`;
   }
   for (const ant of [...layer.children]) {

@@ -222,7 +222,7 @@ export function startsFolded(foldedCount, openCount, prefersFolded = false) {
 }
 
 // One ant for each host that is running a task, in inventory order, up to ``max``. Ants on the
-// same task stand in a row, so each gets a slot counted from the start of that task's bar.
+// same task stand in a row, so each gets a slot counted from the end of that task's line.
 export function antPlaces(cells, hostOrder, max) {
   const order   = new Map(hostOrder.map((host, index) => [host, index]));
   const running = cells.filter((cell) => cell.status === "running")
