@@ -829,3 +829,5 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .runs-list .table-scroll { flex: 1; }
 .run-status          { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
 .data-table tr.running td { background: color-mix(in oklab, var(--live) 6%, var(--panel)); }
+.account-fields      { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.account-fields > .field { flex: 1 1 9rem; min-width: 8rem; }

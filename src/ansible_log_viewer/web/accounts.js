@@ -9,6 +9,7 @@
 
 import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
+import { dataTable }        from "./datatable.js";
 import { element, setText } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { plural }           from "./format.js";
@@ -45,24 +46,11 @@ export async function drawAccounts(holder) {
     parts.push(element("p", "note small", "No access rule names a local account yet. Add local:* (or local:name) under Access, Who may view."));
   }
 
-  // One row per account; Edit turns a row's cells into fields, and the last row adds one.
-  const table = element("table", "account-table");
-  const head  = element("tr");
-  head.append(...["Username", "Name", "Email", "State", ""].map((title) => element("th", "", title)));
-  const thead = element("thead");
-  thead.append(head);
-  const body = element("tbody");
-  table.append(thead, body);
-
+  // The accounts in the table engine; Edit opens a row's fields in its place, and a form under
+  // the table adds one.
   function stateOf(account) {
     return [account.disabled ? "Switched off" : "", account.must_change ? "Must choose a new password" : "",
             account.has_password ? "" : "No password yet"].filter(Boolean).join(" · ") || "Can sign in";
-  }
-
-  function cell(...nodes) {
-    const node = element("td");
-    node.append(...nodes);
-    return node;
   }
 
   async function saveAccount(fields) {
@@ -71,9 +59,7 @@ export async function drawAccounts(holder) {
     else setText(said, result.body.error);
   }
 
-  function shownRow(account) {
-    const row = element("tr");
-    row.dataset.username = account.username;
+  function accountActions(account) {
     const edit = rowButton("Edit", `Change ${account.username}'s name, email or whether they may sign in`);
     const temporary = rowButton("Temporary password", `Give ${account.username} a one-time password to sign in with`);
     const link = rowButton("Email a link", !view.email ? "Set up email first" : !account.email ? "This account has no email address"
@@ -98,12 +84,17 @@ export async function drawAccounts(holder) {
     menu.addEventListener("click", () => show(false));
     document.addEventListener("click", (event) => { if (!menu.contains(event.target) && event.target !== more) show(false); });
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") show(false); });
-    const actions = element("div", "account-actions");
-    actions.append(edit, remove, more, menu);
-    const state = element("span", `small${account.disabled || account.must_change || !account.has_password ? " account-flag" : " muted"}`, stateOf(account));
-    row.append(cell(element("span", "mono", account.username)), cell(account.name || ""), cell(account.email || ""),
-               cell(state), cell(actions));
-    edit.addEventListener("click", () => row.replaceWith(editRow(account)));
+    const buttons = element("span", "account-actions");
+    buttons.append(edit, remove, more, menu);
+    edit.addEventListener("click", () => {
+      const row = edit.closest("tr");
+      const line = element("tr", "editing");
+      const cell = element("td");
+      cell.colSpan = row.children.length;
+      cell.append(accountFields(account));
+      line.append(cell);
+      row.replaceWith(line);
+    });
     temporary.addEventListener("click", async () => {
       const yes = await confirmAction(`Give ${account.username} a temporary password?`,
         "Their current password stops working and they are signed out. They choose their own at the next sign-in.",
@@ -114,10 +105,10 @@ export async function drawAccounts(holder) {
         setText(said, result.body.error);
         return;
       }
-      setText(state, "Must choose a new password");
+      const row = more.closest("tr");
       const shown = element("tr", "temporary-row");
       const note  = element("td");
-      note.colSpan = 5;
+      note.colSpan = row.children.length;
       const box = element("div", "note temporary-password");
       box.append(element("p", "small", `Pass this to ${account.username} by a safe route. It is shown only now:`),
                  element("code", "mono", result.body.password));
@@ -137,12 +128,12 @@ export async function drawAccounts(holder) {
       if (result.ok) drawAccounts(holder);
       else setText(said, result.body.error);
     });
-    return row;
+    return [buttons];
   }
 
-  // A row of fields: an account being changed, or (``account`` null) the new-account row.
-  function editRow(account) {
-    const row = element("tr", account ? "editing" : "adding");
+  // An account's fields in a line: one being changed, or (``account`` null) a new one.
+  function accountFields(account) {
+    const line = element("div", "account-fields");
     const username = input(account?.username, "sam", { label: "Username" });
     username.disabled = Boolean(account);
     const name  = input(account?.name, "Sam Levine", { label: "Name" });
@@ -155,35 +146,40 @@ export async function drawAccounts(holder) {
     offLabel.title = "Cannot sign in while switched off";
     const save = button(account ? "Save" : "Add", true);
     save.title = account ? `Save ${account.username}` : "Make the account; then give it a temporary password or email a link";
-    const actions = element("div", "account-actions");
-    actions.append(save);
+    line.append(username, name, email, offLabel, save);
     if (account) {
       const cancel = button("Cancel");
-      cancel.addEventListener("click", () => row.replaceWith(shownRow(account)));
-      actions.append(cancel);
+      cancel.addEventListener("click", () => drawAccounts(holder));
+      line.append(cancel);
     }
-    row.append(cell(username), cell(name), cell(email), cell(offLabel), cell(actions));
     const submit = () => saveAccount({ username: username.value.trim(), name: name.value.trim(), email: email.value.trim(), disabled: off.checked });
     save.addEventListener("click", submit);
     for (const field of [username, name, email]) {
       field.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
     }
     if (account) queueMicrotask(() => name.focus());
-    return row;
+    return line;
   }
 
-  body.append(...view.accounts.map(shownRow));
-  if (view.enabled) body.append(editRow(null));
-  else if (!view.accounts.length) {
-    const empty = element("tr");
-    const note  = element("td", "empty", "No local accounts.");
-    note.colSpan = 5;
-    empty.append(note);
-    body.append(empty);
-  }
-  const scroll = element("div", "account-table-scroll");
-  scroll.append(table);
-  parts.push(element("h3", "section-title", "Local accounts"), scroll, said,
+  const tableHolder = element("div", "accounts-table");
+  dataTable(tableHolder, view.accounts, {
+    id: "accounts", search: "Find accounts", noun: "account", rowKey: (account) => account.username, sort: "username",
+    columns: [
+      { key: "username", label: "Username", fixed: true, value: (account) => account.username, className: "mono" },
+      { key: "name", label: "Name", value: (account) => account.name || "" },
+      { key: "email", label: "Email", value: (account) => account.email || "" },
+      { key: "state", label: "State", value: stateOf,
+        render: (account) => element("span", `small${account.disabled || account.must_change || !account.has_password ? " account-flag" : " muted"}`, stateOf(account)) },
+    ],
+    filters: [{ key: "state", label: "State", all: "Every state", options: () => [["on", "Can sign in"], ["off", "Switched off"],
+                                                                                 ["change", "Must choose a new password"], ["none", "No password yet"]],
+                match: (account, value) => ({ on: !account.disabled && !account.must_change && account.has_password, off: account.disabled,
+                                              change: account.must_change, none: !account.has_password })[value] }],
+    actions: accountActions,
+    empty: view.enabled ? "No local accounts yet." : "No local accounts.", noMatch: "No account matches.",
+  });
+  const adding = view.enabled ? [element("p", "small muted", "Add an account:"), accountFields(null)] : [];
+  parts.push(element("h3", "section-title", "Local accounts"), tableHolder, ...adding, said,
              ...signedIn(view, () => drawAccounts(holder), said));
   holder.replaceChildren(...parts);
 }
