@@ -37,6 +37,8 @@ ACTIONS = {
     "project.sync"     : "run",
     "template.view"    : "view",
     "template.launch"  : "run",
+    "workflow.view"    : "view",
+    "workflow.launch"  : "run",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.

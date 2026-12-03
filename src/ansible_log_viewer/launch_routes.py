@@ -123,7 +123,7 @@ class LaunchRoutes:
         self.runner  = runner
         self.options = options
 
-    def _organization(self, person: Identity | None, slug: Any) -> Organization | None:
+    def organization_for(self, person: Identity | None, slug: Any) -> Organization | None:
         found = self.orgs.watcher.config.organizations.get(slug) if isinstance(slug, str) else None
         mine  = self.orgs.organizations_for(person)
         if found is None or not any(org.slug == slug for org in mine):
@@ -132,7 +132,7 @@ class LaunchRoutes:
 
     def _template(self, person: Identity | None, body: dict[str, Any], action: str,
                   ) -> tuple[Organization, Project, Template] | Reply:
-        organization = self._organization(person, body.get("org"))
+        organization = self.organization_for(person, body.get("org"))
         project      = organization.projects.get(body.get("project", "")) if organization else None
         template     = project.templates.get(body.get("template", "")) if project else None
         if organization is None or project is None or template is None:
@@ -145,7 +145,7 @@ class LaunchRoutes:
 
     def templates_of(self, person: Identity | None, slug: str) -> Reply:
         """Every template a person may see in an organization, with its defaults."""
-        organization = self._organization(person, slug)
+        organization = self.organization_for(person, slug)
         if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         listed = []
@@ -171,7 +171,7 @@ class LaunchRoutes:
                 })
         return Reply(listed)
 
-    def _answers(self, organization: Organization, project: Project, template: Template,
+    def check_answers(self, organization: Organization, project: Project, template: Template,
                  given: Any) -> tuple[dict[str, Any], dict[str, Any]] | str:
         """Survey answers split into those kept with the run and passwords, or why refused.
 
@@ -218,7 +218,7 @@ class LaunchRoutes:
         answers: dict[str, Any] = {}
         secrets: dict[str, Any] = {}
         if with_answers:
-            split = self._answers(organization, project, template, body.get("answers"))
+            split = self.check_answers(organization, project, template, body.get("answers"))
             if isinstance(split, str):
                 return problem(split, HTTPStatus.UNPROCESSABLE_ENTITY)
             answers, secrets = split
@@ -274,7 +274,7 @@ class LaunchRoutes:
 
     def _run_template(self, person: Identity | None, body: dict[str, Any], action: str,
                       ) -> tuple[Organization, Project, Template, Any] | Reply:
-        organization = self._organization(person, body.get("org"))
+        organization = self.organization_for(person, body.get("org"))
         run_id       = body.get("run")
         record = (self.runner.record(organization.slug, run_id)
                   if organization and isinstance(run_id, str) and RUN_ID.match(run_id) else None)
@@ -319,7 +319,7 @@ class LaunchRoutes:
         """Which of these running runs the person may cancel. Asking refuses nothing, so no
         refusal is recorded."""
         mine         = self.orgs.organizations_for(person)
-        organization = self._organization(person, slug or (mine[0].slug if mine else ""))
+        organization = self.organization_for(person, slug or (mine[0].slug if mine else ""))
         if organization is None:
             return set()
         allowed = set()

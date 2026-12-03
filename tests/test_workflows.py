@@ -1,0 +1,227 @@
+"""Running workflows: steps start when what they wait for has happened, failures are handled or
+fail the run, steps that can never start are not needed, and runs can be cancelled."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import time
+
+from http    import HTTPStatus
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer.activity        import ActivityLog
+from ansible_log_viewer.auth.identity   import Identity
+from ansible_log_viewer.config.model    import Step
+from ansible_log_viewer.config.watcher  import ConfigWatcher
+from ansible_log_viewer.launch_routes   import LaunchRoutes
+from ansible_log_viewer.org_routes      import OrgRoutes
+from ansible_log_viewer.projects        import ProjectFiles
+from ansible_log_viewer.runner          import Runner
+from ansible_log_viewer.survey_options  import SurveyOptions
+from ansible_log_viewer.vault.store     import Vault
+from ansible_log_viewer.workflow_engine import readiness
+from ansible_log_viewer.workflow_routes import WorkflowRoutes
+
+from test_config     import write
+from test_org_routes import FakeAuth
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PLAYBOOK = """\
+- name: Step
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait if asked
+      ansible.builtin.command: "sleep {{ pause | default(0) }}"
+      changed_when: false
+    - name: Fail if asked
+      ansible.builtin.fail:
+        msg: asked to fail
+      when: fail | default(false) | bool
+    - name: Say the release
+      ansible.builtin.debug:
+        msg: "release {{ release | default('none') }}"
+"""
+
+INVENTORY = "localhost ansible_connection=local ansible_python_interpreter=/usr/local/bin/python3\n"
+
+TEMPLATE = """\
+name: Step
+playbook: site.yml
+inventory: inventory.ini
+ask: [vars]
+survey:
+  release: { type: text }
+"""
+
+ORG = """\
+name: Web
+members: [pam:sam, pam:viewer]
+grants:
+  - to: pam:sam
+    can: run
+    on: projects
+  - to: pam:viewer
+    can: view
+    on: projects
+"""
+
+WORKFLOWS = {
+    "release": """\
+name: Release
+survey:
+  release: { type: text, required: true }
+steps:
+  first:
+    run: step
+    answers: { release: "{{ workflow.release }}" }
+  second:
+    run: step
+    after: first
+  rescue:
+    run: step
+    after: { first: failed }
+""",
+    "handled": """\
+name: Handled
+steps:
+  breaks:
+    run: step
+    vars: { fail: true }
+  rescue:
+    run: step
+    after: { breaks: failed }
+  never:
+    run: step
+    after: breaks
+""",
+    "unhandled": """\
+name: Unhandled
+steps:
+  breaks:
+    run: step
+    vars: { fail: true }
+""",
+    "slow": """\
+name: Slow
+steps:
+  wait:
+    run: step
+    vars: { pause: 30 }
+  after:
+    run: step
+    after: wait
+""",
+}
+
+SAM    = Identity("pam", "sam")
+VIEWER = Identity("pam", "viewer")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+@pytest.fixture
+def routes(tmp_path: Path) -> WorkflowRoutes:
+    site = tmp_path / "site"
+    write(site, "site.yml", PLAYBOOK)
+    write(site, "inventory.ini", INVENTORY)
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", ORG)
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {site} }}\n")
+    write(root, "orgs/web/projects/site/templates/step.yml", TEMPLATE)
+    for name, text in WORKFLOWS.items():
+        write(root, f"orgs/web/projects/site/workflows/{name}.yml", text)
+    watcher = ConfigWatcher(root)
+    assert watcher.config.problems == []
+    auth: Any = FakeAuth()
+    orgs   = OrgRoutes(watcher, ActivityLog(tmp_path / "state"), auth)
+    files  = ProjectFiles(tmp_path / "state")
+    runner = Runner(tmp_path / "runs", tmp_path / "state", Vault(tmp_path / "state", None),
+                    files, lambda _: {})
+    launches = LaunchRoutes(orgs, runner, SurveyOptions(runner, files, tmp_path / "state"))
+    return WorkflowRoutes(launches, tmp_path / "state")
+
+
+def launch(routes: WorkflowRoutes, name: str, answers: dict[str, Any] | None = None) -> str:
+    reply = routes.launch(SAM, None, {"org": "web", "project": "site", "workflow": name,
+                                      "answers": answers or {}})
+    assert reply.status == HTTPStatus.ACCEPTED, reply.body
+    return str(reply.body["run"])
+
+
+def ended(routes: WorkflowRoutes, run_id: str, seconds: float = 90) -> dict[str, Any]:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        body = routes.run_of(SAM, "web", run_id).body
+        if body["state"] != "running":
+            return body
+        time.sleep(0.2)
+    raise AssertionError("the workflow run did not end")
+
+
+def states(body: dict[str, Any]) -> dict[str, str]:
+    return {name: step["state"] for name, step in body["steps"].items()}
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_steps_wait_for_what_they_name() -> None:
+    step = Step("c", "run", "t", {"a": "succeeded", "b": "failed"}, "all", {}, {})
+    assert readiness(step, {"a": "running", "b": "waiting"}) is None
+    assert readiness(step, {"a": "succeeded", "b": "failed"}) is True
+    assert readiness(step, {"a": "failed", "b": "running"}) is False
+    either = Step("c", "run", "t", {"a": "succeeded", "b": "failed"}, "any", {}, {})
+    assert readiness(either, {"a": "failed", "b": "running"}) is None
+    assert readiness(either, {"a": "failed", "b": "failed"}) is True
+    assert readiness(either, {"a": "failed", "b": "succeeded"}) is False
+
+
+def test_a_workflow_runs_its_steps_in_order(routes: WorkflowRoutes, tmp_path: Path) -> None:
+    body = ended(routes, launch(routes, "release", {"release": "v7"}))
+    assert body["state"] == "succeeded"
+    assert states(body) == {"first": "succeeded", "second": "succeeded", "rescue": "not needed"}
+    first = body["steps"]["first"]["run"]
+    assert "release v7" in (tmp_path / "runs" / first / "events.jsonl").read_text()
+    record = routes.launches.runner.record("web", first)
+    assert record is not None and record.extra == {"workflow_run": body["run_id"], "step": "first"}
+    assert body["started_at"] <= body["steps"]["second"]["started"]
+
+
+def test_a_handled_failure_lets_the_workflow_succeed(routes: WorkflowRoutes) -> None:
+    body = ended(routes, launch(routes, "handled"))
+    assert states(body) == {"breaks": "failed", "rescue": "succeeded", "never": "not needed"}
+    assert body["state"] == "succeeded"
+    assert ended(routes, launch(routes, "unhandled"))["state"] == "failed"
+
+
+def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "slow")
+    time.sleep(3)
+    reply = routes.cancel(SAM, None, {"org": "web", "run": run_id})
+    assert reply.status == HTTPStatus.OK
+    body = ended(routes, run_id, seconds=30)
+    assert body["state"] == "cancelled" and body["cancelled_by"] == "pam:sam"
+    assert states(body) == {"wait": "cancelled", "after": "not needed"}
+
+
+def test_who_may_do_what(routes: WorkflowRoutes) -> None:
+    listed = routes.workflows_of(VIEWER, "web").body
+    assert {item["slug"] for item in listed} == set(WORKFLOWS)
+    assert not any(item["can_launch"] for item in listed)
+    refused = routes.launch(VIEWER, None, {"org": "web", "project": "site", "workflow": "release"})
+    assert refused.status == HTTPStatus.NOT_FOUND
+    missing = routes.launch(SAM, None, {"org": "web", "project": "site", "workflow": "release"})
+    assert missing.status == HTTPStatus.UNPROCESSABLE_ENTITY

@@ -144,6 +144,10 @@ def workflow_fits(value: dict[str, Any], path: Path) -> list[Problem]:
     if len(steps) > MAX_STEPS:
         problems.append(Problem((*path, "steps"), f"A workflow has at most {MAX_STEPS} steps."))
     questions = set(value.get("survey", {}))
+    problems += [Problem((*path, "survey", name, "options"),
+                         "A workflow's survey takes a fixed list of options for now.")
+                 for name, question in value.get("survey", {}).items()
+                 if isinstance(question.get("options"), dict)]
     waits     = {name: after_of(step.get("after")) for name, step in steps.items()}
     for name, step in steps.items():
         for before in waits[name]:

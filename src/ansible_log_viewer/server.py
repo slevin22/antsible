@@ -33,6 +33,7 @@ from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.runner       import Runner
 from ansible_log_viewer.survey_options import SurveyOptions
+from ansible_log_viewer.workflow_routes import WorkflowRoutes
 from ansible_log_viewer.runs         import Run, RunStore
 from ansible_log_viewer.vault.store  import Vault
 from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
@@ -82,6 +83,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/survey/options": ("launches", LaunchRoutes.survey_options),
     "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
     "/api/runs/again"   : ("launches", LaunchRoutes.again),
+    "/api/workflow/launch"      : ("workflows", WorkflowRoutes.launch),
+    "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
 DEFAULT_STATE   = "~/.local/state/antsible"
@@ -254,6 +257,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
             case ["api", "templates"] if self.server.launches is not None:
                 self._send_reply(self.server.launches.templates_of(who, org))
+            case ["api", "workflows"] if self.server.workflows is not None:
+                self._send_reply(self.server.workflows.workflows_of(who, org))
+            case ["api", "workflow-runs"] if self.server.workflows is not None:
+                self._send_reply(self.server.workflows.runs_of(who, org))
+            case ["api", "workflow-run"] if self.server.workflows is not None:
+                self._send_reply(self.server.workflows.run_of(who, org, query.get("run", "")))
             case ["api", "launch-of"] if self.server.launches is not None:
                 self._send_reply(self.server.launches.launch_of_run(who, org, query.get("run", "")))
             case ["api", "runs"]:
@@ -388,6 +397,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.launches    = (LaunchRoutes(orgs, runner, SurveyOptions(runner, runner.files,
                                                                      runner.state_dir))
                             if runner is not None else None)
+        self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
+                            if self.launches is not None and runner is not None else None)
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

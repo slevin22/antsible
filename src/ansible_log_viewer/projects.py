@@ -15,6 +15,7 @@ import datetime
 import json
 import os
 import threading
+import time
 
 from dataclasses import asdict, dataclass
 from pathlib     import Path
@@ -38,6 +39,7 @@ PLAYBOOK_FOLDERS = ("", "playbooks")
 YAML_SUFFIXES    = (".yml", ".yaml")
 MAX_PLAYBOOKS    = 200
 MAX_PLAYBOOK     = 1024 * 1024
+SYNC_WAIT_S      = 0.5
 PLAY_KEYS        = frozenset({"hosts", "import_playbook", "ansible.builtin.import_playbook"})
 
 NEVER    = "never"
@@ -168,6 +170,21 @@ class ProjectFiles:
                                   name=f"sync-{organization}-{project.slug}")
         thread.start()
         return True
+
+    def sync_and_wait(self, organization: str, project: Project) -> str:
+        """Fetch a project's Git repositories now, for a workflow step. Waits for a sync already
+        going. Returns why it failed, or an empty text when every repository is current."""
+        key = (organization, project.slug)
+        while True:
+            with self._lock:
+                if key not in self._syncing:
+                    self._syncing.add(key)
+                    break
+            time.sleep(SYNC_WAIT_S)
+        self._sync(organization, project)
+        failed = [f"{name}: {status.message}" for name in project.repositories
+                  if (status := self.status(organization, project, name)).state == FAILED]
+        return "; ".join(failed)
 
     def _sync(self, organization: str, project: Project) -> None:
         folder = self._folder(organization, project)

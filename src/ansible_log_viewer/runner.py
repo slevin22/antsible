@@ -83,6 +83,7 @@ class Launch:
     answers     : dict[str, Any] = field(default_factory=dict)
     secrets     : dict[str, Any] = field(default_factory=dict)
     preset      : str            = ""
+    extra       : dict[str, Any] = field(default_factory=dict)
 
     def all_variables(self) -> dict[str, Any]:
         """What the run is given as extra variables: launch values, then survey answers."""
@@ -283,7 +284,8 @@ class Runner:
                                 f"at launch: {', '.join(refused)}.")
         run_id = f"{new_run_id(launch.template.playbook)}-{secrets.token_hex(3)}"
         record = LaunchRecord(run_id, launch.organization, launch.project.slug,
-                              launch.template.slug, launch.who, asked_of(launch), QUEUED, _now())
+                              launch.template.slug, launch.who, asked_of(launch), QUEUED, _now(),
+                              extra=dict(launch.extra))
         self._save(record)
         thread = threading.Thread(target=self._run, args=(launch, record), daemon=True,
                                   name=f"run-{run_id}")
