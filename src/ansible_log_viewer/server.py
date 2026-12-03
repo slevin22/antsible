@@ -351,11 +351,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
         # A page on another site can neither set this header nor forge the Origin.
         from_here = info.same_origin(self.headers.get("Origin"))
         if not by_token and (not from_here or not self.headers.get(OWN_PAGE_HEADER)):
-            self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
+            self._send_reply(Reply({"error": "Cross-site request refused.", "code": "cross-site"},
+                                   HTTPStatus.FORBIDDEN))
             return
         if by_token and path not in CHANGES and path != UPLOAD_PATH:
             # Signing in, passwords and settings are for people, not tokens.
-            self._send_reply(Reply({"error": "API tokens cannot do this."}, HTTPStatus.FORBIDDEN))
+            self._send_reply(Reply({"error": "API tokens cannot do this.",
+                                    "code": "not-for-tokens"}, HTTPStatus.FORBIDDEN))
             return
         who = self._who(info)
         auth = self.server.auth

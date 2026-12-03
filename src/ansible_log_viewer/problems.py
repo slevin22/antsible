@@ -47,6 +47,8 @@ HELP: dict[str, str] = {
     "not-allowed"       : "guide.html#organizations/grants",
     "config-problems"   : "guide.html#config-files/how-files-are-read",
     "too-many-requests" : "guide.html#security",
+    "cross-site"        : "guide.html#api/signing-your-requests",
+    "not-for-tokens"    : "guide.html#accounts/api-tokens",
 }
 
 
