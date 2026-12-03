@@ -127,8 +127,10 @@
 .now-line .two      { min-width: 0; display: grid; }
 .now-line .two > *  { width: 100%; line-height: 1.4; overflow-wrap: anywhere; }
 .now-line .what     { position: relative; min-height: 24px; }
-.now-line .what > .ant { position: absolute; left: 0; top: 2px; }
-.now-line.running:not(.grouped) .what { padding-left: 20px; }
+/* The ant stands on the baseline with its body as tall as a capital; only its antennae rise
+   above. Body and legs fill 15 of its 24 units, with 3 below the legs, hence the box size and
+   the drop below the baseline. */
+.now-line .what > .ant { width: 1.6cap; height: 1.6cap; margin-right: 6px; vertical-align: -0.2cap; }
 .summary-list .host, .now-line > .mono, .attention-line > .mono, .totals { font-family: var(--sans); }
 .now-line.running .what { color: var(--live); }
 .now-line.done    .what { color: var(--ok-vivid); }
@@ -259,6 +261,47 @@ button.host:hover   { text-decoration: underline; }
 .log-line.heading   { margin-top: 16px; min-height: 24px; line-height: 2; font-weight: 600;
                       border-top: 1px solid var(--line); }
 .log-line.heading .right { font-weight: 400; }
+
+/* A folded task's progress: a thin bar in the space already under its name, split by outcome.
+   It adds no height. */
+.log-line.heading   { position: relative; }
+/* Placed in the row's own grid columns, so the bar starts exactly at the left edge of the
+   folded triangle, which shapes.js draws from 3 of its 12 units. */
+.task-progress      { grid-column: 2 / -1; grid-row: 1; position: absolute; left: 3px; right: 0;
+                      bottom: 1px; height: 2px; }
+.progress-strip     { position: absolute; inset: 0; display: flex; gap: 2px; }
+.task-progress .part  { flex: 0 1 0; min-width: 2px; border-radius: 1px; background: var(--line); }
+.task-progress .ok          { background: var(--ok-fill); }
+.task-progress .changed     { background: var(--changed-fill); }
+.task-progress .failed,
+.task-progress .interrupted { background: var(--failed); }
+.task-progress .unreachable { background: var(--unreachable); }
+.task-progress .ignored     { background: var(--ignored); }
+.task-progress .skipped     { background: var(--edge); }
+/* One ant per running host, standing in a row on the bar of the task it is running. */
+#log                { position: relative; }
+.ant-layer          { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+.host-ant           { position: absolute; left: 0; top: 0; color: var(--live); }
+.host-ant .ant      { display: block; width: 10px; height: 10px;
+                      animation: walk .5s steps(2, jump-none) infinite alternate; }
+/* At the end of a run its ants line up at an anthill after the last line: a low triangle in
+   the ants' own color with its door at the top. The first ant climbs the slope; the rest wait in line. */
+.anthill            { position: relative; height: 28px; margin-top: 12px; }
+.anthill-scene      { position: absolute; right: 16px; bottom: 4px; width: 40px; height: 18px; }
+.mound              { position: absolute; inset: 0;
+                      clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+                      background: var(--live); }
+.mound::after       { content: ""; position: absolute; left: calc(50% - 3px); top: 0; width: 6px;
+                      height: 3px; border-radius: 0 0 3px 3px; background: var(--page); }
+.queued-ant         { position: absolute; left: 0; bottom: 0; z-index: 1; color: var(--live);
+                      transform: translateX(calc(-14px * var(--slot))); }
+.queued-ant.climbing { transform: translate(5px, -8px) rotate(-42deg); }
+.queued-ant .ant    { display: block; width: 10px; height: 10px;
+                      animation: walk .5s steps(2, jump-none) infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .host-ant .ant, .queued-ant .ant { animation: none; }
+}
 @container (min-width: 46rem) { .log-line:not(.named) { font-size: .8125rem; } }
 .log-page .log-line { font-size: .8125rem; }
 .log-line.here:not(.problem) { background: var(--raised); }

@@ -5,10 +5,10 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
+import { antPlaces, attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
          hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
          longestTasks, mapKind, markers, ringParts, shortHosts, shownStatus, splitHeading,
-         splitLine } from "../../src/ansible_log_viewer/web/logic.js";
+         splitLine, startsFolded, taskProgress } from "../../src/ansible_log_viewer/web/logic.js";
 
 
 // =============================================================================
@@ -199,4 +199,30 @@ test("longest tasks use the slowest host and leave out skips", () => {
 test("statuses are counted as they are shown", () => {
   const counts = countStatuses([cell("a", "t", "running", 1), cell("b", "t", "ok", 1, 2)], "interrupted");
   assert.deepEqual([counts.running, counts.interrupted, counts.ok], [0, 1, 1]);
+});
+
+test("a task's progress counts finished hosts by outcome and leaves the rest", () => {
+  const cells    = [cell("a", "t", "failed", 0, 1), cell("b", "t", "ok", 0, 1),
+                    cell("c", "t", "running", 0), cell("d", "t", "ok", 0, 2)];
+  const progress = taskProgress(cells, 6);
+  assert.deepEqual([progress.done, progress.total], [3, 6]);
+  assert.deepEqual(progress.parts, [{ status: "ok", count: 2 }, { status: "failed", count: 1 }]);
+});
+
+test("a new task starts folded when most tasks in view are, or on a tie", () => {
+  assert.equal(startsFolded(0, 0), false);
+  assert.equal(startsFolded(0, 0, true), true);
+  assert.equal(startsFolded(1, 3, true), false);
+  assert.equal(startsFolded(3, 1), true);
+  assert.equal(startsFolded(2, 2), true);
+  assert.equal(startsFolded(1, 3), false);
+});
+
+test("ants go to running hosts in inventory order, lined up per task, up to a limit", () => {
+  const cells = [cell("c", "t2", "running", 0), cell("a", "t1", "running", 0),
+                 cell("b", "t1", "running", 0), cell("d", "t1", "ok", 0, 1)];
+  assert.deepEqual(antPlaces(cells, ["a", "b", "c", "d"], 5),
+                   [{ host: "a", task: "t1", slot: 0 }, { host: "b", task: "t1", slot: 1 },
+                    { host: "c", task: "t2", slot: 0 }]);
+  assert.equal(antPlaces(cells, ["a", "b", "c", "d"], 2).length, 2);
 });

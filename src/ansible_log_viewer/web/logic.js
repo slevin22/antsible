@@ -214,6 +214,43 @@ export function headline(run, attention, hostCount) {
   return { text: run.outcome === "running" ? "Running well" : "Finished, no failures", cell: null };
 }
 
+// A task that appears during a run starts the way most tasks already in view are, folded when
+// they are evenly split. The first tasks of a run follow the last Collapse all or Expand all.
+export function startsFolded(foldedCount, openCount, prefersFolded = false) {
+  if (foldedCount + openCount === 0) return prefersFolded;
+  return foldedCount >= openCount;
+}
+
+// One ant for each host that is running a task, in inventory order, up to ``max``. Ants on the
+// same task stand in a row, so each gets a slot counted from the start of that task's bar.
+export function antPlaces(cells, hostOrder, max) {
+  const order   = new Map(hostOrder.map((host, index) => [host, index]));
+  const running = cells.filter((cell) => cell.status === "running")
+                       .sort((a, b) => (order.get(a.host) ?? Infinity) - (order.get(b.host) ?? Infinity))
+                       .slice(0, max);
+  const slots   = new Map();
+  return running.map(({ host, task }) => {
+    const slot = slots.get(task) ?? 0;
+    slots.set(task, slot + 1);
+    return { host, task, slot };
+  });
+}
+
+// A task's progress bar: how many of its hosts are done, split by outcome in a fixed order so
+// that bars of different tasks compare at a glance. Hosts not yet started count as left.
+const PROGRESS_ORDER = ["ok", "changed", "ignored", "skipped", "failed", "unreachable", "interrupted"];
+
+export function taskProgress(cells, hostCount) {
+  const counts = new Map();
+  for (const cell of cells) {
+    if (cell.status !== "running") counts.set(cell.status, (counts.get(cell.status) ?? 0) + 1);
+  }
+  const parts = PROGRESS_ORDER.filter((status) => counts.has(status))
+                              .map((status) => ({ status, count: counts.get(status) }));
+  const done  = parts.reduce((sum, part) => sum + part.count, 0);
+  return { done, total: Math.max(hostCount, cells.length), parts };
+}
+
 // The tasks that took longest on any host, longest first.
 export function longestTasks(tasks, cellsOfTask, now, count) {
   return tasks

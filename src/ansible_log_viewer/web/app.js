@@ -4,14 +4,15 @@
 // Imports
 // =============================================================================
 
+import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
 import { element, flash, setClass, setText }  from "./dom.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
-import { STATUSES, countStatuses }            from "./logic.js";
+import { STATUSES, antPlaces, countStatuses } from "./logic.js";
 import { countHits, describeLog, emptyText, readLog, renderLog } from "./logpane.js";
 import { notePlaces, onResize, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
 import { drawNavbar, linkRun }                from "./navbar.js";
-import { applyFolding, toggleArea }            from "./folding.js";
+import { applyFolding, rememberTasksFolded, tasksFoldedLast, toggleArea } from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
 import { goToLogin, readSession }             from "./session.js";
 import { statusShape }                        from "./shapes.js";
@@ -173,14 +174,24 @@ function renderTabs() {
   page["all-hosts"].hidden = !state.soloHost && !state.filters.host;
 }
 
+// Ants are placed while drawing, before any slide starts, so they aim at where bars end up.
 function renderLogPane() {
   const log = readLog();
-  redraw(page.log, () => renderLog(page.log, log), isFollowing());
+  redraw(page.log, () => {
+    const running = state.run.outcome === "running";
+    renderLog(page.log, log);
+    placeAnts(page.log, running ? antPlaces([...state.cells.values()], hostOrder(), MAX_ANTS) : []);
+    drawAnthill(page.log, running || !state.run.outcome ? 0 : Math.min(hostOrder().length, MAX_ANTS));
+  }, isFollowing());
   describeLog(page["log-note"], log);
   setText(page["log-empty"], emptyText(log));
   page["log-empty"].hidden = !page["log-empty"].textContent;
   page.hits.hidden         = !state.filters.text;
   if (state.filters.text) setText(page.hits, `${countHits(log)} matching`);
+}
+
+function hostOrder() {
+  return [...new Set([...state.plays.values()].flatMap((play) => play.hosts))];
 }
 
 function renderMapPane() {
@@ -389,8 +400,11 @@ function foldTask(taskId) {
 }
 
 function foldAll() {
-  if (allOpen()) for (const id of shownTaskIds()) state.shut.add(id);
-  else           state.shut.clear();
+  const folding = allOpen();
+  if (folding) for (const id of shownTaskIds()) state.shut.add(id);
+  else         state.shut.clear();
+  state.prefersFolded = folding;
+  rememberTasksFolded(folding);
   render();
 }
 
@@ -497,6 +511,7 @@ function connectControls() {
 async function start() {
   drawNavbar("run");
   applyFolding();
+  state.prefersFolded = tasksFoldedLast();
   const { display } = await readSession();
   liveRefresh               = display.refresh_ms;
   state.tab                 = display.view;

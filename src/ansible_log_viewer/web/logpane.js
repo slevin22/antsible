@@ -6,7 +6,7 @@
 
 import { element, formatSeconds, setText, syncChildren }  from "./dom.js";
 import { elapsed }                                        from "./format.js";
-import { longest, shownStatus, splitHeading }             from "./logic.js";
+import { longest, shownStatus, splitHeading, taskProgress } from "./logic.js";
 import { createLine, fitNumbers, plainHeading, updateLine } from "./loglines.js";
 import { cellsOfTask, isFiltering, serverNow, showsRow, showsTask, state } from "./state.js";
 
@@ -98,11 +98,45 @@ function createRow(group, line) {
   return row;
 }
 
+function hostCount(taskId) {
+  const play = state.plays.get(state.tasks.get(taskId)?.play);
+  return play?.hosts.length ?? cellsOfTask(taskId).length;
+}
+
 function headingRight(taskId) {
   const cells = cellsOfTask(taskId);
-  const play  = state.plays.get(state.tasks.get(taskId)?.play);
   const done  = cells.filter((cell) => cell.status !== "running").length;
-  return `${done}/${play?.hosts.length ?? cells.length}  ${formatSeconds(longest(cells, serverNow()))}`;
+  return `${done}/${hostCount(taskId)}  ${formatSeconds(longest(cells, serverNow()))}`;
+}
+
+function sized(node, count) {
+  node.style.flexGrow = String(count);
+  return node;
+}
+
+// A folded task shows how far its hosts have got, split by outcome; the ants for its running
+// hosts stand on it (antlayer.js). The bar repeats the heading's count, so it is hidden from
+// screen readers.
+function drawProgress(row, progress) {
+  let bar = row.querySelector(":scope > .task-progress");
+  if (!progress) {
+    bar?.remove();
+    return;
+  }
+  if (!bar) {
+    bar = element("span", "task-progress");
+    bar.setAttribute("aria-hidden", "true");
+    row.append(bar);
+  }
+  const left      = progress.total - progress.done;
+  const signature = `${progress.total}|${progress.parts.map(({ status, count }) => `${status}:${count}`)}`;
+  if (bar.dataset.drawn === signature) return;
+  bar.dataset.drawn = signature;
+
+  const track = element("span", "progress-strip");
+  track.append(...progress.parts.map(({ status, count }) => sized(element("span", `part ${status}`), count)));
+  if (left > 0) track.append(sized(element("span", "part left"), left));
+  bar.replaceChildren(track);
 }
 
 function updateRow(row, group, line) {
@@ -112,6 +146,7 @@ function updateRow(row, group, line) {
     const { kind, name } = splitHeading(plainHeading(line.text));
     updateLine(row, { number: line.number, text: name, kind, shape: open ? "open" : "closed",
                       right: headingRight(group.task), className: "heading named" });
+    drawProgress(row, open ? null : taskProgress(cellsOfTask(group.task), hostCount(group.task)));
     return;
   }
   if (line.kind === "heading" || !line.cell) {

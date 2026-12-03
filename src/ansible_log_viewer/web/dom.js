@@ -49,9 +49,11 @@ export function setClass(node, className) {
 }
 
 // Make a parent's children match a list of keys, reusing the element for each key. Elements
-// that stay are never rebuilt, so focus, scrolling, and animations are left alone.
+// that stay are never rebuilt, so focus, scrolling, and animations are left alone. Children
+// marked ``data-fixed`` belong to someone else and are left where they are.
 export function syncChildren(parent, keys, create, update) {
-  const existing = new Map([...parent.children].map((node) => [node.dataset.key, node]));
+  const existing = new Map([...parent.children].filter((node) => !("fixed" in node.dataset))
+                                                .map((node) => [node.dataset.key, node]));
   const wanted   = new Set(keys);
   for (const [key, node] of existing) {
     if (!wanted.has(key)) node.remove();

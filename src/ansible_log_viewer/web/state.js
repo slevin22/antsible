@@ -4,7 +4,7 @@
 // Imports
 // =============================================================================
 
-import { hasOnlySkips, isSkippedEverywhere } from "./logic.js";
+import { hasOnlySkips, isSkippedEverywhere, startsFolded } from "./logic.js";
 
 
 // =============================================================================
@@ -29,6 +29,9 @@ export const state = {
   selected : null,
   soloHost : null,
   tab      : "log",
+
+  // How the first tasks of a run start, from the last Collapse all or Expand all.
+  prefersFolded: false,
   result   : false,
 };
 
@@ -145,7 +148,13 @@ export function applyUpdate(update) {
   state.version     = update.version;
   state.clockOffset = update.now - Date.now() / 1000;
   for (const play of update.plays) state.plays.set(play.id, play);
-  for (const task of update.tasks) state.tasks.set(task.id, task);
+  const shown  = shownTaskIds();
+  const folded = shown.filter((id) => state.shut.has(id)).length;
+  const fold   = startsFolded(folded, shown.length - folded, state.prefersFolded);
+  for (const task of update.tasks) {
+    if (fold && !state.tasks.has(task.id)) state.shut.add(task.id);
+    state.tasks.set(task.id, task);
+  }
   for (const item of update.cells) {
     const cell = { ...item, play: state.tasks.get(item.task)?.play };
     state.cells.set(cell.id, cell);
