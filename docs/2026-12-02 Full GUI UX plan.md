@@ -142,7 +142,13 @@ every page.
 | | **Activity** | Activity stream | Who changed or launched what? |
 | Bottom | Search, Guide, Colors, Hide | | |
 
-That is 14 entries against AWX's roughly 25. The merges are deliberate:
+That is 14 entries against AWX's roughly 25. **Built:** the bar shows all of them in their groups,
+with Settings at the end of Admin and Guide at the bottom; entries not built yet are dimmed, not
+clickable, and say when they arrive. The full log belongs to a run, so it is reached from the run
+page rather than the bar. **Later:** a choice of layouts, remembered per browser: this slim bar,
+an expanded bar with labels beside the icons (docked open), or a bar along the top.
+
+The merges are deliberate:
 
 - **Inventory** holds inventories, groups and hosts together. An inventory is a way of grouping
   hosts, so it is a tree on the Inventory page, not a separate place.
@@ -157,7 +163,8 @@ That is 14 entries against AWX's roughly 25. The merges are deliberate:
 
 ### 3.2 Home
 
-The first screen. Four areas, each a short list linking onward, no vanity charts:
+The first screen (**built**, with Coming up waiting for schedules). Four areas, each a short list
+linking onward, no vanity charts:
 
 - **Running now:** live runs with their progress arcs and current task.
 - **Needs you:** approvals waiting on you, failed runs nobody has looked at, projects that failed

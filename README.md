@@ -93,6 +93,15 @@ grants:
   in Antsible but not yet on disk. See `docs/SECURITY.md`.
 - The activity log is kept in `~/.local/state/antsible/` (`--state-dir`).
 
+## Pages
+
+- **Home** (`/`): what is running and how far along, what needs looking at (runs in the last
+  day with hosts in trouble or interrupted, and config problems), and recently finished runs.
+- **Runs**: every run in the organization, found by playbook, project and state. A run opens
+  on its own page (`run.html#<run>`), and its full log from there.
+- **Config**, **Settings** and **Guide** as described below. The page bar also lists the pages
+  still to come, dimmed, with when each arrives.
+
 ## Reading the page
 
 - The **log** is the main view. Choosing a box in the task map goes to its lines; choosing a
@@ -160,6 +169,7 @@ capture_debug         = True
 | `web/antlayer.js`, `web/backdrop.js` | Host ants and the anthill; the shapes behind the panels |
 | `web/replay.js`, `web/configview.js` | Replaying a run; grouping and coloring config files (tested) |
 | `web/orgs.js`             | Which organization a page is working in |
+| `home.py`, `web/home.js`, `web/runs.js` | The Home and Runs pages; `web/homeview.js` decides what they say (tested) |
 | `web/tokens.css`          | Every color, for each scheme |
 | `web/fonts/`              | Inter and JetBrains Mono (Latin subsets, no ligatures), with their license |
 | `web/*.js`                | Drawing the page |
