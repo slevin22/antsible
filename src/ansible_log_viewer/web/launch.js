@@ -16,6 +16,7 @@ import { drawGraph }                                         from "./graph.js";
 import { openBuilder }                                       from "./builder.js";
 import { drawSurvey }                                        from "./survey.js";
 import { startPanels }                                       from "./panels.js";
+import { confirmAction }                                     from "./confirm.js";
 
 
 // =============================================================================
@@ -432,7 +433,59 @@ function drawWorkflow(workflow) {
   page.run.textContent = runLabel(workflow);
 }
 
+// What a launch will do, laid out for the confirmation: the hosts, the values that change, the
+// survey answers (passwords only said to be given), the preset, and a workflow's steps.
+function launchSummary(item, values) {
+  const holder = element("div", "launch-summary");
+  const facts  = element("dl", "facts");
+  const add = (term, value) => {
+    if (value === undefined || value === null || value === "") return;
+    const cell = element("dd");
+    cell.append(value);
+    facts.append(element("dt", "", term), cell);
+  };
+  if (!isWorkflow(item)) {
+    const hosts = element("div", "host-chips");
+    if (selected.ok) {
+      hosts.append(...selected.hosts.slice(0, SHOWN_HOSTS).map((host) => element("span", "chip", host)));
+      if (selected.hosts.length > SHOWN_HOSTS) hosts.append(element("span", "small muted", `and ${selected.hosts.length - SHOWN_HOSTS} more`));
+      add(`Hosts (${selected.hosts.length})`, selected.hosts.length ? hosts : "None: the limit matches no host");
+    } else {
+      add("Hosts", page["selection-error"].textContent || "They could not be listed; Ansible will decide when it runs.");
+    }
+    for (const name of item.ask) {
+      const value = values[name];
+      if (name === "vars") {
+        const lines = Object.entries(value ?? {}).map(([key, item]) => `${key} = ${typeof item === "object" ? JSON.stringify(item) : item}`);
+        add(FIELDS.vars.label, lines.length ? element("pre", "mono small", lines.join("\n")) : "");
+      } else if (typeof value === "boolean") add(FIELDS[name].label, value ? "Yes" : "No");
+      else if (Array.isArray(value)) add(FIELDS[name].label, value.join(", "));
+      else if (name === "limit") add(FIELDS.limit.label, value || "Every host the playbook targets");
+      else add(FIELDS[name].label, String(value));
+    }
+  } else {
+    const steps = element("ol", "launch-steps");
+    steps.append(...item.steps.map((step) => element("li", "", `${step.name}: ${step.action === "sync" ? "sync the project" : step.action === "switch" ? `choose by ${step.target}` : `run ${step.target}`}`)));
+    add("Steps", steps);
+  }
+  const answers = survey?.answers() ?? {};
+  for (const question of item.survey ?? []) {
+    if (!(question.name in answers)) continue;
+    const value = answers[question.name];
+    add(question.label, question.type === "password" ? "Given (not shown, never kept)"
+      : Array.isArray(value) ? value.join(", ") : String(value));
+  }
+  add("Preset", item.presets.find((entry) => entry.slug === preset)?.label);
+  holder.append(facts);
+  return holder;
+}
+
+async function confirmLaunch(item, values) {
+  return confirmAction(`Run ${item.name}?`, launchSummary(item, values), "Run", "Go back", false);
+}
+
 async function launchWorkflow(workflow) {
+  if (!(await confirmLaunch(workflow, {}))) return;
   page.run.disabled = true;
   const result = await send("api/workflow/launch", { org: organization, project: workflow.project,
                                                      workflow: workflow.slug, preset,
@@ -508,6 +561,9 @@ async function launch(event) {
     setText(page["launch-problem"], error.message);
     return;
   }
+  // The hosts shown must be the ones these values select, so check again first.
+  await check().catch(() => {});
+  if (!(await confirmLaunch(template, values))) return;
   page.run.disabled = true;
   const result = await send("api/launch", { org: organization, project: template.project,
                                             template: template.slug, values, preset,

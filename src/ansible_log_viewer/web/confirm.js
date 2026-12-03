@@ -13,12 +13,14 @@ import { element } from "./dom.js";
 // =============================================================================
 
 // Resolves true only when the person chooses ``yes``.
-export function confirmAction(question, detail, yes = "Yes", no = "No") {
+export function confirmAction(question, detail, yes = "Yes", no = "No", danger = true) {
   return new Promise((resolve) => {
     const dialog = element("dialog", "confirm-dialog");
     const words  = element("div", "confirm-words");
-    words.append(element("h2", "", question), element("p", "small muted", detail));
-    const accept = element("button", "button-danger", yes);
+    // ``detail`` is a sentence, or nodes laying out what the action will do.
+    words.append(element("h2", "", question),
+                 typeof detail === "string" ? element("p", "small muted", detail) : detail);
+    const accept = element("button", danger ? "button-danger" : "button-primary", yes);
     const refuse = element("button", "button", no);
     const actions = element("div", "form-actions");
     actions.append(refuse, accept);

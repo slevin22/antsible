@@ -467,4 +467,9 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .confirm-dialog::backdrop { background: color-mix(in oklab, var(--page) 70%, transparent); }
 .confirm-words       { display: grid; gap: 8px; margin-bottom: 16px; }
 .confirm-words h2    { font-size: 1.125rem; }
+.confirm-dialog:has(.launch-summary) { max-width: min(40rem, calc(100vw - 32px)); }
+.launch-summary      { max-height: 60vh; overflow: auto; }
+.launch-summary .facts { font-size: 0.8125rem; }
+.launch-summary pre  { margin: 0; white-space: pre-wrap; }
+.launch-steps        { margin: 0; padding-left: 18px; }
 .confirm-dialog .form-actions { justify-content: flex-end; }
