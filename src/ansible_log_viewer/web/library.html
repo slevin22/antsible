@@ -19,7 +19,7 @@
     <section id="library-panel" class="panel side-list" aria-label="The library" data-backdrop="summary">
       <div class="file-head">
         <h1 class="grow">Library</h1>
-        <button id="edit-library" class="button" type="button" hidden>Edit library.yml</button>
+        <button title="Change the library file in the code editor" id="edit-library" class="button" type="button" hidden>Edit library.yml</button>
         <button id="new-environment" class="button" type="button" hidden
                 title="An environment is what a project's runs have installed: Ansible, collections and packages">New environment</button>
       </div>
@@ -45,7 +45,7 @@
             <input id="search" class="field" type="search" placeholder="docker, community.general…" spellcheck="false" autocomplete="off">
             <span class="help">Words, or a full name such as community.general</span>
           </label>
-          <button class="button-primary" type="submit">Search</button>
+          <button title="Search Galaxy for collections" class="button-primary" type="submit">Search</button>
         </form>
         <p id="search-note" class="small muted" role="status"></p>
         <div id="results" class="library-list"></div>
@@ -57,7 +57,7 @@
             <input id="pypi-name" class="field" type="search" placeholder="boto3, requests, netaddr…" spellcheck="false" autocomplete="off">
             <span class="help">A package's exact name on PyPI</span>
           </label>
-          <button class="button-primary" type="submit">Look up</button>
+          <button title="Look the package up on PyPI" class="button-primary" type="submit">Look up</button>
         </form>
         <p id="pypi-note" class="small muted" role="status"></p>
         <div id="pypi-result"></div>

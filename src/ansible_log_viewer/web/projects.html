@@ -20,7 +20,7 @@
       <h1>Projects</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
       <div class="form-actions">
-        <button id="new-project" class="button" type="button">New project</button>
+        <button title="Make a project: where its playbooks come from" id="new-project" class="button" type="button">New project</button>
       </div>
       <div id="projects" class="home-list"></div>
     </section>
@@ -30,7 +30,7 @@
         <h2 id="project-name">Choose a project</h2>
         <span id="project-owner" class="small muted grow"></span>
         <button id="layout-project" class="button" type="button" hidden title="How the repository is laid out: map it as it is, or move it into Antsible's layout">Layout…</button>
-        <button id="edit-project" class="button" type="button" hidden>Edit project</button>
+        <button title="Change this project's repositories and settings" id="edit-project" class="button" type="button" hidden>Edit project</button>
         <button id="delete-project" class="button" type="button" hidden title="Delete this project and everything in it: shows what would be removed first">Delete…</button>
       </div>
       <div id="project-form" class="builder" hidden></div>
@@ -38,7 +38,7 @@
       <p id="project-about" class="small muted"></p>
       <div id="project-facts" class="repositories"></div>
       <div class="form-actions">
-        <button id="sync" class="button-primary" type="button" hidden>Sync now</button>
+        <button title="Fetch the repositories again now" id="sync" class="button-primary" type="button" hidden>Sync now</button>
       </div>
       <section id="children-section" hidden>
         <h3 class="section-title">Templates and workflows</h3>

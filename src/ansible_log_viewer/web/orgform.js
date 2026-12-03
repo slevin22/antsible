@@ -64,6 +64,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   const accent = element("div", "accent-field");
   const picker = element("input", "accent-picker");
   picker.type  = "color";
+  picker.title = "Choose the organization's accent color";
   picker.value = draft.accent || "#4f7cff";
   const none   = element("input");
   none.type    = "checkbox";

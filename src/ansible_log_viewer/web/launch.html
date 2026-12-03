@@ -21,9 +21,9 @@
       <p id="count" class="small muted" role="status">Reading…</p>
       <input id="find" class="field" type="search" placeholder="Search templates and workflows" aria-label="Search">
       <div id="kinds" class="group toggles" role="group" aria-label="Kind">
-        <button type="button" data-kind="" aria-pressed="true">All</button>
-        <button type="button" data-kind="template" aria-pressed="false">Templates</button>
-        <button type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
+        <button title="Show templates and workflows" type="button" data-kind="" aria-pressed="true">All</button>
+        <button title="Show only templates" type="button" data-kind="template" aria-pressed="false">Templates</button>
+        <button title="Show only workflows" type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
       </div>
       <div class="form-actions">
         <span class="new-holder">
@@ -38,7 +38,7 @@
       <form id="group-form" class="group-form" hidden>
         <select id="group-project" class="field" aria-label="Project"></select>
         <input id="group-name" class="field" placeholder="Deploys / Web" aria-label="Group name">
-        <button class="button" type="submit">Add</button>
+        <button title="Make the group, as a folder" class="button" type="submit">Add</button>
       </form>
       <div id="templates" class="template-tree"></div>
       <p class="small muted tree-hint">Drag to move into a group. Hold Ctrl or Alt as you drop to also show it there.</p>
@@ -48,9 +48,9 @@
       <div class="file-head">
         <h2 id="template-name">Choose a template</h2>
         <span id="template-project" class="small muted grow"></span>
-        <button id="edit-workflow" class="button" type="button" hidden>Edit workflow</button>
-        <button id="edit-template" class="button" type="button" hidden>Edit template</button>
-        <button id="delete-thing" class="button" type="button" hidden>Delete…</button>
+        <button title="Open the workflow builder" id="edit-workflow" class="button" type="button" hidden>Edit workflow</button>
+        <button title="Change this template, step by step" id="edit-template" class="button" type="button" hidden>Edit template</button>
+        <button title="Delete it: shows what would be removed first" id="delete-thing" class="button" type="button" hidden>Delete…</button>
       </div>
       <div id="builder" class="builder" hidden></div>
       <p id="template-about" class="small muted"></p>
@@ -62,7 +62,7 @@
         <div id="presets-row" class="presets" hidden>
           <span class="small muted">Presets</span>
           <div id="presets" class="chips" role="group" aria-label="Presets"></div>
-          <button id="save-preset" class="button small-button" type="button" hidden>Save as preset</button>
+          <button title="Keep the values filled in now as a preset to launch with later" id="save-preset" class="button small-button" type="button" hidden>Save as preset</button>
         </div>
         <section id="survey-section" class="form-part" aria-labelledby="survey-title" hidden>
           <h3 id="survey-title" class="section-title">Questions</h3>
@@ -85,7 +85,7 @@
 
         <p id="launch-problem" class="failed small" role="alert" hidden></p>
         <div class="form-actions">
-          <button id="run" class="button-primary" type="submit">Run</button>
+          <button title="Launch it with these values; you confirm first" id="run" class="button-primary" type="submit">Run</button>
         </div>
       </form>
       <p id="cannot-launch" class="note" hidden>You may look at this template but not run it.</p>

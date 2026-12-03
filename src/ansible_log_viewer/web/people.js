@@ -36,6 +36,16 @@ let accounts     = null;
 // Helpers
 // =============================================================================
 
+// What a member rule means, for its chip's tooltip.
+function ruleMeaning(rule) {
+  if (rule === "everyone") return "Everyone who may sign in";
+  const [kind, name = ""] = rule.split(/:(.*)/s);
+  const way = { local: "a local account", pam: "the server's own accounts (PAM)", ldap: "LDAP", oidc: "single sign-on" }[kind] ?? kind;
+  if (name.startsWith("@")) return `Everyone in the group ${name.slice(1)}, through ${way}`;
+  if (name.includes("*")) return `Anyone whose name matches ${name}, through ${way}`;
+  return `${name}, signing in with ${way}`;
+}
+
 function sayPrincipal(principal) {
   if (principal === "everyone") return "Everyone who may sign in";
   if (principal.startsWith("team:")) return `Team ${principal.slice(5)}`;
@@ -50,7 +60,7 @@ function sayPrincipal(principal) {
 // A member rule; for server administrators, a local account's links to its row in Accounts,
 // marked when it cannot sign in yet or must choose a new password.
 function memberChip(rule) {
-  if (!accounts || !rule.startsWith("local:") || rule.includes("*") || rule.includes("@")) return element("span", "chip mono", rule);
+  if (!accounts || !rule.startsWith("local:") || rule.includes("*") || rule.includes("@")) return Object.assign(element("span", "chip mono", rule), { title: ruleMeaning(rule) });
   const username = rule.slice(6);
   const account  = accounts.accounts.find((item) => item.username === username);
   const chip  = element("a", "chip mono", rule);
@@ -70,7 +80,7 @@ function drawPeople() {
   page.teams.replaceChildren(...(teamCount ? Object.entries(people.teams).map(([name, rules]) => {
     const block = element("div", "people-team");
     const list  = element("div", "chips");
-    list.append(...rules.map((rule) => element("span", "chip mono", rule)));
+    list.append(...rules.map((rule) => Object.assign(element("span", "chip mono", rule), { title: ruleMeaning(rule) })));
     block.append(element("span", "home-run-name", name), list);
     return block;
   }) : [emptyState("No teams yet.", "organizations/people-and-teams")]));

@@ -107,7 +107,7 @@ function updateHostLine(line, item) {
           `${item.host} at task ${item.done} of ${item.total} seen so far`);
   what.firstElementChild.hidden = !running;
   setText(what.lastElementChild, text);
-  what.title    = taskName(item.cell);
+  what.title    = item.cell ? `${taskName(item.cell)}: show it in the log` : "Nothing to show in the log yet";
   what.disabled = !item.cell;
   if (item.cell) what.dataset.goto = item.cell.id;
   // A stopped host's reason is its failure, which the headline or the list below gives in full.
@@ -130,6 +130,7 @@ function updateGroupLine(line, group) {
   setText(what, running ? state.tasks.get(group.key)?.name ?? "" : `${STATE_MARK[group.state]} ${STATE_TEXT[group.state]}`);
   what.disabled = !running;
   if (running) what.dataset.jump = group.key;
+  what.title = running ? "Show this task in the log" : "";
   setText(time, group.oldest === null ? "" : formatSeconds(Math.max(0, serverNow() - group.oldest)));
   line.title = group.hosts.join(", ");
 }

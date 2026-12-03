@@ -94,7 +94,10 @@ export function readLog() {
 
 function createRow(group, line) {
   const row = createLine(line.cell || (group.task && line.kind === "heading") ? "button" : "div");
-  if (group.task && line.kind === "heading") row.dataset.fold = group.task;
+  if (group.task && line.kind === "heading") {
+    row.dataset.fold = group.task;
+    row.title = "Fold or open this task's lines";
+  } else if (line.cell) row.title = "Show this result in full";
   return row;
 }
 

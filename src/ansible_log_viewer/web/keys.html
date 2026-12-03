@@ -44,8 +44,8 @@
       <div class="file-head">
         <h2 id="key-name">Choose a key</h2>
         <span id="key-kind" class="small muted grow"></span>
-        <button id="edit-key" class="button" type="button" hidden>Edit key</button>
-        <button id="edit-type" class="button" type="button" hidden>Edit key type</button>
+        <button title="Change this key's fields and where its secret lives" id="edit-key" class="button" type="button" hidden>Edit key</button>
+        <button title="Change this key type's fields and what it gives runs" id="edit-type" class="button" type="button" hidden>Edit key type</button>
         <button id="delete-key" class="button" type="button" hidden>Delete…</button>
       </div>
       <div id="key-form" class="builder" hidden></div>
@@ -59,16 +59,16 @@
         <div id="secret-fields" class="secret-fields"></div>
         <p id="form-problem" class="failed small" role="alert" hidden></p>
         <div class="form-actions">
-          <button id="save" class="button-primary" type="submit">Save secret</button>
-          <button id="remove" class="button" type="button" hidden>Remove secret…</button>
+          <button title="Keep the secret in the vault, encrypted; it is never shown again" id="save" class="button-primary" type="submit">Save secret</button>
+          <button title="Take the secret out of the vault; the key stays" id="remove" class="button" type="button" hidden>Remove secret…</button>
         </div>
       </form>
 
       <div id="confirm-remove" class="confirm" role="alertdialog" aria-labelledby="confirm-text" hidden>
         <p id="confirm-text"></p>
         <div class="form-actions">
-          <button id="confirm-yes" class="button-danger" type="button"></button>
-          <button id="confirm-no" class="button" type="button">Keep it</button>
+          <button title="Remove it now; this cannot be undone" id="confirm-yes" class="button-danger" type="button"></button>
+          <button title="Leave it as it is" id="confirm-no" class="button" type="button">Keep it</button>
         </div>
       </div>
     </main>

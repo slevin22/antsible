@@ -165,7 +165,7 @@ function drawDetail() {
     add("Last time", last);
   }
   const next = element("ul", "rule-times");
-  next.append(...item.next.map((iso) => element("li", "chip", when(iso))));
+  next.append(...item.next.map((iso) => Object.assign(element("li", "chip", when(iso)), { title: "A time it will run next" })));
   page["schedule-detail"].replaceChildren(
     element("p", "small muted", item.description), facts,
     element("h3", "section-title", `${item.paused ? "Would run next" : "Runs next"} (your time)`), next);

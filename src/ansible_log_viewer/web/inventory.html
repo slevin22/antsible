@@ -19,7 +19,7 @@
     <section id="inventories-panel" class="panel side-list" aria-label="Inventories" data-backdrop="summary">
       <div class="file-head">
         <h1 class="grow">Inventory</h1>
-        <button id="new-inventory" class="button" type="button" hidden>New inventory</button>
+        <button title="Make an inventory: hosts written here, files in a repository, or a dynamic source" id="new-inventory" class="button" type="button" hidden>New inventory</button>
       </div>
       <p id="count" class="small muted" role="status">Reading…</p>
       <div id="inventories" class="home-list"></div>
@@ -29,9 +29,9 @@
       <div class="file-head">
         <h2 id="main-title">All hosts</h2>
         <span id="main-sub" class="small muted grow"></span>
-        <button id="sync" class="button" type="button" hidden>Read again</button>
-        <button id="edit-hosts" class="button" type="button" hidden>Edit hosts</button>
-        <button id="edit-inventory" class="button" type="button" hidden>Edit inventory</button>
+        <button title="Read this inventory's hosts again now" id="sync" class="button" type="button" hidden>Read again</button>
+        <button title="Add, rename or remove hosts and groups, and their variables" id="edit-hosts" class="button" type="button" hidden>Edit hosts</button>
+        <button title="Change where this inventory's hosts come from" id="edit-inventory" class="button" type="button" hidden>Edit inventory</button>
         <button id="delete-inventory" class="button" type="button" hidden title="Delete this inventory and its host files: shows what would be removed first">Delete…</button>
       </div>
       <p id="about" class="small muted"></p>

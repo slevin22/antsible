@@ -64,7 +64,7 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
     columns: [
       { key: "name", label: "Host", value: (row) => row.name, fixed: true, className: "mono" },
       ...(several ? [{ key: "inventories", label: "Inventories", value: (row) => row.inventories,
-                       render: (row) => { const chips = element("div", "chips"); chips.append(...row.inventories.map((item) => element("span", "chip", item))); return chips; } }] : []),
+                       render: (row) => { const chips = element("div", "chips"); chips.append(...row.inventories.map((item) => Object.assign(element("span", "chip", item), { title: `In the ${item} inventory` }))); return chips; } }] : []),
       { key: "groups", label: "Groups", value: (row) => row.groups, className: "small" },
       { key: "vars", label: "Variables", value: (row) => Object.entries(row.vars).map(([key, value]) => `${key}=${text(value)}`),
         sortValue: (row) => Object.keys(row.vars).length,

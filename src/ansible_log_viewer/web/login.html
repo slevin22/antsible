@@ -26,8 +26,8 @@
         <label id="method-row" class="form-field"><span class="name">Account type</span><select id="method" class="field"></select></label>
         <label class="form-field"><span class="name">Username</span><input id="username" class="field" autocomplete="username" required></label>
         <label class="form-field"><span class="name">Password</span><input id="password" class="field" type="password" autocomplete="current-password" required></label>
-        <button class="button-primary">Sign in</button>
-        <button id="forgot-open" class="link-button-plain small" type="button" hidden>Forgot your password?</button>
+        <button title="Sign in with this account" class="button-primary">Sign in</button>
+        <button title="Get a link by email to choose a new password" id="forgot-open" class="link-button-plain small" type="button" hidden>Forgot your password?</button>
       </form>
       <form id="forgot-form" hidden>
         <h2>Choose a new password</h2>
@@ -35,8 +35,8 @@
         <label class="form-field"><span class="name">Username</span><input id="forgot-username" class="field" autocomplete="username" required></label>
         <p id="forgot-said" class="small" role="status"></p>
         <div class="form-actions">
-          <button class="button-primary">Send the link</button>
-          <button id="forgot-close" class="button" type="button">Back to sign-in</button>
+          <button title="Email a link to choose a new password, if the account has an address" class="button-primary">Send the link</button>
+          <button title="Back to the sign-in form" id="forgot-close" class="button" type="button">Back to sign-in</button>
         </div>
       </form>
       <form id="new-password-form" hidden>
@@ -46,14 +46,14 @@
         <label class="form-field"><span class="name">New password</span><input id="new-password" class="field" type="password" autocomplete="new-password" minlength="15" required>
           <span class="help">At least 15 characters. A few ordinary words together are strong and easy to remember.</span></label>
         <label class="form-field"><span class="name">New password again</span><input id="new-password-again" class="field" type="password" autocomplete="new-password" required></label>
-        <button class="button-primary">Save the new password</button>
+        <button title="Keep the new password and sign in" class="button-primary">Save the new password</button>
       </form>
       <details id="setup">
         <summary>Use a setup code</summary>
         <form id="setup-form">
           <p class="help">The code is in the output of the <span class="ant-part">Ant</span>sible server.</p>
           <label class="form-field"><span class="name">Setup code</span><input id="code" class="field" type="password" autocomplete="off" required></label>
-          <button class="button">Continue to settings</button>
+          <button title="Go on to the server settings" class="button">Continue to settings</button>
         </form>
       </details>
       <p class="small"><a href="help.html">Setting up sign-in</a></p>

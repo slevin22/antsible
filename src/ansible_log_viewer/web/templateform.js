@@ -181,6 +181,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       const item = element("li", "", "");
       const button = element("button", "wizard-step", `${index + 1}. ${title}`);
       button.type = "button";
+      button.title = `Go to step ${index + 1}: ${title}`;
       button.setAttribute("aria-current", String(index === step));
       button.addEventListener("click", () => { step = index; draw(); });
       item.append(button);

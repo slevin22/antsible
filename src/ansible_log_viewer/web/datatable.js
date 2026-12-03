@@ -132,7 +132,8 @@ export function dataTable(holder, rows, options) {
       group.setAttribute("aria-label", filter.label);
       const buttons = filter.options(rows).map(([value, text]) => {
         const button = element("button", "", text);
-        button.type = "button";
+        button.type  = "button";
+        button.title = value ? `Show only: ${text.toLowerCase()}` : "Show every one";
         button.addEventListener("click", () => {
           state.values[filter.key] = value;
           for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));

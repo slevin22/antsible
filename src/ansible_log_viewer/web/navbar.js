@@ -12,6 +12,7 @@ import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations
 import { installKeys }              from "./palette.js";
 import { readSession, signOut }     from "./session.js";
 import { statusShape, svg }         from "./shapes.js";
+import { startTooltips }            from "./tooltips.js";
 
 
 // =============================================================================
@@ -358,6 +359,7 @@ async function accountEntry(bar) {
 }
 
 export function drawNavbar(current) {
+  startTooltips();
   installKeys(PAGES, () => new URLSearchParams(location.search).get("org") ?? "");
   const bar    = document.getElementById("slim-bar");
   const menu   = colorMenu();

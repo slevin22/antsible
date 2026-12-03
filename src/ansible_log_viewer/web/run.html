@@ -17,8 +17,8 @@
 
     <div id="layout">
       <div class="group pane-switch" role="group" aria-label="Part of the run">
-        <button data-pane-button="overview" aria-pressed="true">Overview</button>
-        <button data-pane-button="log" aria-pressed="false">Log</button>
+        <button title="The summary, totals and task map" data-pane-button="overview" aria-pressed="true">Overview</button>
+        <button title="The log" data-pane-button="log" aria-pressed="false">Log</button>
       </div>
 
       <div id="left">
@@ -36,11 +36,11 @@
           <h1 id="headline" role="status"></h1>
           <p id="reason" class="mono" hidden></p>
           <div class="run-actions">
-            <button id="main-button" class="button-primary" hidden>Show in the log</button>
-            <button id="replay" class="button" hidden>Replay</button>
-            <button id="run-again" class="button" hidden>Run again</button>
-            <a id="run-edit" class="button" hidden>Edit and relaunch</a>
-            <button id="cancel-run" class="button" hidden>Cancel</button>
+            <button title="Jump to it in the log" id="main-button" class="button-primary" hidden>Show in the log</button>
+            <button title="Play the run again from the start, at speed" id="replay" class="button" hidden>Replay</button>
+            <button title="Launch it again with the same values" id="run-again" class="button" hidden>Run again</button>
+            <a title="Open it on Launch with these values filled in, to change them first" id="run-edit" class="button" hidden>Edit and relaunch</a>
+            <button title="Stop this run" id="cancel-run" class="button" hidden>Cancel</button>
           </div>
           <p id="launch-problem" class="failed small" role="alert" hidden></p>
         </div>
@@ -80,21 +80,21 @@
       <main id="log-pane" class="panel" aria-label="Log and results" data-backdrop="log">
         <div class="toolbar">
           <div class="group" role="group" aria-label="View">
-            <button data-tab="log">Log</button>
-            <button data-tab="latest">Latest output</button>
+            <button title="The whole log" data-tab="log">Log</button>
+            <button title="Each host's latest output" data-tab="latest">Latest output</button>
           </div>
-          <button id="toggle-all" class="chip">Collapse all</button>
+          <button title="Fold or open every task" id="toggle-all" class="chip">Collapse all</button>
           <input id="search"      class="field" type="search" placeholder="Search output" aria-label="Search output">
           <input id="host-filter" class="field" type="search" placeholder="Hosts"         aria-label="Filter hosts">
-          <button id="all-hosts" class="chip" hidden>Show all hosts</button>
+          <button title="Stop showing only one host" id="all-hosts" class="chip" hidden>Show all hosts</button>
           <div class="group toggles">
-            <button id="follow"     aria-pressed="true">Follow</button>
+            <button title="Keep the newest lines in view" id="follow"     aria-pressed="true">Follow</button>
             <button id="skipped"    aria-pressed="false">Skipped</button>
             <button data-fold-area="filters" data-fold-name="status filters">Filters</button>
           </div>
           <div class="group toggles" role="group" aria-label="Order">
-            <button data-order="playbook">Playbook order</button>
-            <button data-order="arrival">As it happened</button>
+            <button title="Tasks in the order the playbook lists them" data-order="playbook">Playbook order</button>
+            <button title="Lines in the order they arrived" data-order="arrival">As it happened</button>
           </div>
         </div>
         <div id="status-filter" role="group" aria-label="Filter by status"></div>
@@ -105,15 +105,15 @@
             <div id="log" class="scroller" tabindex="0" role="region" aria-label="Log"></div>
             <p id="log-empty" class="empty" hidden></p>
             <div id="latest" class="scroller" tabindex="0" role="region" aria-label="Latest output" hidden></div>
-            <button id="new-below" class="chip" hidden></button>
+            <button title="Jump to the new lines" id="new-below" class="chip" hidden></button>
           </div>
           <section id="result" class="scroller" tabindex="0" aria-label="Result" hidden></section>
         </div>
         <div class="log-bar" id="log-bar">
           <span id="log-note" class="label grow"></span>
           <span id="hits" class="mono" hidden></span>
-          <a id="full-page" class="chip" href="log.html">Full page</a>
-          <a id="download"  class="chip" download>Download</a>
+          <a title="Open the log on its own page" id="full-page" class="chip" href="log.html">Full page</a>
+          <a title="Save the log as a text file" id="download"  class="chip" download>Download</a>
         </div>
       </main>
 

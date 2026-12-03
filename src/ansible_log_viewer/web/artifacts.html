@@ -27,7 +27,7 @@
     <main id="artifact-panel" class="panel detail-panel" aria-label="Artifacts" data-backdrop="map">
       <div class="file-head">
         <h2 id="project-name" class="grow">Choose a project</h2>
-        <button id="upload-open" class="button" type="button" hidden>Upload a version</button>
+        <button title="Upload a file as a new version for this project's runs" id="upload-open" class="button" type="button" hidden>Upload a version</button>
       </div>
       <form id="upload-form" class="upload-form" hidden>
         <div class="builder-head">
@@ -40,8 +40,8 @@
         <progress id="upload-progress" max="1" value="0" hidden></progress>
         <p id="upload-said" class="small" role="status"></p>
         <div class="form-actions">
-          <button class="button-primary">Upload</button>
-          <button id="upload-close" class="button" type="button">Cancel</button>
+          <button title="Upload it; its SHA-256 is worked out on the server" class="button-primary">Upload</button>
+          <button title="Close the form without uploading" id="upload-close" class="button" type="button">Cancel</button>
         </div>
       </form>
       <div id="artifacts" class="artifact-list"></div>
