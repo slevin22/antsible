@@ -16,7 +16,7 @@ masked, and the run recorded so the Runs page can show it.
 | `antsible-pull` | `ants-pull` | `ansible-pull` |
 | `antsible-console` | `ants-console` | `ansible-console` |
 
-There is no bare `ant`: that is Apache Ant's command.
+The short forms start with `ants-`: `ant` and `ant-*` are Apache Ant's commands.
 
 ```bash
 ants-playbook -i inventories/production site.yml --limit web --check
