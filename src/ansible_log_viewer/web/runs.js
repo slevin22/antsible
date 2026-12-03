@@ -12,6 +12,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { startPanels }                                       from "./panels.js";
 
 
 // =============================================================================
@@ -135,6 +136,7 @@ async function refresh() {
 
 async function start() {
   drawNavbar("runs");
+  startPanels("runs");
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);

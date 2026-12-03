@@ -410,3 +410,16 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-node.running .wf-state   { fill: var(--live); }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }
+
+/* Panel grips: a small bar at the top middle of each panel, shown on hover or focus, dragged
+   onto another panel to swap them. */
+.panel               { position: relative; }
+.panel-grip          { position: absolute; z-index: 4; top: 4px; left: 50%; width: 40px; height: 12px;
+                       margin-left: -20px; padding: 0; border: 0; border-radius: 6px; cursor: grab;
+                       background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 8px 6px repeat-x;
+                       opacity: 0; transition: opacity var(--quick, 150ms); touch-action: none; }
+.panel:hover > .panel-grip, .panel-grip:focus-visible, body.moving-panel .panel-grip { opacity: 0.7; }
+.panel-grip:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+body.moving-panel    { cursor: grabbing; user-select: none; }
+.panel-moving        { outline: 2px dashed var(--live); outline-offset: -2px; }
+@media (max-width: 56.19em) { .panel-grip { display: none; } }

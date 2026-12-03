@@ -12,7 +12,7 @@ import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
-import { resizeSideList }                                 from "./resize.js";
+import { startPanels }                                    from "./panels.js";
 import { openEditor }                                     from "./editor.js";
 
 
@@ -171,7 +171,7 @@ function edit() {
 async function start() {
   drawNavbar("config");
   page.edit.addEventListener("click", edit);
-  resizeSideList();
+  startPanels("config");
   const { admin, organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
 

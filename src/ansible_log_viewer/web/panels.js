@@ -1,0 +1,393 @@
+// The panel engine: on any page, every panel can be resized against its neighbour and swapped
+// with another panel of the same group, and each person's sizes and order are kept in their
+// preferences file (so they follow them from browser to browser, and can be edited by hand).
+//
+// It finds the panels itself: the children of the page frame, of grids such as Home's, and of
+// columns such as the run page's summary. A handle sits in each gap between neighbours; a grip
+// in each panel's corner drags it onto another panel to swap them. Double-click a handle to
+// forget that size; Settings resets everything.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { send } from "./session.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const STEP_PX  = 16;
+const HANDLE   = 8;
+const OVERLAP  = 40;
+const MIN_PX   = 160;
+const SAVE_MS  = 600;
+const GROUPS   = ".frame, .home-grid, #left";
+const SKIPPED  = ".slim-bar, .resize-handle, .pane-switch, .skip-link, script";
+
+let layouts = {};
+let saving  = null;
+
+
+// =============================================================================
+// Keeping layouts
+// =============================================================================
+
+async function readLayouts() {
+  try {
+    const response = await fetch("api/preferences");
+    layouts = response.ok ? (await response.json()).panels ?? {} : {};
+  } catch {
+    layouts = {};
+  }
+}
+
+function keep(page, change) {
+  layouts[page] = change(structuredClone(layouts[page] ?? {}));
+  clearTimeout(saving);
+  saving = setTimeout(() => send("api/preferences/panels", { panels: layouts }).catch(() => {}), SAVE_MS);
+}
+
+// Forget every panel size and order, on every page.
+export async function resetPanels() {
+  layouts = {};
+  return send("api/preferences/panels", { panels: {} });
+}
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+// Keep pointer events coming to a node while dragging; harmless when the pointer is gone.
+function capture(node, event) {
+  try {
+    node.setPointerCapture(event.pointerId);
+  } catch {
+    // The drag still works while the pointer stays over the node.
+  }
+}
+
+const clamp  = (value, low, high) => Math.min(high, Math.max(low, value));
+const shown  = (node) => node.offsetParent !== null && node.getBoundingClientRect().width > 0;
+const keyOf  = (node, index) => node.id || node.dataset.panel || `panel-${index}`;
+
+function slotsOf(group) {
+  return [...group.children].filter((child) => !child.matches(SKIPPED)
+    && (child.matches(".panel") || child.querySelector(".panel")));
+}
+
+function directionOf(group) {
+  const style = getComputedStyle(group);
+  if (style.display === "grid") return "grid";
+  return style.flexDirection.startsWith("column") ? "y" : "x";
+}
+
+function groupKey(group) {
+  return group.id || [...group.classList].find((name) => name !== "panel") || group.tagName.toLowerCase();
+}
+
+
+// =============================================================================
+// Handles
+// =============================================================================
+
+function makeHandle(host, label, axis) {
+  const handle = document.createElement("div");
+  handle.className = `resize-handle ${axis === "x" ? "across" : "down"}`;
+  handle.tabIndex  = 0;
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", axis === "x" ? "vertical" : "horizontal");
+  handle.setAttribute("aria-label", `Resize ${label}`);
+  handle.title = "Drag to resize; double-click to reset";
+  host.append(handle);
+  return handle;
+}
+
+// ``split`` has: axis, get() (a number), set(value), reset(), step (keyboard change), and
+// place(handle) to put the handle in its gap (false when the panels are not neighbours).
+function wire(handle, split) {
+  handle.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    capture(handle, event);
+    const start = split.axis === "x" ? event.clientX : event.clientY;
+    const from  = split.get();
+    document.body.classList.add("resizing");
+    const move  = (next) => split.set(from + split.scale(((split.axis === "x" ? next.clientX : next.clientY) - start)));
+    const stop  = () => {
+      document.body.classList.remove("resizing");
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+  });
+  handle.addEventListener("dblclick", () => split.reset());
+  handle.addEventListener("keydown", (event) => {
+    const keys = split.axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    split.set(split.get() + split.scale(event.key === keys[1] ? STEP_PX : -STEP_PX));
+  });
+}
+
+function placeBetween(handle, host, first, second, axis) {
+  const box = host.getBoundingClientRect();
+  const a = first.getBoundingClientRect();
+  const b = second.getBoundingClientRect();
+  if (!shown(first) || !shown(second)) return false;
+  if (axis === "x") {
+    const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+    if (a.right > b.left + 1 || bottom - top < OVERLAP) return false;
+    Object.assign(handle.style, { left: `${(a.right + b.left) / 2 - box.left - HANDLE / 2}px`,
+                                  top: `${top - box.top}px`, height: `${bottom - top}px`, width: "" });
+  } else {
+    const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+    if (a.bottom > b.top + 1 || right - left < OVERLAP) return false;
+    Object.assign(handle.style, { top: `${(a.bottom + b.top) / 2 - box.top - HANDLE / 2}px`,
+                                  left: `${left - box.left}px`, width: `${right - left}px`, height: "" });
+  }
+  return true;
+}
+
+
+// =============================================================================
+// Splits for flex rows and columns, and two-track grids
+// =============================================================================
+
+function flexSplit(page, host, group, first, second, axis, saved) {
+  const name = `${groupKey(group)}:${keyOf(first)}`;
+  const size = (value) => { first.style.flex = `0 0 ${value}px`; };
+  if (saved.sizes?.[name]) size(saved.sizes[name]);
+  return {
+    axis, scale: (pixels) => pixels,
+    get: () => first.getBoundingClientRect()[axis === "x" ? "width" : "height"],
+    set(value) {
+      const room = group.getBoundingClientRect()[axis === "x" ? "width" : "height"];
+      const next = Math.round(clamp(value, MIN_PX, Math.max(MIN_PX, room - MIN_PX - 2 * HANDLE)));
+      size(next);
+      keep(page, (layout) => ({ ...layout, sizes: { ...layout.sizes, [name]: next } }));
+    },
+    reset() {
+      first.style.flex = "";
+      keep(page, (layout) => {
+        delete layout.sizes?.[name];
+        return layout;
+      });
+    },
+    place: (handle) => placeBetween(handle, host, first, second, axis),
+    label: "these panels",
+  };
+}
+
+function gridSplit(page, host, group, axis, saved) {
+  const property = axis === "x" ? "gridTemplateColumns" : "gridTemplateRows";
+  const name = `${groupKey(group)}:${axis === "x" ? "columns" : "rows"}`;
+  const apply = (share) => { group.style[property] = `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)`; };
+  const tracks = () => getComputedStyle(group)[property].split(" ").map(parseFloat);
+  if (saved.sizes?.[name]) apply(saved.sizes[name]);
+  return {
+    axis,
+    scale(pixels) {
+      const [a, b] = tracks();
+      return pixels / (a + b);
+    },
+    get() {
+      const [a, b] = tracks();
+      return a / (a + b);
+    },
+    set(value) {
+      const share = Math.round(clamp(value, 0.15, 0.85) * 1000) / 1000;
+      apply(share);
+      keep(page, (layout) => ({ ...layout, sizes: { ...layout.sizes, [name]: share } }));
+    },
+    reset() {
+      group.style[property] = "";
+      keep(page, (layout) => {
+        delete layout.sizes?.[name];
+        return layout;
+      });
+    },
+    place(handle) {
+      const found = tracks();
+      if (found.length !== 2 || !shown(group)) return false;
+      const box  = host.getBoundingClientRect();
+      const area = group.getBoundingClientRect();
+      const gap  = parseFloat(getComputedStyle(group)[axis === "x" ? "columnGap" : "rowGap"]) || 0;
+      if (axis === "x") {
+        Object.assign(handle.style, { left: `${area.left - box.left + found[0] + gap / 2 - HANDLE / 2}px`,
+                                      top: `${area.top - box.top}px`, height: `${area.height}px`, width: "" });
+      } else {
+        Object.assign(handle.style, { top: `${area.top - box.top + found[0] + gap / 2 - HANDLE / 2}px`,
+                                      left: `${area.left - box.left}px`, width: `${area.width}px`, height: "" });
+      }
+      return true;
+    },
+    label: axis === "x" ? "the columns" : "the rows",
+  };
+}
+
+
+// =============================================================================
+// Swapping
+// =============================================================================
+
+function orderOf(group, slots, saved) {
+  const key = groupKey(group);
+  const wanted = saved.order?.[key];
+  const keys = slots.map(keyOf);
+  if (!wanted || wanted.length !== keys.length || !wanted.every((item) => keys.includes(item))) return keys;
+  return wanted;
+}
+
+function applyOrder(slots, order) {
+  slots.forEach((slot, index) => { slot.style.order = String(order.indexOf(keyOf(slot, index))); });
+}
+
+function addGrips(page, group, slots, saved, refresh) {
+  let order = orderOf(group, slots, saved);
+  applyOrder(slots, order);
+  const swap = (a, b) => {
+    const i = order.indexOf(a), j = order.indexOf(b);
+    if (i < 0 || j < 0 || i === j) return;
+    order = [...order];
+    [order[i], order[j]] = [order[j], order[i]];
+    applyOrder(slots, order);
+    keep(page, (layout) => ({ ...layout, order: { ...layout.order, [groupKey(group)]: order } }));
+    refresh();
+  };
+  for (const [index, slot] of slots.entries()) {
+    if (!slot.matches(".panel")) continue;
+    const key  = keyOf(slot, index);
+    const grip = document.createElement("button");
+    grip.type = "button";
+    grip.className = "panel-grip";
+    grip.setAttribute("aria-label", `Move the ${slot.getAttribute("aria-label") ?? key} panel; arrow keys swap it with a neighbour`);
+    grip.title = "Drag onto another panel to swap them";
+    grip.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      capture(grip, event);
+      document.body.classList.add("moving-panel");
+      slot.classList.add("panel-moving");
+      const up = (done) => {
+        grip.removeEventListener("pointerup", up);
+        document.body.classList.remove("moving-panel");
+        slot.classList.remove("panel-moving");
+        const under = document.elementsFromPoint(done.clientX, done.clientY)
+          .map((node) => slots.find((other) => other === node || other.contains(node)))
+          .find((other) => other && other !== slot);
+        if (under) swap(key, keyOf(under, slots.indexOf(under)));
+      };
+      grip.addEventListener("pointerup", up);
+    });
+    grip.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const here = order.indexOf(key);
+      const next = here + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1);
+      if (next >= 0 && next < order.length) swap(key, order[next]);
+      grip.focus();
+    });
+    slot.append(grip);
+  }
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Find the page's panels and give them handles and grips. ``extra`` adds splits a page knows
+// better than the engine (the run page's grid). Returns { place } to call after layout changes.
+export async function startPanels(page, extra = () => []) {
+  await readLayouts();
+  const saved = layouts[page] ?? {};
+  const host  = document.querySelector(".frame") ?? document.body;
+  const pairs = [];
+  const refresh = () => place();
+  for (const group of document.querySelectorAll(GROUPS)) {
+    const slots = slotsOf(group);
+    if (slots.length < 2) continue;
+    const direction = directionOf(group);
+    if (direction === "grid") {
+      for (const axis of ["x", "y"]) pairs.push(gridSplit(page, host, group, axis, saved));
+    } else {
+      for (let index = 0; index + 1 < slots.length; index += 1) {
+        pairs.push(flexSplit(page, host, group, slots[index], slots[index + 1], direction, saved));
+      }
+    }
+    addGrips(page, group, slots, saved, refresh);
+  }
+  pairs.push(...extra({ keep: (change) => keep(page, change), saved }));
+  const handles = pairs.map((split) => {
+    const handle = makeHandle(host, split.label, split.axis);
+    wire(handle, split);
+    return [handle, split];
+  });
+
+  function place() {
+    for (const [handle, split] of handles) handle.hidden = split.skip?.() || !split.place(handle);
+  }
+  const watcher = new ResizeObserver(place);
+  watcher.observe(host);
+  for (const node of document.querySelectorAll(".panel")) watcher.observe(node);
+  new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ["data-folded", "data-map", "data-pane"] });
+  place();
+  return { place };
+}
+
+// The run page's grid, whose columns are set by custom properties on its layout.
+export function runPageSplits(layout) {
+  const [left, log, map] = ["left", "log-pane", "map"].map((id) => document.getElementById(id));
+  const folded = (area) => () => (document.body.dataset.folded ?? "").split(" ").includes(area);
+  return ({ keep: store, saved }) => {
+    const variable = (name, property, first, second, sizes, min, max, label, skip) => {
+      const apply = (value) => layout.style.setProperty(property, `${value}px`);
+      if (saved.sizes?.[name]) apply(saved.sizes[name]);
+      return {
+        axis: "x", scale: (pixels) => (sizes === "first" ? pixels : -pixels), label, skip,
+        get: () => (sizes === "first" ? first : second).getBoundingClientRect().width,
+        set(value) {
+          const next = Math.round(clamp(value, min, max));
+          apply(next);
+          store((stored) => ({ ...stored, sizes: { ...stored.sizes, [name]: next } }));
+        },
+        reset() {
+          layout.style.removeProperty(property);
+          store((stored) => {
+            delete stored.sizes?.[name];
+            return stored;
+          });
+        },
+        place: (handle) => placeBetween(handle, layout.closest(".frame"), first, second, "x"),
+      };
+    };
+    const rows = {
+      axis: "y", label: "the task map", skip: folded("map"),
+      scale: (pixels) => pixels / (map.getBoundingClientRect().height + log.getBoundingClientRect().height),
+      get: () => map.getBoundingClientRect().height / (map.getBoundingClientRect().height + log.getBoundingClientRect().height),
+      set(value) {
+        const share = Math.round(clamp(value, 0.15, 0.85) * 1000) / 1000;
+        layout.style.setProperty("--map-rows", `${share}fr`);
+        layout.style.setProperty("--log-rows", `${1 - share}fr`);
+        store((stored) => ({ ...stored, sizes: { ...stored.sizes, "layout:map-rows": share } }));
+      },
+      reset() {
+        layout.style.removeProperty("--map-rows");
+        layout.style.removeProperty("--log-rows");
+        store((stored) => {
+          delete stored.sizes?.["layout:map-rows"];
+          return stored;
+        });
+      },
+      place: (handle) => placeBetween(handle, layout.closest(".frame"), map, log, "y"),
+    };
+    if (saved.sizes?.["layout:map-rows"]) rows.set(saved.sizes["layout:map-rows"]);
+    return [
+      variable("layout:summary", "--summary-chosen", left, log, "first", 220, 560, "the summary", folded("summary")),
+      variable("layout:map", "--map-chosen", log, map, "second", 220, 720, "the task map", folded("map")),
+      rows,
+    ];
+  };
+}

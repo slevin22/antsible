@@ -22,7 +22,7 @@ import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskI
          skippedTaskCount, state } from "./state.js";
 import { replayFrame, replaySpeed }           from "./replay.js";
 import { showLaunch, wireLaunchButtons }       from "./launched.js";
-import { resizeRunPage }                       from "./resize.js";
+import { runPageSplits, startPanels }          from "./panels.js";
 import { renderSummary }                      from "./summary.js";
 
 
@@ -603,7 +603,7 @@ async function start() {
   followByDefault           = display.follow;
   setFollow(followByDefault);
   connectControls();
-  if (!fullPage) resizeRunPage(page.layout);
+  if (!fullPage) startPanels("run", runPageSplits(page.layout));
   wireLaunchButtons(launchParts, (message) => {
     page["launch-problem"].hidden = !message;
     setText(page["launch-problem"], message ?? "");

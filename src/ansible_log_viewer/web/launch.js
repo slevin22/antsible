@@ -15,7 +15,7 @@ import { statusShape, workflowShape }                        from "./shapes.js";
 import { drawGraph }                                         from "./graph.js";
 import { openBuilder }                                       from "./builder.js";
 import { drawSurvey }                                        from "./survey.js";
-import { resizeSideList }                                    from "./resize.js";
+import { startPanels }                                       from "./panels.js";
 
 
 // =============================================================================
@@ -526,7 +526,7 @@ async function launch(event) {
 
 async function start() {
   drawNavbar("launch");
-  resizeSideList();
+  startPanels("launch");
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);

@@ -36,6 +36,15 @@ const STATE_TEXT = {
 // Helpers
 // =============================================================================
 
+// Keep pointer events coming to a node while dragging; harmless when the pointer is gone.
+function capture(node, event) {
+  try {
+    node.setPointerCapture(event.pointerId);
+  } catch {
+    // The drag still works while the pointer stays over the node.
+  }
+}
+
 function cut(text) {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
 }
@@ -235,7 +244,7 @@ function drawNote(box, extras) {
 function draggable(drawing, group, start, moved, clicked) {
   group.addEventListener("pointerdown", (event) => {
     event.preventDefault();
-    group.setPointerCapture(event.pointerId);
+    capture(group, event);
     const scale = drawing.getScreenCTM()?.a || 1;
     const from  = { x: event.clientX, y: event.clientY };
     let shift   = { x: 0, y: 0 };
