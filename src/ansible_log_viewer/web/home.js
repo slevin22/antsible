@@ -122,6 +122,34 @@ async function refresh() {
   setTimeout(refresh, wait);
 }
 
+// The next scheduled runs, soonest first, each linking to its schedule.
+const SHOWN_COMING = 8;
+const COMING_MS    = 60000;
+
+async function drawComing() {
+  const holder = document.getElementById("coming");
+  let schedules = [];
+  try {
+    schedules = await fetchJson(inOrganization("api/schedules", organization));
+  } catch {
+    holder.replaceChildren(element("p", "empty", "Schedules could not be read."));
+    return;
+  }
+  const coming = schedules.filter((item) => !item.paused)
+    .flatMap((item) => item.next.map((iso) => ({ item, at: new Date(iso) })))
+    .sort((a, b) => a.at - b.at).slice(0, SHOWN_COMING);
+  holder.replaceChildren(...(coming.length ? coming.map(({ item, at }) => {
+    const row  = element("a", "home-run");
+    row.href   = `schedules.html${inOrganization("", organization)}#${encodeURIComponent(`${item.project}/${item.slug}`)}`;
+    const text = element("span", "home-run-text");
+    text.append(element("span", "home-run-name", item.name),
+                element("span", "small muted", `${item.project_name} · ${item.target}`));
+    row.append(statusShape(null), text, element("span", "small muted",
+      at.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })));
+    return row;
+  }) : [element("p", "empty", "Nothing scheduled.")]));
+}
+
 async function start() {
   drawNavbar("home");
   startPanels("home");
@@ -131,6 +159,9 @@ async function start() {
   const named = organizations.find((item) => item.slug === organization);
   setText(page.organization, named && organizations.length > 1 ? named.name : "");
   page["all-runs"].href = inOrganization("runs.html", organization);
+  document.getElementById("all-schedules").href = inOrganization("schedules.html", organization);
+  drawComing();
+  setInterval(drawComing, COMING_MS);
   refresh();
 }
 
