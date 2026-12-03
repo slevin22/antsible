@@ -430,5 +430,5 @@ TEMPLATE_FILE = Record(
                                   "digits and dashes"), PRESET),
     },
     required = frozenset({"name", "playbook", "inventory"}),
-    checks   = (survey_fits,),
 )
+# Checks across the whole template (survey_fits) run once its pieces are gathered; see folders.py.

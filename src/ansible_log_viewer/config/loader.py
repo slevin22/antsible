@@ -23,6 +23,8 @@ from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProble
                                                   MAIN_REPOSITORY, Key, Organization, Project,
                                                   Template,
                                                   stand_in_organization)
+from ansible_log_viewer.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
+                                                  Read, assemble_template, gather_keys)
 from ansible_log_viewer.config.references import check_references
 from ansible_log_viewer.config.schema     import Record
 from ansible_log_viewer.config.yaml_lines import Located, YamlProblem, read_yaml
@@ -43,6 +45,7 @@ PROJECT_NAME      = "project.yml"
 YAML_SUFFIXES     = frozenset({".yml", ".yaml"})
 MAX_FILES         = 5000
 NOT_USED_YET      = "not used yet"
+SHARED_PIECE      = "shared piece"
 DEFAULT_INSTANCE  = Instance(name="Antsible", default_organization=None)
 
 
@@ -129,10 +132,16 @@ def _organization(slug: str, relative: str, located: Located,
                         file=relative)
 
 
+def _key(name: str, spec: dict[str, Any], relative: str, line: int) -> Key:
+    links = {own: ((target.split(".", 1)[0], target.split(".", 1)[1]) if "." in target
+                   else (target, own))
+             for own, target in spec.get("links", {}).items()}
+    return Key(name=name, kind=spec["kind"], description=spec.get("description", ""),
+               stored=spec.get("stored", "vault"), file=relative, line=line, links=links)
+
+
 def _keys(relative: str, located: Located) -> dict[str, Key]:
-    return {name: Key(name=name, kind=spec["kind"], description=spec.get("description", ""),
-                      stored=spec.get("stored", "vault"), file=relative,
-                      line=located.line_of(("keys", name)))
+    return {name: _key(name, spec, relative, located.line_of(("keys", name)))
             for name, spec in located.value.get("keys", {}).items()}
 
 
@@ -150,9 +159,8 @@ def _project(slug: str, relative: str, located: Located,
                    file=relative, templates=templates)
 
 
-def _template(slug: str, relative: str, located: Located, repositories: dict[str, Any],
+def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],
               ) -> Template:
-    value = located.value
     only  = next(iter(repositories)) if len(repositories) == 1 else ""
     return Template(
         slug        = slug,
@@ -193,7 +201,7 @@ class _OrgLoad:
         self.root   = root
         self.folder = folder
         self.slug   = folder.name
-        self.reads : dict[Path, tuple[str, _Read]] = {}
+        self.reads : dict[Path, tuple[str, Read]] = {}
 
     def load(self) -> tuple[Organization | None, list[ConfigFile]]:
         """Return the organization (``None`` when any file has a problem) and its files."""
@@ -214,20 +222,39 @@ class _OrgLoad:
 
         files = [ConfigFile(read.relative, self.slug, kind, tuple(read.problems))
                  for kind, read in self.reads.values()]
-        files += [ConfigFile(_relative(self.root, path), self.slug, NOT_USED_YET)
+        shared = self.folder / SHARED_FOLDER
+        files += [ConfigFile(_relative(self.root, path), self.slug,
+                             SHARED_PIECE if path.is_relative_to(shared) else NOT_USED_YET)
                   for path in _yaml_files(self.folder)
                   if path not in self.reads and _inside(self.root, path)]
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
 
+    def _inside(self, path: Path) -> bool:
+        return _inside(self.root, path)
+
+    def _reader(self, path: Path, spec: Record) -> _Read:
+        return _read(self.root, path, spec)
+
     def _keys(self) -> dict[str, Key]:
+        """Keys from ``keys.yml``, then one per file from ``keys.d/``."""
+        keys: dict[str, Key] = {}
         path = self.folder / KEYS_NAME
-        if not path.is_file() or not _inside(self.root, path):
-            return {}
-        read = _read(self.root, path, KEYS_FILE)
-        self.reads[path] = ("keys", read)
-        located = read.clean()
-        return _keys(read.relative, located) if located is not None else {}
+        if path.is_file() and _inside(self.root, path):
+            read = _read(self.root, path, KEYS_FILE)
+            self.reads[path] = ("keys", read)
+            located = read.clean()
+            keys = _keys(read.relative, located) if located is not None else {}
+        pieces, reads = gather_keys(self.folder, self._reader, self._inside)
+        for _, piece_path, piece_read in reads:
+            self.reads[piece_path] = ("key", piece_read)
+        for name, (piece_read, located) in pieces.items():
+            if name in keys:
+                piece_read.problems.append(FileProblem(piece_read.relative, 1,
+                                                       f"The key “{name}” is also in keys.yml."))
+                continue
+            keys[name] = _key(name, located.value, piece_read.relative, 1)
+        return keys
 
     def _projects(self) -> dict[str, Project]:
         projects: dict[str, Project] = {}
@@ -249,19 +276,35 @@ class _OrgLoad:
         return projects
 
     def _templates(self, project_folder: Path, repositories: dict[str, Any]) -> dict[str, Template]:
+        """Templates written as one file each, or as ``<name>.d/`` folders of pieces."""
         templates: dict[str, Template] = {}
-        folder = project_folder / TEMPLATES_FOLDER
-        for path in _yaml_files(folder):
-            if path.parent != folder or not _inside(self.root, path):
+        folder  = project_folder / TEMPLATES_FOLDER
+        entries = sorted(folder.iterdir()) if folder.is_dir() else []
+        singles = {path.stem: path for path in entries
+                   if path.suffix in YAML_SUFFIXES and path.is_file() and _inside(self.root, path)}
+        folders = {path.name.removesuffix(FOLDER_SUFFIX): path for path in entries
+                   if path.name.endswith(FOLDER_SUFFIX) and path.is_dir()
+                   and _inside(self.root, path)}
+        for slug in sorted(singles.keys() | folders.keys()):
+            piece_folder = folders.get(slug)
+            base = singles.get(slug) if piece_folder is None else piece_folder / TEMPLATE_PIECE
+            if base is None or not base.is_file():
                 continue
-            read = _read(self.root, path, TEMPLATE_FILE)
-            self.reads[path] = ("template", read)
-            if not re.fullmatch(SLUG, path.stem):
-                read.problems.append(FileProblem(read.relative, 1,
-                    "A template's file name must be lowercase letters, digits and dashes."))
-            located = read.clean()
-            if located is not None:
-                templates[path.stem] = _template(path.stem, read.relative, located, repositories)
+            value, reads = assemble_template(base, piece_folder, TEMPLATE_FILE, self._reader,
+                                             self._inside)
+            for kind, path, read in reads:
+                self.reads[path] = (kind, read)
+            first = reads[0][2]
+            if not re.fullmatch(SLUG, slug):
+                first.problems.append(FileProblem(first.relative, 1,
+                    "A template's name must be lowercase letters, digits and dashes."))
+                value = None
+            if slug in singles and piece_folder is not None:
+                first.problems.append(FileProblem(first.relative, 1,
+                    f"There is also {slug}.yml; keep the template in one place."))
+                value = None
+            if value is not None:
+                templates[slug] = _template(slug, first.relative, value, repositories)
         return templates
 
 
