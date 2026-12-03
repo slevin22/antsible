@@ -69,6 +69,7 @@ const SCHEMES = [
   ["clay",   "Clay",   "soft, warm",        ""],
   ["grape",  "Grape",  "medium, rich",      ""],
   ["signal", "Signal", "extreme, plain",    ""],
+  ["pro",    "Professional", "high, restrained", "light"],
 ];
 
 // After published terminal themes.

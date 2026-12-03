@@ -474,6 +474,44 @@
   --ignored     : #460d8b;
 }
 
+/* Professional: after modern management portals. Cool neutral slate, one restrained blue
+   accent, calm status colors, and a light form designed first. */
+[data-scheme="pro"] {
+  --page        : #0b0e14;
+  --panel       : #111520;
+  --raised      : #191e2b;
+  --line        : #262c3b;
+  --edge        : #66728a;
+  --text        : #e8ecf3;
+  --muted       : #a7b0c2;
+  --brand       : #5b95ff;
+  --live        : #3fd0f2;
+  --ok          : #45bd92;
+  --changed     : #e3b552;
+  --failed      : #f26b76;
+  --unreachable : #e57ac6;
+  --skipped     : #959fb2;
+  --ignored     : #ab97f2;
+}
+
+[data-scheme="pro"][data-theme="light"] {
+  --page        : #e6e9ef;
+  --panel       : #f3f5f8;
+  --raised      : #ffffff;
+  --line        : #d3d9e2;
+  --edge        : #68748a;
+  --text        : #111827;
+  --muted       : #475467;
+  --brand       : #1d5bd0;
+  --live        : #03698a;
+  --ok          : #13694a;
+  --changed     : #7a5400;
+  --failed      : #b4232f;
+  --unreachable : #93246f;
+  --skipped     : #4d596c;
+  --ignored     : #5a3ab0;
+}
+
 /* Based on published terminal themes; a color too faint for text has its lightness shifted. */
 
 [data-scheme="dracula"] {
