@@ -30,3 +30,8 @@ test("text over several lines is written as a block", () => {
   assert.equal(toYaml({ text: "one\n\ntwo" }), "text: |-\n  one\n  \n  two");
   assert.equal(toYaml({ text: " lead\nx" }), 'text: " lead\\nx"');
 });
+
+test("addresses and versions stay plain, numbers in text are quoted", () => {
+  assert.equal(toYaml({ host: "10.1.0.11", version: "9.5.0", port: "8080", half: "1.5" }),
+               'host: 10.1.0.11\nversion: 9.5.0\nport: "8080"\nhalf: "1.5"');
+});

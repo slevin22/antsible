@@ -10,6 +10,10 @@ const PLAIN_TEXT = /^[A-Za-z_./][A-Za-z0-9_ ./,:@+-]*$/;
 const RESERVED   = /^(?:true|false|yes|no|on|off|null|~|y|n)$/i;
 const INLINE_MAX = 60;
 
+// An empty mapping that is written ({}) rather than left out, as Ansible inventories need for
+// "this host, nothing more".
+export const EMPTY_MAP = Object.freeze({});
+
 
 // =============================================================================
 // Helpers
@@ -20,6 +24,8 @@ function scalar(value, flow = false) {
   if (value === null || value === undefined) return "null";
   if (typeof value === "boolean" || typeof value === "number") return String(value);
   const text = String(value);
+  // A leading digit reads as a number, except in dotted forms such as 10.1.0.11 or 9.5.0.
+  if (/^\d+(\.\d+){2,}$/.test(text)) return text;
   const plain = PLAIN_TEXT.test(text) && !RESERVED.test(text) && !text.endsWith(" ")
              && !text.includes(": ") && !text.endsWith(":") && !/^\d/.test(text)
              && !(flow && /[,[\]{}]/.test(text));
@@ -28,10 +34,11 @@ function scalar(value, flow = false) {
 
 const isScalar = (value) => value === null || typeof value !== "object";
 
-const isEmpty = (value) => value === undefined || value === "" || (Array.isArray(value) && !value.length)
-  || (value !== null && typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length);
+const isEmpty = (value) => value !== EMPTY_MAP && (value === undefined || value === "" || (Array.isArray(value) && !value.length)
+  || (value !== null && typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length));
 
 function inline(value, flow = false) {
+  if (value === EMPTY_MAP) return "{}";
   if (Array.isArray(value)) return `[${value.map((item) => inline(item, true)).join(", ")}]`;
   if (!isScalar(value)) {
     const entries = Object.entries(value).filter(([, item]) => !isEmpty(item));

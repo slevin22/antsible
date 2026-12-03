@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <title>Antsible Inventory</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="inventory-page">
+  <a class="skip-link" href="#inventory-main">Skip to the hosts</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="inventories-panel" class="panel side-list" aria-label="Inventories" data-backdrop="summary">
+      <div class="file-head">
+        <h1 class="grow">Inventory</h1>
+        <button id="new-inventory" class="button" type="button" hidden>New inventory</button>
+      </div>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="inventories" class="home-list"></div>
+    </section>
+
+    <main id="inventory-main" class="panel detail-panel" aria-label="Hosts" data-backdrop="map">
+      <div class="file-head">
+        <h2 id="main-title">All hosts</h2>
+        <span id="main-sub" class="small muted grow"></span>
+        <button id="sync" class="button" type="button" hidden>Read again</button>
+        <button id="edit-hosts" class="button" type="button" hidden>Edit hosts</button>
+        <button id="edit-inventory" class="button" type="button" hidden>Edit inventory</button>
+      </div>
+      <p id="about" class="small muted"></p>
+      <dl id="facts" class="facts"></dl>
+      <p id="status" class="small" role="status"></p>
+      <details id="groups-part" class="groups-part" hidden>
+        <summary class="section-title">Groups</summary>
+        <div id="groups" class="group-list"></div>
+      </details>
+      <div id="table" class="host-table-holder"></div>
+      <div id="inventory-form" class="builder" hidden></div>
+    </main>
+
+    <aside id="host-panel" class="panel side-list host-panel" aria-label="Host" data-backdrop="summary">
+      <h2 id="host-name">Choose a host</h2>
+      <div id="host-detail" class="host-detail"></div>
+    </aside>
+  </div>
+  <script src="inventory.js" type="module"></script>
+</body>
+</html>

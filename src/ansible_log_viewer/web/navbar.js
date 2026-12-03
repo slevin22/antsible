@@ -44,7 +44,7 @@ const ICONS = {
 const GROUPS = [
   [["home", "Home", "./"], ["runs", "Runs", "runs.html"],
    ["launch", "Launch", "launch.html"], ["approvals", "Approvals", null, "a later milestone"]],
-  [["projects", "Projects", "projects.html"], ["inventory", "Inventory", null, "a later milestone"],
+  [["projects", "Projects", "projects.html"], ["inventory", "Inventory", "inventory.html"],
    ["library", "Library", "library.html"], ["keys", "Keys", "keys.html"],
    ["schedules", "Schedules", "schedules.html"]],
   [["people", "People", "people.html"], ["alerts", "Alerts", null, "a later milestone"],

@@ -130,7 +130,13 @@ class InventoryRoutes:
         others = sorted(str(path.relative_to(self.orgs.watcher.root))
                         for path in hosts.glob("*") if path.is_file() and path != main) \
             if hosts.is_dir() else []
-        return Reply({"folder": f"{found.folder}/{HOSTS_FOLDER}",
+        header = []
+        if main.is_file() and not main.is_symlink():
+            for line in main.read_text(encoding="utf-8", errors="replace").splitlines():
+                if not line.startswith("#"):
+                    break
+                header.append(line)
+        return Reply({"folder": f"{found.folder}/{HOSTS_FOLDER}", "header": header,
                       "hosts_file": f"{found.folder}/{HOSTS_FOLDER}/{HOSTS_FILE}",
                       "hosts": read(main) if main.is_file() else None,
                       "readable": not main.is_file() or read(main) is not None,

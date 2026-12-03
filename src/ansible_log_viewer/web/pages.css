@@ -469,3 +469,53 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 #type-detail         { display: grid; gap: 8px; align-content: start; }
 #type-detail > .section-title { margin-top: 12px; }
 .builder > .button, .builder > button.button { justify-self: start; }
+
+
+/* =============================================================================
+   Inventory: inventories, hosts table, host detail, hosts editor
+   ============================================================================= */
+
+.host-panel          { width: var(--side-chosen, 22rem); overflow: auto; }
+.host-detail         { display: grid; gap: 16px; align-content: start; }
+.host-in             { display: grid; gap: 8px; }
+.host-in h3          { margin: 0; }
+.var-list            { font-size: 0.8125rem; }
+.var-list dd         { overflow-wrap: anywhere; }
+.host-table-holder   { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.host-filters        { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.host-filters .field { width: auto; min-width: 10rem; flex: 1 1 12rem; }
+.host-filters .tick  { flex: none; }
+.host-table-scroll   { overflow: auto; min-height: 0; flex: 1; }
+.host-table          { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
+.host-table th       { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 0; z-index: 1; }
+.host-table td       { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top;
+                       background: var(--panel); }
+.host-table-scroll   { position: relative; z-index: 1; }
+.host-table td:first-child, .host-table th:first-child { padding-left: 8px; }
+.host-table tr[tabindex] { cursor: pointer; }
+.host-table tbody tr:hover td { background: color-mix(in oklab, var(--text) 5%, var(--panel)); }
+.host-table tr[aria-selected="true"] td { background: color-mix(in oklab, var(--brand) 14%, var(--panel)); }
+.host-table .chip    { margin: 0 4px 4px 0; }
+.sort-button         { width: 100%; padding: 6px 12px 6px 0; border: 0; background: none; color: var(--muted);
+                       font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+th[aria-sort="ascending"] .sort-button::after  { content: " ↑"; }
+th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
+.groups-part > summary { cursor: pointer; }
+.group-list          { display: grid; gap: 4px; padding: 8px 0; max-height: 30vh; overflow: auto; }
+.group-item > summary { display: flex; gap: 12px; align-items: baseline; cursor: pointer; padding: 2px 0; }
+.group-item > .facts, .group-item > p { margin: 4px 0 8px 20px; }
+.edit-hosts, .edit-groups { display: grid; gap: 6px; }
+.edit-host > summary { display: grid; grid-template-columns: 12px minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px;
+                       align-items: center; cursor: pointer; }
+.edit-host > .edit-vars { padding: 8px 0 8px 24px; }
+.edit-group-head     { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px; align-items: center; }
+.var-rows            { display: grid; gap: 6px; margin-bottom: 6px; }
+.var-row-line        { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.edit-vars > .button { justify-self: start; }
+.add-many            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.add-many textarea   { flex: 1 1 100%; }
+.add-many .field     { width: auto; flex: 1 1 14rem; }
+.small-button        { min-height: 28px; padding: 0 10px; font-size: 0.8125rem; }
+@media (max-width: 70em) { .inventory-page .frame { overflow: auto; } .host-panel { width: auto; } }
+.fold-caret          { width: 0; height: 0; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
+.edit-host[open] .fold-caret { transform: rotate(90deg); }
