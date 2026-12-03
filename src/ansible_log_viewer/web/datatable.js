@@ -11,6 +11,9 @@
 //     rowKey:  (row) => row.name, chosen, pick(row), actions(row) => [buttons],
 //     sort:    "name", empty: "No hosts yet.", noMatch: "No host matches these filters.",
 //     noun:    "host",                        // the count says "3 of 41 hosts"
+//     down:    true,                          // the first sort is newest or largest first
+//     tools:   [buttons],                     // more buttons on the bar
+//   A filter may start with a ``value``; kind "toggles" shows its options as buttons.
 //   })
 //
 // Returns { draw(rows) } to draw new rows with the same choices.
@@ -88,7 +91,8 @@ function select(label, options, value) {
 export function dataTable(holder, rows, options) {
   const { id, search = null, filters = [], rowKey = (row) => row.id, pick = null, actions = null,
           empty = "Nothing here yet.", noMatch = "Nothing matches these filters.", more = null } = options;
-  const state = { words: "", values: {}, sort: options.sort ?? options.columns[0].key, down: false, all: false,
+  const state = { words: "", values: Object.fromEntries(filters.filter((filter) => filter.value).map((filter) => [filter.key, filter.value])),
+                  sort: options.sort ?? options.columns[0].key, down: Boolean(options.down), all: false,
                   chosen: options.chosen ?? null, keys: null };
   const bar   = element("div", "table-bar");
   const count = element("p", "small muted table-count");
@@ -121,6 +125,24 @@ export function dataTable(holder, rows, options) {
       box.addEventListener("change", () => { state.values[filter.key] = box.checked; draw(); });
       tick.append(box, element("span", "", filter.label));
       if (filter.when?.(rows) !== false) bar.append(tick);
+    } else if (filter.kind === "toggles") {
+      // A few states as buttons, one pressed: the first means every one.
+      const group = element("div", "group toggles");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", filter.label);
+      const buttons = filter.options(rows).map(([value, text]) => {
+        const button = element("button", "", text);
+        button.type = "button";
+        button.addEventListener("click", () => {
+          state.values[filter.key] = value;
+          for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+          draw();
+        });
+        button.setAttribute("aria-pressed", String(value === (filter.value ?? "")));
+        return button;
+      });
+      group.append(...buttons);
+      bar.append(group);
     } else if (filter.kind === "text") {
       const box = element("input", "field");
       box.placeholder = filter.label;
@@ -130,7 +152,7 @@ export function dataTable(holder, rows, options) {
       bar.append(box);
     } else {
       const choices = filter.options(rows);
-      const box = select(filter.label, [["", filter.all ?? `Every ${filter.label.toLowerCase()}`], ...choices], "");
+      const box = select(filter.label, [["", filter.all ?? `Every ${filter.label.toLowerCase()}`], ...choices], filter.value ?? "");
       box.addEventListener("change", () => { state.values[filter.key] = box.value; draw(); });
       if (choices.length > 1 || filter.always) bar.append(box);
     }
@@ -150,7 +172,7 @@ export function dataTable(holder, rows, options) {
   opener.addEventListener("click", (event) => { event.stopPropagation(); showMenu(menu.hidden); });
   document.addEventListener("click", (event) => { if (!columnsHolder.contains(event.target)) showMenu(false); });
   columnsHolder.append(opener, menu);
-  bar.append(columnsHolder);
+  bar.append(columnsHolder, ...(options.tools ?? []));
 
   function setKeys(keys) {
     state.keys = keys;

@@ -17,25 +17,19 @@
     <main id="runs-panel" class="panel" aria-label="Runs" data-backdrop="log">
       <div class="panel-head runs-head">
         <h1 class="grow">Runs</h1>
-        <input id="search" class="field" type="search" placeholder="Playbook" aria-label="Find runs by playbook">
-        <select id="project" class="field" aria-label="Project"></select>
-        <div id="states" class="group toggles" role="group" aria-label="Show runs that are"></div>
-        <div class="runs-columns">
-          <button id="columns" class="button" type="button" aria-expanded="false" title="Choose more columns: who launched each run, its template, inventory and hosts">Columns…</button>
-          <div id="columns-menu" class="columns-menu" hidden></div>
-        </div>
-        <button id="select" class="button" type="button" hidden>Select</button>
-        <button id="delete-selected" class="button-danger" type="button" hidden>Delete</button>
-        <button id="clear" class="button" type="button" hidden>Clear history</button>
       </div>
+      <!-- Moved into the table's bar by the page. -->
+      <button id="select" class="button" type="button" hidden>Select</button>
+      <button id="delete-selected" class="button-danger" type="button" hidden>Delete</button>
+      <button id="clear" class="button" type="button" hidden>Clear history</button>
       <section id="queue-section" class="queue" aria-labelledby="queue-title" hidden>
         <h2 id="queue-title" class="section-title">Waiting to start</h2>
         <p id="queue-why" class="small muted"></p>
         <div id="queue" class="action-list"></div>
       </section>
-      <p id="count" class="small muted" role="status">Reading…</p>
+      <p id="count" class="small muted" role="status" hidden></p>
       <div id="day-chip" class="chips" hidden></div>
-      <div id="runs" class="home-list runs-list"></div>
+      <div id="runs" class="runs-list"></div>
     </main>
   </div>
   <script src="runs.js" type="module"></script>

@@ -822,3 +822,10 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .data-table th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .table-actions       { width: 1%; white-space: nowrap; text-align: right; }
 .table-actions > * + * { margin-left: 6px; }
+
+/* Runs in the table engine. */
+#runs-panel          { display: flex; flex-direction: column; gap: 8px; }
+.runs-list           { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.runs-list .table-scroll { flex: 1; }
+.run-status          { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.data-table tr.running td { background: color-mix(in oklab, var(--live) 6%, var(--panel)); }
