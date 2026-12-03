@@ -237,6 +237,24 @@ def test_a_link_cannot_be_made_to_reach_outside_its_folder(edits: ConfigEdits) -
     assert not (kind / "g" / "deploy.yml").exists()
 
 
+def test_a_group_cannot_be_linked_or_moved_into_itself(edits: ConfigEdits) -> None:
+    """A group linked into its own child would be a loop (A/B/A -> ..) that breaks every
+    later check of the organization's config; a move there cannot happen at all."""
+    kind  = "orgs/web/projects/site/templates"
+    group = edits.root / kind / "A"
+    (group / "B").mkdir(parents=True)
+    (group / "deploy.yml").write_text((edits.root / PLACE).read_text())
+    (edits.root / PLACE).unlink()
+    edits.orgs.watcher.check()
+    for action in (edits.link, edits.move):
+        for to in (f"{kind}/A/B", f"{kind}/A"):
+            reply = action(EDITOR, 0, {"from": f"{kind}/A", "to": to})
+            assert reply.status == HTTPStatus.CONFLICT, (action.__name__, to, reply.body)
+    assert not (group / "B" / "A").exists() and not (group / "B" / "A").is_symlink()
+    assert save(edits, EDITOR, f"{kind}/A/deploy.yml",
+                TEMPLATE + "description: Still saves\n").status == HTTPStatus.OK
+
+
 def test_a_new_group_stays_while_empty_and_goes_only_when_empty(edits: ConfigEdits) -> None:
     group = "orgs/web/projects/site/templates/Nightly/Checks"
     assert edits.make_group(VIEWER, 0, {"path": group}).status == HTTPStatus.NOT_FOUND

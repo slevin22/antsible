@@ -59,6 +59,7 @@ MAX_FILES_AT_ONCE = 200
 GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
                      r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
 KEEP_FILE = ".keep"
+INTO_ITSELF = "A group cannot go inside itself."
 KEEP_TEXT = "# Keeps this group folder while nothing is in it yet. Antsible ignores this file.\n"
 WORKFLOW_PATH = re.compile(
     r"^orgs/[^/]+/projects/([^/]+)/workflows/([a-z0-9][a-z0-9-]*)(?:\.d/|\.ya?ml$)")
@@ -102,6 +103,11 @@ def _prune(folder: Path) -> None:
             Path(place).rmdir()
     with contextlib.suppress(OSError):
         folder.rmdir()
+
+
+def inside(folder: Path, item: Path) -> bool:
+    """Whether ``folder`` is ``item`` or lies within it (a group put into itself)."""
+    return folder.resolve().is_relative_to(item.resolve())
 
 
 def link_in(root: Path, path: Path) -> Path | None:
@@ -211,6 +217,8 @@ class ConfigEdits:
         if not (moving.is_symlink() or moving.exists()) or link_in(self.root, moving.parent) \
                 or link_in(self.root, folder):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if inside(folder, moving):
+            return problem(INTO_ITSELF, HTTPStatus.CONFLICT)
         if landing.exists() or landing.is_symlink():
             return problem("Something with that name is already in that group.",
                            HTTPStatus.CONFLICT)
@@ -255,6 +263,9 @@ class ConfigEdits:
         landing = folder / item.name
         if link_in(self.root, folder):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if inside(folder, item):
+            # A group linked into itself is a loop that breaks every later check.
+            return problem(INTO_ITSELF, HTTPStatus.CONFLICT)
         if folder == item.parent or landing.exists() or landing.is_symlink():
             return problem("It is already in that group, or something there has its name.",
                            HTTPStatus.CONFLICT)
