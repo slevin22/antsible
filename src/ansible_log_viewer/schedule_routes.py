@@ -1,0 +1,107 @@
+"""Web routes for schedules: what each does and when, and pausing one.
+
+Pausing writes ``paused:`` into the schedule's file, through the same checked save as any other
+change, so the file and the page always agree.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import datetime
+import hashlib
+import re
+
+from http   import HTTPStatus
+from typing import Any
+
+from ansible_log_viewer.access          import Thing
+from ansible_log_viewer.auth.identity   import Identity
+from ansible_log_viewer.auth_routes     import Reply, problem
+from ansible_log_viewer.config_edits    import ConfigEdits
+from ansible_log_viewer.org_routes      import NOT_FOUND
+from ansible_log_viewer.schedule_rules  import RuleProblem, describe, next_times, zone
+from ansible_log_viewer.scheduler       import Scheduler, key_of, timing_of
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+SHOWN_NEXT   = 5
+AGENDA_DAYS  = 7
+AGENDA_MAX   = 200
+PAUSED_LINE  = re.compile(r"^paused:.*$", re.MULTILINE)
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class ScheduleRoutes:
+    """Answers schedule requests; the server only passes them on."""
+
+    def __init__(self, scheduler: Scheduler, edits: ConfigEdits) -> None:
+        self.scheduler = scheduler
+        self.orgs      = scheduler.orgs
+        self.edits     = edits
+
+    def schedules_of(self, person: Identity | None, slug: str) -> Reply:
+        """Every schedule a person may see, with when it runs next and what it did last."""
+        organization = self.scheduler.launches.organization_for(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        now    = datetime.datetime.now(datetime.timezone.utc)
+        state  = self.scheduler.state_of(organization.slug)
+        listed = []
+        for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
+            thing = Thing("project", project.name)
+            if not self.orgs.allows(organization, person, "schedule.view", thing):
+                continue
+            for schedule in sorted(project.schedules.values(), key=lambda item: item.name.lower()):
+                try:
+                    place   = zone(schedule.timezone)
+                    timing  = timing_of(schedule)
+                    words   = describe(timing, schedule.timezone)
+                    coming  = next_times(timing, place, now, AGENDA_MAX)
+                except RuleProblem as wrong:
+                    words, coming = str(wrong), []
+                week   = now + datetime.timedelta(days=AGENDA_DAYS)
+                record = state.get(key_of(project, schedule), {})
+                listed.append({
+                    "project": project.slug, "project_name": project.name,
+                    "slug": schedule.slug, "name": schedule.name,
+                    "description": schedule.description, "group": list(schedule.group),
+                    "kind": schedule.kind, "target": schedule.target, "rule": schedule.rule,
+                    "cron": schedule.cron, "timezone": schedule.timezone, "words": words,
+                    "if_running": schedule.if_running, "paused": schedule.paused,
+                    "values": schedule.values, "answers": schedule.answers, "file": schedule.file,
+                    "next": [moment.isoformat() for moment in coming[:SHOWN_NEXT]],
+                    "week": [moment.isoformat() for moment in coming if moment <= week],
+                    "last_time": record.get("last_time"), "last_result": record.get("last_result"),
+                    "last_run": record.get("last_run"), "last_kind": record.get("last_kind"),
+                    "can_edit": self.orgs.is_admin(person)
+                                or self.orgs.allows(organization, person, "config.edit", thing),
+                })
+        return Reply(listed)
+
+    def set_paused(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
+        """Pause or resume a schedule by writing ``paused:`` in its file."""
+        organization = self.scheduler.launches.organization_for(person, body.get("org"))
+        project  = organization.projects.get(body.get("project", "")) if organization else None
+        schedule = project.schedules.get(body.get("schedule", "")) if project else None
+        paused   = body.get("paused")
+        if organization is None or project is None or schedule is None \
+                or not isinstance(paused, bool):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        path = self.edits.root / schedule.file
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        line = f"paused: {'true' if paused else 'false'}"
+        changed = PAUSED_LINE.sub(line, text, count=1) if PAUSED_LINE.search(text) \
+            else f"{text.rstrip(chr(10))}\n{line}\n"
+        return self.edits.save(person, age, {
+            "path": schedule.file, "text": changed,
+            "base": hashlib.sha256(text.encode("utf-8")).hexdigest()})

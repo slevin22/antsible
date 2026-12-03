@@ -25,6 +25,8 @@ from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
 from ansible_log_viewer.preferences   import Preferences
 from ansible_log_viewer.run_history   import RunHistory
+from ansible_log_viewer.schedule_routes import ScheduleRoutes
+from ansible_log_viewer.scheduler     import Scheduler
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
@@ -101,6 +103,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
     "/api/runs/delete"          : ("history", RunHistory.delete),
     "/api/runs/clear"           : ("history", RunHistory.clear),
+    "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
@@ -278,6 +281,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
             case ["api", "templates"] if self.server.launches is not None:
                 self._send_reply(self.server.launches.templates_of(who, org))
+            case ["api", "schedules"] if self.server.schedules is not None:
+                self._send_reply(self.server.schedules.schedules_of(who, org))
             case ["api", "preferences"]:
                 self._send_reply(self.server.preferences.of(who))
             case ["api", "workflows"] if self.server.workflows is not None:
@@ -437,6 +442,12 @@ class ViewerServer(ThreadingHTTPServer):
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
+        # Built here, started by serve(), so that tests making a server start no thread.
+        self.scheduler   = (Scheduler(self.launches, self.workflows, runner.state_dir)
+                            if self.launches is not None and self.workflows is not None
+                            and runner is not None else None)
+        self.schedules   = (ScheduleRoutes(self.scheduler, self.config_edits)
+                            if self.scheduler is not None else None)
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

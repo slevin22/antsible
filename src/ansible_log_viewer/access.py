@@ -41,6 +41,7 @@ ACTIONS = {
     "template.launch"  : "run",
     "workflow.view"    : "view",
     "workflow.launch"  : "run",
+    "schedule.view"    : "view",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.
