@@ -310,7 +310,7 @@ own.
 | OIDC: authorization code with PKCE (S256), exact redirects, `state` and `nonce`, fixed algorithms | Done |
 | Session tokens 256 random bits, stored only as SHA-256 hashes, new one at each sign-in, ended on the server at sign-out | Done |
 | Sessions end after a fixed time (8 hours by default, set in Settings) | Done |
-| Sessions also end after a period without use | Milestone 2 |
+| Sessions also end after a period without use | Later: not built yet; sessions end after their fixed time |
 | Session cookie `HttpOnly`, `SameSite=Lax`, `Path=/`; `__Host-` prefix and `Secure` over HTTPS | Done |
 | Same reply whether or not an account exists; attempts limited per account and per address (10 in 5 minutes) | Done |
 | Same timing whether or not an account exists | Done: local accounts hash a stand-in for unknown names; LDAP sign-ins are padded to at least one second, whatever their outcome |
@@ -318,8 +318,8 @@ own.
 | GET never changes anything | Done |
 | One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
 | A run or file someone may not see answers exactly like one that does not exist | Done |
-| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done: every read route is listed in one table with the level it needs (`READS` in `server.py`), and `tests/test_route_access.py` walks each against a running server signed out, as a non-member, as a viewer and as an organization administrator |
-| Signing in again before changing secrets, grants or sign-in settings | Milestone 2 |
+| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done: every route is listed with the level it needs (`READS` and `CHANGES` in `server.py`), and `tests/test_route_access.py` walks each against a running server signed out, as a non-member, and as a viewer, runner, editor and organization administrator; reads about one run, workflow run, host or config version are asked about real ones, and an address that is not a webhook is answered before its body is read |
+| Signing in again before changing secrets, grants or sign-in settings | Partly: a sign-in within 15 minutes is needed to set or remove a key's secret, make an API token, make a webhook secret or delete an organization; not yet for grants (`org.yml`) or sign-in settings |
 | A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
 | Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |
 | API tokens: hashed, scoped to one organization and a level no higher than their person's, never acting through a group; refused while the person no longer passes the access rules or their local account is off or gone; removed when they are signed out everywhere or their password is reset; a token that does not work gets 401 | Done |
@@ -384,6 +384,12 @@ own.
   to the library needs `admin` in the organization, shows every dependency it pulls in, and is
   logged. Roles and collections run as code during runs, so the library is treated as part of
   the codebase.
+- **Key types cannot change how the run finds code or what it trusts.** The environment a key
+  type sets may not name the run's own variables (`PATH`, `HOME`, `ANSIBLE_*`, `PYTHON*`,
+  `LD_*`), nor those that make a shell, the C library or a tool load code (`BASH_ENV`, `ENV`,
+  `GCONV_PATH`, `NODE_OPTIONS`, Perl and Ruby library paths, `GIT_*`), nor certificate bundles
+  and resolver settings. Reading an inventory in a container sees only the projects its sources
+  are in.
 
 ---
 
@@ -391,7 +397,7 @@ own.
 
 | Rule | Status |
 |---|---|
-| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: pages with the code editor allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
+| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: the nine pages that can open the code editor (Launch, Projects, Inventory, Keys, Schedules, People, Library, Configurations, Server settings) allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
 | `nosniff`, `no-referrer`, `no-store` on every response; HSTS when serving HTTPS | Done |
 | Page changes through `textContent` and DOM methods only; task output is untrusted text | Done |
 | Static files served from a list found at start; no request names a path | Done |
@@ -399,7 +405,9 @@ own.
 | Errors shown to people carry no stack, path or version | Done |
 | `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy` headers | Done |
 | API errors as `application/problem+json` | Done: every refusal, from one place (`problems.py`), with a fixed `code` and a Guide link where one helps; `error` repeats the detail for the pages |
-| Rate limits on launches, vault writes and survey option fetches | Milestone 2 |
+| Rate limits on launches, vault writes and survey option fetches | Partly: sign-in attempts (10 in 5 minutes per account and address); values checked against secrets (20,000 characters an hour per person and organization); one launch per webhook every 5 seconds; survey options from a URL or command are kept briefly rather than fetched on each ask. Launches and vault writes themselves are not yet limited. |
+| Webhook calls | Done: signatures and tokens compared in constant time as bytes; each delivery (by its provider's id, or its body) answered once, so a replayed call launches nothing; launches use defaults only and refuse when a survey needs answers |
+| Uploaded files | Done: up to 1 GiB each and 20 GiB per organization, and never when the disk would keep less than 1 GiB free; names and versions must match their rules whole |
 
 ---
 
