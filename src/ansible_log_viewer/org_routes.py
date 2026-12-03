@@ -9,6 +9,8 @@ person never learns that another organization, or anything they may not view, ex
 # Imports
 # =============================================================================
 
+import hashlib
+
 from collections.abc import Callable
 from http            import HTTPStatus
 from pathlib         import PurePosixPath
@@ -208,8 +210,12 @@ class OrgRoutes:
                 data = handle.read(MAX_FILE_BYTES + 1)
         except OSError:
             return problem("This file can no longer be read.", HTTPStatus.NOT_FOUND)
-        return Reply({**_file_view(file), "text": data[:MAX_FILE_BYTES].decode("utf-8", "replace"),
-                      "cut": len(data) > MAX_FILE_BYTES})
+        text = data[:MAX_FILE_BYTES].decode("utf-8", "replace")
+        base = hashlib.sha256(text.encode("utf-8")).hexdigest() if len(data) <= MAX_FILE_BYTES \
+            else ""
+        link = (self.watcher.root / file.path).is_symlink()
+        return Reply({**_file_view(file), "text": text, "cut": len(data) > MAX_FILE_BYTES,
+                      "base": base, "link": link})
 
     # -- activity -------------------------------------------------------------
 

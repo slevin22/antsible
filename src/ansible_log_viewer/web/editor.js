@@ -1,0 +1,163 @@
+// Editing a config file in the GUI. The text is checked on the server as it is typed, with every
+// problem it would cause listed (and, for a workflow, its graph drawn beside it). Saving first
+// shows what changes, line by line, and asks to go ahead.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText } from "./dom.js";
+import { drawGraph }        from "./graph.js";
+import { send }             from "./session.js";
+import { statusShape }      from "./shapes.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const CHECK_DELAY_MS = 700;
+const INDENT         = "  ";
+const MAX_DIFF_LINES = 4000;
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+// Lines removed and added, by the longest common run of lines. Unchanged lines far from a change
+// are folded away.
+export function lineDiff(before, after) {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  if (a.length * b.length > MAX_DIFF_LINES * MAX_DIFF_LINES) return [{ kind: "note", text: "Too long to compare line by line." }];
+  const common = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+    }
+  }
+  const lines = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      lines.push({ kind: "same", text: a[i] });
+      i += 1;
+      j += 1;
+    } else if (j < b.length && (i === a.length || common[i][j + 1] > common[i + 1][j])) {
+      lines.push({ kind: "added", text: b[j] });
+      j += 1;
+    } else {
+      lines.push({ kind: "removed", text: a[i] });
+      i += 1;
+    }
+  }
+  return lines.filter((line, index) => line.kind !== "same"
+    || lines.slice(Math.max(0, index - 2), index + 3).some((near) => near.kind !== "same"));
+}
+
+function problemList(problems, path) {
+  const list = element("div", "editor-problems");
+  for (const found of problems) {
+    const row = element("div", "code-problem");
+    const where = found.file === path ? `Line ${found.line}` : `${found.file}, line ${found.line}`;
+    row.append(statusShape("failed"), element("span", "", `${where}: ${found.message}`));
+    list.append(row);
+  }
+  return list;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Open an editor in ``container`` for ``file`` ({path, text, base}). ``done(saved)`` is called
+// when it closes.
+export function openEditor(container, organization, file, done) {
+  const area    = element("textarea", "field editor-text");
+  area.value    = file.text;
+  area.spellcheck = false;
+  area.setAttribute("aria-label", `Text of ${file.path}`);
+  const status  = element("p", "small muted editor-status", "Checking…");
+  status.setAttribute("role", "status");
+  const found   = element("div");
+  const graph   = element("div", "wf-holder editor-graph");
+  graph.hidden  = true;
+  const review  = element("div", "editor-review");
+  review.hidden = true;
+  const save    = element("button", "button-primary", "Review and save");
+  const cancel  = element("button", "button", "Cancel");
+  const actions = element("div", "form-actions");
+  actions.append(save, cancel);
+  const body    = element("div", "editor-body");
+  body.append(area, graph);
+  container.replaceChildren(status, body, found, review, actions);
+  area.focus();
+
+  let timer   = null;
+  let asked   = 0;
+  let clean   = false;
+
+  async function check() {
+    const mine  = ++asked;
+    const reply = await send("api/config/check", { org: organization, path: file.path, text: area.value });
+    if (mine !== asked) return;
+    if (!reply.ok) {
+      clean = false;
+      setText(status, reply.status === 404 ? "You may not change this file." : reply.body.error ?? "This file cannot be checked.");
+      status.className = "small failed editor-status";
+      return;
+    }
+    const problems = reply.body.problems;
+    clean = !problems.length;
+    setText(status, clean ? "No problems. Antsible would load this." : `${problems.length} problem${problems.length === 1 ? "" : "s"}; it would not be saved.`);
+    status.className = `small ${clean ? "muted" : "failed"} editor-status`;
+    found.replaceChildren(problemList(problems, file.path));
+    graph.hidden = !reply.body.workflow;
+    if (reply.body.workflow) drawGraph(graph, reply.body.workflow);
+    save.disabled = !clean;
+  }
+
+  function checkSoon() {
+    review.hidden = true;
+    save.textContent = "Review and save";
+    clearTimeout(timer);
+    timer = setTimeout(() => check().catch(() => {}), CHECK_DELAY_MS);
+  }
+
+  area.addEventListener("input", checkSoon);
+  area.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.shiftKey) return;
+    event.preventDefault();
+    area.setRangeText(INDENT, area.selectionStart, area.selectionEnd, "end");
+    checkSoon();
+  });
+  cancel.addEventListener("click", () => done(false));
+
+  save.addEventListener("click", async () => {
+    if (review.hidden) {
+      const lines = lineDiff(file.text, area.value);
+      const changed = lines.filter((line) => line.kind !== "same").length;
+      review.replaceChildren(element("p", "small", changed ? `${changed} line${changed === 1 ? "" : "s"} change:` : "Nothing has changed."),
+        ...lines.map((line) => element("div", `diff-line ${line.kind}`,
+          `${{ added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]}${line.text}`)));
+      review.hidden = false;
+      save.textContent = "Save these changes";
+      save.disabled = !changed || !clean;
+      return;
+    }
+    save.disabled = true;
+    const reply = await send("api/config/save", { org: organization, path: file.path, text: area.value, base: file.base });
+    if (reply.ok) {
+      done(true);
+      return;
+    }
+    save.disabled = false;
+    setText(status, reply.body.error ?? `The server said ${reply.status}.`);
+    status.className = "small failed editor-status";
+    if (reply.body.problems) found.replaceChildren(problemList(reply.body.problems, file.path));
+  });
+
+  check().catch(() => {});
+}

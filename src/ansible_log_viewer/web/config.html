@@ -33,8 +33,11 @@
     <main id="file-panel" class="panel" aria-label="File">
       <div class="file-head">
         <h2 id="file-name">No file chosen</h2>
-        <span id="file-kind" class="small muted"></span>
+        <span id="file-kind" class="small muted grow"></span>
+        <button id="edit" class="button" hidden>Edit</button>
       </div>
+      <p id="link-note" class="note small" hidden></p>
+      <div id="editor" class="editor" hidden></div>
       <p id="file-problems" class="small" role="status"></p>
       <div id="file" class="code" tabindex="0" role="region" aria-label="File contents"></div>
     </main>

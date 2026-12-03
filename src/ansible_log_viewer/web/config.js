@@ -1,5 +1,6 @@
 // The Config page: the config files a person may read in their organization, with their
-// problems, and the organization's recent activity for its administrators. Read-only.
+// problems, and the organization's recent activity for its administrators. Files can be edited
+// here; the editor checks each change before it is saved.
 
 // =============================================================================
 // Imports
@@ -12,6 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
 import { resizeSideList }                                 from "./resize.js";
+import { openEditor }                                     from "./editor.js";
 
 
 // =============================================================================
@@ -20,13 +22,14 @@ import { resizeSideList }                                 from "./resize.js";
 
 const page = Object.fromEntries(
   ["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
-   "file-problems", "file"].map((id) => [id, document.getElementById(id)]));
+   "file-problems", "file", "edit", "editor", "link-note"].map((id) => [id, document.getElementById(id)]));
 
 const NO_FILES = "No config files yet. Organizations are read from the antsible.d folder beside "
                + "Antsible's settings, usually ~/.config/antsible/antsible.d.";
 
 let organization = "";
 let files        = [];
+let shown        = null;
 
 
 // =============================================================================
@@ -91,6 +94,13 @@ function codeLine(number, text, problems) {
 }
 
 function drawFile(file) {
+  shown = file;
+  page.editor.hidden = true;
+  page["file-problems"].hidden = false;
+  page.file.hidden   = false;
+  page.edit.hidden   = !file || file.cut || file.link;
+  page["link-note"].hidden = !file?.link;
+  setText(page["link-note"], file?.link ? "This file is a link to a shared piece; it is edited where it lives, so every place that uses it changes together." : "");
   for (const row of page.files.querySelectorAll(".file-row")) {
     row.setAttribute("aria-current", String(row.dataset.path === file?.path));
   }
@@ -143,8 +153,24 @@ async function showChosenFile() {
   drawFile(await fetchJson(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization)));
 }
 
+function edit() {
+  page.file.hidden   = true;
+  page["file-problems"].hidden = true;
+  page.edit.hidden   = true;
+  page.editor.hidden = false;
+  openEditor(page.editor, organization, shown, async (saved) => {
+    if (saved) {
+      const overview = await fetchJson(inOrganization("api/config", organization));
+      files = overview.files;
+      drawFiles(overview.loaded_at);
+    }
+    await showChosenFile();
+  });
+}
+
 async function start() {
   drawNavbar("config");
+  page.edit.addEventListener("click", edit);
   resizeSideList();
   const { admin, organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
