@@ -5,7 +5,7 @@ import test   from "node:test";
 
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { documentElement: {} };
-const { effectiveAccent } = await import("../../src/ansible_log_viewer/web/accent.js");
+const { effectiveAccent } = await import("../../antsible/web/accent.js");
 
 test("one's own color wins, then the organization's", () => {
   assert.equal(effectiveAccent("#112233", "#445566"), "#112233");

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test   from "node:test";
 
 import { ago, filterRuns, freshness, historyDays, finishedOrder, homeHeadline, outcomeOf, progressText }
-  from "../../src/ansible_log_viewer/web/homeview.js";
+  from "../../antsible/web/homeview.js";
 
 const HOME = { running: [], needs_you: [], finished: [], config_problems: 0 };
 

@@ -16,9 +16,9 @@ import pytest
 
 from conftest import PlaybookRun, prepare, settings
 
-from ansible_log_viewer.events    import EventReader
-from ansible_log_viewer.model     import RunModel
-from ansible_log_viewer.redaction import MASK
+from antsible.events    import EventReader
+from antsible.model     import RunModel
+from antsible.redaction import MASK
 
 
 # =============================================================================

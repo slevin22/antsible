@@ -20,14 +20,14 @@ import pytest
 
 from conftest import org_routes
 
-from ansible_log_viewer.auth           import service as service_module
-from ansible_log_viewer.auth.identity  import Identity, SignInFailed, rule_matches
-from ansible_log_viewer.auth.service   import AuthService, TooManyAttempts
-from ansible_log_viewer.auth.sessions  import MAX_FAILURES, SessionStore
-from ansible_log_viewer.auth.settings  import InvalidSettings, defaults, merged, validate
-from ansible_log_viewer.request_info   import describe
-from ansible_log_viewer.runs           import RunStore
-from ansible_log_viewer.server         import ViewerServer
+from antsible.auth           import service as service_module
+from antsible.auth.identity  import Identity, SignInFailed, rule_matches
+from antsible.auth.service   import AuthService, TooManyAttempts
+from antsible.auth.sessions  import MAX_FAILURES, SessionStore
+from antsible.auth.settings  import InvalidSettings, defaults, merged, validate
+from antsible.request_info   import describe
+from antsible.runs           import RunStore
+from antsible.server         import ViewerServer
 
 
 # =============================================================================

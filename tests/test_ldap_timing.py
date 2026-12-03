@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-from ansible_log_viewer.auth          import ldap_login
-from ansible_log_viewer.auth.identity import Identity, SignInFailed
+from antsible.auth          import ldap_login
+from antsible.auth.identity import Identity, SignInFailed
 
 
 def test_every_outcome_takes_at_least_the_padded_time(monkeypatch: pytest.MonkeyPatch) -> None:

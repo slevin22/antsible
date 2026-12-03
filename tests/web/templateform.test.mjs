@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { readValue, showValue, templateYaml } from "../../src/ansible_log_viewer/web/templateform.js";
-import { questionYaml, surveyProblem }        from "../../src/ansible_log_viewer/web/surveyeditor.js";
+import { readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
+import { questionYaml, surveyProblem }        from "../../antsible/web/surveyeditor.js";
 
 const BASE = {
   name: "Deploy web", description: "", playbook: "site.yml", repository: "main", inventory: "hosts.ini",

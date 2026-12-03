@@ -6,8 +6,8 @@
 
 from pathlib import Path
 
-from ansible_log_viewer.config.loader import load_config
-from ansible_log_viewer.config.model  import Config
+from antsible.config.loader import load_config
+from antsible.config.model  import Config
 
 from test_config import write
 

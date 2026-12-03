@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.access        import (WHOLE_ORGANIZATION, Thing, can, is_member,
+from antsible.access        import (WHOLE_ORGANIZATION, Thing, can, is_member,
                                               organizations_for)
-from ansible_log_viewer.activity      import ActivityLog
-from ansible_log_viewer.auth.identity import Identity
-from ansible_log_viewer.config.loader import load_config
+from antsible.activity      import ActivityLog
+from antsible.auth.identity import Identity
+from antsible.config.loader import load_config
 
 from test_config import ORG, PROJECT, write
 

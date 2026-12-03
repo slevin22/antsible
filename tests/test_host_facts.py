@@ -1,7 +1,7 @@
 """Only allowlisted facts are kept for a host's page."""
 
-from ansible_log_viewer.host_facts import safe_facts
-from ansible_log_viewer.runs       import host_results
+from antsible.host_facts import safe_facts
+from antsible.runs       import host_results
 
 
 def test_only_allowlisted_facts_of_the_right_shape_are_kept() -> None:

@@ -5,8 +5,8 @@ import socket
 
 import pytest
 
-from ansible_log_viewer import fetcher
-from ansible_log_viewer.fetcher import FetchRefused, fetch, resolve
+from antsible import fetcher
+from antsible.fetcher import FetchRefused, fetch, resolve
 
 
 def lookup(answers: dict[str, list[str]]):

@@ -6,7 +6,7 @@
 
 import pytest
 
-from ansible_log_viewer.conditions import (ConditionFailed, evaluate, expression_problem,
+from antsible.conditions import (ConditionFailed, evaluate, expression_problem,
                                            is_true)
 
 

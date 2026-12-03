@@ -15,15 +15,15 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity        import ActivityLog
-from ansible_log_viewer.auth.identity   import Identity
-from ansible_log_viewer.config.watcher  import ConfigWatcher
-from ansible_log_viewer.launch_routes   import LaunchRoutes
-from ansible_log_viewer.org_routes      import OrgRoutes
-from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.running          import Runner
-from ansible_log_viewer.vault.store     import Vault
-from ansible_log_viewer.webhook_routes  import WebhookRoutes, branch_of, signed
+from antsible.activity        import ActivityLog
+from antsible.auth.identity   import Identity
+from antsible.config.watcher  import ConfigWatcher
+from antsible.launch_routes   import LaunchRoutes
+from antsible.org_routes      import OrgRoutes
+from antsible.projects        import ProjectFiles
+from antsible.running          import Runner
+from antsible.vault.store     import Vault
+from antsible.webhook_routes  import WebhookRoutes, branch_of, signed
 
 from test_config     import write
 from test_org_routes import FakeAuth

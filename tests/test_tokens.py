@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 from typing  import Any
 
-from ansible_log_viewer.auth.identity import Identity
-from ansible_log_viewer.auth.tokens   import TokenStore
+from antsible.auth.identity import Identity
+from antsible.auth.tokens   import TokenStore
 
 import test_route_access
 
@@ -107,9 +107,9 @@ def test_a_revoked_token_stops_working(address: str) -> None:
 
 
 def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
-    from ansible_log_viewer.access         import Thing, may
-    from ansible_log_viewer.auth.identity  import TokenScope
-    from ansible_log_viewer.config.loader  import load_config
+    from antsible.access         import Thing, may
+    from antsible.auth.identity  import TokenScope
+    from antsible.config.loader  import load_config
     from test_config import write
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
@@ -128,13 +128,13 @@ def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
 
 
 def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
-    from ansible_log_viewer.activity        import ActivityLog
-    from ansible_log_viewer.auth.identity   import TokenScope
-    from ansible_log_viewer.config.watcher  import ConfigWatcher
-    from ansible_log_viewer.key_routes      import KeyRoutes
-    from ansible_log_viewer.org_routes      import OrgRoutes
-    from ansible_log_viewer.vault.store     import Vault
-    from ansible_log_viewer.vault.master    import create_key_file, load_master_key
+    from antsible.activity        import ActivityLog
+    from antsible.auth.identity   import TokenScope
+    from antsible.config.watcher  import ConfigWatcher
+    from antsible.key_routes      import KeyRoutes
+    from antsible.org_routes      import OrgRoutes
+    from antsible.vault.store     import Vault
+    from antsible.vault.master    import create_key_file, load_master_key
     from test_config     import write
     from test_org_routes import FakeAuth
     root = tmp_path / "antsible.d"

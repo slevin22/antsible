@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { changedFrom } from "../../src/ansible_log_viewer/web/launchconfirm.js";
+import { changedFrom } from "../../antsible/web/launchconfirm.js";
 
 test("only values that really differ are marked", () => {
   assert.equal(changedFrom("web1", "web1", "limit"), false);

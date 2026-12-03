@@ -13,16 +13,16 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity        import ActivityLog
-from ansible_log_viewer.config.watcher  import ConfigWatcher
-from ansible_log_viewer.launch_routes   import LaunchRoutes
-from ansible_log_viewer.org_routes      import OrgRoutes
-from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.running          import Runner
-from ansible_log_viewer.scheduler       import Scheduler
-from ansible_log_viewer.survey_options  import SurveyOptions
-from ansible_log_viewer.vault.store     import Vault
-from ansible_log_viewer.workflow_routes import WorkflowRoutes
+from antsible.activity        import ActivityLog
+from antsible.config.watcher  import ConfigWatcher
+from antsible.launch_routes   import LaunchRoutes
+from antsible.org_routes      import OrgRoutes
+from antsible.projects        import ProjectFiles
+from antsible.running          import Runner
+from antsible.scheduler       import Scheduler
+from antsible.survey_options  import SurveyOptions
+from antsible.vault.store     import Vault
+from antsible.workflow_routes import WorkflowRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth
@@ -143,8 +143,8 @@ def test_a_schedule_still_running_is_skipped_and_missed_times_fire_once(setup: A
 
 
 def test_the_page_lists_schedules_and_pausing_writes_the_file(setup: Any) -> None:
-    from ansible_log_viewer.config_edits    import ConfigEdits
-    from ansible_log_viewer.schedule_routes import ScheduleRoutes
+    from antsible.config_edits    import ConfigEdits
+    from antsible.schedule_routes import ScheduleRoutes
 
     scheduler, clock = setup
     routes = ScheduleRoutes(scheduler, ConfigEdits(scheduler.orgs))

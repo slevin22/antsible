@@ -9,7 +9,7 @@ yourself: results are grouped under their task even in free mode, and each run e
 in playbook order.
 
 The **Guide** in the page bar explains every part, with diagrams; its pages are Markdown files
-in `src/ansible_log_viewer/web/guide/`.
+in `antsible/web/guide/`.
 
 > **Install Podman before you share a server.** With it, every run is a container of its
 > project's environment that sees only its own files; without it, runs are plain processes of
@@ -32,7 +32,7 @@ somewhere and add to `ansible.cfg`:
 
 ```ini
 [defaults]
-callback_plugins  = /path/to/ansible_log_viewer/src/ansible_log_viewer/callback_plugins
+callback_plugins  = /path/to/antsible/antsible/callback_plugins
 callbacks_enabled = log_viewer
 # ansible-core 2.21 and newer leave out module arguments unless this is set:
 inject_invocation = True
@@ -43,7 +43,7 @@ inject_invocation = True
 As the same user that runs playbooks (recorded files are readable only by that user):
 
 ```bash
-cd /path/to/ansible_log_viewer/src && python3 -m ansible_log_viewer serve
+cd /path/to/antsible && python3 -m antsible serve
 ```
 
 Runs that use keys hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a tmpfs), and
@@ -77,7 +77,7 @@ Settings, including the LDAP password and OIDC client secret, are kept in
 become unusable the server refuses to start rather than opening up.
 
 For a run that was killed outright, rebuild its log with
-`python3 -m ansible_log_viewer log <run>`.
+`python3 -m antsible log <run>`.
 
 ## Organizations and config
 

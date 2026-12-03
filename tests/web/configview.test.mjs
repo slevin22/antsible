@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { groupFiles, shortName, yamlParts } from "../../src/ansible_log_viewer/web/configview.js";
+import { groupFiles, shortName, yamlParts } from "../../antsible/web/configview.js";
 
 const kinds = (line) => yamlParts(line).map(({ text, kind }) => `${kind}:${text}`);
 
@@ -33,7 +33,7 @@ test("a YAML line splits into keys, values and comments", () => {
 });
 
 test("leading spaces become indent steps that can show guides", async () => {
-  const { withGuides, yamlParts } = await import("../../src/ansible_log_viewer/web/configview.js");
+  const { withGuides, yamlParts } = await import("../../antsible/web/configview.js");
   const parts = withGuides(yamlParts("    run: x"));
   assert.deepEqual(parts.map((part) => `${part.kind}:${part.text}`).slice(0, 3), ["guide:  ", "guide:  ", "key:run"]);
   assert.equal(parts.map((part) => part.text).join(""), "    run: x");

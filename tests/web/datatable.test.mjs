@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { compare, plainText, searched } from "../../src/ansible_log_viewer/web/datatable.js";
+import { compare, plainText, searched } from "../../antsible/web/datatable.js";
 
 test("values sort with numbers inside them in order", () => {
   assert.ok(compare("web2", "web10") < 0);

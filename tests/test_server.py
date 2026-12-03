@@ -15,15 +15,15 @@ from typing          import Any
 
 import pytest
 
-import ansible_log_viewer.server as server_module
+import antsible.server as server_module
 
 from conftest import org_routes
 
-from ansible_log_viewer.auth.service import AuthService
-from ansible_log_viewer.events    import EventWriter
-from ansible_log_viewer.redaction import Redactor
-from ansible_log_viewer.runs      import RunStore
-from ansible_log_viewer.server    import ViewerServer
+from antsible.auth.service import AuthService
+from antsible.events    import EventWriter
+from antsible.redaction import Redactor
+from antsible.runs      import RunStore
+from antsible.server    import ViewerServer
 
 
 # =============================================================================

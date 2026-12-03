@@ -8,7 +8,7 @@ import datetime
 
 import pytest
 
-from ansible_log_viewer.schedule_rules import (RuleProblem, describe, next_times, parse_cron,
+from antsible.schedule_rules import (RuleProblem, describe, next_times, parse_cron,
                                                parse_every, zone)
 
 

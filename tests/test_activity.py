@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.activity import ActivityLog
+from antsible.activity import ActivityLog
 
 
 
 def test_a_flood_of_refusals_is_counted_not_listed(tmp_path: Path,
                                                    monkeypatch: pytest.MonkeyPatch) -> None:
-    from ansible_log_viewer import activity as activity_module
+    from antsible import activity as activity_module
     clock = [1000.0]
     monkeypatch.setattr(activity_module.time, "monotonic", lambda: clock[0])
     log = ActivityLog(tmp_path)

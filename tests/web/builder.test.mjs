@@ -6,7 +6,7 @@ import test   from "node:test";
 
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { documentElement: {}, getElementById: () => null, addEventListener() {} };
-const { workflowYaml } = await import("../../src/ansible_log_viewer/web/builder.js");
+const { workflowYaml } = await import("../../antsible/web/builder.js");
 
 const step = (name, action, extra = {}) => ({ name, action, target: "", after: {}, join: "all", when: "",
                                                cases: [], values: {}, answers: {}, ...extra });

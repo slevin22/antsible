@@ -14,14 +14,14 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity        import ActivityLog
-from ansible_log_viewer.auth.identity   import Identity
-from ansible_log_viewer.config.model    import Project
-from ansible_log_viewer.config.watcher  import ConfigWatcher
-from ansible_log_viewer.git_sync        import GitFailed, fetch
-from ansible_log_viewer.org_routes      import OrgRoutes
-from ansible_log_viewer.project_routes  import ProjectRoutes
-from ansible_log_viewer.projects        import IN_PLACE, ProjectFiles, plays_of
+from antsible.activity        import ActivityLog
+from antsible.auth.identity   import Identity
+from antsible.config.model    import Project
+from antsible.config.watcher  import ConfigWatcher
+from antsible.git_sync        import GitFailed, fetch
+from antsible.org_routes      import OrgRoutes
+from antsible.project_routes  import ProjectRoutes
+from antsible.projects        import IN_PLACE, ProjectFiles, plays_of
 
 from test_config     import write
 from test_org_routes import FakeAuth

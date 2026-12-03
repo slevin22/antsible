@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.access            import WHOLE_ORGANIZATION, can
-from ansible_log_viewer.auth.identity     import Identity
-from ansible_log_viewer.config.loader     import load_config
-from ansible_log_viewer.config.model      import DEFAULT_ORG
-from ansible_log_viewer.config.watcher    import ConfigWatcher
-from ansible_log_viewer.config.yaml_lines import YamlProblem, read_yaml
+from antsible.access            import WHOLE_ORGANIZATION, can
+from antsible.auth.identity     import Identity
+from antsible.config.loader     import load_config
+from antsible.config.model      import DEFAULT_ORG
+from antsible.config.watcher    import ConfigWatcher
+from antsible.config.yaml_lines import YamlProblem, read_yaml
 
 
 # =============================================================================

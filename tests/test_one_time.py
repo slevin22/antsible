@@ -5,7 +5,7 @@ import time
 
 from pathlib import Path
 
-from ansible_log_viewer.handoff import one_time_file
+from antsible.handoff import one_time_file
 
 
 def test_the_first_reader_gets_it_and_then_it_is_gone(tmp_path: Path) -> None:
@@ -36,7 +36,7 @@ def test_a_timed_out_command_takes_what_it_started_with_it(tmp_path: Path) -> No
 
     import pytest
 
-    from ansible_log_viewer.processes import run_bounded
+    from antsible.processes import run_bounded
     marker = tmp_path / "child-still-running"
     script = f"sleep 3 && touch {marker} & sleep 30"
     with pytest.raises(subprocess.TimeoutExpired):
@@ -51,8 +51,8 @@ def test_a_contained_run_is_alive_while_its_holder_is(tmp_path: Path) -> None:
     import socket
     import subprocess
 
-    from ansible_log_viewer.events import process_start_time
-    from ansible_log_viewer.runs   import HOST_PROCESS, is_still_running
+    from antsible.events import process_start_time
+    from antsible.runs   import HOST_PROCESS, is_still_running
     start = {"contained": True, "machine": socket.gethostname(), "pid": 1, "pid_started": "x"}
     assert is_still_running(start, tmp_path)   # Its holder is not written yet.
     (tmp_path / HOST_PROCESS).write_text(json.dumps(

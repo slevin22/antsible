@@ -105,7 +105,7 @@ the server log say which one is in use.
    owned by root and readable by the service through its group or `LoadCredential=`. Simple
    and unattended, but anyone with root or a full disk image has it. Never in the config
    folder, a repository, or an environment variable. Antsible refuses a key file that every
-   user can read. `python3 -m ansible_log_viewer make-master-key [path]` creates one (0400,
+   user can read. `python3 -m antsible make-master-key [path]` creates one (0400,
    never overwriting).
 3. **A passphrase entered at start** (optional, for high-security installs). The master key is
    derived with Argon2id (`cryptography` 44.0 and later) using a random 16-byte salt and RFC

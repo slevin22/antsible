@@ -4,7 +4,7 @@ forward, and an organization's administrator never moves another organization's 
 import threading
 import time
 
-from ansible_log_viewer.running.queue import RunQueue
+from antsible.running.queue import RunQueue
 
 
 def test_runs_start_in_order_and_only_as_many_as_there_are_slots() -> None:

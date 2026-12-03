@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { REPLAY_SECONDS, replayFrame, replaySpeed } from "../../src/ansible_log_viewer/web/replay.js";
+import { REPLAY_SECONDS, replayFrame, replaySpeed } from "../../antsible/web/replay.js";
 
 const RUN   = { started: 100, ended: 160, outcome: "finished", totals: { a: { ok: 2 } } };
 const FULL  = {

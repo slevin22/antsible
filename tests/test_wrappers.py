@@ -10,8 +10,8 @@ import sys
 
 from pathlib import Path
 
-from ansible_log_viewer.events   import EVENTS_FILE
-from ansible_log_viewer.wrappers import antsible_environment, command_environment, tool_for
+from antsible.events   import EVENTS_FILE
+from antsible.wrappers import antsible_environment, command_environment, tool_for
 
 from test_config import write
 
@@ -46,7 +46,7 @@ def test_ant_playbook_records_its_run(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     done = subprocess.run(
         [sys.executable, "-c", "import sys; sys.argv[0] = 'ant-playbook'; "
-                               "from ansible_log_viewer.wrappers import main; main()",
+                               "from antsible.wrappers import main; main()",
          "-i", "inventory.ini", "site.yml"],
         cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False,
         env={**command_environment("ansible-playbook", {"PATH": "/usr/local/bin:/usr/bin:/bin",

@@ -16,31 +16,34 @@ oidc = ["PyJWT[crypto]==2.15.1"]
 dev  = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [project.scripts]
-ansible-log-viewer = "ansible_log_viewer.cli:main"
+ansible-log-viewer = "antsible.cli:main"
 # Ansible's commands with Antsible's features, and short forms (no bare "ant": Apache Ant's).
-antsible           = "ansible_log_viewer.wrappers:main"
-antsible-playbook  = "ansible_log_viewer.wrappers:main"
-antsible-inventory = "ansible_log_viewer.wrappers:main"
-antsible-galaxy    = "ansible_log_viewer.wrappers:main"
-antsible-vault     = "ansible_log_viewer.wrappers:main"
-antsible-config    = "ansible_log_viewer.wrappers:main"
-antsible-doc       = "ansible_log_viewer.wrappers:main"
-antsible-pull      = "ansible_log_viewer.wrappers:main"
-antsible-console   = "ansible_log_viewer.wrappers:main"
-ant-playbook       = "ansible_log_viewer.wrappers:main"
-ant-inventory      = "ansible_log_viewer.wrappers:main"
-ant-galaxy         = "ansible_log_viewer.wrappers:main"
-ant-vault          = "ansible_log_viewer.wrappers:main"
-ant-config         = "ansible_log_viewer.wrappers:main"
-ant-doc            = "ansible_log_viewer.wrappers:main"
-ant-pull           = "ansible_log_viewer.wrappers:main"
-ant-console        = "ansible_log_viewer.wrappers:main"
+antsible           = "antsible.wrappers:main"
+antsible-playbook  = "antsible.wrappers:main"
+antsible-inventory = "antsible.wrappers:main"
+antsible-galaxy    = "antsible.wrappers:main"
+antsible-vault     = "antsible.wrappers:main"
+antsible-config    = "antsible.wrappers:main"
+antsible-doc       = "antsible.wrappers:main"
+antsible-pull      = "antsible.wrappers:main"
+antsible-console   = "antsible.wrappers:main"
+ant-playbook       = "antsible.wrappers:main"
+ant-inventory      = "antsible.wrappers:main"
+ant-galaxy         = "antsible.wrappers:main"
+ant-vault          = "antsible.wrappers:main"
+ant-config         = "antsible.wrappers:main"
+ant-doc            = "antsible.wrappers:main"
+ant-pull           = "antsible.wrappers:main"
+ant-console        = "antsible.wrappers:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["antsible"]
 
 [tool.hatch.version]
-path = "src/ansible_log_viewer/__init__.py"
+path = "antsible/__init__.py"
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["."]
 testpaths  = ["tests"]
 
 [tool.ruff]
@@ -58,8 +61,8 @@ ignore = ["S104", "E402", "UP037"]
 
 [tool.mypy]
 python_version = "3.12"
-mypy_path      = "src"
-files          = ["src"]
+mypy_path      = "."
+files          = ["antsible"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]

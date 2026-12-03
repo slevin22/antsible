@@ -12,14 +12,14 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity        import ActivityLog
-from ansible_log_viewer.auth.identity   import Identity
-from ansible_log_viewer.config.watcher  import ConfigWatcher
-from ansible_log_viewer.launch_routes   import LaunchRoutes, launch_values
-from ansible_log_viewer.org_routes      import OrgRoutes
-from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.running          import Runner, parse_listing
-from ansible_log_viewer.vault.store     import Vault
+from antsible.activity        import ActivityLog
+from antsible.auth.identity   import Identity
+from antsible.config.watcher  import ConfigWatcher
+from antsible.launch_routes   import LaunchRoutes, launch_values
+from antsible.org_routes      import OrgRoutes
+from antsible.projects        import ProjectFiles
+from antsible.running          import Runner, parse_listing
+from antsible.vault.store     import Vault
 
 from test_config     import write
 from test_org_routes import FakeAuth
@@ -174,7 +174,7 @@ def test_only_running_launches_the_person_may_cancel_are_offered(routes: LaunchR
 
 
 def test_limits_cannot_read_files_or_look_like_options() -> None:
-    from ansible_log_viewer.launch_routes import _value_problem
+    from antsible.launch_routes import _value_problem
 
     assert "may not start" in (_value_problem("limit", "@/etc/hosts") or "")
     assert "may not start" in (_value_problem("limit", "-x") or "")
@@ -182,7 +182,7 @@ def test_limits_cannot_read_files_or_look_like_options() -> None:
 
 
 def test_every_ansible_variable_needs_allowing() -> None:
-    from ansible_log_viewer.running import refused_variables
+    from antsible.running import refused_variables
 
     found = refused_variables({"ansible_paramiko_proxy_command": "x", "app": 1,
                                "ansible_user": "y"}, ("ansible_user",))
@@ -192,8 +192,8 @@ def test_every_ansible_variable_needs_allowing() -> None:
 def test_a_limit_may_be_filled_from_the_survey_and_is_checked_again() -> None:
     from dataclasses import replace
 
-    from ansible_log_viewer.config.model import Project
-    from ansible_log_viewer.launch_routes import fill_values
+    from antsible.config.model import Project
+    from antsible.launch_routes import fill_values
     project = Project("site", "Site", "", None, {}, "")
     base    = _template_for_filling()
 
@@ -211,7 +211,7 @@ def test_a_limit_may_be_filled_from_the_survey_and_is_checked_again() -> None:
 
 
 def _template_for_filling() -> Any:
-    from ansible_log_viewer.config.loader import load_config
+    from antsible.config.loader import load_config
     from pathlib import Path as PathType
     import tempfile
     with tempfile.TemporaryDirectory() as folder:

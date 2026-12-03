@@ -1,0 +1,200 @@
+"""Asking Ansible about a launch without running it: the hosts and tags a launch would reach,
+and what an inventory holds.
+
+Only vault passwords and the keys inventory sources need are handed over, and the recording
+plugin is never enabled, so a listing never becomes a run.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import os
+import secrets
+import shutil
+import subprocess
+
+from pathlib import Path
+from typing  import Any
+
+from antsible.config.model        import Organization
+from antsible.handoff             import HandoffFailed, Handoff, hand_over, take_back
+from antsible.inventories         import keys_for
+from antsible.running.commands    import (command_for, environment_for, inventory_of,
+                                                    parse_listing)
+from antsible.running.ansible_cfg import ProjectConfig, write_config
+from antsible.running.containers  import (EnvironmentNotReady, podman_environment,
+                                                    remove, wrap)
+from antsible.running.launches    import Launch
+from antsible.running.preparation import Preparation
+from antsible.running.private     import NOT_IN_MEMORY, in_memory, make_private
+from antsible.vault.store         import VaultClosed
+from antsible.processes import run_bounded
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PREVIEW_TIMEOUT_S   = 30
+INVENTORY_TIMEOUT_S = 120
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def last_error(done: subprocess.CompletedProcess[str]) -> str:
+    """The last line Ansible said on failure, or nothing when it succeeded."""
+    if done.returncode == 0:
+        return ""
+    return (done.stderr.strip().splitlines() or ["failed"])[-1][:500]
+
+
+def read_listing(done: subprocess.CompletedProcess[str]) -> dict[str, Any] | str:
+    """An ``ansible-inventory --list`` answer, or why it could not be read."""
+    if done.returncode != 0:
+        return last_error(done)
+    try:
+        listing = json.loads(done.stdout)
+    except ValueError:
+        return "Ansible's inventory listing could not be read."
+    return listing if isinstance(listing, dict) else "Ansible's inventory listing was empty."
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class Listings:
+    """Previews and inventory listings, with the same preparation runs get."""
+
+    def __init__(self, preparation: Preparation, run_dir: Path) -> None:
+        self._prep   = preparation
+        self.run_dir = run_dir
+
+    def _ask_ansible(self, launch: Launch, command_of: Any, seconds: float,
+                     with_keys: bool = True) -> subprocess.CompletedProcess[str] | str:
+        """Run a listing command for a launch without starting a run, or say why it failed.
+        Without ``with_keys``, none of the template's secrets are handed over."""
+        prep    = self._prep
+        run_id  = f"preview-{secrets.token_hex(4)}"
+        sources = prep.source_keys(launch)
+        keys    = [key for key in prep.keys(launch) if key.kind == "vault" or key.name in sources] \
+            if with_keys else []
+        base    = prep.private_base(launch.organization)
+        if keys and not in_memory(base):
+            return NOT_IN_MEMORY
+        private = make_private(base, run_id)
+        roots   = prep.files.roots(launch.organization, launch.project)
+        try:
+            handoff = hand_over(private, prep.vault.of(launch.organization), keys, {},
+                                prep.built_in_fields(), prep.keys_of(launch.organization))
+        except (HandoffFailed, VaultClosed) as error:
+            shutil.rmtree(private, ignore_errors=True)
+            return str(error) or "The vault is closed."
+        sandbox = None
+        try:
+            root = roots[launch.template.repository]
+            env  = environment_for(launch, run_id, self.run_dir, private, roots, handoff,
+                                   prep.collections(launch, private))
+            for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
+                env.pop(name)
+            command = command_of(root, handoff, prep.inventories(launch, private, env))
+            sandbox = prep.sandbox(launch, private)
+            if sandbox is not None:
+                command, env = wrap(command, env, root, sandbox), podman_environment()
+            return run_bounded(command, cwd=root, env=env, capture_output=True,
+                                  text=True, timeout=seconds, check=False)
+        except subprocess.TimeoutExpired:
+            return "Ansible took too long to answer."
+        except (HandoffFailed, EnvironmentNotReady) as error:
+            return str(error)
+        finally:
+            if sandbox is not None:
+                remove(sandbox)
+            take_back(handoff)
+            shutil.rmtree(private, ignore_errors=True)
+
+    def preview(self, launch: Launch) -> dict[str, Any]:
+        """The hosts a launch would run on and the tags its playbook has, from Ansible itself."""
+        def command_of(root: Path, handoff: Handoff, paths: list[str] | None) -> list[str]:
+            command = command_for(launch, root, handoff, paths)
+            command[-2:-2] = ["--list-hosts", "--list-tags"]
+            return command
+        done = self._ask_ansible(launch, command_of, PREVIEW_TIMEOUT_S)
+        if isinstance(done, str):
+            return {"hosts": [], "tags": [], "error": done}
+        hosts, tags = parse_listing(done.stdout)
+        return {"hosts": hosts, "tags": tags, "error": last_error(done)}
+
+    def inventory(self, launch: Launch, seconds: float) -> dict[str, Any] | str:
+        """The template's inventory as ``ansible-inventory --list`` gives it, or why not."""
+        def command_of(root: Path, handoff: Handoff, paths: list[str] | None) -> list[str]:
+            places  = paths if paths is not None else inventory_of(launch.template, root)
+            program = shutil.which("ansible-inventory") or "ansible-inventory"
+            given   = [item for place in places for item in ("--inventory", place)]
+            return [program, "--list", *given, *handoff.arguments]
+        done = self._ask_ansible(launch, command_of, seconds)
+        return done if isinstance(done, str) else read_listing(done)
+
+    def command(self, launch: Launch, path: str, arguments: list[str], seconds: float,
+                ) -> subprocess.CompletedProcess[str] | str:
+        """A script in the template's repository, run as a run would be (in the project's
+        environment) but with none of its secrets, for a survey question's options."""
+        def command_of(root: Path, _handoff: Handoff, _paths: list[str] | None) -> list[str]:
+            script = (root / path).resolve()
+            if not script.is_relative_to(root.resolve()) or not script.is_file():
+                raise HandoffFailed(f"There is no script “{path}” in the repository.")
+            return [str(script), *arguments]
+        return self._ask_ansible(launch, command_of, seconds, with_keys=False)
+
+    def list_inventory(self, organization: Organization, slug: str, export: bool,
+                       seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
+        """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
+        group variables on their groups), with the keys its sources need, or why not."""
+        prep = self._prep
+        if prep.inventory_paths is None:
+            return "Named inventories cannot be read on this server."
+        keys = [organization.keys[name] for name in keys_for(organization, [slug])
+                if name in organization.keys]
+        base = prep.private_base(organization.slug)
+        if keys and not in_memory(base):
+            return NOT_IN_MEMORY
+        private = make_private(base, f"inventory-{secrets.token_hex(4)}", "home")
+        try:
+            handoff = hand_over(private, prep.vault.of(organization.slug), keys, {}, {},
+                                organization.keys)
+        except (HandoffFailed, VaultClosed) as error:
+            shutil.rmtree(private, ignore_errors=True)
+            return str(error) or "The vault is closed."
+        sandbox = None
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(private / "home"),
+               "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCAL_TEMP": str(private),
+               "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
+               "ANSIBLE_CONFIG": str(write_config(private, ProjectConfig())), **handoff.env}
+        try:
+            paths   = prep.inventory_paths.paths(organization, [slug], private, env)
+            program = shutil.which("ansible-inventory") or "ansible-inventory"
+            given   = [item for path in paths for item in ("--inventory", path)]
+            # Of the handoff's arguments, ansible-inventory takes only vault password files.
+            pairs   = zip(handoff.arguments, handoff.arguments[1:], strict=False)
+            vaults  = [item for option, value in pairs if option == "--vault-password-file"
+                       for item in (option, value)]
+            command = [program, "--list", *(["--export"] if export else []), *given, *vaults]
+            sandbox = prep.inventory_sandbox(organization.slug, private)
+            if sandbox is not None:
+                command, env = wrap(command, env, private, sandbox), podman_environment()
+            done = run_bounded(command, cwd=private, env=env, capture_output=True,
+                                  text=True, timeout=seconds, check=False)
+        except subprocess.TimeoutExpired:
+            return "Ansible took too long to read the inventory."
+        except (HandoffFailed, EnvironmentNotReady) as error:
+            return str(error)
+        finally:
+            if sandbox is not None:
+                remove(sandbox)
+            take_back(handoff)
+            shutil.rmtree(private, ignore_errors=True)
+        return read_listing(done)

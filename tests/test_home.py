@@ -9,10 +9,10 @@ import time
 from pathlib import Path
 from typing  import Any
 
-from ansible_log_viewer.events    import EventWriter
-from ansible_log_viewer.home      import home_view, needs_looking_at
-from ansible_log_viewer.redaction import Redactor
-from ansible_log_viewer.runs      import RunStore
+from antsible.events    import EventWriter
+from antsible.home      import home_view, needs_looking_at
+from antsible.redaction import Redactor
+from antsible.runs      import RunStore
 
 
 # =============================================================================

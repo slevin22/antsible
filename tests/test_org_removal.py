@@ -10,10 +10,10 @@ import json
 from http    import HTTPStatus
 from pathlib import Path
 
-from ansible_log_viewer.auth.identity import Identity
-from ansible_log_viewer.events        import EVENTS_FILE
-from ansible_log_viewer.org_removal   import OrgRemoval
-from ansible_log_viewer.runs          import RunStore
+from antsible.auth.identity import Identity
+from antsible.events        import EVENTS_FILE
+from antsible.org_removal   import OrgRemoval
+from antsible.runs          import RunStore
 
 from test_org_routes import routes
 

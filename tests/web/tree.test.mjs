@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { countIn, treeOf }                           from "../../src/ansible_log_viewer/web/tree.js";
-import { askedValues, parseVariables, showVariables } from "../../src/ansible_log_viewer/web/launchvalues.js";
-import { groupsByProject }                            from "../../src/ansible_log_viewer/web/launchtree.js";
+import { countIn, treeOf }                           from "../../antsible/web/tree.js";
+import { askedValues, parseVariables, showVariables } from "../../antsible/web/launchvalues.js";
+import { groupsByProject }                            from "../../antsible/web/launchtree.js";
 
 test("things go in folders by their path, with empty folders and folder data", () => {
   const root = treeOf([{ name: "a", at: ["P", "x"] }, { name: "b", at: ["P"] }, { name: "c", at: [] }],
@@ -41,7 +41,7 @@ test("groups by project include parents, links and made groups, sorted", () => {
   assert.deepEqual(found.get("p").map((path) => path.join("/")), ["a", "a/b", "a/d", "c"]);
 });
 
-import { dateText, plural } from "../../src/ansible_log_viewer/web/format.js";
+import { dateText, plural } from "../../antsible/web/format.js";
 
 test("counts take their word's plural", () => {
   assert.equal(plural(1, "host"), "1 host");
@@ -55,7 +55,7 @@ test("a missing time reads as never, or as given", () => {
   assert.ok(dateText("2026-12-03T10:00:00Z", "year").includes("2026"));
 });
 
-import { environmentYaml } from "../../src/ansible_log_viewer/web/envtab.js";
+import { environmentYaml } from "../../antsible/web/envtab.js";
 
 test("an environment's file keeps its fields and takes changes", () => {
   const environment = { name: "Tools", description: "", ansible: "2.21", base: "python:3.12-slim",

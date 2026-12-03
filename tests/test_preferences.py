@@ -7,9 +7,9 @@
 from http    import HTTPStatus
 from pathlib import Path
 
-from ansible_log_viewer.auth.identity  import Identity
-from ansible_log_viewer.config.watcher import fingerprint
-from ansible_log_viewer.preferences    import Preferences
+from antsible.auth.identity  import Identity
+from antsible.config.watcher import fingerprint
+from antsible.preferences    import Preferences
 
 
 # =============================================================================

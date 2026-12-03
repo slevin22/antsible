@@ -1,6 +1,6 @@
 """A config change in plain words, before its lines."""
 
-from ansible_log_viewer.change_summary import describe
+from antsible.change_summary import describe
 
 
 def test_changes_are_said_plainly() -> None:

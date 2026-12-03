@@ -3,7 +3,7 @@
 # Downloads go into a throwaway folder with install scripts disabled.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-out="$here/../../src/ansible_log_viewer/web/vendor/codemirror.js"
+out="$here/../../antsible/web/vendor/codemirror.js"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"

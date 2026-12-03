@@ -10,12 +10,12 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity       import ActivityLog
-from ansible_log_viewer.auth.identity  import Identity
-from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer.org_routes     import OrgRoutes
-from ansible_log_viewer.run_history    import RunHistory
-from ansible_log_viewer.runs           import RunStore
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.watcher import ConfigWatcher
+from antsible.org_routes     import OrgRoutes
+from antsible.run_history    import RunHistory
+from antsible.runs           import RunStore
 
 from test_config     import write
 from test_home       import recorded

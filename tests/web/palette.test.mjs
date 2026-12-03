@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { score } from "../../src/ansible_log_viewer/web/palette.js";
+import { score } from "../../antsible/web/palette.js";
 
 test("matches need every word, and word starts rank first", () => {
   assert.equal(score("Deploy web · Website", "zzz"), -1);

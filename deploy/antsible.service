@@ -4,7 +4,7 @@
 #   systemctl daemon-reload && systemctl enable --now antsible
 #
 # The vault's master key comes from systemd's credentials, encrypted at rest, never a plain key
-# file. Make it once (as root), from a key made with `python3 -m ansible_log_viewer
+# file. Make it once (as root), from a key made with `python3 -m antsible
 # make-master-key /root/antsible.key`:
 #   systemd-creds encrypt --name=antsible-master-key /root/antsible.key /etc/antsible/master-key.cred
 #   shred -u /root/antsible.key
@@ -24,7 +24,7 @@ Type=simple
 User=antsible
 Group=antsible
 WorkingDirectory=/opt/antsible/src
-ExecStart=/usr/bin/python3 -m ansible_log_viewer --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
+ExecStart=/usr/bin/python3 -m antsible --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
 
 # The master key, from an encrypted credential (LoadCredential= takes a plain file instead).
 LoadCredentialEncrypted=antsible-master-key:/etc/antsible/master-key.cred

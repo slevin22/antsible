@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { toYaml } from "../../src/ansible_log_viewer/web/yamlout.js";
+import { toYaml } from "../../antsible/web/yamlout.js";
 
 test("mappings nest, short ones inline, empty values are left out", () => {
   const text = toYaml({ name: "Release", description: "", steps: {

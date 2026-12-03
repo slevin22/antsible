@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { lineDiff } from "../../src/ansible_log_viewer/web/editor.js";
+import { lineDiff } from "../../antsible/web/editor.js";
 
 test("a changed line is shown removed, then added", () => {
   const lines = lineDiff("a\nb\nc", "a\nB\nc");

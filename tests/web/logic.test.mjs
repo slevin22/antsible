@@ -8,7 +8,7 @@ import test   from "node:test";
 import { antPlaces, attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
          hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
          longestTasks, mapKind, markers, ringParts, shortHosts, shownStatus, splitHeading,
-         splitLine, startsFolded, taskProgress } from "../../src/ansible_log_viewer/web/logic.js";
+         splitLine, startsFolded, taskProgress } from "../../antsible/web/logic.js";
 
 
 // =============================================================================

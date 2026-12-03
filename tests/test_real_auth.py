@@ -23,12 +23,12 @@ import pytest
 
 from conftest import org_routes
 
-from ansible_log_viewer.auth           import ldap_login, oidc, pam
-from ansible_log_viewer.auth.identity  import Identity, MethodUnavailable, SignInFailed
-from ansible_log_viewer.auth.service   import AuthService
-from ansible_log_viewer.auth.settings  import defaults, tls_context
-from ansible_log_viewer.runs           import RunStore
-from ansible_log_viewer.server         import ViewerServer
+from antsible.auth           import ldap_login, oidc, pam
+from antsible.auth.identity  import Identity, MethodUnavailable, SignInFailed
+from antsible.auth.service   import AuthService
+from antsible.auth.settings  import defaults, tls_context
+from antsible.runs           import RunStore
+from antsible.server         import ViewerServer
 
 
 # =============================================================================

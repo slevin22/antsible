@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { keyDefinition, spliceEntry } from "../../src/ansible_log_viewer/web/keyform.js";
+import { keyDefinition, spliceEntry } from "../../antsible/web/keyform.js";
 
 const FILE = [
   "# The web team's keys.",

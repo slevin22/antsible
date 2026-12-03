@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.events    import EventReader, EventWriter
-from ansible_log_viewer.redaction import MASK, Redactor
+from antsible.events    import EventReader, EventWriter
+from antsible.redaction import MASK, Redactor
 
 
 # =============================================================================
@@ -143,7 +143,7 @@ def test_content_is_withheld_when_masking_fails(tmp_path, monkeypatch) -> None:
 
 
 def test_a_host_name_is_hidden_only_when_the_whole_name_is_a_secret(tmp_path: Path) -> None:
-    from ansible_log_viewer.events import EventWriter
+    from antsible.events import EventWriter
     redactor = Redactor()
     redactor.learn("prod")
     redactor.learn("s3cret-host")

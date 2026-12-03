@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
+from antsible.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
                                           version_key)
-from ansible_log_viewer.running    import LOOKUP_DIR
+from antsible.running    import LOOKUP_DIR
 
 
 # =============================================================================
@@ -120,11 +120,11 @@ def test_a_playbook_finds_artifacts_by_name_and_version(tmp_path: Path) -> None:
 def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:
     from typing import Any
 
-    from ansible_log_viewer.activity       import ActivityLog
-    from ansible_log_viewer.artifact_routes import ArtifactRoutes
-    from ansible_log_viewer.auth.identity  import Identity
-    from ansible_log_viewer.config.watcher import ConfigWatcher
-    from ansible_log_viewer.org_routes     import OrgRoutes
+    from antsible.activity       import ActivityLog
+    from antsible.artifact_routes import ArtifactRoutes
+    from antsible.auth.identity  import Identity
+    from antsible.config.watcher import ConfigWatcher
+    from antsible.org_routes     import OrgRoutes
 
     from test_config     import write
     from test_org_routes import FakeAuth
@@ -161,7 +161,7 @@ def test_folders_reached_through_links_are_not_kept(tmp_path: Path) -> None:
 
 
 def test_shredding_removes_a_link_without_touching_its_target(tmp_path: Path) -> None:
-    from ansible_log_viewer.handoff import shred
+    from antsible.handoff import shred
 
     target = tmp_path / "vault.db"
     target.write_text("precious")

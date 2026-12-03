@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.vault.master  import (CREDENTIAL_NAME, MasterKeyProblem, create_key_file,
+from antsible.vault.master  import (CREDENTIAL_NAME, MasterKeyProblem, create_key_file,
                                               load_master_key)
-from ansible_log_viewer.vault.sealing import SealBroken, new_key, seal, unseal
-from ansible_log_viewer.vault.store   import Vault, VaultClosed
+from antsible.vault.sealing import SealBroken, new_key, seal, unseal
+from antsible.vault.store   import Vault, VaultClosed
 
 
 # =============================================================================

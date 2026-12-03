@@ -1,0 +1,340 @@
+"""Web routes for workflows: the workflows a person may see, launching one, following its runs
+and cancelling them. Steps are launched as the workflow's own: whoever may launch the workflow
+may launch its steps, with only what each step's file sets and the template allows.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from http   import HTTPStatus
+from typing import Any
+
+from antsible.access            import WHOLE_ORGANIZATION, Thing, is_named
+from antsible.activity          import who
+from antsible.auth.identity     import Identity
+from antsible.auth_routes       import Reply, problem
+from antsible.config.model      import Organization, Project, Workflow
+from antsible.config.references import find_template
+from antsible.inventories       import keys_for
+from antsible.config.survey     import answers_problem, with_defaults
+from antsible.config.workflows  import fill_workflow
+from antsible.launch_routes     import LaunchRoutes, fill_values, launch_values, \
+                                                 question_view
+from antsible.org_routes        import NOT_FOUND
+from antsible.running            import Launch, LaunchRefused
+from antsible.workflow_engine   import WorkflowEngine, WorkflowRecord, record_view
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def thing_of(project: Project, workflow: Workflow) -> Thing:
+    return Thing("workflow", workflow.name, project=project.name)
+
+
+def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dict[str, Any]:
+    """A workflow as the Launch page lists it."""
+    return {
+        "kind"        : "workflow",
+        "project"     : project.slug, "project_name": project.name,
+        "slug"        : workflow.slug, "name": workflow.name,
+        "description" : workflow.description, "group": list(workflow.group),
+        "also_in"     : [list(group) for group in workflow.also_in],
+        "survey"      : [question_view(question) for question in workflow.survey],
+        "presets"     : [{"slug": preset.slug, "label": preset.label, "answers": preset.answers,
+                          "values": {}} for preset in workflow.presets.values()],
+        "steps"       : [{"name": step.name, "action": step.action, "target": step.target,
+                          "after": step.after, "join": step.join, "when": step.when,
+                          "cases": list(step.cases), "values": step.values,
+                          "answers": step.answers, "preset": step.preset,
+                          "approvers": list(step.approvers),
+                          "message": step.message, "wait": step.wait,
+                          "when_late": step.when_late, "call": step.call}
+                         for step in workflow.steps],
+        "notify"      : workflow.notify,
+        "file"        : workflow.file,
+        "webhook"     : workflow.webhook,
+        "layout"      : {name: list(point) for name, point in workflow.layout.items()},
+        "notes"       : [{"name": note.name, "text": note.text,
+                          "at": list(note.at) if note.at else None} for note in workflow.notes],
+        "split"       : workflow.file.endswith(".d/workflow.yml"),
+        "can_launch"  : can_launch,
+    }
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class WorkflowRoutes:
+    """Answers workflow requests; the server only passes them on."""
+
+    def __init__(self, launches: LaunchRoutes, state_dir: Any) -> None:
+        self.launches = launches
+        self.orgs     = launches.orgs
+        self.engine   = WorkflowEngine(state_dir, launches.runner, launches.runner.files,
+                                       self._launch_step)
+
+    # -- finding --------------------------------------------------------------
+
+    def _organization(self, person: Identity | None, slug: Any) -> Organization | None:
+        return self.launches.organization_for(person, slug)
+
+    def _workflow(self, person: Identity | None, body: dict[str, Any], action: str,
+                  ) -> tuple[Organization, Project, Workflow] | Reply:
+        organization = self._organization(person, body.get("org"))
+        project      = organization.projects.get(body.get("project", "")) if organization else None
+        workflow     = project.workflows.get(body.get("workflow", "")) if project else None
+        if organization is None or project is None or workflow is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not self.orgs.allows(organization, person, action, thing_of(project, workflow)):
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"workflow:{project.name}/{workflow.name}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return organization, project, workflow
+
+    def workflows_of(self, person: Identity | None, slug: str) -> Reply:
+        """Every workflow a person may see in an organization."""
+        organization = self._organization(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        listed = []
+        for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
+            for workflow in sorted(project.workflows.values(), key=lambda item: item.name.lower()):
+                thing = thing_of(project, workflow)
+                if self.orgs.allows(organization, person, "workflow.view", thing):
+                    listed.append({**workflow_view(project, workflow, self.orgs.allows(
+                        organization, person, "workflow.launch", thing)),
+                        "can_edit": self.orgs.is_admin(person) or self.orgs.allows(
+                            organization, person, "config.edit", thing)})
+        return Reply(listed)
+
+    # -- launching ------------------------------------------------------------
+
+    def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Start a workflow run."""
+        found = self._workflow(person, body, "workflow.launch")
+        if isinstance(found, Reply):
+            return found
+        organization, project, workflow = found
+        given = body.get("answers") or {}
+        if not isinstance(given, dict) or any(workflow.question(name) is None for name in given):
+            return problem("These answers do not fit this workflow's survey.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        answers = with_defaults(workflow.survey, given)
+        wrong   = answers_problem(workflow.survey, answers)
+        if wrong:
+            return problem(wrong, HTTPStatus.UNPROCESSABLE_ENTITY)
+        preset = body.get("preset") or ""
+        if preset and preset not in workflow.presets:
+            return problem("There is no such preset.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        secrets = {name: value for name, value in answers.items()
+                   if (question := workflow.question(name)) is not None
+                   and question.type == "password"}
+        kept    = {name: value for name, value in answers.items() if name not in secrets}
+
+        # The answers typed, checked against the secrets the steps' runs would mask.
+        def step_secrets() -> list[str]:
+            names: list[str] = []
+            for step in workflow.steps:
+                target = find_template(organization, project, step.target) \
+                    if step.action == "run" else None
+                if target is not None:
+                    names += [*target[1].keys, *keys_for(organization, target[1].inventories)]
+            return self.launches.runner.secret_values(organization.slug, sorted(set(names)))
+        refused = self.launches.probe_check(
+            organization.slug, person, {name: given[name] for name in given if name in kept},
+            step_secrets, f"workflow:{project.name}/{workflow.name}")
+        if refused is not None:
+            return refused
+        run_id  = self.engine.start(organization.slug, project, workflow, who(person), kept,
+                                    secrets, preset)
+        self.orgs.activity.record(organization.slug, who(person), "workflow.launch",
+                                  thing=f"workflow:{project.name}/{workflow.name}",
+                                  detail=f"run {run_id}")
+        return Reply({"run": run_id}, HTTPStatus.ACCEPTED)
+
+    def _launch_step(self, record: WorkflowRecord, step: Any, answers: dict[str, Any]) -> str:
+        """Start one step's run, as the person who launched the workflow."""
+        organization = self.orgs.watcher.config.organizations.get(record.organization)
+        project      = organization.projects.get(record.project) if organization else None
+        found        = find_template(organization, project, step.target) \
+            if organization is not None and project is not None else None
+        if organization is None or found is None:
+            raise LaunchRefused(f"The template “{step.target}” is no longer in the config.")
+        target_project, template = found
+        # A preset gives values and answers first; the step's own are laid over them.
+        preset = template.presets.get(step.preset) if step.preset else None
+        if step.preset and preset is None:
+            raise LaunchRefused(f"{template.name} has no preset “{step.preset}” any more.")
+        given_values  = {**(preset.values if preset else {}), **step.values}
+        given_answers = {**(preset.answers if preset else {}), **step.answers}
+        values = launch_values(template, fill_workflow(given_values, answers) or None)
+        if isinstance(values, str):
+            raise LaunchRefused(values)
+        split = self.launches.check_answers(organization, target_project, template,
+                                           fill_workflow(given_answers, answers))
+        if isinstance(split, str):
+            raise LaunchRefused(split)
+        kept, secrets = split
+        values = fill_values(values, template, target_project, kept, record.who)
+        if isinstance(values, str):
+            raise LaunchRefused(values)
+        launch = Launch(organization.slug, target_project, template, record.who, values["limit"],
+                        tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
+                        values["diff"], values["verbosity"], values["vars"], kept, secrets,
+                        step.preset, {"workflow_run": record.run_id, "step": step.name})
+        return self.launches.runner.launch(launch)
+
+    # -- following ------------------------------------------------------------
+
+    def runs_of(self, person: Identity | None, slug: str) -> Reply:
+        """The organization's workflow runs the person may see, newest first."""
+        organization = self._organization(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        shown = []
+        for record in self.engine.records(organization.slug):
+            project  = organization.projects.get(record.project)
+            workflow = project.workflows.get(record.workflow) if project else None
+            if project is None or workflow is None:
+                continue
+            if self.orgs.allows(organization, person, "workflow.view", thing_of(project, workflow)):
+                shown.append({"id": record.run_id, "workflow": workflow.name,
+                              "project_name": project.name, "state": record.state,
+                              "started": record.started_at, "ended": record.ended_at,
+                              "who": record.who})
+        return Reply(shown)
+
+    def run_of(self, person: Identity | None, slug: str, run_id: str) -> Reply:
+        """One workflow run, with its workflow's steps so the page can draw the graph."""
+        organization = self._organization(person, slug)
+        record = self.engine.record(organization.slug, run_id) if organization else None
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._workflow(person, {"org": organization.slug, "project": record.project,
+                                        "workflow": record.workflow}, "workflow.view")
+        if isinstance(found, Reply):
+            return found
+        _, project, workflow = found
+        thing = thing_of(project, workflow)
+        return Reply({**record_view(record),
+                      "definition": workflow_view(project, workflow, False),
+                      "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
+                      "can_delete": self.orgs.allows(organization, person, "run.delete", thing)})
+
+    def delete(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Remove a finished workflow run's record. A run of a workflow no longer in the config
+        needs run.delete on the whole organization."""
+        organization = self._organization(person, body.get("org"))
+        run_id       = body.get("run")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        project  = organization.projects.get(record.project)
+        workflow = project.workflows.get(record.workflow) if project else None
+        thing    = thing_of(project, workflow) if project and workflow else WHOLE_ORGANIZATION
+        if not self.orgs.allows(organization, person, "run.delete", thing):
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"workflow-run:{record.run_id}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not self.engine.forget(organization.slug, record.run_id):
+            return problem("This workflow run is still going; cancel it first.",
+                           HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "run.delete",
+                                  thing=f"workflow-run:{record.run_id}")
+        return Reply({"deleted": record.run_id})
+
+    # -- approvals ------------------------------------------------------------
+
+    def _may_answer(self, organization: Organization, person: Identity | None,
+                    record: WorkflowRecord, step: str) -> tuple[bool, bool]:
+        """Whether a person may answer an approval step, and whether it is their own run.
+        Approvers are named on the step; nobody approves a run they started unless they are
+        an administrator or the organization allows it."""
+        asked = record.steps[step].approval
+        if person is None and not self.orgs.requires_sign_in(person):
+            return True, False   # With sign-in off there is one user, who answers everything.
+        if not is_named(organization, tuple(asked.get("by", ())), person):
+            return False, False
+        own   = record.who == who(person)
+        admin = self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "organization.admin", WHOLE_ORGANIZATION)
+        return (not own or admin or organization.self_approval), own
+
+    def approvals_of(self, person: Identity | None, slug: str) -> Reply:
+        """The approvals waiting in an organization's running workflows that a person may see,
+        each saying whether they may answer it."""
+        organization = self._organization(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        listed = []
+        for record, step in self.engine.pending(organization.slug):
+            project  = organization.projects.get(record.project)
+            workflow = project.workflows.get(record.workflow) if project else None
+            if project is None or workflow is None or not self.orgs.allows(
+                    organization, person, "workflow.view", thing_of(project, workflow)):
+                continue
+            asked = record.steps[step].approval
+            may, own = self._may_answer(organization, person, record, step)
+            listed.append({"run": record.run_id, "step": step, "workflow": workflow.name,
+                           "project": project.name, "who": record.who,
+                           "message": asked.get("message", ""), "by": asked.get("by", []),
+                           "asked_at": asked.get("asked_at"), "wait": asked.get("wait"),
+                           "when_late": asked.get("when_late"), "can_answer": may,
+                           "own": own})
+        return Reply({"approvals": listed})
+
+    def decide(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Approve or deny an approval step, with an optional reason."""
+        organization = self._organization(person, body.get("org"))
+        run_id, step = body.get("run"), body.get("step")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None or not isinstance(step, str) \
+                or step not in record.steps or not isinstance(body.get("approve"), bool):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        live = next((found for found, name in self.engine.pending(organization.slug)
+                     if found.run_id == run_id and name == step), None)
+        if live is None:
+            return problem("That approval is no longer waiting.", HTTPStatus.CONFLICT)
+        may, own = self._may_answer(organization, person, live, step)
+        if not may:
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"approval:{record.workflow}/{step}")
+            return problem("You may not answer this approval." if not own else
+                           "You started this run, so someone else must approve it.",
+                           HTTPStatus.FORBIDDEN)
+        given  = body.get("reason")
+        reason = given if isinstance(given, str) else ""
+        if not self.engine.decide(organization.slug, record.run_id, step, who(person),
+                                  body["approve"], reason, own):
+            return problem("That approval is no longer waiting.", HTTPStatus.CONFLICT)
+        action = "approval.approved" if body["approve"] else "approval.denied"
+        self.orgs.activity.record(organization.slug, who(person), action,
+                                  thing=f"workflow:{record.project}/{record.workflow}",
+                                  detail=f"step {step}{' (approved own run)' if own else ''}"
+                                         f"{': ' + reason[:300] if reason else ''}")
+        return Reply({"decided": step})
+
+    def cancel(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Stop a workflow run and its running steps."""
+        organization = self._organization(person, body.get("org"))
+        run_id       = body.get("run")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._workflow(person, {"org": organization.slug, "project": record.project,
+                                        "workflow": record.workflow}, "run.cancel")
+        if isinstance(found, Reply):
+            return found
+        if not self.engine.cancel(organization.slug, record.run_id, who(person)):
+            return problem("This workflow run has already ended.", HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "workflow.cancel",
+                                  thing=f"workflow:{found[1].name}/{found[2].name}",
+                                  detail=f"run {record.run_id}")
+        return Reply({"cancelling": record.run_id})

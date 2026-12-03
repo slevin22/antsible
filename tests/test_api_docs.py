@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from ansible_log_viewer.server import CHANGES, READS
+from antsible.server import CHANGES, READS
 
-API_PAGE = Path(__file__).parent.parent / "src/ansible_log_viewer/web/guide/api.md"
+API_PAGE = Path(__file__).parent.parent / "antsible/web/guide/api.md"
 
 
 def test_every_route_is_in_the_api_page() -> None:

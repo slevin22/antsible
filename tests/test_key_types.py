@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ansible_log_viewer.config.loader import load_config
-from ansible_log_viewer.config.model  import Config
-from ansible_log_viewer.handoff        import HandoffFailed, hand_over, take_back
-from ansible_log_viewer.vault.master   import create_key_file, load_master_key
-from ansible_log_viewer.vault.store    import Vault
+from antsible.config.loader import load_config
+from antsible.config.model  import Config
+from antsible.handoff        import HandoffFailed, hand_over, take_back
+from antsible.vault.master   import create_key_file, load_master_key
+from antsible.vault.store    import Vault
 
 from test_config import write
 
@@ -134,7 +134,7 @@ def test_launch_values_are_never_templated(tmp_path: Path) -> None:
     import shutil
     import subprocess
 
-    from ansible_log_viewer.handoff import unsafe_yaml
+    from antsible.handoff import unsafe_yaml
 
     program = shutil.which("ansible-playbook")
     if program is None:

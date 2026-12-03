@@ -7,14 +7,14 @@
 import re
 from pathlib import Path
 
-from ansible_log_viewer.problems import HELP
+from antsible.problems import HELP
 
 
 # =============================================================================
 # Constants
 # =============================================================================
 
-WEB   = Path(__file__).resolve().parents[1] / "src" / "ansible_log_viewer" / "web"
+WEB   = Path(__file__).resolve().parents[1] / "antsible" / "web"
 GUIDE = WEB / "guide"
 
 # guide.html#page or guide.html#page/heading, and the Guide places given to howLink and

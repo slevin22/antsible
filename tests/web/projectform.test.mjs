@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { projectYaml } from "../../src/ansible_log_viewer/web/projectform.js";
+import { projectYaml } from "../../antsible/web/projectform.js";
 
 test("one repository is written as repository, several by name", () => {
   const one = projectYaml({ name: "Site", description: "", owner: "", repositories: [
@@ -24,7 +24,7 @@ test("repositories with nowhere to read from are left out", () => {
 });
 
 test("text that would break an inline mapping is quoted", async () => {
-  const { toYaml } = await import("../../src/ansible_log_viewer/web/yamlout.js");
+  const { toYaml } = await import("../../antsible/web/yamlout.js");
   assert.equal(toYaml({ a: { b: "x, y", c: "[z]" } }), 'a: { b: "x, y", c: "[z]" }');
 });
 

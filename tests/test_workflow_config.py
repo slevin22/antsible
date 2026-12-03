@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.config.loader    import load_config
-from ansible_log_viewer.config.model     import Config
-from ansible_log_viewer.config.workflows import after_of, fill_workflow
+from antsible.config.loader    import load_config
+from antsible.config.model     import Config
+from antsible.config.workflows import after_of, fill_workflow
 
 from test_config import write
 

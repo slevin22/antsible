@@ -14,17 +14,17 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity        import ActivityLog
-from ansible_log_viewer.auth.identity   import Identity
-from ansible_log_viewer.config.loader   import load_config
-from ansible_log_viewer.config.survey   import answers_problem, fill_references, with_defaults
-from ansible_log_viewer.config.watcher  import ConfigWatcher
-from ansible_log_viewer.launch_routes   import LaunchRoutes
-from ansible_log_viewer.org_routes      import OrgRoutes
-from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.running          import Runner
-from ansible_log_viewer.survey_options  import SurveyOptions
-from ansible_log_viewer.vault.store     import Vault
+from antsible.activity        import ActivityLog
+from antsible.auth.identity   import Identity
+from antsible.config.loader   import load_config
+from antsible.config.survey   import answers_problem, fill_references, with_defaults
+from antsible.config.watcher  import ConfigWatcher
+from antsible.launch_routes   import LaunchRoutes
+from antsible.org_routes      import OrgRoutes
+from antsible.projects        import ProjectFiles
+from antsible.running          import Runner
+from antsible.survey_options  import SurveyOptions
+from antsible.vault.store     import Vault
 
 from test_config     import write
 from test_org_routes import FakeAuth
@@ -313,8 +313,8 @@ def test_survey_passwords_are_masked_whatever_they_are_called(routes: LaunchRout
 
 
 def test_a_password_answer_must_be_long_enough_to_hide() -> None:
-    from ansible_log_viewer.config.model  import Question
-    from ansible_log_viewer.config.survey import answer_problem
+    from antsible.config.model  import Question
+    from antsible.config.survey import answer_problem
     question = Question(name="pin", label="PIN", help="", type="password", default=None,
                         required=True, required_when={}, minimum=None, maximum=None, pattern="",
                         options=None, source=None)

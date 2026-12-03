@@ -1,0 +1,435 @@
+"""Run workflows: start each step once what it waits for has happened, follow its run, and mark
+steps that can no longer start as not needed, so nothing is left waiting.
+
+Each workflow run has one thread, which looks at its steps' runs twice a second. A record of
+the workflow run (never its passwords) is kept beside the organization's launch records, and is
+rewritten whenever a step changes. Steps are ordinary runs, tagged with the workflow run.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import datetime
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+
+from collections.abc import Callable
+from dataclasses     import asdict, dataclass, field
+from pathlib         import Path
+from typing          import Any
+
+from antsible.conditions       import ConditionFailed, evaluate, is_true
+from antsible.config.model     import Project, Step, Workflow
+from antsible.config.workflows import DEFAULT_CASE
+from antsible.projects         import ProjectFiles
+from antsible.running           import CANCELLED, FINISHED, LaunchRefused, Runner
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+ORGS_FOLDER      = "orgs"
+WORKFLOWS_FOLDER = "workflow-runs"
+LOOK_EVERY_S     = 0.5
+RUN_ID           = re.compile(r"^wf-[A-Za-z0-9._-]{1,150}$")
+
+# Step states. The first two are not yet decided.
+WAITING    = "waiting"
+RUNNING    = "running"
+SUCCEEDED  = "succeeded"
+FAILED     = "failed"
+NOT_NEEDED = "not needed"
+STOPPED    = "cancelled"
+SKIPPED    = "skipped"
+ASKING     = "waiting for approval"
+SYSTEM_WHO = "antsible"
+ENDED      = (SUCCEEDED, FAILED, NOT_NEEDED, STOPPED, SKIPPED)
+
+# Workflow run states.
+INTERRUPTED = "interrupted"
+
+LOGGER = logging.getLogger(__name__)
+
+
+# =============================================================================
+# Types
+# =============================================================================
+
+@dataclass
+class StepState:
+    """How one step of a workflow run stands."""
+
+    state  : str = WAITING
+    run    : str = ""
+    message: str = ""
+    started: str = ""
+    ended  : str = ""
+    route  : str = ""
+    # For an approval: who may answer, what they are asked, and the answer once given
+    # (decision approved or denied, who, why, when, and whether they approved their own run).
+    approval: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class WorkflowRecord:
+    """A workflow run as kept on disk and shown on its page. No secrets."""
+
+    run_id      : str
+    organization: str
+    project     : str
+    workflow    : str
+    who         : str
+    answers     : dict[str, Any]
+    secret_names: list[str]
+    preset      : str
+    state       : str
+    started_at  : str
+    steps       : dict[str, StepState] = field(default_factory=dict)
+    ended_at    : str = ""
+    cancelled_by: str = ""
+
+
+# Starts one run step: given the workflow run, the step and the workflow's answers (passwords
+# included), returns the run's id, or raises LaunchRefused saying why it could not start.
+StepLauncher = Callable[[WorkflowRecord, Step, dict[str, Any]], str]
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def _now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def _met(wanted: str, state: str, route: str) -> bool | None:
+    """Whether a step's outcome meets what another waits for; ``None`` while it is undecided.
+
+    A skipped step meets only ``finished``; a switch meets its route and ``finished``.
+    """
+    if state not in ENDED:
+        return None
+    if state in (NOT_NEEDED, STOPPED):
+        return False
+    if state == SKIPPED or route:
+        return wanted in ("finished", route)
+    return wanted == "finished" or wanted == state
+
+
+def readiness(step: Step, states: dict[str, str],
+              routes: dict[str, str] | None = None) -> bool | None:
+    """True when a step may start, False when it never can, ``None`` while it must wait."""
+    if not step.after:
+        return True
+    routes = routes or {}
+    found  = [_met(wanted, states[name], routes.get(name, ""))
+              for name, wanted in step.after.items()]
+    if step.join == "any":
+        if any(item is True for item in found):
+            return True
+        return False if all(item is False for item in found) else None
+    if any(item is False for item in found):
+        return False
+    return True if all(item is True for item in found) else None
+
+
+def outcome_of(workflow: Workflow, states: dict[str, str]) -> str:
+    """A finished workflow run fails when a step failed and no later step handled it."""
+    handled = {name for step in workflow.steps if states[step.name] not in (NOT_NEEDED, WAITING)
+               for name, wanted in step.after.items() if wanted in ("failed", "finished")}
+    unhandled = [name for name, state in states.items() if state == FAILED and name not in handled]
+    if any(state == STOPPED for state in states.values()):
+        return STOPPED
+    return FAILED if unhandled else SUCCEEDED
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class WorkflowEngine:
+    """Starts workflow runs and keeps their records."""
+
+    def __init__(self, state_dir: Path, runner: Runner, files: ProjectFiles,
+                 launch_step: StepLauncher) -> None:
+        self._state  = state_dir / ORGS_FOLDER
+        self._runner = runner
+        self._files  = files
+        self._launch = launch_step
+        self._lock   = threading.Lock()
+        self._cancel : dict[str, str] = {}
+        # Workflow runs in progress, by id, so approvals can be answered.
+        self._live   : dict[str, WorkflowRecord] = {}
+        # An email or webhook step's call (given the record, the step and what {{ }} may read,
+        # it returns whether it worked and a note), and who hears when a run ends; set by the
+        # server.
+        self.call_out: Any = None
+        self.on_end  : Any = None
+        self._sweep()
+
+    # -- records --------------------------------------------------------------
+
+    def _folder(self, organization: str) -> Path:
+        folder = self._state / organization / WORKFLOWS_FOLDER
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return folder
+
+    def _save(self, record: WorkflowRecord) -> None:
+        path      = self._folder(record.organization) / f"{record.run_id}.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(asdict(record)))
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+
+    def record(self, organization: str, run_id: str) -> WorkflowRecord | None:
+        """A workflow run's record, or ``None`` when there is none."""
+        if not RUN_ID.match(run_id):
+            return None
+        try:
+            saved = json.loads((self._folder(organization) / f"{run_id}.json").read_text())
+            saved["steps"] = {name: StepState(**step) for name, step in saved["steps"].items()}
+            return WorkflowRecord(**saved)
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+
+    def forget(self, organization: str, run_id: str) -> bool:
+        """Remove a finished workflow run's record. False for one still going or not found;
+        the runs its steps started are ordinary runs, kept until deleted themselves."""
+        with self._lock:
+            record = self.record(organization, run_id)
+            if record is None or record.state in (RUNNING, ASKING, WAITING):
+                return False
+            (self._folder(organization) / f"{run_id}.json").unlink(missing_ok=True)
+            return True
+
+    def records(self, organization: str, limit: int = 200) -> list[WorkflowRecord]:
+        """The organization's workflow runs, newest first."""
+        paths = sorted(self._folder(organization).glob("wf-*.json"), reverse=True)[:limit]
+        found = [self.record(organization, path.stem) for path in paths]
+        return [record for record in found if record is not None]
+
+    def _sweep(self) -> None:
+        """Workflow runs that were going when Antsible stopped can no longer be followed."""
+        if not self._state.is_dir():
+            return
+        for path in self._state.glob(f"*/{WORKFLOWS_FOLDER}/wf-*.json"):
+            record = self.record(path.parent.parent.name, path.stem)
+            if record is not None and record.state == RUNNING:
+                record.state, record.ended_at = INTERRUPTED, _now()
+                self._save(record)
+
+    # -- running --------------------------------------------------------------
+
+    def start(self, organization: str, project: Project, workflow: Workflow, who: str,
+              answers: dict[str, Any], secret_answers: dict[str, Any], preset: str) -> str:
+        """Start a workflow run and return its id."""
+        stamp  = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+        run_id = f"wf-{stamp}-{workflow.slug[:40]}-{secrets.token_hex(3)}"
+        record = WorkflowRecord(run_id, organization, project.slug, workflow.slug, who, answers,
+                                sorted(secret_answers), preset, RUNNING, _now(),
+                                {step.name: StepState() for step in workflow.steps})
+        self._save(record)
+        everything = {**answers, **secret_answers}
+        thread = threading.Thread(target=self._follow, args=(record, project, workflow, everything),
+                                  daemon=True, name=f"workflow-{run_id}")
+        thread.start()
+        return run_id
+
+    def cancel(self, organization: str, run_id: str, who: str) -> bool:
+        """Stop a workflow run: its running steps are cancelled and nothing more starts."""
+        record = self.record(organization, run_id)
+        if record is None or record.state != RUNNING:
+            return False
+        with self._lock:
+            self._cancel[run_id] = who
+        return True
+
+    def _follow(self, record: WorkflowRecord, project: Project, workflow: Workflow,
+                answers: dict[str, Any]) -> None:
+        with self._lock:
+            self._live[record.run_id] = record
+        try:
+            self._loop(record, project, workflow, answers)
+        except Exception:
+            # A broken workflow run must still end, and say so.
+            LOGGER.exception("Workflow run %s stopped unexpectedly", record.run_id)
+            record.state, record.ended_at = FAILED, _now()
+            self._save(record)
+        finally:
+            with self._lock:
+                self._cancel.pop(record.run_id, None)
+                self._live.pop(record.run_id, None)
+
+    def _loop(self, record: WorkflowRecord, project: Project, workflow: Workflow,
+              answers: dict[str, Any]) -> None:
+        steps = record.steps
+        while True:
+            with self._lock:
+                cancelled_by = self._cancel.get(record.run_id)
+            if cancelled_by is not None:
+                self._stop_all(record, cancelled_by)
+                return
+            changed = self._update_running(record) | self._update_approvals(record)
+            states  = {name: step.state for name, step in steps.items()}
+            routes  = {name: step.route for name, step in steps.items()}
+            for step in workflow.steps:
+                if steps[step.name].state != WAITING:
+                    continue
+                ready = readiness(step, states, routes)
+                if ready is False:
+                    steps[step.name] = StepState(NOT_NEEDED, ended=_now())
+                    changed = True
+                elif ready:
+                    self._begin(record, project, step, answers)
+                    changed = True
+                states = {name: item.state for name, item in steps.items()}
+                routes = {name: item.route for name, item in steps.items()}
+            if changed:
+                self._save(record)
+            if all(state in ENDED for state in states.values()):
+                record.state, record.ended_at = outcome_of(workflow, states), _now()
+                self._save(record)
+                if self.on_end is not None:
+                    try:
+                        self.on_end(record, workflow)
+                    except Exception:  # Telling people never breaks a run's ending.
+                        LOGGER.exception("Workflow run %s: its notifications failed",
+                                         record.run_id)
+                return
+            time.sleep(LOOK_EVERY_S)
+
+    def _begin(self, record: WorkflowRecord, project: Project, step: Step,
+               answers: dict[str, Any]) -> None:
+        state = record.steps[step.name]
+        state.started = _now()
+        context = {"workflow": answers,
+                   "steps": {name: {"state": item.state, "route": item.route}
+                             for name, item in record.steps.items()}}
+        try:
+            if step.when and not is_true(step.when, context):
+                state.state, state.message = SKIPPED, "Its condition was false."
+                state.ended = _now()
+                return
+            if step.action == "switch":
+                value = evaluate(step.target, context)
+                shown = "" if value is None else str(value)
+                state.route = shown if shown in step.cases else DEFAULT_CASE
+                state.state, state.message, state.ended = SUCCEEDED, f"Chose {state.route}.", _now()
+                return
+        except ConditionFailed as unreadable:
+            state.state, state.message, state.ended = FAILED, str(unreadable), _now()
+            return
+        if step.action in ("email", "webhook"):
+            # What {{ }} may read: the workflow's answers but never its passwords, and the
+            # steps' states.
+            readable = {"workflow": {name: value for name, value in answers.items()
+                                     if name not in record.secret_names},
+                        "steps": context["steps"]}
+            if self.call_out is None:
+                ok, said = False, "This server cannot send emails or webhooks."
+            else:
+                ok, said = self.call_out(record, step, readable)
+            state.state, state.message, state.ended = (SUCCEEDED if ok else FAILED, said, _now())
+            return
+        if step.action == "approve":
+            state.state = ASKING
+            state.approval = {"by": list(step.approvers), "message": step.message,
+                              "asked_at": time.time(), "wait": step.wait,
+                              "when_late": step.when_late}
+            state.message = f"Waiting for {', '.join(step.approvers)} to approve."
+            return
+        if step.action == "sync":
+            state.state = RUNNING
+            self._save(record)
+            failed = self._files.sync_and_wait(record.organization, project)
+            state.state, state.message, state.ended = (FAILED if failed else SUCCEEDED, failed,
+                                                       _now())
+            return
+        try:
+            state.run   = self._launch(record, step, answers)
+            state.state = RUNNING
+        except LaunchRefused as refused:
+            state.state, state.message, state.ended = FAILED, str(refused), _now()
+
+    def _update_running(self, record: WorkflowRecord) -> bool:
+        changed = False
+        for state in record.steps.values():
+            if state.state != RUNNING or not state.run:
+                continue
+            run = self._runner.record(record.organization, state.run)
+            if run is None or run.state in ("queued", "running"):
+                continue
+            state.state   = SUCCEEDED if run.state == FINISHED else \
+                STOPPED if run.state == CANCELLED else FAILED
+            state.message = run.message
+            state.ended   = _now()
+            changed = True
+        return changed
+
+    def _update_approvals(self, record: WorkflowRecord) -> bool:
+        """Settle approval steps that were answered, or whose time ran out."""
+        changed = False
+        with self._lock:
+            for state in record.steps.values():
+                if state.state != ASKING:
+                    continue
+                asked = state.approval
+                decision = asked.get("decision")
+                if decision is None and asked.get("wait") and asked.get("when_late") == "deny" \
+                        and time.time() - asked["asked_at"] > asked["wait"] * 60:
+                    asked.update(decision="denied", who=SYSTEM_WHO, at=_now(),
+                                 reason=f"Nobody answered within {asked['wait']} minutes.")
+                    decision = "denied"
+                if decision is None:
+                    continue
+                own = " (their own run)" if asked.get("own") else ""
+                if decision == "approved":
+                    state.state, state.message = SUCCEEDED, f"Approved by {asked['who']}{own}."
+                else:
+                    reason = f": {asked['reason']}" if asked.get("reason") else "."
+                    state.state, state.message = FAILED, f"Denied by {asked['who']}{reason}"
+                state.ended = _now()
+                changed = True
+        return changed
+
+    def pending(self, organization: str) -> list[tuple[WorkflowRecord, str]]:
+        """Approval steps waiting for an answer in an organization's running workflows."""
+        with self._lock:
+            live = dict(self._live)
+        return [(record, name) for record in live.values() if record.organization == organization
+                for name, state in record.steps.items() if state.state == ASKING]
+
+    def decide(self, organization: str, run_id: str, step: str, who: str, approved: bool,
+               reason: str, own: bool) -> bool:
+        """Answer an approval step. False when there is no such step waiting."""
+        with self._lock:
+            record = self._live.get(run_id)
+            state  = record.steps.get(step) if record and record.organization == organization \
+                else None
+            if state is None or state.state != ASKING or state.approval.get("decision"):
+                return False
+            state.approval.update(decision="approved" if approved else "denied", who=who,
+                                  reason=reason[:500], at=_now(), own=own)
+        return True
+
+    def _stop_all(self, record: WorkflowRecord, who: str) -> None:
+        for state in record.steps.values():
+            if state.state == RUNNING and state.run:
+                self._runner.cancel(record.organization, state.run, who)
+                state.state, state.ended = STOPPED, _now()
+            elif state.state in (WAITING, ASKING):
+                state.state = NOT_NEEDED
+        record.state, record.ended_at, record.cancelled_by = STOPPED, _now(), who
+        self._save(record)
+
+
+def record_view(record: WorkflowRecord) -> dict[str, Any]:
+    """A workflow run as its page shows it."""
+    return asdict(record)

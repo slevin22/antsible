@@ -9,10 +9,10 @@ import json
 
 from pathlib import Path
 
-from ansible_log_viewer.activity      import ActivityLog
-from ansible_log_viewer.config.loader import load_config
-from ansible_log_viewer.retention     import Retention
-from ansible_log_viewer.runs          import RunStore
+from antsible.activity      import ActivityLog
+from antsible.config.loader import load_config
+from antsible.retention     import Retention
+from antsible.runs          import RunStore
 
 from test_config import write
 

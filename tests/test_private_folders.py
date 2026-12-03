@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.running         import private
-from ansible_log_viewer.running.private import NOT_IN_MEMORY, _mount_type, in_memory
+from antsible.running         import private
+from antsible.running.private import NOT_IN_MEMORY, _mount_type, in_memory
 
 TABLE = """\
 22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw

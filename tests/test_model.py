@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from ansible_log_viewer.log_writer import ARRIVAL_ORDER, log_groups, render
-from ansible_log_viewer.model      import RunModel, output_line
+from antsible.log_writer import ARRIVAL_ORDER, log_groups, render
+from antsible.model      import RunModel, output_line
 
 
 # =============================================================================

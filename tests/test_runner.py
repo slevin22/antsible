@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from ansible_log_viewer.config.loader  import load_config
-from ansible_log_viewer.config.model   import Organization
-from ansible_log_viewer.projects       import ProjectFiles
-from ansible_log_viewer.running         import Launch, LaunchRefused, Runner
-from ansible_log_viewer.vault.master   import create_key_file, load_master_key
-from ansible_log_viewer.vault.store    import Vault
+from antsible.config.loader  import load_config
+from antsible.config.model   import Organization
+from antsible.projects       import ProjectFiles
+from antsible.running         import Launch, LaunchRefused, Runner
+from antsible.vault.master   import create_key_file, load_master_key
+from antsible.vault.store    import Vault
 
 from test_config import write
 
@@ -156,7 +156,7 @@ def test_a_run_with_secrets_is_refused_when_they_would_touch_the_disk(
         setup, monkeypatch: pytest.MonkeyPatch) -> None:
     runner, organization, tmp_path = setup
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
-    from ansible_log_viewer.running import private, runner as runner_module
+    from antsible.running import private, runner as runner_module
     monkeypatch.setattr(private, "in_memory", lambda _path: False)
     monkeypatch.setattr(runner_module, "in_memory", lambda _path: False)
     run_id = runner.launch(launch(organization))
@@ -187,7 +187,7 @@ def test_a_run_past_its_time_limit_is_stopped_and_says_so(
         setup, monkeypatch: pytest.MonkeyPatch) -> None:
     from dataclasses import replace
 
-    from ansible_log_viewer.running import runner as runner_module
+    from antsible.running import runner as runner_module
     runner, organization, _ = setup
     monkeypatch.setattr(runner_module, "MINUTE_S", 1.5)
     project  = organization.projects["site"]

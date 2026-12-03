@@ -12,13 +12,13 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity       import ActivityLog
-from ansible_log_viewer.auth.identity  import Identity
-from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer.key_routes     import KeyRoutes
-from ansible_log_viewer.org_routes     import OrgRoutes
-from ansible_log_viewer.vault.master   import create_key_file, load_master_key
-from ansible_log_viewer.vault.store    import Vault
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.watcher import ConfigWatcher
+from antsible.key_routes     import KeyRoutes
+from antsible.org_routes     import OrgRoutes
+from antsible.vault.master   import create_key_file, load_master_key
+from antsible.vault.store    import Vault
 
 from test_config     import write
 from test_org_routes import FakeAuth

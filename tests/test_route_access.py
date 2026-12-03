@@ -13,17 +13,17 @@ from pathlib         import Path
 
 import pytest
 
-from ansible_log_viewer.artifacts       import ArtifactStore
-from ansible_log_viewer.auth            import local as local_module
-from ansible_log_viewer.auth.identity   import Identity
-from ansible_log_viewer.auth.service    import AuthService
-from ansible_log_viewer.environments    import Environments
-from ansible_log_viewer.library         import Library
-from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.running         import Runner
-from ansible_log_viewer.server          import READS, ViewerServer
-from ansible_log_viewer.runs            import RunStore
-from ansible_log_viewer.vault.store     import Vault
+from antsible.artifacts       import ArtifactStore
+from antsible.auth            import local as local_module
+from antsible.auth.identity   import Identity
+from antsible.auth.service    import AuthService
+from antsible.environments    import Environments
+from antsible.library         import Library
+from antsible.projects        import ProjectFiles
+from antsible.running         import Runner
+from antsible.server          import READS, ViewerServer
+from antsible.runs            import RunStore
+from antsible.vault.store     import Vault
 
 from conftest    import org_routes
 from test_auth   import request

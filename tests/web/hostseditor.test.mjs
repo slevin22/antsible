@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { hostsYaml, readHosts } from "../../src/ansible_log_viewer/web/hostseditor.js";
+import { hostsYaml, readHosts } from "../../antsible/web/hostseditor.js";
 
 test("nested groups are read flat, with inline variables", () => {
   const { groups, hosts } = readHosts({ all: { children: {

@@ -13,14 +13,14 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer.activity       import ActivityLog
-from ansible_log_viewer.auth.identity  import Identity
-from ansible_log_viewer.config.loader  import load_config
-from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer                import library as library_module
-from ansible_log_viewer.library        import INSTALLED, NEVER, InstallRules, Library, _result_view
-from ansible_log_viewer.library_routes import LibraryRoutes
-from ansible_log_viewer.org_routes     import OrgRoutes
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.loader  import load_config
+from antsible.config.watcher import ConfigWatcher
+from antsible                import library as library_module
+from antsible.library        import INSTALLED, NEVER, InstallRules, Library, _result_view
+from antsible.library_routes import LibraryRoutes
+from antsible.org_routes     import OrgRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth

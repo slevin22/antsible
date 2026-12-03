@@ -1,0 +1,368 @@
+"""The specs for each kind of config file, and the names that may appear in them."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import re
+
+from typing import Any
+
+from antsible.auth.identity  import METHODS
+from antsible.config.model   import EVERYONE, LEVELS
+from antsible.config.schema  import (Choice, Flag, ListOf, MapOf, OneOf, Problem, Record,
+                                              Text, Whole)
+from antsible.config.yaml_lines import Path
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# Folder names become parts of paths and addresses, so they are kept to a safe alphabet.
+SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+
+NAME_TEXT = r"\S(?:[^\n/]{0,118}\S)?"
+
+PERSON = rf"(?:{'|'.join(METHODS)}):(?:\*|@?\S(?:.*\S)?)"
+TEAM   = r"team:[A-Za-z0-9][A-Za-z0-9_.-]{0,62}"
+
+# Kinds that grants may name. Those after projects arrive with later parts of Antsible; grants
+# naming them are accepted now so that access files need not change when they do.
+OBJECT_KINDS = ("project", "template", "workflow", "schedule", "inventory", "key")
+IN_PROJECT   = ("template", "workflow", "schedule")
+KIND_PLURALS = (*(f"{kind}s" for kind in OBJECT_KINDS if kind != "inventory"), "inventories")
+
+TARGET = (rf"all|{'|'.join(KIND_PLURALS)}"
+          rf"|project:{NAME_TEXT}"
+          rf"|(?:{'|'.join(IN_PROJECT)}):{NAME_TEXT}/{NAME_TEXT}"
+          rf"|(?:inventory|key):{NAME_TEXT}")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def one_way_to_name_repositories(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A project has ``repository`` (one) or ``repositories`` (several by name), not both."""
+    has_one, has_many = "repository" in value, "repositories" in value
+    if has_one == has_many:
+        return [Problem(path, "Give either “repository” (one) or “repositories” (several, "
+                              "by name).")]
+    if has_many and not value["repositories"]:
+        return [Problem((*path, "repositories"), "List at least one repository.")]
+    return []
+
+
+def one_repository(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A repository is either a Git address or a folder on the server, never both."""
+    has_git, has_path = "git" in value, "path" in value
+    if has_git == has_path:
+        return [Problem(path, "Give either “git” (an address) or “path” (a folder), not both.")]
+    if "branch" in value and not has_git:
+        return [Problem((*path, "branch"), "A branch only applies to a Git repository.")]
+    return []
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+NAME        = Text(NAME_TEXT, "a name without line breaks or “/”, up to 120 characters")
+DESCRIPTION = Text()
+PRINCIPAL   = Text(rf"{PERSON}|{TEAM}|{EVERYONE}",
+                   "a person or group such as pam:sam, ldap:@admins, team:web-ops, or everyone")
+PERSON_RULE = Text(rf"{PERSON}|{EVERYONE}",
+                   "a person or group such as pam:sam, ldap:@admins, or everyone")
+TARGET_TEXT = Text(TARGET, "all, a kind such as projects, or an object such as project:Website")
+
+GRANT = Record(
+    fields   = {
+        "to" : PRINCIPAL,
+        "can": Choice(LEVELS),
+        "on" : ListOf(TARGET_TEXT),
+    },
+    required = frozenset({"to", "can", "on"}),
+)
+
+# How long run output is kept: younger than ``days``, and only the newest ``keep`` of each
+# project. Either, both, or neither (forever).
+RUN_RETENTION = Record(fields={"days": Whole(1, 36500), "keep": Whole(1, 1_000_000)})
+
+# The activity (audit) log is never kept for less than this, so it cannot be quietly emptied.
+ACTIVITY_FLOOR_DAYS = 30
+
+INSTANCE_FILE = Record(
+    fields = {
+        "name"                : NAME,
+        # What the built-in default environment is made of, when an organization has no
+        # environments/default.yml.
+        "environments"        : Record(fields={
+            "ansible": Text(r"2\.[0-9]{1,2}", "an ansible-core release such as 2.21"),
+            "base"   : Text(r"[a-z0-9][a-z0-9./:@_-]{0,199}", "an image such as python:3.12-slim"),
+        }),
+        # A GnuPG keyring of the signing keys Galaxy's signatures are checked against.
+        "galaxy_keyring"      : Text(r"/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_./@+-]{1,250}",
+                                     "a keyring file on the server, starting with /"),
+        "default_organization": Text(SLUG, "an organization's folder name"),
+        "retention"           : Record(fields={
+            "runs"    : RUN_RETENTION,
+            "activity": Record(fields={"days": Whole(ACTIVITY_FLOOR_DAYS, 36500)}),
+        }),
+    },
+)
+
+ORGANIZATION_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "members"    : ListOf(PERSON_RULE),
+        "teams"      : MapOf(Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a team name"),
+                             ListOf(PERSON_RULE)),
+        "grants"     : ListOf(GRANT, allow_single=False),
+        # The organization's own accent, shown in every color scheme so it is plain which
+        # organization a page belongs to. Each person may choose another for themselves.
+        "accent"     : Text(r"#[0-9a-fA-F]{6}", "a color such as #2f8f7a"),
+        # Whether people may approve workflow runs they started themselves (administrators
+        # always may).
+        "self_approval": Flag(),
+        # Where the organization's workflows and notifications may reach: email addresses or
+        # @domains they may write to, and internal hosts webhooks and survey lists may call.
+        "outbound"   : Record(fields={
+            "email": ListOf(Text(r"@[A-Za-z0-9.-]{1,253}|[^\s@]{1,64}@[A-Za-z0-9.-]{1,253}",
+                                 "an address, or @domain for every address there")),
+            "hosts": ListOf(Text(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", "a host name")),
+        }),
+    },
+    required = frozenset({"name"}),
+)
+
+# Where a repository keeps what Antsible looks for, when not where Antsible looks by default
+# (playbooks at the top or in playbooks/, roles/ and collections/ at the top).
+LAYOUT_FOLDER = Text(r"(?!/)(?!.*\.\.)[A-Za-z0-9_.@+ /-]{1,200}", "a folder in the repository")
+LAYOUT = Record(
+    fields = {"playbooks"  : ListOf(LAYOUT_FOLDER),
+              "roles"      : ListOf(LAYOUT_FOLDER),
+              "collections": ListOf(LAYOUT_FOLDER)},
+)
+
+REPOSITORY = Record(
+    fields = {
+        "git"   : Text(r"(?:https://|ssh://|git@)\S+",
+                       "a Git address starting https://, ssh:// or git@"),
+        "branch": Text(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", "a branch name"),
+        "path"  : Text(r"/\S.*", "a folder on the server, starting with /"),
+        "layout": LAYOUT,
+    },
+    checks = (one_repository,),
+)
+
+KEY_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a key name: letters, digits, dots, dashes")
+
+VARIABLE_NAME = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
+KEY_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+FIELD_NAME    = r"[a-z_][a-z0-9_]{0,39}"
+ENV_NAME      = r"[A-Z_][A-Z0-9_]{0,63}"
+
+# Environment variables a key type may not set: what the run itself depends on, and how Ansible
+# and Python find their code.
+RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_AUTH_SOCK"
+                          r"|PYTHON\w*|LD_\w*|ANSIBLE_\w*|ANTSIBLE_\w*|OP_\w*)$")
+
+
+def env_not_reserved(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A key type sets no environment variable the run depends on."""
+    return [Problem((*path, "inject", "env", name), f"“{name}” is used by Antsible or Ansible "
+                    f"itself, so a key type may not set it.")
+            for name in value.get("inject", {}).get("env", {}) if RESERVED_ENV.match(name)]
+
+
+KEY_FIELD = Record(fields={
+    "label"    : Text(r"[^\n]{1,80}", "one line of text"),
+    "help"     : DESCRIPTION,
+    "secret"   : Flag(),
+    "multiline": Flag(),
+    "required" : Flag(),
+    "choices"  : ListOf(Text(r"[^\n]{1,200}", "one line of text"), allow_single=False),
+    "default"  : Text(max_length=2000),
+})
+
+TEMPLATE_TEXT = Text(max_length=64 * 1024)
+
+
+
+KEY_TYPE_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "fields"     : MapOf(Text(FIELD_NAME, "a field name: lowercase letters, digits and _"),
+                             KEY_FIELD),
+        "inject"     : Record(fields={
+            "env"  : MapOf(Text(ENV_NAME, "an environment variable: capitals, digits and _"),
+                           TEMPLATE_TEXT),
+            "vars" : MapOf(VARIABLE_NAME, TEMPLATE_TEXT),
+            "files": MapOf(Text(FIELD_NAME, "a file name: lowercase letters, digits and _"),
+                           TEMPLATE_TEXT),
+        }),
+    },
+    required = frozenset({"name", "fields"}),
+    checks   = (env_not_reserved,),
+)
+
+KEY = Record(
+    fields   = {
+        "kind"       : Text(KEY_TYPE_SLUG, "ssh, password, become, vault, token, or one of "
+                            "the organization's key types"),
+        "description": DESCRIPTION,
+        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/]\S*",
+                            "vault, file:/path/on/the/server, env:NAME, or a 1Password "
+                            "reference such as op://Vault/Item/field"),
+        "links"      : MapOf(Text(FIELD_NAME, "a field name such as password"),
+                             Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                                  "another key, or key.field")),
+    },
+    required = frozenset({"kind"}),
+)
+
+KEYS_FILE = Record(fields={
+    "keys"       : MapOf(KEY_NAME, KEY),
+    # Which key holds this organization's 1Password service-account token.
+    "onepassword": Record(fields={"token": KEY_NAME}, required=frozenset({"token"})),
+})
+
+REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
+                       "a short name: lowercase letters, digits and dashes")
+
+# A path inside a repository: no leading slash, and no ".." part.
+RELATIVE_PATH = r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}"
+SERVER_PATH   = r"/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_./@+-]{1,250}"
+VARIABLE      = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
+TAG           = Text(r"[A-Za-z0-9_.:-]{1,64}", "a tag")
+
+# Variables that change how Ansible connects or escalates. Launch values and survey answers may
+# not set them unless the template's allow_vars names them (docs/SECURITY.md section 3).
+# Refused by default: every ``ansible_`` variable can change how Ansible connects, escalates or
+# runs commands (some run commands on the server, such as a proxy command), and the list of
+# them grows with each connection plugin.
+CONNECTION_VARIABLE = re.compile(r"^ansible_")
+
+# What a template may let people change when they launch it.
+ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
+
+# A collection's full name, namespace.name, as Galaxy writes it.
+# Who a notification or a workflow's email goes to: a person, group or team (their accounts'
+# addresses), or an address the organization allows in org.yml (outbound: email).
+RECIPIENT = Text(rf"{PERSON}|{TEAM}|[^\s@]{{1,64}}@[A-Za-z0-9.-]{{1,253}}",
+                 "a person, group or team such as team:web-ops, or an email address")
+NOTIFY    = Record(
+    fields   = {"when": Choice(("failure", "fixed", "always")), "to": ListOf(RECIPIENT)},
+    required = frozenset({"to"}),
+)
+
+# Launching by webhook: who sends it (how its signature is checked) and, for a push, which
+# branch it must be about. The address and its secret are kept by Antsible, never in a file.
+WEBHOOK_PROVIDERS = ("github", "gitlab", "gitea", "forgejo", "plain")
+WEBHOOK = Record(
+    fields   = {"provider": Choice(WEBHOOK_PROVIDERS),
+                "branch"  : Text(r"[A-Za-z0-9._/*-]{1,200}",
+                                 "a branch, such as main (* matches any)")},
+    required = frozenset({"provider"}),
+)
+
+ANSIBLE_SETTING = Text(r"[a-z0-9_]{1,40}\.[a-z0-9_]{1,60}",
+                       "a setting as section.key, such as defaults.log_path")
+COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "
+                  "community.general")
+
+# Python packages by name (PEP 508 names), each at an exact version or "latest".
+PYTHON_PACKAGE = Text(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", "a Python package such as boto3")
+PYTHON_VERSION = Text(r"latest|[0-9][0-9A-Za-z.!+-]{0,63}", "a version such as 1.35.0, or latest")
+
+# An execution environment: what runs of the projects that choose it have installed. Antsible
+# builds it into a container image; a change of any field builds it again.
+ENVIRONMENT_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        # The ansible-core release, as major.minor: 2.21.
+        "ansible"    : Text(r"2\.[0-9]{1,2}", "an ansible-core release such as 2.21"),
+        # The image it starts from; Debian-based images take system packages.
+        "base"       : Text(r"[a-z0-9][a-z0-9./:@_-]{0,199}", "an image such as python:3.12-slim"),
+        "collections": ListOf(COLLECTION),
+        "python"     : MapOf(PYTHON_PACKAGE, PYTHON_VERSION),
+        "system"     : ListOf(Text(r"[a-z0-9][a-z0-9.+-]{0,99}", "a system package such as rsync")),
+        # Conflicts between Python packages kept on purpose, each as "package".
+        "keep_conflicts": ListOf(PYTHON_PACKAGE),
+    },
+    required = frozenset({"name"}),
+)
+
+INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")
+
+
+def one_inventory_kind(value: dict[str, Any], path: Path) -> list[Problem]:
+    """An inventory is its own files, a project's file, a filter of another, or a combination,
+    never two of those at once."""
+    kinds = [name for name in ("source", "from", "combine") if name in value]
+    if len(kinds) > 1:
+        return [Problem(path, f"Give one of source, from or combine, not {' and '.join(kinds)}.")]
+    if "limit" in value and "from" not in value:
+        return [Problem((*path, "limit"), "A limit filters another inventory; name it with from.")]
+    if "from" in value and "limit" not in value:
+        return [Problem((*path, "from"), "A filtered inventory needs a limit, such as web:&prod.")]
+    return []
+
+
+INVENTORY_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        # Hosts from a file in a project's repository, kept up to date by its sync.
+        "source"     : Record(fields={"project"   : Text(SLUG, "a project's folder name"),
+                                      "repository": Text(r"[a-z0-9][a-z0-9-]{0,30}",
+                                                         "a repository's name"),
+                                      "path"      : Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-]"
+                                                         r"[A-Za-z0-9_./@+-]{0,250}",
+                                                         "a path in the repository")},
+                              required=frozenset({"project", "path"})),
+        # The hosts of another inventory that match an Ansible host pattern.
+        "from"       : INVENTORY_NAME,
+        "limit"      : Text(r"[^\n]{1,500}", "a host pattern such as web:&prod"),
+        # Several inventories as one.
+        "combine"    : ListOf(INVENTORY_NAME, allow_single=False),
+        # Keys a dynamic source needs (a cloud token, say), given to anything that reads it.
+        "keys"       : ListOf(KEY_NAME),
+    },
+    required = frozenset({"name"}),
+    checks   = (one_inventory_kind,),
+)
+
+LIBRARY_FILE = Record(fields={
+    # Refuse collection versions Galaxy has no signature for.
+    "require_signatures": Flag(),
+    "collections": MapOf(COLLECTION, Record(
+        fields   = {"version": Text(r"[0-9][0-9A-Za-z.+-]{0,63}", "a version such as 9.5.0"),
+                    "source" : Choice(("galaxy",))},
+        required = frozenset({"version"}))),
+})
+
+PROJECT_FILE = Record(
+    fields   = {
+        "name"        : NAME,
+        "description" : DESCRIPTION,
+        "owner"       : OneOf((Text(TEAM), Text(PERSON)),
+                              "a team such as team:web-ops, or a person"),
+        "repository"  : REPOSITORY,
+        "repositories": MapOf(REPOSITORY_NAME, REPOSITORY),
+        "collections" : ListOf(COLLECTION),
+        # How long this project's run output is kept, instead of the instance's default.
+        "retention"   : RUN_RETENTION,
+        # Settings of the repository's ansible.cfg allowed beyond the reviewed list
+        # (running/ansible_cfg.py); only the organization's administrators may add to it.
+        "ansible_cfg" : Record(fields={"allow": ListOf(ANSIBLE_SETTING)}),
+        # The organization's environment its runs use; ``default`` when not named.
+        "environment" : Text(SLUG, "an environment's file name, such as web-tools"),
+    },
+    required = frozenset({"name"}),
+    checks   = (one_way_to_name_repositories,),
+)

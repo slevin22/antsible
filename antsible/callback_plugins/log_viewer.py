@@ -1,0 +1,399 @@
+"""Ansible callback plugin that records a run for the log viewer."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from __future__ import annotations
+
+import atexit
+import functools
+import json
+import os
+import sys
+
+from pathlib import Path
+from typing  import Any
+
+# Lets the plugin work when Ansible is simply pointed at this folder, without the package
+# being installed into Ansible's own Python environment.
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+
+from ansible.plugins.callback import CallbackBase
+from ansible.playbook.handler import Handler
+from ansible.release          import __version__ as ansible_version
+from ansible.utils.display    import Display
+
+from antsible               import debug_capture
+from antsible.events        import RUN_ID, EventWriter, new_run_id
+from antsible.host_facts    import GATHERING, safe_facts
+from antsible.log_writer    import write_ordered_log
+from antsible.redaction     import Redactor
+from antsible.vault_secrets import VaultScanner
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+DOCUMENTATION = """
+    name: log_viewer
+    type: notification
+    short_description: Record a run for the Ansible log viewer
+    description:
+      - Records every event of a run, with secrets masked, for live viewing.
+      - Writes a log in playbook order when the run ends.
+    requirements:
+      - Enable with C(callbacks_enabled = log_viewer).
+    options:
+      run_dir:
+        description: Folder that holds one subfolder per run.
+        type: path
+        default: ~/.local/share/ansible-log-viewer/runs
+        env: [{name: ANSIBLE_LOG_VIEWER_DIR}]
+        ini: [{section: callback_log_viewer, key: run_dir}]
+      capture_debug:
+        description: Record -vvv level messages, shown only when a result is opened.
+        type: bool
+        default: true
+        env: [{name: ANSIBLE_LOG_VIEWER_DEBUG}]
+        ini: [{section: callback_log_viewer, key: capture_debug}]
+      extra_secret_keys:
+        description: More variable or field names whose values are always masked.
+        type: list
+        elements: str
+        default: []
+        env: [{name: ANSIBLE_LOG_VIEWER_SECRET_KEYS}]
+        ini: [{section: callback_log_viewer, key: extra_secret_keys}]
+      extra_secret_patterns:
+        description: Regular expressions whose matches are always masked.
+        type: list
+        elements: str
+        default: []
+        env: [{name: ANSIBLE_LOG_VIEWER_SECRET_PATTERNS}]
+        ini: [{section: callback_log_viewer, key: extra_secret_patterns}]
+      safe_keys:
+        description: Field names that look secret but should be shown.
+        type: list
+        elements: str
+        default: []
+        env: [{name: ANSIBLE_LOG_VIEWER_SAFE_KEYS}]
+        ini: [{section: callback_log_viewer, key: safe_keys}]
+"""
+
+# Playbook keywords and connection settings that hold passwords by definition.
+PASSWORD_VARIABLES = (
+    "ansible_password", "ansible_ssh_pass", "ansible_become_password",
+    "ansible_become_pass", "ansible_sudo_pass", "ansible_su_pass",
+)
+
+ORGANIZATION_VARIABLE = "ANTSIBLE_ORGANIZATION"
+PROJECT_VARIABLE      = "ANTSIBLE_PROJECT"
+RUN_ID_VARIABLE       = "ANTSIBLE_RUN_ID"
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def never_break_the_playbook(method: Any) -> Any:
+    """Report an unexpected recording error once instead of disturbing the run."""
+    @functools.wraps(method)
+    def guarded(self: CallbackModule, *args: Any, **kwargs: Any) -> None:
+        try:
+            method(self, *args, **kwargs)
+        except Exception as error:
+            self.report_problem(method.__name__, error)
+    return guarded
+
+
+def task_of(result: Any) -> Any:
+    """Return a result's task on any ansible-core version."""
+    return result.task if hasattr(result, "task") else result._task
+
+
+def host_of(result: Any) -> str:
+    """Return a result's host name on any ansible-core version."""
+    host = result.host if hasattr(result, "host") else result._host
+    return host.get_name()
+
+
+def data_of(result: Any) -> dict[str, Any]:
+    """Return a result's data on any ansible-core version."""
+    return dict(result.result if hasattr(result, "result") else result._result)
+
+
+def include_chain(task: Any) -> list[str]:
+    """Return locations of the includes and roles enclosing a task, outermost first."""
+    chain  = []
+    parent = getattr(task, "_parent", None)
+    while parent is not None:
+        if hasattr(parent, "get_path") and type(parent).__name__ != "Block":
+            chain.append(str(parent.get_path()))
+        parent = getattr(parent, "_parent", None)
+    return chain[::-1]
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class CallbackModule(CallbackBase):
+    """Translates Ansible callbacks into viewer events."""
+
+    CALLBACK_VERSION       = 2.0
+    CALLBACK_TYPE          = "notification"
+    CALLBACK_NAME          = "log_viewer"
+    CALLBACK_NEEDS_ENABLED = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._owner_pid   = os.getpid()
+        self._writer      : EventWriter | None  = None
+        self._scanner     : VaultScanner | None = None
+        self._redactor    = Redactor()
+        self._playbook    = "playbook"
+        self._base_dir    = Path.cwd()
+        self._known_tasks : set[str] = set()
+        self._finished    = False
+        self._reported    = False
+        # Each host's gathered facts, cut to the allowlist, saved when the run ends.
+        self._facts       : dict[str, dict[str, Any]] = {}
+
+    def report_problem(self, where: str, error: Exception) -> None:
+        """Warn on the terminal the first time recording fails."""
+        if self._reported:
+            return
+        self._reported = True
+        detail         = self._redactor.text(str(error))
+        self._display.warning(f"log_viewer: {where}: {type(error).__name__}: {detail}")
+
+    # -- run lifecycle --------------------------------------------------------
+
+    @never_break_the_playbook
+    def v2_playbook_on_start(self, playbook: Any) -> None:
+        self._base_dir = Path(playbook._basedir)
+        if self._writer is None:
+            self._playbook = playbook._file_name
+
+    @never_break_the_playbook
+    def v2_playbook_on_play_start(self, play: Any) -> None:
+        # The run is created at the first play so --syntax-check leaves nothing behind.
+        if self._writer is None:
+            self._open_run()
+        self._learn_secrets(play)
+
+        hosts = self._inventory_order(play)
+        self._emit("play_start", uuid=play._uuid, name=play.get_name().strip(), hosts=hosts)
+
+    @never_break_the_playbook
+    def v2_playbook_on_no_hosts_matched(self) -> None:
+        self._emit("notice", text="skipping: no hosts matched")
+
+    @never_break_the_playbook
+    def v2_playbook_on_no_hosts_remaining(self) -> None:
+        self._emit("notice", text="NO MORE HOSTS LEFT")
+
+    @never_break_the_playbook
+    def v2_playbook_on_stats(self, stats: Any) -> None:
+        totals = {host: stats.summarize(host) for host in sorted(stats.processed)}
+        self._emit("stats", totals=totals)
+        self._finish("finished")
+
+    def _open_run(self) -> None:
+        self._redactor = Redactor(
+            extra_keys     = self.get_option("extra_secret_keys"),
+            extra_patterns = self.get_option("extra_secret_patterns"),
+            safe_keys      = self.get_option("safe_keys"),
+        )
+        root         = Path(self.get_option("run_dir")).expanduser()
+        # Antsible names runs it starts, so that it can link to them before they begin.
+        given        = os.environ.get(RUN_ID_VARIABLE, "")
+        run_id       = given if RUN_ID.match(given) else new_run_id(self._playbook)
+        self._writer = EventWriter(root / run_id, self._redactor)
+        # Antsible sets these when it starts a run; for a run started by hand, they say where it
+        # belongs, and without them only instance administrators see it.
+        self._writer.write_start(self._playbook, ansible_version,
+                                 organization = os.environ.get(ORGANIZATION_VARIABLE, ""),
+                                 project      = os.environ.get(PROJECT_VARIABLE, ""))
+
+        atexit.register(self._finish_if_interrupted)
+        if self.get_option("capture_debug"):
+            debug_capture.install(Display, self._record_debug)
+
+    def _finish(self, outcome: str) -> None:
+        if self._finished or self._writer is None:
+            return
+        self._finished = True
+        self._emit("run_end", outcome=outcome)
+        if self._facts:
+            try:
+                self._writer.write_facts(self._facts)
+            except OSError as error:
+                self.report_problem("saving facts", error)
+        log_path = write_ordered_log(self._writer.run_dir)
+        self._display.display(f"Ordered log: {log_path}")
+
+    @never_break_the_playbook
+    def _finish_if_interrupted(self) -> None:
+        # Forked children inherit exit handlers; only the process that opened the run
+        # may close it.
+        if os.getpid() == self._owner_pid:
+            self._finish("interrupted")
+
+    # -- tasks and results ----------------------------------------------------
+
+    @never_break_the_playbook
+    def v2_runner_on_start(self, host: Any, task: Any) -> None:
+        self._describe_task(task)
+        self._emit("host_start", uuid=task._uuid, host=host.get_name())
+
+    @never_break_the_playbook
+    def v2_runner_on_ok(self, result: Any) -> None:
+        self._host_result(result, "changed" if result.is_changed() else "ok")
+
+    @never_break_the_playbook
+    def v2_runner_on_failed(self, result: Any, ignore_errors: bool = False) -> None:
+        self._host_result(result, "ignored" if ignore_errors else "failed")
+
+    @never_break_the_playbook
+    def v2_runner_on_skipped(self, result: Any) -> None:
+        self._host_result(result, "skipped")
+
+    @never_break_the_playbook
+    def v2_runner_on_unreachable(self, result: Any) -> None:
+        self._host_result(result, "unreachable")
+
+    @never_break_the_playbook
+    def v2_runner_item_on_ok(self, result: Any) -> None:
+        self._item_result(result, "changed" if result.is_changed() else "ok")
+
+    @never_break_the_playbook
+    def v2_runner_item_on_failed(self, result: Any) -> None:
+        self._item_result(result, "failed")
+
+    @never_break_the_playbook
+    def v2_runner_item_on_skipped(self, result: Any) -> None:
+        self._item_result(result, "skipped")
+
+    @never_break_the_playbook
+    def v2_runner_retry(self, result: Any) -> None:
+        data = data_of(result)
+        left = int(data.get("retries", 0)) - int(data.get("attempts", 0))
+        self._emit("retry", uuid=task_of(result)._uuid, host=host_of(result), left=left)
+
+    @never_break_the_playbook
+    def v2_playbook_on_include(self, included_file: Any) -> None:
+        self._emit(
+            "include",
+            uuid  = included_file._task._uuid,
+            file  = str(included_file._filename),
+            hosts = [host.get_name() for host in included_file._hosts],
+        )
+
+    def _host_result(self, result: Any, status: str) -> None:
+        self._describe_task(task_of(result))
+        data      = data_of(result)
+        if status in ("ok", "changed") and str(task_of(result).action) in GATHERING:
+            gathered = safe_facts(data.get("ansible_facts"))
+            self._facts.setdefault(host_of(result), {}).update(gathered)
+        delegated = (data.get("_ansible_delegated_vars") or {}).get("ansible_host")
+        self._emit(
+            "host_result",
+            uuid      = task_of(result)._uuid,
+            host      = host_of(result),
+            status    = status,
+            delegated = delegated,
+            verbose   = bool(data.get("_ansible_verbose_always")),
+            result    = data,
+        )
+
+    def _item_result(self, result: Any, status: str) -> None:
+        data  = data_of(result)
+        label = data.get("_ansible_item_label", data.get("item"))
+        self._emit(
+            "item_result",
+            uuid   = task_of(result)._uuid,
+            host   = host_of(result),
+            status = status,
+            label  = label,
+            result = data,
+        )
+
+    def _describe_task(self, task: Any) -> None:
+        if task._uuid in self._known_tasks:
+            return
+        self._known_tasks.add(task._uuid)
+        self._emit(
+            "task",
+            uuid    = task._uuid,
+            name    = task.get_name().strip(),
+            action  = str(task.action),
+            path    = str(task.get_path() or ""),
+            chain   = include_chain(task),
+            handler = isinstance(task, Handler),
+        )
+
+    def _record_debug(self, host: str, uuid: str, message: str) -> None:
+        self._emit("debug", uuid=uuid, host=host, text=message)
+
+    def _emit(self, kind: str, **fields: Any) -> None:
+        if self._writer is not None:
+            self._writer.write(kind, **fields)
+
+    # -- inventory and secrets ------------------------------------------------
+
+    def _inventory_order(self, play: Any) -> list[str]:
+        inventory = play.get_variable_manager()._inventory
+        hosts     = inventory.get_hosts(play.hosts, order=play.order)
+        return [host.get_name() for host in hosts]
+
+    def _learn_secrets(self, play: Any) -> None:
+        manager   = play.get_variable_manager()
+        inventory = manager._inventory
+
+        self._learn_vaulted(play, inventory)
+        self._redactor.learn_sensitive_keys(dict(manager.extra_vars))
+
+        # Survey passwords, whatever they are called. Antsible names them; never their values.
+        for name in os.environ.get("ANTSIBLE_SECRET_VARIABLES", "").split(","):
+            if name:
+                self._redactor.learn(manager.extra_vars.get(name))
+
+        # Every secret field of a key handed to this run, however it was given (an extra
+        # variable, an environment variable or a file): Antsible lists their values in a
+        # private file that only this run can read.
+        listed = os.environ.get("ANTSIBLE_SECRET_VALUES_FILE", "")
+        if listed:
+            try:
+                with open(listed, encoding="utf-8") as handle:
+                    for value in json.load(handle):
+                        self._redactor.learn(value)
+            except (OSError, ValueError):
+                pass
+
+        for prompt in play.vars_prompt or []:
+            if prompt.get("private", True):
+                self._redactor.learn(play.vars.get(prompt["name"]))
+
+        for host in inventory.get_hosts(play.hosts):
+            variables = manager.get_vars(play=play, host=host, include_hostvars=False)
+            self._redactor.learn_sensitive_keys(variables)
+            for name in PASSWORD_VARIABLES:
+                self._redactor.learn(variables.get(name))
+
+    def _learn_vaulted(self, play: Any, inventory: Any) -> None:
+        loader = play.get_loader()
+        if self._scanner is None:
+            self._scanner = VaultScanner(loader)
+
+        roots  = [self._base_dir]
+        roots += [Path(role._role_path) for role in play.get_roles()]
+        for source in inventory._sources or []:
+            path = Path(str(source))
+            if path.exists():
+                roots.append(path if path.is_dir() else path.parent)
+        roots += [Path(name) for name in loader._FILE_CACHE if Path(name).is_file()]
+
+        for secret in self._scanner.scan(roots):
+            self._redactor.learn(secret)

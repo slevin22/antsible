@@ -13,7 +13,7 @@ class Node {
   find(tag) { return this.children.flatMap((child) => (typeof child === "string" ? [] : [...(child.tag === tag ? [child] : []), ...child.find(tag)])); }
 }
 globalThis.document = { createElement: (tag) => new Node(tag) };
-const { renderMarkdown, slug } = await import("../../src/ansible_log_viewer/web/markdown.js");
+const { renderMarkdown, slug } = await import("../../antsible/web/markdown.js");
 const page = (text) => { const root = new Node("root"); root.append(...renderMarkdown(text)); return root; };
 
 test("headings, lists, tables and code become their elements", () => {

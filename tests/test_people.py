@@ -8,11 +8,11 @@ from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-from ansible_log_viewer.activity       import ActivityLog
-from ansible_log_viewer.auth.identity  import Identity
-from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer.org_routes     import OrgRoutes
-from ansible_log_viewer.people_routes  import PeopleRoutes
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.watcher import ConfigWatcher
+from antsible.org_routes     import OrgRoutes
+from antsible.people_routes  import PeopleRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth

@@ -16,10 +16,10 @@ from typing      import Any
 
 import pytest
 
-from ansible_log_viewer.activity       import ActivityLog
-from ansible_log_viewer.auth.service   import AuthService
-from ansible_log_viewer.config.watcher import ConfigWatcher
-from ansible_log_viewer.org_routes     import OrgRoutes
+from antsible.activity       import ActivityLog
+from antsible.auth.service   import AuthService
+from antsible.config.watcher import ConfigWatcher
+from antsible.org_routes     import OrgRoutes
 
 
 # =============================================================================
@@ -27,7 +27,7 @@ from ansible_log_viewer.org_routes     import OrgRoutes
 # =============================================================================
 
 TESTS       = Path(__file__).parent
-PLUGIN_DIR  = TESTS.parent / "src" / "ansible_log_viewer" / "callback_plugins"
+PLUGIN_DIR  = TESTS.parent / "antsible" / "callback_plugins"
 VAULT_VALUE = "canary-vault-file-value"
 INLINE      = "canary-vault-inline-value"
 
@@ -101,7 +101,7 @@ def runtime_in_memory(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.
         folder = Path(tempfile.mkdtemp(prefix="antsible-test-", dir=shm))
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(folder))
     else:
-        from ansible_log_viewer.running import private
+        from antsible.running import private
         monkeypatch.setattr(private, "in_memory", lambda _path: True)
 
 

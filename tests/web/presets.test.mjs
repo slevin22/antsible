@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { activeDirectory } from "../../src/ansible_log_viewer/web/presets.js";
+import { activeDirectory } from "../../antsible/web/presets.js";
 
 
 // =============================================================================

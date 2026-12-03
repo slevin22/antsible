@@ -1,6 +1,6 @@
 """Refusals become problem details with a code, a title and, where it helps, a Guide link."""
 
-from ansible_log_viewer.problems import as_problem, code_of, is_problem
+from antsible.problems import as_problem, code_of, is_problem
 
 
 def test_only_refusals_with_a_message_are_problems() -> None:

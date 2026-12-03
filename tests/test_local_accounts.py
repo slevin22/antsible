@@ -16,15 +16,15 @@ import pytest
 
 from conftest import org_routes
 
-from ansible_log_viewer.auth           import local as local_module
-from ansible_log_viewer.auth           import mail as mail_module
-from ansible_log_viewer.auth.identity  import Identity, MethodUnavailable, SignInFailed
-from ansible_log_viewer.auth.local     import (AccountProblem, hash_password, password_matches,
+from antsible.auth           import local as local_module
+from antsible.auth           import mail as mail_module
+from antsible.auth.identity  import Identity, MethodUnavailable, SignInFailed
+from antsible.auth.local     import (AccountProblem, hash_password, password_matches,
                                                password_problem)
-from ansible_log_viewer.auth.service   import AuthService
-from ansible_log_viewer.auth.settings  import InvalidSettings
-from ansible_log_viewer.runs           import RunStore
-from ansible_log_viewer.server         import ViewerServer
+from antsible.auth.service   import AuthService
+from antsible.auth.settings  import InvalidSettings
+from antsible.runs           import RunStore
+from antsible.server         import ViewerServer
 
 from test_auth import request
 

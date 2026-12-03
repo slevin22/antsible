@@ -3,7 +3,7 @@ inventories are, the mapping that uses it as it is, and the moves into Antsible'
 
 from pathlib import Path
 
-from ansible_log_viewer.layouts import adapt_commands, scan
+from antsible.layouts import adapt_commands, scan
 
 from test_config import write
 
@@ -53,8 +53,8 @@ def test_links_out_of_the_repository_are_not_followed(tmp_path: Path) -> None:
 
 
 def test_a_mapped_folder_is_searched_for_playbooks(tmp_path: Path) -> None:
-    from ansible_log_viewer.config.loader import load_config
-    from ansible_log_viewer.projects       import ProjectFiles
+    from antsible.config.loader import load_config
+    from antsible.projects       import ProjectFiles
     repo = tmp_path / "repo"
     write(repo, "ansible/site.yml", PLAY)
     root = tmp_path / "antsible.d"

@@ -10,13 +10,13 @@ from typing  import Any
 
 import pytest
 
-from ansible_log_viewer                     import environments as environments_module
-from ansible_log_viewer.config.loader       import load_config
-from ansible_log_viewer.environments        import (Environments, clashes_of,
+from antsible                     import environments as environments_module
+from antsible.config.loader       import load_config
+from antsible.environments        import (Environments, clashes_of,
                                                     collection_requirements, conflicts_of,
                                                     environment_of)
-from ansible_log_viewer.library             import Library
-from ansible_log_viewer.running.containers  import EnvironmentNotReady, Sandbox, wrap
+from antsible.library             import Library
+from antsible.running.containers  import EnvironmentNotReady, Sandbox, wrap
 
 from test_config import write
 
@@ -142,7 +142,7 @@ def test_collection_requirements_stay_inside_the_collection(tmp_path: Path) -> N
 
 
 def test_a_repository_says_what_it_needs(tmp_path: Path) -> None:
-    from ansible_log_viewer.environments import project_requirements
+    from antsible.environments import project_requirements
     write(tmp_path, "requirements.txt", "boto3==1.35.0  # cloud\n-r other.txt\n\nnetaddr\n")
     write(tmp_path, "collections/requirements.yml",
           "collections:\n  - name: amazon.aws\n    version: 9.0.0\n  - community.general\n"
