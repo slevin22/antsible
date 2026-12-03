@@ -256,6 +256,11 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .color-menu .note   { display: block; font-size: 0.75rem; color: var(--muted); }
 .color-menu .scheme[aria-pressed="true"] { outline: 2px solid var(--live); outline-offset: 2px; }
 .color-menu .shape.brand { color: var(--brand); }
+.accents             { display: grid; gap: 4px; }
+.accent-row          { display: flex; flex-wrap: wrap; gap: 6px; }
+.accent-choice       { width: 26px; height: 26px; border-radius: 50%; corner-shape: round;
+                       background: var(--brand); border: 2px solid var(--panel); }
+.accent-choice[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
 
 /* The organization being worked in: a badge of its initials at the top of the bar, opening a
    menu of the others. The menu opens from the top, as Colors opens from the bottom. */

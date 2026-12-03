@@ -92,9 +92,9 @@ const STORAGE = "antsible-colors";
 // =============================================================================
 
 function remember() {
-  const { theme, scheme } = document.documentElement.dataset;
+  const { theme, scheme, accent } = document.documentElement.dataset;
   try {
-    localStorage.setItem(STORAGE, JSON.stringify({ theme, scheme }));
+    localStorage.setItem(STORAGE, JSON.stringify({ theme, scheme, accent }));
   } catch {
     // The choice still applies to this page; it just will not be remembered.
   }
@@ -110,6 +110,30 @@ function choose(menu, colors) {
     const { kind, value } = button.dataset;
     button.setAttribute("aria-pressed", String((document.documentElement.dataset[kind] ?? "") === value));
   }
+  const root = document.documentElement.dataset;
+  for (const swatch of menu.querySelectorAll(".accent-choice")) swatch.dataset.theme = root.theme || "dark";
+  menu.querySelector(".accents").hidden = root.scheme !== "pro";
+}
+
+// Professional's accents, blue first as the default. Each swatch wears its own color.
+const ACCENTS = [["", "Blue"], ["indigo", "Indigo"], ["violet", "Violet"], ["teal", "Teal"],
+                 ["green", "Green"], ["orange", "Orange"], ["rose", "Rose"], ["graphite", "Graphite"]];
+
+function accentChoices(menu) {
+  const group = element("div", "accents");
+  const row   = element("div", "accent-row");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Accent");
+  row.append(...ACCENTS.map(([value, name]) => {
+    const swatch = choice(menu, "accent", "", value, { accent: value }, "accent-choice");
+    swatch.title = name;
+    swatch.setAttribute("aria-label", name);
+    swatch.dataset.scheme = "pro";
+    swatch.dataset.accent = value;
+    return swatch;
+  }));
+  group.append(element("p", "label", "Accent"), row);
+  return group;
 }
 
 function choice(menu, kind, text, value, colors, className = "") {
@@ -148,7 +172,7 @@ function colorMenu() {
     node.append(...schemes.map((scheme) => schemeChoice(menu, scheme)));
     return node;
   };
-  menu.append(element("p", "label", "Brightness"), themes,
+  menu.append(element("p", "label", "Brightness"), themes, accentChoices(menu),
               element("p", "label", "Colors"), list(SCHEMES),
               element("p", "label", "After terminal themes"), list(TERMINAL_SCHEMES));
   menu.hidden = true;
