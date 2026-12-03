@@ -13,6 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
+import { confirmAction }                                     from "./confirm.js";
 
 
 // =============================================================================
@@ -22,7 +23,7 @@ import { startPanels }                                       from "./panels.js";
 const REFRESH_MS = 5000;
 const MAX_SHOWN  = 500;
 
-const page = Object.fromEntries(["search", "project", "states", "count", "runs"]
+const page = Object.fromEntries(["search", "project", "states", "count", "runs", "select", "delete-selected", "clear"]
   .map((id) => [id, document.getElementById(id)]));
 
 const filters = { state: "all", project: "", text: "" };
@@ -30,6 +31,9 @@ let organization = "";
 let runs         = [];
 // Runs this page asked to cancel, so their buttons stay "Cancelling…" until they end.
 const cancelling = new Set();
+// Choosing runs to delete.
+let selecting = false;
+const chosen  = new Set();
 
 
 // =============================================================================
@@ -53,6 +57,20 @@ function row(run, now) {
   link.append(statusShape(status), name, element("span", "small", text),
               element("span", "small muted home-run-when", [ago(now - run.started), took].filter(Boolean).join(" · ")));
   const item = element("div", "runs-item");
+  if (selecting) {
+    const pick = element("input", "runs-pick");
+    pick.type     = "checkbox";
+    pick.disabled = !run.can_delete;
+    pick.checked  = chosen.has(run.id);
+    pick.setAttribute("aria-label", `Choose ${run.playbook}, started ${ago(now - run.started)}, to delete`);
+    pick.title = run.can_delete ? "" : run.outcome === "running" ? "A running run cannot be deleted" : "You may not delete this run";
+    pick.addEventListener("change", () => {
+      if (pick.checked) chosen.add(run.id);
+      else chosen.delete(run.id);
+      drawActions();
+    });
+    item.append(pick);
+  }
   if (!run.can_cancel) {
     item.append(link, element("span"));
     return item;
@@ -102,6 +120,40 @@ function drawProjects() {
   page.project.hidden = projects.length === 0;
 }
 
+function drawActions() {
+  const deletable = runs.filter((run) => run.can_delete).length;
+  page.select.hidden = !deletable;
+  page.select.textContent = selecting ? "Done" : "Select";
+  page["delete-selected"].hidden = !selecting;
+  page["delete-selected"].disabled = !chosen.size;
+  page["delete-selected"].textContent = chosen.size ? `Delete ${chosen.size} run${chosen.size === 1 ? "" : "s"}` : "Delete";
+  page.clear.hidden = !deletable;
+}
+
+async function deleteRuns(ids) {
+  const sure = await confirmAction(`Delete ${ids.length} run${ids.length === 1 ? "" : "s"}?`,
+    "Their logs and records are removed for good. This cannot be undone.", "Delete");
+  if (!sure) return;
+  const result = await send("api/runs/delete", { org: organization, runs: ids });
+  chosen.clear();
+  selecting = false;
+  setText(page.count, result.ok ? `Deleted ${result.body.deleted}.` : result.body.error ?? "They could not be deleted.");
+  await refresh();
+}
+
+async function clearHistory() {
+  const count = runs.filter((run) => run.can_delete).length;
+  const sure  = await confirmAction("Clear the run history?",
+    `All ${count} finished run${count === 1 ? "" : "s"} you may delete in this organization go, with their logs. Running runs stay. This cannot be undone.`,
+    "Clear history");
+  if (!sure) return;
+  const result = await send("api/runs/clear", { org: organization });
+  chosen.clear();
+  selecting = false;
+  setText(page.count, result.ok ? `Deleted ${result.body.deleted}.` : result.body.error ?? "The history could not be cleared.");
+  await refresh();
+}
+
 function draw() {
   drawStates();
   const now   = Date.now() / 1000;
@@ -110,6 +162,8 @@ function draw() {
     ? `${runs.length} run${runs.length === 1 ? "" : "s"}`
     : `${found.length} of ${runs.length} runs`);
   page.runs.classList.toggle("cancellable", found.some((run) => run.can_cancel));
+  page.runs.classList.toggle("selecting", selecting);
+  drawActions();
   page.runs.replaceChildren(...(found.length
     ? found.slice(0, MAX_SHOWN).map((run) => row(run, now))
     : [element("p", "empty", runs.length ? "No runs match these filters." : "No runs yet.")]));
@@ -137,6 +191,13 @@ async function refresh() {
 async function start() {
   drawNavbar("runs");
   startPanels("runs");
+  page.select.addEventListener("click", () => {
+    selecting = !selecting;
+    chosen.clear();
+    draw();
+  });
+  page["delete-selected"].addEventListener("click", () => deleteRuns([...chosen]));
+  page.clear.addEventListener("click", clearHistory);
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);

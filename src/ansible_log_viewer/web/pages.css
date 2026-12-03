@@ -167,6 +167,9 @@
 .runs-item          { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 .runs-item > span:empty { display: none; }
 .cancellable .runs-item { grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px; }
+.selecting .runs-item { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
+.selecting.cancellable .runs-item { grid-template-columns: 24px minmax(0, 1fr) 7rem; }
+.runs-pick           { width: 18px; height: 18px; justify-self: center; accent-color: var(--failed); }
 .cancellable .runs-item > span:empty { display: block; }
 .runs-cancel        { min-height: 28px; padding: 0 12px; justify-self: end; }
 

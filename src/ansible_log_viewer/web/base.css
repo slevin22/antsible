@@ -423,3 +423,11 @@ body.resizing         { user-select: none; cursor: grabbing; }
 body.moving-panel    { cursor: grabbing; user-select: none; }
 .panel-moving        { outline: 2px dashed var(--live); outline-offset: -2px; }
 @media (max-width: 56.19em) { .panel-grip { display: none; } }
+
+/* Asking before something that cannot be undone. */
+.confirm-dialog      { max-width: min(28rem, calc(100vw - 32px)); padding: 20px 24px; border: 1px solid var(--edge);
+                       border-radius: calc(12px * var(--smooth)); background: var(--raised); color: var(--text); }
+.confirm-dialog::backdrop { background: color-mix(in oklab, var(--page) 70%, transparent); }
+.confirm-words       { display: grid; gap: 8px; margin-bottom: 16px; }
+.confirm-words h2    { font-size: 1.125rem; }
+.confirm-dialog .form-actions { justify-content: flex-end; }
