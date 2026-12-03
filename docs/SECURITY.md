@@ -405,7 +405,7 @@ own.
 | Errors shown to people carry no stack, path or version | Done |
 | `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy` headers | Done |
 | API errors as `application/problem+json` | Done: every refusal, from one place (`problems.py`), with a fixed `code` and a Guide link where one helps; `error` repeats the detail for the pages |
-| Rate limits on launches, vault writes and survey option fetches | Partly: sign-in attempts (10 in 5 minutes per account and address); values checked against secrets (20,000 characters an hour per person and organization); one launch per webhook every 5 seconds; survey options from a URL or command are kept briefly rather than fetched on each ask. Launches and vault writes themselves are not yet limited. |
+| Rate limits on launches, vault writes and survey option fetches | Done: sign-in attempts (10 in 5 minutes per account and address); values checked against secrets (20,000 characters an hour per person and organization); one launch per webhook every 5 seconds; survey options from a URL or command kept briefly rather than fetched on each ask; 30 launches and 20 vault writes per person and organization in any ten minutes (`limits.py`, in memory) |
 | Webhook calls | Done: signatures and tokens compared in constant time as bytes; each delivery (by its provider's id, or its body) answered once, so a replayed call launches nothing; launches use defaults only and refuse when a survey needs answers |
 | Uploaded files | Done: up to 1 GiB each and 20 GiB per organization, and never when the disk would keep less than 1 GiB free; names and versions must match their rules whole |
 

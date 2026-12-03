@@ -22,8 +22,9 @@ listed with what was decided and what was done.
 | — | Artifact quota, exact name match, layout cache, reserved env names, inventory mounts, `git mv --` | Do later | All done |
 | — | SECURITY.md out of date (re-auth built, rate limits not, inline styles on 9 pages) | Do later | Updated; it names what is still missing (below) |
 
-Still missing, as SECURITY.md now says: signing in again before changing grants or sign-in
-settings, sessions ending when idle, and rate limits on launches and vault writes.
+The three gaps SECURITY.md then named are closed too: signing in again before changing grants,
+sign-in settings or accounts; sessions ending after two idle hours; and limits of 30 launches
+and 20 vault writes per person and organization in ten minutes.
 
 All of SEC1–SEC9 from the earlier audit were found implemented.
 
