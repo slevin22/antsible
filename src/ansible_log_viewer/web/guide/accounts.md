@@ -32,3 +32,20 @@ Switch them on under Sign-in methods, then make accounts under **People, Account
 **Server settings, Email** sets the server, encryption (STARTTLS or TLS; unencrypted only to this
 machine) and the From address. **Send a test email** tries the saved settings. Reset links point
 at the public address set under **Server settings, HTTPS**.
+
+## API tokens
+
+Scripts and pipelines call Antsible with a token, made in **Profile, API tokens**: a name, one
+organization, a level no higher than your own there, optionally only some templates, and an
+expiry of up to a year. The token is shown once; Antsible keeps only its hash.
+
+```bash
+curl -H "Authorization: Bearer ant_…" "https://antsible.example.com/api/templates?org=web"
+```
+
+A token acts as you, as you are now: if the access rules stop letting you in, it stops
+working too. With templates named, it can do no more than view everything else. It is never a
+server administrator, cannot make tokens, sign in or change passwords, and cannot change
+secrets (that needs a recent sign-in). Making and revoking tokens, and every change made with
+one, are written to the organization's activity log. Server administrators see and may revoke
+everyone's tokens.

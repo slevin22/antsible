@@ -1,0 +1,119 @@
+// API tokens in Profile: what each may do and until when, a form to make one (its secret is
+// shown once, here, and never again), and Revoke. Server administrators see everyone's.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { actionRow, rowButton }      from "./actionrow.js";
+import { confirmAction }             from "./confirm.js";
+import { element, fillOptions, say } from "./dom.js";
+import { dateText }                  from "./format.js";
+import { input, labelled }           from "./forms.js";
+import { inOrganization }            from "./orgs.js";
+import { pickMany }                  from "./pickmany.js";
+import { send }                      from "./session.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const LEVELS = [["view", "View: read runs and settings"], ["use", "Use"], ["run", "Run: launch"],
+                ["edit", "Edit: change the config"], ["admin", "Admin"]];
+
+const when = (seconds) => dateText(new Date(seconds * 1000).toISOString(), "day");
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+export async function drawTokens(holder, organizations) {
+  const reply = await fetch("api/tokens");
+  if (!reply.ok) {
+    holder.replaceChildren(element("p", "small muted", "API tokens are for people who sign in, on a server that runs things."));
+    return;
+  }
+  const view = await reply.json();
+  const said = element("p", "small");
+  said.hidden = true;
+  const names = Object.fromEntries(organizations.map((item) => [item.slug, item.name]));
+  const list = element("div", "action-list");
+  function drawList(tokens) {
+    list.replaceChildren(...(tokens.length ? tokens.map((token) => {
+      const revoke = rowButton("Revoke…", `Stop ${token.name} working, now`);
+      revoke.addEventListener("click", async () => {
+        if (!await confirmAction(`Revoke ${token.name}?`, "Anything using it stops working at once. This cannot be undone.",
+                                 "Revoke", "Keep it")) return;
+        const result = await send("api/tokens/revoke", { id: token.id });
+        if (result.ok) await refreshList();
+        else say(said, result.body.error);
+      });
+      const expired = token.expires * 1000 < Date.now();
+      const facts = [names[token.organization] ?? token.organization, token.level,
+                     token.templates.length ? `only ${token.templates.join(", ")}` : "",
+                     expired ? "expired" : `until ${when(token.expires)}`,
+                     token.last_used ? `last used ${when(token.last_used)}` : "never used",
+                     view.admin ? token.owner : ""].filter(Boolean).join(" · ");
+      return actionRow({ label: token.name, actions: [revoke], body: [
+        element("span", "home-run-name", token.name), element("span", `small ${expired ? "failed" : "muted"}`, facts)] });
+    }) : [element("p", "small muted", "No tokens yet.")]));
+  }
+  async function refreshList() {
+    const again = await fetch("api/tokens");
+    if (again.ok) drawList((await again.json()).tokens);
+  }
+  drawList(view.tokens);
+
+  // Making one.
+  const form = element("div", "builder-head");
+  const name = input("", "deploy bot");
+  const org  = element("select", "field");
+  fillOptions(org, organizations.filter((item) => !item.broken).map((item) => [item.slug, item.name]));
+  const level = element("select", "field");
+  fillOptions(level, LEVELS);
+  level.value = "run";
+  const days = input("90", "90");
+  days.inputMode = "numeric";
+  let templates = [];
+  const pickHolder = element("div");
+  async function drawPicker() {
+    templates = [];
+    const found = await fetch(inOrganization("api/templates", org.value)).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const items = found.filter((item) => item.kind !== "workflow");
+    pickHolder.replaceChildren(pickMany({
+      options: items.map((item) => `${item.project}/${item.slug}`), chosen: [], change: (list) => { templates = list; },
+      labels: Object.fromEntries(items.map((item) => [`${item.project}/${item.slug}`, `${item.project_name ?? item.project} / ${item.name}`])),
+      placeholder: "Every template (or search to name some)", label: "Add a template", none: "No templates here",
+    }));
+  }
+  org.addEventListener("change", drawPicker);
+  drawPicker();
+  form.append(labelled("Name", name, "What uses it, such as the deploy pipeline"), labelled("Organization", org),
+              labelled("Level", level, "At most your own there"), labelled("Expires in (days)", days, `1 to ${view.max_days}`));
+  const make = element("button", "button-primary", "Make a token");
+  make.type = "button";
+  const shown = element("div");
+  make.addEventListener("click", async () => {
+    const result = await send("api/tokens/create", { org: org.value, name: name.value.trim(), level: level.value,
+                                                     days: Number.parseInt(days.value, 10), templates });
+    if (!result.ok) {
+      say(said, result.body.error ?? `The server said ${result.status}.`);
+      return;
+    }
+    say(said, "");
+    const box = element("div", "note temporary-password");
+    const code = element("code", "mono", result.body.secret);
+    const copy = rowButton("Copy", "Copy the token");
+    copy.addEventListener("click", () => navigator.clipboard?.writeText(result.body.secret).then(() => { copy.textContent = "Copied"; }));
+    box.append(element("p", "small", "Your token, shown only now. Keep it where your script can read it; send it as Authorization: Bearer <token>."),
+               code, copy);
+    shown.replaceChildren(box);
+    name.value = "";
+    await refreshList();
+  });
+  holder.replaceChildren(list, element("h3", "section-title", "Make a token"), form,
+                         labelled("Only these templates", pickHolder, "Above viewing, it can do things only with these; empty for every one"),
+                         make, said, shown);
+}

@@ -8,8 +8,9 @@ import logging
 import secrets
 import threading
 
-from pathlib import Path
-from typing  import Any
+from dataclasses import replace
+from pathlib     import Path
+from typing      import Any
 
 from ansible_log_viewer.auth          import ldap_login, mail, oidc, pam
 from ansible_log_viewer.auth.local    import (METHOD, AccountProblem, LocalAccounts,
@@ -77,8 +78,8 @@ class AuthService:
     # -- who and what ---------------------------------------------------------
 
     def is_admin(self, identity: Identity | None) -> bool:
-        """Return whether someone may change settings."""
-        if identity is None:
+        """Return whether someone may change settings. Never through an API token."""
+        if identity is None or identity.scope is not None:
             return False
         if identity.method == SETUP_METHOD:
             return True
@@ -95,7 +96,8 @@ class AuthService:
             return True
         if identity is None:
             return False
-        if self.is_admin(identity):
+        # A token's person may view as they themselves may (an administrator's token too).
+        if self.is_admin(replace(identity, scope=None)):
             return True
         return self._method_on(identity) and any_rule_matches(
             self.settings["access"]["allow"], identity)
@@ -108,8 +110,9 @@ class AuthService:
             return True
         if self.needs_new_password(identity):
             return False
-        return self.is_admin(identity) or (self._method_on(identity) and any_rule_matches(
-            self.settings["access"]["allow"], identity))
+        return self.is_admin(replace(identity, scope=None)) or (
+            self._method_on(identity) and any_rule_matches(self.settings["access"]["allow"],
+                                                           identity))
 
     def needs_new_password(self, identity: Identity | None) -> bool:
         """Whether someone signed in with a temporary password that must be changed first.

@@ -14,13 +14,14 @@ import { drawNavbar }                                from "./navbar.js";
 import { chosenOrganization, hasOrganizations, readOrganizations } from "./orgs.js";
 import { resetPanels }                               from "./panels.js";
 import { fetchJson, readSession, send, signOut }     from "./session.js";
+import { drawTokens }                                from "./tokenpanel.js";
 
 
 // =============================================================================
 // Constants
 // =============================================================================
 
-const page = pageParts(["you", "sign-out", "password-part", "password-form", "current-password",
+const page = pageParts(["tokens", "you", "sign-out", "password-part", "password-form", "current-password",
                         "new-password", "new-password-again", "password-said", "accents",
                         "vim-keys", "reset-panels", "panels-said", "subscriptions-part",
                         "subscriptions"]);
@@ -127,6 +128,7 @@ async function start() {
   drawSubscriptions(preferences.options?.subscriptions ?? []);
   wirePassword();
   await drawAccents(organizations);
+  drawTokens(page.tokens, organizations).catch(() => {});
 
   const vim = Boolean(preferences.options?.vim_keys);
   page["vim-keys"].checked = vim;

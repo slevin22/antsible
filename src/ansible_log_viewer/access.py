@@ -129,14 +129,42 @@ def is_member(organization: Organization, identity: Identity | None) -> bool:
 
 
 def level_on(organization: Organization, identity: Identity | None, thing: Thing) -> int:
-    """Return the highest level a person holds on a thing, as an index into ``LEVELS``."""
+    """Return the highest level a person holds on a thing, as an index into ``LEVELS``. Through
+    an API token, never more than the token allows."""
     if identity is None or not is_member(organization, identity):
         return NO_LEVEL
     targets = thing.target_names()
-    return max((LEVELS.index(grant.level) for grant in organization.grants
+    held = max((LEVELS.index(grant.level) for grant in organization.grants
                 if targets.intersection(grant.targets)
                 and _principal_covers(organization, grant.to, identity)),
                default=NO_LEVEL)
+    return held if identity.scope is None else min(held, _token_cap(organization, identity,
+                                                                    thing))
+
+
+def _token_cap(organization: Organization, identity: Identity, thing: Thing) -> int:
+    """The most a token lets its person hold on a thing: nothing outside its organization; its
+    level on the templates it names (and on everything, when it names none); viewing on the
+    rest."""
+    scope = identity.scope
+    if scope is None:
+        return len(LEVELS) - 1
+    if scope.organization != organization.slug:
+        return NO_LEVEL
+    if scope.templates and not (thing.kind == "template"
+                                and f"{thing.project}/{thing.name}" in scope.templates):
+        return min(LEVELS.index(scope.level), LEVELS.index("view"))
+    return LEVELS.index(scope.level)
+
+
+def highest_level(organization: Organization, identity: Identity | None) -> str | None:
+    """The highest level any grant gives a person in an organization: the most a token of
+    theirs may carry there."""
+    if identity is None or not is_member(organization, identity):
+        return None
+    found = [LEVELS.index(grant.level) for grant in organization.grants
+             if _principal_covers(organization, grant.to, identity)]
+    return LEVELS[max(found)] if found else None
 
 
 def can(organization: Organization, identity: Identity | None, level: str, thing: Thing) -> bool:

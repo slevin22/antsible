@@ -39,12 +39,27 @@ class MethodUnavailable(Exception):
 
 
 @dataclass(frozen=True)
+class TokenScope:
+    """What an API token lets its person do: one organization, at most ``level`` there, and
+    (when ``templates`` names any, as "Project/Template") only those templates above viewing.
+    """
+
+    token       : str
+    name        : str
+    organization: str
+    level       : str
+    templates   : tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Identity:
-    """A person as vouched for by one sign-in method."""
+    """A person as vouched for by one sign-in method, or by one of their API tokens (``scope``),
+    which limits what they may do."""
 
     method  : str
     username: str
     groups  : frozenset[str] = frozenset()
+    scope   : TokenScope | None = None
 
 
 # =============================================================================

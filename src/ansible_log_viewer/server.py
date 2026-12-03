@@ -37,6 +37,7 @@ from ansible_log_viewer.schedule_routes import ScheduleRoutes
 from ansible_log_viewer.scheduler     import Scheduler
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
+from ansible_log_viewer.auth.tokens   import TokenStore
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.host_routes   import HostRoutes
 from ansible_log_viewer.key_routes    import KeyRoutes
@@ -51,6 +52,7 @@ from ansible_log_viewer.project_routes import ProjectRoutes
 from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_removal   import OrgRemoval
+from ansible_log_viewer.token_routes  import TokenRoutes
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.running       import Runner
@@ -133,6 +135,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
     "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete),
     "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete),
+    "/api/tokens/create"        : ("token_routes", TokenRoutes.create),
+    "/api/tokens/revoke"        : ("token_routes", TokenRoutes.revoke),
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
     "/api/library/install"      : ("library", LibraryRoutes.install),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
@@ -151,6 +155,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
 #   admin   the organization's administrators
 READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/orgs"           : ("orgs",        "organizations",   (), "person"),
+    "/api/tokens"         : ("token_routes", "tokens_of",      (), "person"),
     "/api/preferences"    : ("preferences", "of",              (), "person"),
     "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
     "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
@@ -260,6 +265,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, TimeoutError, ssl.SSLError):
             LOGGER.debug("client went away")
 
+    def _bearer(self) -> str | None:
+        """An API token sent as ``Authorization: Bearer``, if any."""
+        sent = self.headers.get("Authorization", "")
+        return sent[7:].strip() if sent.lower().startswith("bearer ") else None
+
+    def _who(self, info: RequestInfo) -> Identity | None:
+        """Who is asking: the person an API token speaks for (scoped by it), or the signed-in
+        person. A token that does not work is nobody, never the cookie's person instead."""
+        bearer = self._bearer()
+        if bearer is not None:
+            return self.server.tokens.identify(bearer) if self.server.tokens else None
+        return self.server.auth.identify(info.session_token)
+
     def _info(self) -> RequestInfo:
         return describe(
             peer            = self.client_address[0],
@@ -273,7 +291,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
     def _get(self, path: str, query: dict[str, str]) -> None:
         info   = self._info()
         auth   = self.server.auth
-        who    = auth.identify(info.session_token)
+        who    = self._who(info)
         routes = self.server.auth_routes
 
         if path == "/api/session":
@@ -305,12 +323,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def _post(self, path: str, query: dict[str, str] | None = None) -> None:
         info = self._info()
+        # A token is sent by a script, not a browser: no cookie speaks for it, so another
+        # site cannot borrow it. Everything else must come from one of these pages.
+        by_token = self._bearer() is not None
         # A page on another site can neither set this header nor forge the Origin.
         from_here = info.same_origin(self.headers.get("Origin"))
-        if not from_here or not self.headers.get(OWN_PAGE_HEADER):
+        if not by_token and (not from_here or not self.headers.get(OWN_PAGE_HEADER)):
             self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
             return
-        who = self.server.auth.identify(info.session_token)
+        if by_token and path not in CHANGES:
+            # Signing in, passwords and settings are for people, not tokens.
+            self._send_reply(Reply({"error": "API tokens cannot do this."}, HTTPStatus.FORBIDDEN))
+            return
+        who = self._who(info)
         auth = self.server.auth
         if (path in CHANGES or path == UPLOAD_PATH) and not (auth.may_view(who)
                                                              and auth.session_valid(who)):
@@ -331,8 +356,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
             answering = getattr(self.server, routes)
             if answering is None:
                 raise NotFound
-            age = self.server.auth.signed_in_for(info.session_token)
-            self._send_reply(change(answering, who, age, body))
+            # A token never counts as a recent sign-in, so it cannot change secrets.
+            age = None if by_token else self.server.auth.signed_in_for(info.session_token)
+            reply = change(answering, who, age, body)
+            if who is not None and who.scope is not None:
+                self.server.orgs.activity.record(
+                    who.scope.organization, f"{who.method}:{who.username}", "token.use",
+                    thing=f"token:{who.scope.name}", outcome="done" if reply.status < 400
+                    else "refused", detail=path)
+            self._send_reply(reply)
             return
         answer = self.server.auth_routes.post(path, body, info, who)
         if answer is None:
@@ -341,7 +373,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def _upload(self, info: RequestInfo, query: dict[str, str]) -> None:
         """An artifact's bytes, streamed to disk rather than read whole."""
-        who    = self.server.auth.identify(info.session_token)
+        who    = self._who(info)
         length = self.headers.get("Content-Length", "")
         if self.server.artifacts is None or not self.server.auth.may_view(who):
             raise NotFound
@@ -614,6 +646,9 @@ class ViewerServer(ThreadingHTTPServer):
         self.environments = (EnvironmentRoutes(orgs, runner.environments, runner.files)
                              if runner is not None and runner.environments is not None else None)
         self.history      = RunHistory(orgs, store, runner)
+        # API tokens, kept beside the runs' state; none without a state folder.
+        self.tokens       = TokenStore(runner.state_dir) if runner is not None else None
+        self.token_routes = TokenRoutes(orgs, self.tokens) if self.tokens is not None else None
         self.org_removal  = (OrgRemoval(orgs, store, runner, runner.state_dir)
                              if runner is not None else None)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
