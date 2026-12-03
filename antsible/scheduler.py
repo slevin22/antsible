@@ -22,6 +22,7 @@ import threading
 import time
 
 from collections.abc import Callable
+from functools       import partial
 from pathlib         import Path
 from typing          import Any
 
@@ -141,35 +142,53 @@ class Scheduler:
         return launch is not None and launch.state in ("queued", "running")
 
     def tick(self) -> list[str]:
-        """Fire every schedule that is due now. Returns what was done, for tests and logs."""
+        """Fire every schedule that is due now. Returns what was done, for tests and logs. One
+        schedule that fails never stops the others, nor the record of what was checked."""
         now  = datetime.datetime.fromtimestamp(self._clock(), UTC)
         done = []
         with self._lock:
             for organization in self.orgs.watcher.config.organizations.values():
-                state   = self.state_of(organization.slug)
-                changed = False
+                state = self.state_of(organization.slug)
                 for project in organization.projects.values():
                     for schedule in project.schedules.values():
                         record = state.setdefault(key_of(project, schedule), {})
-                        after  = _parse(record.get("checked", "")) or self._started
-                        due    = self.next_time(schedule, after)
-                        record["checked"] = _iso(now)
-                        changed = True
-                        if schedule.paused or due is None or due > now:
-                            continue
-                        done.append(self._fire(organization, project, schedule, record, due))
+                        due    = self._due(schedule, record, now)
+                        if due is not None:
+                            done.append(self._safely(schedule, partial(
+                                self._fire, organization, project, schedule, record, due)))
                 for schedule in organization.schedules.values():
                     record = state.setdefault(key_of(None, schedule), {})
-                    after  = _parse(record.get("checked", "")) or self._started
-                    due    = self.next_time(schedule, after)
-                    record["checked"] = _iso(now)
-                    changed = True
-                    if schedule.paused or due is None or due > now:
-                        continue
-                    done.append(self._read(organization, schedule, record, due))
-                if changed:
+                    due    = self._due(schedule, record, now)
+                    if due is not None:
+                        done.append(self._safely(schedule, partial(
+                            self._read, organization, schedule, record, due)))
+                try:
                     self._save(organization.slug, state)
+                except OSError as error:
+                    LOGGER.warning("Schedules of %s: their state could not be saved: %s",
+                                   organization.slug, error)
         return done
+
+    def _due(self, schedule: Schedule, record: dict[str, Any],
+             now: datetime.datetime) -> datetime.datetime | None:
+        """When a schedule is due, if it is due by now; notes that it was checked."""
+        after = _parse(record.get("checked", "")) or self._started
+        # A clock set back leaves the last check in the future; count from now instead, or
+        # schedules would wait until the clock caught up.
+        after = min(after, now)
+        due   = self.next_time(schedule, after)
+        record["checked"] = _iso(now)
+        if schedule.paused or due is None or due > now:
+            return None
+        return due
+
+    @staticmethod
+    def _safely(schedule: Schedule, act: Any) -> str:
+        try:
+            return str(act())
+        except Exception as error:  # One schedule's trouble is logged, never everyone's.
+            LOGGER.exception("Schedule %s could not fire", schedule.name)
+            return f"{schedule.name}: failed ({type(error).__name__})"
 
     def _read(self, organization: Organization, schedule: Schedule, record: dict[str, Any],
               due: datetime.datetime) -> str:

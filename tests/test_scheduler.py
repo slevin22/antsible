@@ -103,6 +103,7 @@ def wait_for_runs(scheduler: Scheduler) -> None:
         if all(run is not None and run.state not in ("queued", "running") for run in runs):
             return
         time.sleep(0.1)
+    raise AssertionError("the scheduled runs never ended")
 
 
 # =============================================================================
@@ -127,6 +128,35 @@ def test_due_schedules_fire_once_and_paused_ones_do_not(setup: Any) -> None:
     assert record is not None and record.who == "schedule:Quick"
     assert record.extra == {"schedule": "site/quick"}
     assert state["site/flow"]["last_kind"] == "workflow"
+    wait_for_runs(scheduler)
+
+
+def test_one_failing_schedule_never_stops_the_others(setup: Any, monkeypatch: Any) -> None:
+    scheduler, clock = setup
+    original = scheduler._fire
+    def fire(organization: Any, project: Any, schedule: Any, record: Any, due: Any) -> str:
+        if schedule.name == "Quick":
+            raise OSError("the disk is full")
+        return original(organization, project, schedule, record, due)
+    monkeypatch.setattr(scheduler, "_fire", fire)
+    clock.now += 15 * 60
+    done = scheduler.tick()
+    assert any("failed (OSError)" in item for item in done)
+    assert any(item.split()[1] in ("slow", "flow") for item in done if "failed" not in item)
+    assert scheduler.state_of("web")["site/quick"]["checked"]
+    wait_for_runs(scheduler)
+
+
+def test_a_clock_set_back_does_not_silence_schedules(setup: Any) -> None:
+    scheduler, clock = setup
+    clock.now += 15 * 60
+    scheduler.tick()
+    wait_for_runs(scheduler)
+    clock.now -= 6 * 60 * 60
+    scheduler.tick()
+    clock.now += 15 * 60
+    assert [item for item in scheduler.tick() if "quick" in item]
+    wait_for_runs(scheduler)
 
 
 def test_a_schedule_still_running_is_skipped_and_missed_times_fire_once(setup: Any) -> None:
