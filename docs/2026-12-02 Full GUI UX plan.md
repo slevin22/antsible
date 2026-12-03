@@ -791,6 +791,14 @@ Each ends with something usable.
 
 A **security audit** comes before the first version is called final (`docs/SECURITY.md`).
 
+**Artifacts.** A small artifact store in each organization, in two directions. *From runs:*
+each run gets a private folder (`ANTSIBLE_ARTIFACTS`) where a playbook may leave files
+(reports, built packages, backups); Antsible keeps them with the run, lists them on the run page
+and offers them for download. *For runs:* people upload named, versioned files (installers,
+bundles) on an Artifacts page, and playbooks fetch them by name and version from Antsible.
+Access follows the project's grants; checksums are kept and shown; retention follows the
+retention settings below.
+
 **Retention.** Settings for how long to keep run output and how long to keep the audit
 (activity) log, separately: by age (keep 90 days), by count (keep the last 1,000 runs per
 project), or forever, with per-project overrides for runs. A daily sweep applies them and
