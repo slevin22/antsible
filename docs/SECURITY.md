@@ -241,7 +241,8 @@ own.
 **Milestone 1.**
 
 - Every lookup of config, state, vault, runs and activity takes an organization; there is no
-  function that searches across them, so code cannot leak by forgetting a filter.
+  function that searches across them, so code cannot leak by forgetting a filter. (**Done** for
+  config, runs and activity.)
 - Names, search, links and errors never reveal that another organization or its objects exist.
 - **Known gap (until the Podman runner or per-organization system users exist):** all local
   runs execute as the Antsible service user. A playbook in one organization can read files that
@@ -252,6 +253,7 @@ own.
 - Closing the gap, in order of preference: run each organization's playbooks as its own system
   user (needs a small privileged helper), or run them in Podman containers that mount only
   that organization's folders.
+- The Config page tells administrators of more than one organization about this gap.
 
 ---
 
@@ -269,8 +271,9 @@ own.
 | Same timing whether or not an account exists | Checked in the audit |
 | Every change checks the `Origin` and a header a foreign page cannot set | Done |
 | GET never changes anything | Done |
-| One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Milestone 1 |
-| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Milestone 1 |
+| One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
+| A run or file someone may not see answers exactly like one that does not exist | Done |
+| Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done for the access check; route-level refusal tests due before the audit |
 | Signing in again before changing secrets, grants or sign-in settings | Milestone 2 |
 | A new session when a person's access changes | Milestone 2 |
 
@@ -330,7 +333,7 @@ own.
 | Static files served from a list found at start; no request names a path | Done |
 | Request bodies limited in size; idle connections closed | Done |
 | Errors shown to people carry no stack, path or version | Done |
-| `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy` headers | Milestone 1 |
+| `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy` headers | Done |
 | API errors as `application/problem+json` | Milestone 2 |
 | Rate limits on launches, vault writes and survey option fetches | Milestone 2 |
 
@@ -338,7 +341,8 @@ own.
 
 ## 10. Logging and the activity log
 
-- **Activity log** (Milestone 1): append-only, one per organization, JSON lines with UTC time,
+- **Activity log** (Done for config changes and refusals; launches, vault use and sign-ins as
+  they are built): append-only, one per organization, JSON lines with UTC time,
   who, what, which object, outcome and request id. Records sign-ins, refusals, config loads and
   their problems, launches, cancels, vault changes and every use of a secret. Values never
   include secrets; line breaks in values are escaped by the JSON encoding.

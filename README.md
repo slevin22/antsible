@@ -56,6 +56,43 @@ become unusable the server refuses to start rather than opening up.
 For a run that was killed outright, rebuild its log with
 `python3 -m ansible_log_viewer log <run>`.
 
+## Organizations and config
+
+Everything that defines who may do what lives in small YAML files in
+`~/.config/antsible/antsible.d/` (beside `settings.json`). Without that folder, Antsible works
+as before: everyone allowed to sign in sees every run.
+
+```
+antsible.d/
+  instance.yml                     name, default_organization (optional)
+  orgs/<org>/org.yml               name, members, teams, grants
+  orgs/<org>/projects/<p>/project.yml   name, owner, repository (git and branch, or path)
+```
+
+```yaml
+# orgs/web-team/org.yml
+name: Web team
+members: [ldap:@web]
+teams:
+  web-ops: [pam:sam]
+grants:
+  - to: team:web-ops
+    can: run          # view, use, run, edit or admin; each includes the ones before it
+    on: project:Website
+```
+
+- **Organizations are separate:** each has its own projects, people and runs, and nothing in
+  one can name or see another. People switch between theirs at the top of the page bar.
+- **Runs belong to an organization** when `ANTSIBLE_ORGANIZATION` (and optionally
+  `ANTSIBLE_PROJECT`) is set in the environment of `ansible-playbook`. Runs that name none go to
+  `default_organization`, or are shown only to administrators.
+- **Files are checked** when they change, without a restart. Problems appear on the **Config**
+  page beside their line, with a suggestion where one is close; an organization with problems
+  keeps its last good version.
+- Runs of every organization execute as the same system user, so organizations are separated
+  in Antsible but not yet on disk. See `docs/SECURITY.md`.
+- The activity log is kept in `~/.local/state/antsible/` (`--state-dir`).
+
 ## Reading the page
 
 - The **log** is the main view. Choosing a box in the task map goes to its lines; choosing a
@@ -114,9 +151,15 @@ capture_debug         = True
 | `log_writer.py` | Ordered text log |
 | `views.py`, `server.py`   | Web server and its data |
 | `request_info.py`, `auth_routes.py` | Which requests to trust; sign-in and settings routes |
+| `config/`                 | Reading and checking `antsible.d/`, and watching it for changes |
+| `access.py`, `org_routes.py` | The one access check; organization, config and activity routes |
+| `activity.py`             | Each organization's activity log |
 | `auth/`                   | Settings, sessions, access rules, PAM, LDAP, OIDC |
 | `web/logic.js`, `presets.js` | What a run's state means; filled-in settings (tested) |
 | `web/shapes.js`           | Drawings made from data |
+| `web/antlayer.js`, `web/backdrop.js` | Host ants and the anthill; the shapes behind the panels |
+| `web/replay.js`, `web/configview.js` | Replaying a run; grouping and coloring config files (tested) |
+| `web/orgs.js`             | Which organization a page is working in |
 | `web/tokens.css`          | Every color, for each scheme |
 | `web/fonts/`              | Inter and JetBrains Mono (Latin subsets, no ligatures), with their license |
 | `web/*.js`                | Drawing the page |
