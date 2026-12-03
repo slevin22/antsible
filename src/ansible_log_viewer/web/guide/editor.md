@@ -1,5 +1,18 @@
 # Keyboard and editor
 
+## Everywhere
+
+| Keys | Do |
+|---|---|
+| `Ctrl+K` (`⌘K`) | Go anywhere: type a few letters of a page, template, workflow, inventory, host, recent run or Guide page |
+| `/` | Search on this page |
+| `?` | List these shortcuts |
+| `Esc` | Close a menu, a pop-up or the palette |
+| `A`, `N`, `Delete` | In the workflow builder: add a step after the chosen one, add a note, remove the chosen step or connection |
+
+None of them fire while you type in a field.
+
+
 ## The code editor
 
 Every config file opens in the same editor: line numbers, folding, indent guides, colors by

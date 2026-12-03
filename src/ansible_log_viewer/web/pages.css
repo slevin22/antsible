@@ -783,3 +783,17 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .history-day.failed  { background: var(--failed); }
 .history-day.running { background: var(--live); }
 a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* The Ctrl+K palette. */
+.palette             { width: min(36rem, calc(100vw - 32px)); max-height: min(32rem, calc(100vh - 64px)); margin: 10vh auto auto;
+                       padding: 12px; border: 1px solid var(--edge); border-radius: calc(12px * var(--smooth));
+                       background: var(--panel); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 0.35); }
+.palette[open]       { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; }
+.palette::backdrop   { background: color-mix(in oklab, var(--page) 60%, transparent); }
+.palette .field      { width: 100%; min-height: 40px; font-size: 1rem; }
+.palette-list        { margin: 0; padding: 0; list-style: none; overflow: auto; }
+.palette-list li     { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px; align-items: baseline;
+                       padding: 6px 8px; border-radius: calc(6px * var(--smooth)); cursor: pointer; }
+.palette-list li.active, .palette-list li:hover { background: var(--raised); }
+.palette-kind        { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.6875rem; }
+.shortcuts dt        { white-space: nowrap; }

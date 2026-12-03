@@ -660,12 +660,28 @@ export function openBuilder(container, organization, workflow, templates, projec
     else openCode(false);
   });
 
-  // Delete or Backspace removes the chosen connection, unless typing in a field.
+  // Keys, unless typing in a field: Delete or Backspace removes the chosen connection or step;
+  // A adds a step after the chosen one; N adds a note.
   container.addEventListener("keydown", (event) => {
-    if (!chosenLine || !["Delete", "Backspace"].includes(event.key)) return;
-    if (event.target.closest("input, textarea, select")) return;
-    event.preventDefault();
-    removeLine(chosenLine);
+    if (event.target.closest("input, textarea, select, .cm-editor") || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (["Delete", "Backspace"].includes(event.key)) {
+      if (chosenLine) {
+        event.preventDefault();
+        removeLine(chosenLine);
+      } else if (chosen) {
+        const remove = [...form.querySelectorAll("button")].find((button) => button.textContent === "Remove this step");
+        if (remove) {
+          event.preventDefault();
+          remove.click();
+        }
+      }
+    } else if (event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      add.click();
+    } else if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      addNote.click();
+    }
   });
 
   drawHead();

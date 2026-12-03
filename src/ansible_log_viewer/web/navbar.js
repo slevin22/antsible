@@ -9,6 +9,7 @@ import { element }                  from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
 import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
          switchOrganization }       from "./orgs.js";
+import { installKeys }              from "./palette.js";
 import { readSession, signOut }     from "./session.js";
 import { statusShape, svg }         from "./shapes.js";
 
@@ -357,6 +358,7 @@ async function accountEntry(bar) {
 }
 
 export function drawNavbar(current) {
+  installKeys(PAGES, () => new URLSearchParams(location.search).get("org") ?? "");
   const bar    = document.getElementById("slim-bar");
   const menu   = colorMenu();
   const spring = element("span", "spring");
