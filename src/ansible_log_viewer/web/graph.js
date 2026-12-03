@@ -164,6 +164,8 @@ export function drawGraph(container, steps, states = null, choose = null, picked
                                  markerHeight: String(ARROW), orient: "auto" },
                      svg("path", { d: "M0 0 L8 4 L0 8 z", class: "wf-arrowhead" }));
   const lines = [];
+  // Each line's parts, so a step being dragged can take its lines along.
+  const edges = [];
   // Lines arriving at one step each get a lane of their own in the gap above it.
   const incoming = new Map(steps.map((step) => [step.name, Object.keys(step.after).filter((name) => where.has(name))]));
   for (const step of steps) {
@@ -178,10 +180,14 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       const lane = (arriving.indexOf(name) - (arriving.length - 1) / 2) * LANE;
       const route = trace(x1, y1, through, x2, y2, lane);
       const curve = route.path;
-      lines.push(svg("circle", { cx: String(x1), cy: String(y1 + 3), r: "2.5", class: "wf-via" }));
+      const via = svg("circle", { cx: String(x1), cy: String(y1 + 3), r: "2.5", class: "wf-via" });
+      lines.push(via);
       const picked = extras.pickedLine === `${name}>${step.name}` ? " picked" : "";
       const kind   = ["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case";
-      lines.push(svg("path", { d: curve, class: `wf-line ${kind}${picked}`, "marker-end": "url(#wf-arrow)" }));
+      const drawn  = svg("path", { d: curve, class: `wf-line ${kind}${picked}`, "marker-end": "url(#wf-arrow)" });
+      lines.push(drawn);
+      const edge = { from: name, to: step.name, lane, via, drawn, hit: null, label: null };
+      edges.push(edge);
       if (extras.chooseLine) {
         // A wide, see-through copy of the line, so it is easy to point at.
         const hit = svg("path", { d: curve, class: "wf-line-hit", tabindex: "0", role: "button",
@@ -195,12 +201,14 @@ export function drawGraph(container, steps, states = null, choose = null, picked
           }
         });
         lines.push(hit);
+        edge.hit = hit;
       }
       if (wanted !== "succeeded") {
         const label = svg("text", { x: route.label.x, y: route.label.y, class: `wf-line-label ${wanted}`,
                                     "text-anchor": route.label.anchor });
         label.textContent = wanted === "failed" ? "on failure" : wanted === "finished" ? "either way" : wanted;
         lines.push(label);
+        edge.label = label;
       }
     }
   }
@@ -256,8 +264,27 @@ export function drawGraph(container, steps, states = null, choose = null, picked
   if (extras.connect) boxes.forEach((group, index) => addPort(drawing, group, steps[index].name, extras.connect));
   addZoom(container, drawing, width, height);
   if (extras.move) {
-    boxes.forEach((group, index) => draggable(drawing, group, where.get(steps[index].name),
-      (x, y) => extras.move("step", steps[index].name, x, y), () => choose?.(steps[index])));
+    // Lines touching a step follow it while it is dragged, straight to their ends.
+    const follow = (name) => (x, y) => {
+      where.set(name, { x, y });
+      for (const edge of edges) {
+        if (edge.from !== name && edge.to !== name) continue;
+        const from = where.get(edge.from), to = where.get(edge.to);
+        const route = trace(from.x + BOX_W / 2, from.y + BOX_H, [], to.x + BOX_W / 2, to.y - 2 - ARROW, edge.lane);
+        edge.drawn.setAttribute("d", route.path);
+        edge.hit?.setAttribute("d", route.path);
+        edge.via.setAttribute("cx", String(from.x + BOX_W / 2));
+        edge.via.setAttribute("cy", String(from.y + BOX_H + 3));
+        if (edge.label) {
+          edge.label.setAttribute("x", String(route.label.x));
+          edge.label.setAttribute("y", String(route.label.y));
+          edge.label.setAttribute("text-anchor", route.label.anchor);
+        }
+      }
+    };
+    boxes.forEach((group, index) => draggable(drawing, group, { ...where.get(steps[index].name) },
+      (x, y) => extras.move("step", steps[index].name, x, y), () => choose?.(steps[index]),
+      follow(steps[index].name)));
     notes.forEach((group, index) => draggable(drawing, group, noteBoxes[index],
       (x, y) => extras.move("note", noteBoxes[index].note.name, x, y), () => extras.chooseNote?.(noteBoxes[index].note)));
   }
@@ -308,7 +335,7 @@ function drawNote(box, extras) {
 }
 
 // Drag a box in the drawing; a press without a move is a click.
-function draggable(drawing, group, start, moved, clicked) {
+function draggable(drawing, group, start, moved, clicked, following = null) {
   group.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     capture(group, event);
@@ -323,6 +350,7 @@ function draggable(drawing, group, start, moved, clicked) {
     const move  = (next) => {
       shift = { x: (next.clientX - from.x) / scale, y: (next.clientY - from.y) / scale };
       group.setAttribute("transform", `translate(${start.x + shift.x} ${start.y + shift.y})`);
+      following?.(start.x + shift.x, start.y + shift.y);
     };
     const finish = (dropped) => {
       group.removeEventListener("pointermove", move);
@@ -332,6 +360,7 @@ function draggable(drawing, group, start, moved, clicked) {
       group.classList.remove("dragging");
       if (!dropped) {
         group.setAttribute("transform", `translate(${start.x} ${start.y})`);
+        following?.(start.x, start.y);
         return;
       }
       if (Math.hypot(shift.x, shift.y) < 3) clicked();
