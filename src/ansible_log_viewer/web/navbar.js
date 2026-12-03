@@ -40,6 +40,7 @@ const ICONS = {
   profile : "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   server  : "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
   hide    : "M14 6l-6 6 6 6",
+  resources: "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4",
   admin   : "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4",
   more    : "M6 9l6 6 6-6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
@@ -50,10 +51,7 @@ const ICONS = {
 const GROUPS = [
   [["home", "Home", "./"], ["runs", "Runs", "runs.html"],
    ["launch", "Launch", "launch.html"], ["approvals", "Approvals", "approvals.html"]],
-  [["projects", "Projects", "projects.html"], ["inventory", "Inventory", "inventory.html"],
-   ["library", "Library", "library.html"], ["artifacts", "Artifacts", "artifacts.html"],
-   ["keys", "Keys", "keys.html"],
-   ["schedules", "Schedules", "schedules.html"]],
+  [["inventory", "Inventory", "inventory.html"], ["schedules", "Schedules", "schedules.html"]],
   [["people", "People", "people.html"], ["alerts", "Alerts", null, "a later milestone"],
    ["runners", "Runners", null, "a later milestone"],
    ["activity", "Activity", null, "a later milestone"]],
@@ -64,7 +62,10 @@ const ADMIN    = [["server", "Server", "settings.html", "", "Server settings"],
                   ["config", "Configs", "config.html", "", "Configurations"]];
 const PROFILE  = ["profile", "Profile", "profile.html", "", "Your profile: who you are, your accents, editor and password"];
 const GUIDE = ["guide", "Guide", "guide.html"];
-const PAGES = [...GROUPS.flat(), ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
+// What runs are made from, folded into one entry like Admin and Settings.
+const RESOURCES = [["projects", "Projects", "projects.html"], ["library", "Library", "library.html"],
+                   ["artifacts", "Artifacts", "artifacts.html"], ["keys", "Keys", "keys.html"]];
+const PAGES = [...GROUPS.flat(), ...RESOURCES, ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.
 const SCHEMES = [
@@ -364,7 +365,9 @@ export function drawNavbar(current) {
   admin.hidden = true;
   const settings = groupOf([PROFILE], current, "Settings", "settings");
   settings.querySelector(".bar-sub").prepend(colorButton(menu));
-  bar.append(...GROUPS.map((pages) => groupOf(pages, current)), spring, admin, settings,
+  const groups = GROUPS.map((pages) => groupOf(pages, current));
+  groups.splice(1, 0, groupOf(RESOURCES, current, "Resources", "resources"));
+  bar.append(...groups, spring, admin, settings,
              pageLink(GUIDE, current), hideButton(bar));
   document.body.append(menu);
   applyFolding();
