@@ -71,7 +71,7 @@
 #files-panel h1, #keys-panel h1, .side-list h1 { font-size: 1.5rem; }
 .file-group         { display: grid; }
 .file-row           { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px;
-                      align-items: center; width: 100%; min-height: 28px; padding: 0 6px;
+                      align-items: center; width: 100%; min-height: 28px; padding: 0 6px 0 12px;
                       border-top: 1px solid var(--line); border-radius: calc(4px * var(--smooth));
                       text-align: left; overflow-wrap: anywhere; }
 .file-row:hover     { background: var(--panel); }
@@ -131,6 +131,8 @@
                       background: var(--veil, var(--panel)); }
 .home-run:hover     { background: var(--raised); }
 .home-run > .shape  { align-self: start; margin-top: 3px; }
+/* Room for the selection bar, so the status shape never presses against it. */
+.home-run.file-row  { padding: 6px 8px 6px 12px; }
 .home-run-text      { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .home-run-name      { font-weight: 600; }
 .home-run-when      { white-space: nowrap; }
