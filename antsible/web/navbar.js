@@ -44,6 +44,7 @@ const ICONS = {
   hide    : "M14 6l-6 6 6 6",
   resources: "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4",
   admin   : "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4",
+  oversight: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   more    : "M6 9l6 6 6-6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
@@ -51,13 +52,16 @@ const ICONS = {
 // The bar's groups, in plan order: work, things, and looking after the place. An entry with no
 // address is not built yet; it is shown dimmed, with when it arrives.
 const GROUPS = [
-  [["home", "Home", "./"], ["runs", "Runs", "runs.html"],
-   ["launch", "Launch", "launch.html"], ["approvals", "Approvals", "approvals.html"]],
-  [["inventory", "Inventory", "inventory.html"], ["schedules", "Schedules", "schedules.html"]],
-  [["people", "People", "people.html"], ["alerts", "Alerts", null, "a later milestone"],
-   ["runners", "Runners", null, "a later milestone"],
-   ["activity", "Activity", null, "a later milestone"]],
+  [["home", "Home", "./"], ["runs", "Runs", "runs.html"], ["launch", "Launch", "launch.html"]],
+  [["inventory", "Inventory", "inventory.html"]],
+  [["runners", "Runners", null, "a later milestone"]],
 ];
+// Who may act, when runs start on their own, who signs off, and what to hear and look back on:
+// folded into one entry.
+const OVERSIGHT = [["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
+                   ["approvals", "Approvals", "approvals.html"],
+                   ["alerts", "Alerts", null, "a later milestone"],
+                   ["activity", "Activity", null, "a later milestone"]];
 // Looking after the place, for server administrators (Configurations also for organization
 // administrators), and one's own settings. Short labels fit the bar; tooltips give the names.
 const ADMIN    = [["server", "Server", "settings.html", "", "Server settings"],
@@ -67,7 +71,7 @@ const GUIDE = ["guide", "Guide", "guide.html"];
 // What runs are made from, folded into one entry like Admin and Settings.
 const RESOURCES = [["projects", "Projects", "projects.html"], ["library", "Library", "library.html"],
                    ["artifacts", "Artifacts", "artifacts.html"], ["keys", "Keys", "keys.html"]];
-const PAGES = [...GROUPS.flat(), ...RESOURCES, ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
+const PAGES = [...GROUPS.flat(), ...RESOURCES, ...OVERSIGHT, ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.
 const SCHEMES = [
@@ -216,14 +220,26 @@ function openGroups() {
   }
 }
 
+// The named groups on the bar, so that opening one folds the others: only one is open at a time.
+const namedGroups = [];
+
+function rememberOpen(label) {
+  try {
+    localStorage.setItem(FOLDS, JSON.stringify(label ? { [label]: true } : {}));
+  } catch {
+    // Only this page remembers it.
+  }
+}
+
 function groupOf(pages, current, label = "", icon = "") {
   const group = element("div", "bar-group");
   if (!label) {
     group.append(...pages.map((page) => pageLink(page, current)));
     return group;
   }
-  // A named group folds into one entry; it opens on a click, and stays open while one of its
-  // pages is the one shown. Whether it was left open is remembered in this browser.
+  // A named group folds into one entry; it opens on a click, folding whichever other group was
+  // open (even the one holding the page shown). It starts open when it holds the page shown,
+  // or else when it was the one left open in this browser.
   group.classList.add("named");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", label);
@@ -239,15 +255,12 @@ function groupOf(pages, current, label = "", icon = "") {
     toggle.title = `${open ? "Fold" : "Show"} ${label}: ${pages.map((page) => page[4] || page[1]).join(", ")}`;
   };
   const here = pages.some(([id]) => id === current);
-  show(here || Boolean(openGroups()[label]));
+  namedGroups.push({ label, show, here, left: Boolean(openGroups()[label]) });
   toggle.addEventListener("click", () => {
     const open = inner.hidden;
+    for (const other of namedGroups) if (other.show !== show) other.show(false);
     show(open);
-    try {
-      localStorage.setItem(FOLDS, JSON.stringify({ ...openGroups(), [label]: open }));
-    } catch {
-      // Only this page remembers it.
-    }
+    rememberOpen(open ? label : "");
   });
   group.append(toggle, inner);
   return group;
@@ -371,8 +384,12 @@ export function drawNavbar(current) {
   settings.querySelector(".bar-sub").prepend(colorButton(menu));
   const groups = GROUPS.map((pages) => groupOf(pages, current));
   groups.splice(1, 0, groupOf(RESOURCES, current, "Resources", "resources"));
+  groups.splice(3, 0, groupOf(OVERSIGHT, current, "Oversight", "oversight"));
   bar.append(...groups, spring, admin, settings,
              pageLink(GUIDE, current), hideButton(bar));
+  // One group open to start: the one holding this page, or else the one left open.
+  const first = namedGroups.find((group) => group.here) ?? namedGroups.find((group) => group.left);
+  for (const group of namedGroups) group.show(group === first);
   document.body.append(menu);
   applyFolding();
   accountEntry(bar).catch(() => {});
