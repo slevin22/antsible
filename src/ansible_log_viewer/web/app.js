@@ -49,6 +49,8 @@ const page = Object.fromEntries(
 
 const unseen        = new Set();
 let runListKey      = "";
+// The full-page log is this page with only the log showing, so it has every log control.
+const fullPage      = new URLSearchParams(location.search).has("full");
 let follow          = true;
 let followByDefault = true;
 let liveRefresh     = 800;
@@ -212,6 +214,7 @@ function hostOrder() {
 }
 
 function renderMapPane() {
+  if (fullPage) return;
   const kind = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH);
   document.body.dataset.map = kind;
   redraw(page.lanes, () => renderMap(page.lanes, kind), false);
@@ -261,7 +264,12 @@ async function renderResult() {
 // =============================================================================
 
 function updateLinks() {
-  page["full-page"].href = `log.html${location.search}#${encodeURIComponent(state.runId)}`;
+  const address = new URLSearchParams(location.search);
+  if (fullPage) address.delete("full");
+  else address.set("full", "1");
+  const query = address.toString();
+  page["full-page"].href = `run.html${query ? `?${query}` : ""}#${encodeURIComponent(state.runId)}`;
+  setText(page["full-page"], fullPage ? "Back to the run" : "Full page");
   page.download.href     = runPath(`log?order=${state.log.order}`);
   page.download.download = `${state.runId}${state.log.order === "arrival" ? "-as-it-happened" : ""}.log`;
 }
@@ -581,6 +589,7 @@ function connectControls() {
 // =============================================================================
 
 async function start() {
+  if (fullPage) document.body.dataset.full = "";
   drawNavbar("runs");
   drawBackdrops();
   applyFolding();

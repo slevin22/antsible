@@ -319,7 +319,7 @@ button.host:hover   { text-decoration: underline; }
   .host-ant .ant, .queued-ant .ant { animation: none; }
 }
 @container (min-width: 46rem) { .log-line:not(.named) { font-size: .8125rem; } }
-.log-page .log-line { font-size: .8125rem; }
+body[data-full] .log-line { font-size: .8125rem; }
 .log-line.here:not(.problem) { background: var(--raised); }
 .log-line.here      { box-shadow: inset 3px 0 0 var(--text); }
 .log-line.hit .words{ text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
@@ -480,3 +480,13 @@ button.host:hover   { text-decoration: underline; }
   .log-bar .label          { flex: none; order: 1; }
   .log-bar .group > *      { min-height: 44px; }
 }
+
+
+/* =============================================================================
+   Full-page log: only the log pane, with all of its controls
+   ============================================================================= */
+
+body[data-full][data-map] #layout { grid-template: "log" minmax(0, 1fr) / minmax(0, 1fr); }
+body[data-full] #left, body[data-full] #map, body[data-full] #time,
+body[data-full] .pane-switch      { display: none; }
+body[data-full] #log-pane         { display: flex; }

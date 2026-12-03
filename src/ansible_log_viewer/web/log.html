@@ -5,33 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Antsible Log</title>
   <link rel="icon" href="ant.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="base.css">
-  <link rel="stylesheet" href="run.css">
-  <link rel="stylesheet" href="pages.css">
-  <script src="theme.js"></script>
+  <script src="log.js" type="module"></script>
 </head>
 <body>
-  <a class="skip-link" href="#log">Skip to the log</a>
-  <div class="frame log-page">
-    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
-    <main class="panel">
-      <div class="toolbar">
-        <a id="back" class="chip" href="run.html">← The run</a>
-        <h1 id="run-name" class="mono grow cut"></h1>
-        <input id="find" class="field" type="search" placeholder="Find in log" aria-label="Find in log">
-        <span id="found" class="small muted" role="status"></span>
-        <div class="group toggles" role="group" aria-label="Order">
-          <button data-order="playbook">Playbook order</button>
-          <button data-order="arrival">As it happened</button>
-        </div>
-        <a id="download" class="button-primary" download>Download</a>
-      </div>
-      <p id="note" class="label"></p>
-      <div id="log" class="scroller" tabindex="0" role="region" aria-label="Log"></div>
-    </main>
-  </div>
-  <div id="message" hidden role="alert"></div>
-  <script src="log.js" type="module"></script>
+  <p>Opening the log…</p>
 </body>
 </html>
