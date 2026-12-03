@@ -21,10 +21,10 @@ test("approvals, emails, webhooks and notify survive a save", () => {
       step("hook", "webhook", { call: { url: "https://hooks.example.com/x", credential: "hook-token" } }),
     ],
   });
-  for (const line of ["  ask:\n    approve: [team:leads]\n    message: \"Go?\"\n    wait: 30\n    when_late: wait\n",
-                      "  tell:\n    email:\n      to: [ops@example.com]\n      subject: \"Done {{ workflow.release }}\"\n    after: ask\n",
+  for (const line of ["  ask:\n    approve:\n      - team:leads\n    message: \"Go?\"\n    wait: 30\n    when_late: wait\n",
+                      "  tell:\n    email:\n      to:\n        - ops@example.com\n      subject: \"Done {{ workflow.release }}\"\n    after: ask\n",
                       "  hook:\n    webhook: { url: https://hooks.example.com/x, credential: hook-token }\n",
-                      "notify:\n  when: fixed\n  to: [team:ops]\n"]) {
+                      "notify:\n  when: fixed\n  to:\n    - team:ops\n"]) {
     assert.ok(text.includes(line), `missing:\n${line}`);
   }
 });

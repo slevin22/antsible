@@ -1,5 +1,6 @@
-// Writing YAML from plain values, the way a person would write a config file: block mappings,
-// short lists inline, and text quoted only when it has to be.
+// Writing YAML from plain values, the way a person would write a config file: block mappings
+// (short ones of plain values inline), lists one item a line, and text quoted only when it has
+// to be.
 
 // =============================================================================
 // Constants
@@ -39,10 +40,10 @@ const isEmpty = (value) => value !== EMPTY_MAP && (value === undefined || value 
 
 function inline(value, flow = false) {
   if (value === EMPTY_MAP) return "{}";
-  if (Array.isArray(value)) return `[${value.map((item) => inline(item, true)).join(", ")}]`;
+  if (Array.isArray(value)) return value.length ? `[${value.map((item) => inline(item, true)).join(", ")}]` : "[]";
   if (!isScalar(value)) {
     const entries = Object.entries(value).filter(([, item]) => !isEmpty(item));
-    return `{ ${entries.map(([key, item]) => `${key}: ${inline(item, true)}`).join(", ")} }`;
+    return entries.length ? `{ ${entries.map(([key, item]) => `${key}: ${inline(item, true)}`).join(", ")} }` : "{}";
   }
   return scalar(value, flow);
 }
@@ -58,10 +59,27 @@ function blockText(text, pad) {
   return [kept ? "|" : "|-", ...body];
 }
 
+// Only a mapping of plain values fits on one line; a list never does, so each item has its own.
 function fitsInline(value) {
   if (isScalar(value)) return !isBlockText(value);
-  const items = Array.isArray(value) ? value : Object.values(value);
-  return items.every((item) => isScalar(item) && !isBlockText(item)) && inline(value).length <= INLINE_MAX;
+  if (value === EMPTY_MAP) return true;
+  if (Array.isArray(value)) return false;
+  return Object.values(value).every((item) => isScalar(item) && !isBlockText(item)) && inline(value).length <= INLINE_MAX;
+}
+
+// One item of a list, as lines at ``depth``: "- value", or a mapping whose first entry shares
+// the dash's line, or a list inside a list.
+function listItem(item, depth) {
+  const pad = INDENT.repeat(depth);
+  if (isBlockText(item)) {
+    const [marker, ...body] = blockText(item, pad);
+    return [`${pad}- ${marker}`, ...body];
+  }
+  if (fitsInline(item)) return [`${pad}- ${inline(item)}`];
+  if (Array.isArray(item)) return [`${pad}-`, ...item.flatMap((inner) => listItem(inner, depth + 1))];
+  const inner = toYaml(item, depth + 1);
+  if (!inner) return [`${pad}- {}`];
+  return [`${pad}- ${inner.slice(pad.length + INDENT.length)}`];
 }
 
 
@@ -81,11 +99,7 @@ export function toYaml(mapping, depth = 0) {
     } else if (fitsInline(value)) {
       lines.push(`${pad}${key}: ${inline(value)}`);
     } else if (Array.isArray(value)) {
-      lines.push(`${pad}${key}:`);
-      for (const item of value) {
-        lines.push(isScalar(item) || fitsInline(item) ? `${pad}${INDENT}- ${inline(item)}`
-                                                      : `${pad}${INDENT}-\n${toYaml(item, depth + 2)}`);
-      }
+      lines.push(`${pad}${key}:`, ...value.flatMap((item) => listItem(item, depth + 1)));
     } else {
       lines.push(`${pad}${key}:`, toYaml(value, depth + 1));
     }

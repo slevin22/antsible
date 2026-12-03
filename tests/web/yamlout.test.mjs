@@ -35,3 +35,35 @@ test("addresses and versions stay plain, numbers in text are quoted", () => {
   assert.equal(toYaml({ host: "10.1.0.11", version: "9.5.0", port: "8080", half: "1.5" }),
                'host: 10.1.0.11\nversion: 9.5.0\nport: "8080"\nhalf: "1.5"');
 });
+
+test("lists are written one item a line, never in brackets", () => {
+  const text = toYaml({
+    members: ["pam:sam", "pam:pat"],
+    teams: { "web-ops": ["pam:sam"] },
+    grants: [{ to: "team:web-ops", can: "run", on: ["projects", "templates"] }, { to: "everyone", can: "view", on: "projects" }],
+    layout: { deploy: [100, 200] },
+    hosts: [{}],
+  });
+  assert.equal(text, [
+    "members:",
+    "  - pam:sam",
+    "  - pam:pat",
+    "teams:",
+    "  web-ops:",
+    "    - pam:sam",
+    "grants:",
+    "  - to: team:web-ops",
+    "    can: run",
+    "    on:",
+    "      - projects",
+    "      - templates",
+    "  - { to: everyone, can: view, on: projects }",
+    "layout:",
+    "  deploy:",
+    "    - 100",
+    "    - 200",
+    "hosts:",
+    "  - {}",
+  ].join("\n"));
+  assert.ok(!/\[/.test(text));
+});

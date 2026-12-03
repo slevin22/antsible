@@ -70,7 +70,7 @@ test("an environment's file keeps its fields and takes changes", () => {
   assert.match(pinned, /^name: Tools\n/);
   assert.match(pinned, /python: \{ botocore: 1\.35\.8 \}\n/);
   assert.doesNotMatch(pinned, /boto3/);
-  assert.match(environmentYaml(environment, { keep_conflicts: ["urllib3", "urllib3"] }), /keep_conflicts: \[urllib3\]\n/);
+  assert.match(environmentYaml(environment, { keep_conflicts: ["urllib3", "urllib3"] }), /keep_conflicts:\n  - urllib3\n/);
 });
 
 import { secretLookingNames } from "../../antsible/web/launchvalues.js";
