@@ -1,0 +1,42 @@
+// The shared tree's shape, and the Launch form's values.
+
+import assert from "node:assert/strict";
+import test   from "node:test";
+
+import { countIn, treeOf }                           from "../../src/ansible_log_viewer/web/tree.js";
+import { askedValues, parseVariables, showVariables } from "../../src/ansible_log_viewer/web/launchvalues.js";
+import { groupsByProject }                            from "../../src/ansible_log_viewer/web/launchtree.js";
+
+test("things go in folders by their path, with empty folders and folder data", () => {
+  const root = treeOf([{ name: "a", at: ["P", "x"] }, { name: "b", at: ["P"] }, { name: "c", at: [] }],
+    (item) => item.at, { folderData: (path) => ({ depth: path.length }), empty: [["P", "y", "z"]] });
+  assert.deepEqual(root.items.map((item) => item.name), ["c"]);
+  const p = root.folders.get("P");
+  assert.equal(p.depth, 1);
+  assert.deepEqual(p.items.map((item) => item.name), ["b"]);
+  assert.deepEqual([...p.folders.keys()], ["y", "x"]);
+  assert.deepEqual(p.folders.get("y").folders.get("z").path, ["P", "y", "z"]);
+  assert.equal(countIn(root), 3);
+});
+
+test("a thing can sit in several folders", () => {
+  const root = treeOf([{ name: "a" }], (item) => [[["one"], item], [["two"], { ...item, linked: true }]]);
+  assert.equal(root.folders.get("one").items[0].linked, undefined);
+  assert.equal(root.folders.get("two").items[0].linked, true);
+});
+
+test("variables keep numbers and booleans, and bad lines say where", () => {
+  assert.deepEqual(parseVariables("a = 1\nb = true\n\nc = text = more"), { a: 1, b: true, c: "text = more" });
+  assert.throws(() => parseVariables("ok = 1\nnope"), /Line 2/);
+  assert.equal(showVariables({ a: 1, b: "x" }), "a = 1\nb = x");
+});
+
+test("a run's asked values map onto the form's names", () => {
+  const asked = { limit: "web", tags: ["a"], skip_tags: [], check: true, diff: false, verbosity: 2, variables: { x: 1 } };
+  assert.deepEqual(askedValues(asked), { limit: "web", tags: ["a"], skip_tags: [], check: true, diff: false, verbosity: 2, vars: { x: 1 } });
+});
+
+test("groups by project include parents, links and made groups, sorted", () => {
+  const found = groupsByProject([{ project: "p", group: ["a", "b"], also_in: [["c"]] }], [{ project: "p", groups: ["a", "d"] }]);
+  assert.deepEqual(found.get("p").map((path) => path.join("/")), ["a", "a/b", "a/d", "c"]);
+});
