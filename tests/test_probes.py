@@ -35,12 +35,14 @@ from test_org_routes import FakeAuth
 SECRET = "tidal-heron-42"
 PAT    = Identity("pam", "pat")
 BOSS   = Identity("pam", "boss")
+VIEWER = Identity("pam", "viewer")
 ORG = """\
 name: Web
-members: [pam:pat, pam:boss]
+members: [pam:pat, pam:boss, pam:viewer]
 grants:
   - { to: pam:pat, can: edit, on: all }
   - { to: pam:boss, can: admin, on: all }
+  - { to: pam:viewer, can: view, on: all }
 """
 BODY = {"org": "web", "project": "site", "template": "deploy"}
 
@@ -119,3 +121,36 @@ def test_an_inventory_holding_a_secret_is_refused(setup: Any) -> None:
     fine = edits.save(PAT, None, {"path": path, "base": fingerprint(current),
                                   "text": "all:\n  hosts:\n    web2: {}\n"})
     assert fine.status == HTTPStatus.OK, fine.body
+
+
+def test_a_secret_is_found_in_the_forms_the_log_would_mask() -> None:
+    """The log masks a secret's base64, URL and JSON forms too, so a guess typed in one of
+    those forms is a probe just the same."""
+    import base64
+    import urllib.parse
+    encoded = base64.b64encode(SECRET.encode()).decode()
+    for form in (encoded, encoded.rstrip("="), urllib.parse.quote(SECRET + "/", safe="")):
+        assert matches_secret({"limit": f"web1,{form}"}, [SECRET]), form
+
+
+def test_guesses_that_miss_are_counted_too(setup: Any) -> None:
+    """A guess that misses costs nothing in hits, so typed values are also limited by how much
+    is tried in an hour: many guesses in one value, or many requests, are refused."""
+    launches, _, _ = setup
+    long_guess = ",".join(f"guess{number:05d}xyz" for number in range(35))
+    refused = None
+    for _ in range(60):
+        refused = preview(launches, long_guess)
+        if refused.status == HTTPStatus.TOO_MANY_REQUESTS:
+            break
+    assert refused is not None and refused.status == HTTPStatus.TOO_MANY_REQUESTS
+    # Other people are not held up by it.
+    assert launches.preview(BOSS, None, {**BODY, "values": {"limit": "web1"}}).status \
+        != HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_a_viewer_previews_only_the_template_as_it_is(setup: Any) -> None:
+    launches, _, _ = setup
+    assert launches.preview(VIEWER, None, dict(BODY)).status == HTTPStatus.OK
+    changed = launches.preview(VIEWER, None, {**BODY, "values": {"limit": "web1"}})
+    assert changed.status == HTTPStatus.NOT_FOUND

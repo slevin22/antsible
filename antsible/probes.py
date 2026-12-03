@@ -5,6 +5,11 @@ value were wrong in some other way, and logged as a possible probe, with who and
 the value. A few in a day pause that person's launches and inventory changes until an
 administrator of the organization lets them go on; refusals count the same, so asking again
 and again is no way around it.
+
+Guesses that miss cost no hits, so what a person types is also limited by how much they try:
+each check spends the characters typed (at least MIN_TRY), from a budget per person and
+organization that refills over an hour. A value is matched in every form the log would mask
+(base64, URL and JSON escapes), not only as typed.
 """
 
 # =============================================================================
@@ -16,11 +21,12 @@ import os
 import threading
 import time
 
+from collections     import deque
 from collections.abc import Iterable
 from pathlib         import Path
 from typing          import Any
 
-from antsible.redaction import MIN_KNOWN_LENGTH
+from antsible.redaction import MIN_KNOWN_LENGTH, encoded_forms
 
 
 # =============================================================================
@@ -35,6 +41,11 @@ REFUSED     = ("These values cannot be used. If that is a surprise, ask the orga
                "administrators.")
 PAUSED      = ("Your launches and inventory changes here are paused, after values that matched "
                "secrets. The organization's administrators can let them go on (People page).")
+TOO_MANY    = ("You have tried a lot of values in the last hour. Wait a while, then try again.")
+# Characters of typed values a person may have checked in an hour, and the least one check costs.
+TRY_BUDGET  = 20_000
+MIN_TRY     = 20
+TRY_WINDOW_S = 3600
 
 
 # =============================================================================
@@ -57,8 +68,9 @@ def strings_in(value: Any) -> Iterable[str]:
 def matches_secret(values: Any, secrets: Iterable[str]) -> bool:
     """Whether a secret appears in any of the values: the log would mask it there, which tells
     whoever chose the value that they guessed it."""
-    known = [secret.lower() for secret in secrets if len(secret.strip()) >= MIN_KNOWN_LENGTH]
-    return any(secret in text.lower() for text in strings_in(values) for secret in known)
+    known = {form.lower() for secret in secrets if len(secret.strip()) >= MIN_KNOWN_LENGTH
+             for form in encoded_forms(secret) if len(form) >= MIN_KNOWN_LENGTH}
+    return any(form in text.lower() for text in strings_in(values) for form in known)
 
 
 # =============================================================================
@@ -73,6 +85,22 @@ class ProbeGuard:
         self._activity = activity
         self._clock    = clock
         self._lock     = threading.Lock()
+        # What each person has tried lately, as (when, characters), per organization.
+        self._tries: dict[tuple[str, str], deque[tuple[float, int]]] = {}
+
+    def spend(self, organization: str, person: str, given: Any) -> bool:
+        """Count a check of typed values against the person's hourly budget. False, counting
+        nothing, when it would go over."""
+        cost = max(MIN_TRY, sum(len(text) for text in strings_in(given)))
+        now  = self._clock()
+        with self._lock:
+            tries = self._tries.setdefault((organization, person), deque())
+            while tries and now - tries[0][0] >= TRY_WINDOW_S:
+                tries.popleft()
+            if sum(spent for _, spent in tries) + cost > TRY_BUDGET:
+                return False
+            tries.append((now, cost))
+            return True
 
     def _read(self, organization: str) -> dict[str, dict[str, Any]]:
         try:
@@ -129,4 +157,4 @@ class ProbeGuard:
         return True
 
 
-__all__ = ["PAUSED", "REFUSED", "ProbeGuard", "matches_secret"]
+__all__ = ["PAUSED", "REFUSED", "TOO_MANY", "ProbeGuard", "matches_secret"]

@@ -178,6 +178,11 @@ that receives decrypted secrets.
   in free text every secret is hidden wherever it appears. A secret saved that is part of a host
   name is kept with a warning that it is probably easy to guess (which host is never said).
   (Due a review of its own for flaws; see the review decisions.)
+- **Guessing by the mask** (`probes.py`): values a person types are checked against the secrets
+  their run would mask, in every form the redactor masks (as typed, base64, URL and JSON
+  escapes); a hit is refused and logged, and three in a day pause the person. Misses are limited
+  by an hourly budget of 20,000 characters checked per person and organization, and previewing
+  values other than a template's own needs `template.launch`.
 - **The project's `ansible.cfg`:** Ansible reads only a configuration Antsible writes into the
   run's private folder (`ANSIBLE_CONFIG`), holding the repository's settings that are on a
   reviewed allowlist (`running/ansible_cfg.py`). Settings that write files (`log_path`, caches),

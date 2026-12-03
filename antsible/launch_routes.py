@@ -24,7 +24,7 @@ from antsible.config.model  import Organization, Project, Question, Template
 from antsible.config.schema import Plain
 from antsible.config.survey import answers_problem, references_in, with_defaults
 from antsible.org_routes    import NOT_FOUND, OrgRoutes
-from antsible.probes        import PAUSED, REFUSED, ProbeGuard, matches_secret
+from antsible.probes        import PAUSED, REFUSED, TOO_MANY, ProbeGuard, matches_secret
 from antsible.running.ansible_cfg import read_project_config
 from antsible.templating        import ConditionFailed, launch_context, names_of, render
 from antsible.running        import Launch, LaunchRefused, Runner
@@ -323,6 +323,8 @@ class LaunchRoutes:
         name = who(person)
         if self.guard.is_paused(organization, name):
             return problem(PAUSED, HTTPStatus.FORBIDDEN)
+        if not self.guard.spend(organization, name, given):
+            return problem(TOO_MANY, HTTPStatus.TOO_MANY_REQUESTS)
         if matches_secret(given, secrets()):
             self.guard.record(organization, name, where)
             return problem(REFUSED, HTTPStatus.UNPROCESSABLE_ENTITY)
@@ -360,6 +362,13 @@ class LaunchRoutes:
         found = self._template(person, body, "template.view")
         if isinstance(found, Reply):
             return found
+        # Values other than the template's own are a launch being prepared, and each is checked
+        # against the run's secrets: that needs the right to launch it.
+        if body.get("values") and launch_values(found[2], body.get("values")) \
+                != launch_values(found[2], None):
+            found = self._template(person, body, "template.launch")
+            if isinstance(found, Reply):
+                return found
         launch = self._launch_of(person, found, body, with_answers=False)
         return launch if isinstance(launch, Reply) else Reply(self.runner.preview(launch))
 
