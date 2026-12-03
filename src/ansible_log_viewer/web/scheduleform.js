@@ -9,7 +9,7 @@
 import { element, setText } from "./dom.js";
 import { choice, input, labelled } from "./forms.js";
 import { openEditor }       from "./editor.js";
-import { EXAMPLES }         from "./examples.js";
+import { EXAMPLES as FILE_EXAMPLES } from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { send }             from "./session.js";
 import { toYaml }           from "./yamlout.js";
@@ -200,7 +200,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft),
-               fromForm ? scheduleYaml(draft) : schedule ? null : EXAMPLES.schedule({ name: draft.name, target: draft.target }));
+               fromForm ? scheduleYaml(draft) : schedule ? null : FILE_EXAMPLES.schedule({ name: draft.name, target: draft.target }));
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));

@@ -143,15 +143,16 @@ select.field   { background: var(--panel); }
                  text-decoration: none; white-space: nowrap; }
 .button:hover  { background: var(--raised); }
 .button-primary{ display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-                 min-height: 1.625rem; padding: 0 12px; font-size: 0.75rem; border-radius: calc(8px * var(--smooth)) calc(8px * var(--smooth)) calc(20px * var(--smooth)) calc(8px * var(--smooth));
+                 min-height: 1.625rem; padding: 4px 12px; font-size: 0.75rem; border-radius: calc(8px * var(--smooth)) calc(8px * var(--smooth)) calc(20px * var(--smooth)) calc(8px * var(--smooth));
+                 text-align: center; overflow-wrap: anywhere;
                  background: var(--brand); color: var(--page); font-weight: 600;
                  text-decoration: none; }
 /* For the one action that destroys something, after it has been named and confirmed. */
-.button-danger { display: inline-flex; align-items: center; min-height: 1.625rem; padding: 0 12px;
+.button-danger { display: inline-flex; align-items: center; min-height: 1.625rem; padding: 4px 12px;
                  font-size: 0.75rem; font-weight: 600; border-radius: calc(8px * var(--smooth));
                  background: var(--failed); color: var(--on-brand); }
 
-.group                { display: flex; gap: 3px; }
+.group                { display: flex; gap: 4px; }
 .group > *            { display: flex; align-items: center; min-height: 1.625rem; padding: 0 8px; font-size: 0.75rem;
                         border-radius: calc(4px * var(--smooth)); background: var(--raised); white-space: nowrap; }
 .group > :first-child { border-radius: calc(8px * var(--smooth)) calc(4px * var(--smooth)) calc(4px * var(--smooth)) calc(8px * var(--smooth)); }
