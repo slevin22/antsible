@@ -229,8 +229,15 @@ button.host:hover   { text-decoration: underline; }
 /* At rest, lines are mostly see-through, so the shapes behind the panel show faintly through
    them. While sliding they are opaque and in front, so a line sliding over a new one uncovers
    it instead of showing through it. */
-.log-group, .log-line, .lane-row, .latest-line { background: var(--veil, var(--panel)); }
-[data-carried]      { position: relative; z-index: 1; background: var(--panel); }
+.log-group, .log-line, .lane-row, .latest-line { background: var(--veil, var(--panel));
+                      transition: background-color .4s ease-out; }
+/* Opaque at once when a slide starts, fading back to the veil after it ends; hovering stays
+   immediate. */
+[data-carried]      { position: relative; z-index: 1; background: var(--panel); transition: none; }
+:is(.log-line, .lane-row):hover { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .log-group, .log-line, .lane-row, .latest-line { transition: none; }
+}
 /* Fixed columns, so that lines of different sizes still line up. The number column fits the
    highest number at the largest digit size the log uses. */
 .log-line           { --numbers: calc(var(--digits, 4) * .49rem);
