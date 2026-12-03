@@ -68,10 +68,10 @@
    Config page: the files on the left, one file beside them
    ============================================================================= */
 
-#files-panel, #keys-panel, .side-list { flex: none; width: var(--side-chosen, 20rem); display: flex; flex-direction: column; gap: 12px;
+#files-panel, #credentials-panel, .side-list { flex: none; width: var(--side-chosen, 20rem); display: flex; flex-direction: column; gap: 12px;
                       min-height: 0; overflow: auto; padding: 16px 12px 24px 16px; background: var(--raised);
                       border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)); }
-#files-panel h1, #keys-panel h1, .side-list h1 { font-size: 1.5rem; }
+#files-panel h1, #credentials-panel h1, .side-list h1 { font-size: 1.5rem; }
 .file-group         { display: grid; }
 .file-row           { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px;
                       align-items: center; width: 100%; min-height: 28px; padding: 0 6px 0 12px;
@@ -86,7 +86,7 @@ a.file-row          { color: var(--text); text-decoration: none; }
 .activity-row       { display: grid; gap: 2px; padding: 6px 4px; border-top: 1px solid var(--line);
                       font-size: 0.75rem; overflow-wrap: anywhere; }
 
-#file-panel, #key-panel, .detail-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+#file-panel, #credential-panel, .detail-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
                       overflow: auto;
                       border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .file-head          { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding-right: 32px; }
@@ -203,7 +203,7 @@ a.file-row          { color: var(--text); text-decoration: none; }
 
 
 /* =============================================================================
-   Keys: the list beside one key, with a write-only form for its secret
+   Credentials: the list beside one credential, with a write-only form for its secret
    ============================================================================= */
 
 .secret-form        { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 40rem; padding: 16px;
@@ -217,8 +217,8 @@ a.file-row          { color: var(--text); text-decoration: none; }
                       background: color-mix(in oklab, var(--failed) 8%, var(--panel)); }
 .note code          { font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
 @media (max-width: 56.19em) {
-  .keys-page .frame { overflow: auto; }
-  #keys-panel       { width: auto; overflow: visible; }
+  .credentials-page .frame { overflow: auto; }
+  #credentials-panel       { width: auto; overflow: visible; }
 }
 
 

@@ -1,4 +1,4 @@
-"""A config change in plain words, shown before its line-by-line difference: "Adds the key
+"""A config change in plain words, shown before its line-by-line difference: "Adds the credential
 deploy-ssh", "Changes limit from web1 to web1, web2", "Removes vars.http_port". Read from both
 versions' YAML; text that cannot be read gets no summary (the difference still shows)."""
 
@@ -40,8 +40,9 @@ def _shown(value: Any) -> str:
     return text if len(text) <= MAX_SHOWN else text[:MAX_SHOWN - 1] + "…"
 
 
-# Says whether a name looks secret (db_password, api_token); such values are never shown.
-_NAMES = Redactor()
+# Says whether a name looks secret (db_password, api_token); such values are never shown. The
+# config's own ``credentials`` lists and maps only name credentials, so they are shown.
+_NAMES = Redactor(safe_keys=("credentials",))
 
 
 def _secret(path: tuple[str, ...]) -> bool:

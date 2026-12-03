@@ -1,6 +1,6 @@
 # Templates and launching
 
-A template runs one playbook on one or more inventories, with keys, defaults and questions.
+A template runs one playbook on one or more inventories, with credentials, defaults and questions.
 
 ## Making one
 
@@ -12,7 +12,7 @@ A template runs one playbook on one or more inventories, with keys, defaults and
 2. **Defaults:** limit, tags, skipped tags, forks, verbosity, check mode, diff, become, and
    extra variables. **+ Add to survey** beside a value lets people change it at launch, with
    the default filled in.
-3. **Keys:** the [keys](keys.md) it uses. Search for one by name and choose it; × takes it off.
+3. **Credentials:** the [credentials](credentials.md) it uses. Search for one by name and choose it; × takes it off.
 4. **Survey:** first the launch values added from the Defaults step, then questions asked at
    launch; each answer becomes a variable.
 5. **Presets:** named sets of answers and launch values, chosen with one click.
@@ -42,11 +42,11 @@ Options may be written out, or worked out at launch:
 
 A question can depend on an earlier answer (`{{ answers.environment }}`); in a web address the
 answer is escaped, and it may fill in only the path and query, never the host, since a token
-key may be sent there. Addresses go through Antsible's checked fetcher: public hosts, or ones the
-organization allows in org.yml (`outbound: hosts`), with a size cap and a time limit. `token`
-must be one of the template's own token keys, sent as the bearer. A script runs as a run would
-(in the project's environment, in a container when Podman is there), with a 15-second limit and
-none of the template's secrets. Options are kept for 30 seconds; **Retry** asks again at once.
+credential may be sent there. Addresses go through Antsible's checked fetcher: public hosts, or ones
+the organization allows in org.yml (`outbound: hosts`), with a size cap and a time limit. `token`
+must be one of the template's own token credentials, sent as the bearer. A script runs as a run
+would (in the project's environment, in a container when Podman is there), with a 15-second limit
+and none of the template's secrets. Options are kept for 30 seconds; **Retry** asks again at once.
 
 ## Launching
 
@@ -87,8 +87,8 @@ passwords). Presets live in the template's file, or one per file in `presets.d/`
 
 `time_limit: 30` (minutes; **Time limit** in the form) stops a run that takes longer, as **Cancel**
 would, and marks it *timed out*. Its SSH keys stay loaded in the run's agent only that long, and
-five minutes more. Without one, a run may take as long as it needs, and its keys stay loaded for
-up to 12 hours.
+five minutes more. Without one, a run may take as long as it needs, and its credentials stay loaded
+for up to 12 hours.
 
 ## Telling people
 

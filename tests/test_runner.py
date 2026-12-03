@@ -56,11 +56,11 @@ def setup(tmp_path: Path) -> tuple[Runner, Organization, Path]:
     write(site, "inventory.ini", INVENTORY)
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:sam]\n")
-    write(root, "orgs/web/keys.yml", "keys:\n  api:\n    kind: token\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  api:\n    kind: token\n")
     write(root, "orgs/web/projects/site/project.yml",
           f"name: Site\nrepository: {{ path: {site} }}\n")
     write(root, "orgs/web/projects/site/templates/use-token.yml",
-          "name: Use token\nplaybook: site.yml\ninventory: inventory.ini\nkeys: [api]\n"
+          "name: Use token\nplaybook: site.yml\ninventory: inventory.ini\ncredentials: [api]\n"
           "allow_vars: [ansible_port]\n")
     config = load_config(root)
     assert config.problems == []
@@ -71,7 +71,7 @@ def setup(tmp_path: Path) -> tuple[Runner, Organization, Path]:
     vault.of("web").put("api", "token", {"token": TOKEN}, "pam:sam")
     files  = ProjectFiles(tmp_path / "state")
     runner = Runner(tmp_path / "runs", tmp_path / "state", vault, files,
-                    lambda _: organization.keys)
+                    lambda _: organization.credentials)
     return runner, organization, tmp_path
 
 
@@ -248,7 +248,7 @@ def test_runs_a_stopped_server_left_going_are_marked_interrupted(setup) -> None:
         runner.records.save(LaunchRecord(run_id, "web", "site", "use-token", "pam:sam", {}, state,
                                          "2026-12-03T10:00:00Z"))
     again = Runner(tmp_path / "runs", tmp_path / "state", runner._prep.vault, runner.files,
-                   lambda _: organization.keys)
+                   lambda _: organization.credentials)
     for run_id in ("left-running", "left-queued"):
         record = again.record("web", run_id)
         assert record is not None and record.state == "interrupted"

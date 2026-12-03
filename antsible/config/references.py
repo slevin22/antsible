@@ -6,7 +6,7 @@
 
 import difflib
 
-from antsible.config.model     import (DEFAULT_ENVIRONMENT, KEY_KINDS, FileProblem,
+from antsible.config.model     import (CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, FileProblem,
                                        Inventory, Organization,
                                        Project, Template, Workflow)
 from antsible.config.injection import template_problem
@@ -36,14 +36,14 @@ def _team_problem(organization: Organization, principal: str, file: str, line: i
 
 def _target_problem(organization: Organization, target: str, file: str, line: int,
                     ) -> FileProblem | None:
-    """Projects and keys must exist. Inventories and objects inside projects are checked once
+    """Projects and credentials must exist. Inventories and objects inside projects are checked once
     Antsible reads them."""
     kind, _, name = target.partition(":")
-    if kind == "key":
-        if name in organization.keys:
+    if kind == "credential":
+        if name in organization.credentials:
             return None
-        return FileProblem(file, line, f"There is no key “{name}” in this organization."
-                                       f"{_suggest(name, list(organization.keys))}")
+        return FileProblem(file, line, f"There is no credential “{name}” in this organization."
+                                       f"{_suggest(name, list(organization.credentials))}")
     if not name or kind == "inventory":
         return None
     project_name, _, inner = name.partition("/") if kind != "project" else (name, "", "")
@@ -62,7 +62,7 @@ def _target_problem(organization: Organization, target: str, file: str, line: in
 
 
 def _template_problems(organization: Organization) -> list[FileProblem]:
-    """A template must name one of its project's repositories, and keys that exist."""
+    """A template must name one of its project's repositories, and credentials that exist."""
     problems = []
     for project in organization.projects.values():
         for template in project.templates.values():
@@ -75,9 +75,10 @@ def _template_problems(organization: Organization) -> list[FileProblem]:
                     f"Project {project.name} has no repository “{template.repository}”."
                     f"{_suggest(template.repository, list(project.repositories))}"))
             problems += [FileProblem(template.file, template.line,
-                                     f"There is no key “{key}” in this organization."
-                                     f"{_suggest(key, list(organization.keys))}")
-                         for key in template.keys if key not in organization.keys]
+                                     f"There is no credential “{credential}” in this organization."
+                                     f"{_suggest(credential, list(organization.credentials))}")
+                         for credential in template.credentials
+                         if credential not in organization.credentials]
     return problems
 
 
@@ -207,32 +208,36 @@ def _step_problems(organization: Organization) -> list[FileProblem]:
 
 
 def _manager_problems(organization: Organization) -> list[FileProblem]:
-    """The key holding the 1Password token is a token kept in Antsible's own vault."""
-    return [FileProblem(key.file, key.line,
-                        "The key holding the 1Password token should be a token kept in the vault.")
-            for key in organization.keys.values()
-            if key.manages == "onepassword" and (key.kind != "token" or key.stored != "vault")]
+    """The credential holding the 1Password token is a token kept in Antsible's own vault."""
+    return [FileProblem(credential.file, credential.line, "The credential holding the 1Password "
+                        "token should be a token kept in the vault.")
+            for credential in organization.credentials.values()
+            if credential.manages == "onepassword"
+            and (credential.kind != "token" or credential.stored != "vault")]
 
 
 def _kind_problems(organization: Organization) -> list[FileProblem]:
-    """Each key is of a built-in kind or one of the organization's key types, and links only
-    fields its kind has."""
+    """Each credential is of a built-in kind or one of the organization's credential types,
+    and links only fields its kind has."""
     problems = []
-    kinds = [*KEY_KINDS, *organization.key_types]
-    for key in organization.keys.values():
-        if key.kind not in KEY_KINDS and key.type is None:
-            problems.append(FileProblem(key.file, key.line, f"There is no key type “{key.kind}”."
-                                        f"{_suggest(key.kind, kinds)}"))
+    kinds = [*CREDENTIAL_KINDS, *organization.credential_types]
+    for credential in organization.credentials.values():
+        if credential.kind not in CREDENTIAL_KINDS and credential.type is None:
+            problems.append(FileProblem(credential.file, credential.line,
+                                        f"There is no credential type “{credential.kind}”."
+                                        f"{_suggest(credential.kind, kinds)}"))
             continue
-        problems += [FileProblem(key.file, key.line, f"A {key.kind} key has no field “{own}”.")
-                     for own in key.links if own not in (*key.needs, *key.may_have)]
+        problems += [FileProblem(credential.file, credential.line,
+                                 f"A {credential.kind} credential has no field “{own}”.")
+                     for own in credential.links
+                     if own not in (*credential.needs, *credential.may_have)]
     return problems
 
 
-def _key_type_problems(organization: Organization) -> list[FileProblem]:
-    """A key type's templates can be read, and name only its own fields and files."""
+def _credential_type_problems(organization: Organization) -> list[FileProblem]:
+    """A credential type's templates can be read, and name only its own fields and files."""
     problems = []
-    for kind in organization.key_types.values():
+    for kind in organization.credential_types.values():
         known = {"fields": {item.name for item in kind.fields}, "files": set(kind.files)}
         for part, templates in (("env", kind.env), ("vars", kind.vars), ("files", kind.files)):
             for name, text in templates.items():
@@ -243,23 +248,24 @@ def _key_type_problems(organization: Organization) -> list[FileProblem]:
 
 
 def _link_problems(organization: Organization) -> list[FileProblem]:
-    """Each linked field names a key that exists, has that field, and is not itself linked."""
+    """Each linked field names another credential that has that field and links none itself."""
     problems = []
-    for key in organization.keys.values():
-        for own, (name, field) in key.links.items():
-            other = organization.keys.get(name)
-            if other is None or other.name == key.name:
-                message = f"“{own}” links to “{name}”, which is not another key here." \
-                          f"{_suggest(name, list(organization.keys))}"
-            elif other.kind not in KEY_KINDS and other.type is None:
+    for credential in organization.credentials.values():
+        for own, (name, field) in credential.links.items():
+            other = organization.credentials.get(name)
+            if other is None or other.name == credential.name:
+                message = f"“{own}” links to “{name}”, which is not another credential here." \
+                          f"{_suggest(name, list(organization.credentials))}"
+            elif other.kind not in CREDENTIAL_KINDS and other.type is None:
                 continue
             elif field not in (*other.needs, *other.may_have):
-                message = f"The key “{name}” has no field “{field}”."
+                message = f"The credential “{name}” has no field “{field}”."
             elif other.links:
-                message = f"“{name}” has linked fields itself; link to the key they come from."
+                message = (f"“{name}” has linked fields itself; link to the credential they come "
+                           f"from.")
             else:
                 continue
-            problems.append(FileProblem(key.file, key.line, message))
+            problems.append(FileProblem(credential.file, credential.line, message))
     return problems
 
 
@@ -273,7 +279,7 @@ def _parts_of(inventory: Inventory) -> list[str]:
 
 
 def _inventory_problems(organization: Organization) -> list[FileProblem]:
-    """Inventories name inventories, keys and projects that exist, and never go round in a
+    """Inventories name inventories, credentials and projects that exist, and never go round in a
     circle; each template has exactly one way to its hosts."""
     problems = []
     inventories = organization.inventories
@@ -286,9 +292,10 @@ def _inventory_problems(organization: Organization) -> list[FileProblem]:
                 problem("An inventory cannot be made from itself.")
             elif other not in inventories:
                 problem(f"There is no inventory “{other}” here.{_suggest(other, names)}")
-        for name in inventory.keys:
-            if name not in organization.keys:
-                problem(f"There is no key “{name}” here.{_suggest(name, list(organization.keys))}")
+        for name in inventory.credentials:
+            if name not in organization.credentials:
+                problem(f"There is no credential “{name}” here."
+                        f"{_suggest(name, list(organization.credentials))}")
         if inventory.source:
             project = organization.projects.get(inventory.source["project"])
             if project is None:
@@ -333,7 +340,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
     problems += _template_problems(organization)
     problems += _inventory_problems(organization)
     problems += _kind_problems(organization)
-    problems += _key_type_problems(organization)
+    problems += _credential_type_problems(organization)
     problems += _link_problems(organization)
     problems += _manager_problems(organization)
     problems += _step_problems(organization)

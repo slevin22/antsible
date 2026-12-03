@@ -1,4 +1,4 @@
-"""Handing a run its keys without putting secrets on the command line or in the environment
+"""Handing a run its credentials without putting secrets on the command line or in the environment
 (docs/SECURITY.md section 3).
 
 Each run gets a private folder (0700). SSH keys go into a separate ``ssh-agent`` for the run,
@@ -32,7 +32,7 @@ import yaml
 
 from antsible.config.injection import (fields_used, reads_all_fields, render,
                                        values_view)
-from antsible.config.model     import Key, KeyType
+from antsible.config.model     import Credential, CredentialType
 from antsible.secret_managers  import ManagerFailed, OnePassword
 from antsible.vault.sealing    import wipe
 from antsible.vault.store      import OrgVault
@@ -63,7 +63,7 @@ PHRASE_FILE   = "passphrase"
 # =============================================================================
 
 class HandoffFailed(Exception):
-    """A key could not be handed to a run. The message names the key, never its secret."""
+    """A credential could not be handed to a run. The message names it, never its secret."""
 
 
 @dataclass
@@ -191,11 +191,12 @@ def unsafe_yaml(variables: dict[str, Any]) -> str:
     return yaml.dump(marked, Dumper=_UnsafeDumper, allow_unicode=True, sort_keys=False)
 
 
-def outside_reader(vault: OrgVault, keys: dict[str, Key],
+def outside_reader(vault: OrgVault, credentials: dict[str, Credential],
                    ) -> tuple[OutsideReader | None, Callable[[], None]]:
     """A reader for 1Password references using the organization's own token, and a function
     that forgets the token when the run has its secrets."""
-    holder = next((key for key in keys.values() if key.manages == "onepassword"), None)
+    holder = next((credential for credential in credentials.values()
+                   if credential.manages == "onepassword"), None)
     if holder is None:
         return None, lambda: None
     secret = secret_of(vault, holder, "token")
@@ -211,55 +212,59 @@ def outside_reader(vault: OrgVault, keys: dict[str, Key],
     return read, manager.close
 
 
-def secret_of(vault: OrgVault, key: Key, field_name: str,
+def secret_of(vault: OrgVault, credential: Credential, field_name: str,
               outside: OutsideReader | None = None) -> dict[str, bytearray]:
-    """A key's secret fields, from wherever its config says the secret lives."""
-    stored = key.stored
+    """A credential's secret fields, from wherever its config says the secret lives."""
+    stored = credential.stored
     if stored.startswith("op://"):
         if outside is None:
-            raise HandoffFailed(f"The key {key.name} is kept in 1Password, but this organization "
-                                f"names no key holding its 1Password token.")
+            raise HandoffFailed(f"The credential {credential.name} is kept in 1Password, but this "
+                                f"organization names no credential holding its 1Password token.")
         return {field_name: outside(stored)}
     if stored == "vault":
-        found = vault.reveal(key.name)
+        found = vault.reveal(credential.name)
         if found is None:
-            raise HandoffFailed(f"No secret is stored for the key {key.name}.")
+            raise HandoffFailed(f"No secret is stored for the credential {credential.name}.")
         return found
     if stored.startswith("env:"):
         value = os.environ.get(stored.removeprefix("env:"))
         if value is None:
-            raise HandoffFailed(f"The key {key.name} names {stored}, which is not set.")
+            raise HandoffFailed(f"The credential {credential.name} names {stored}, which is not "
+                                f"set.")
         return {field_name: bytearray(value.encode("utf-8"))}
     try:
         return {field_name: bytearray(Path(stored.removeprefix("file:")).read_bytes())}
     except OSError as error:
-        raise HandoffFailed(f"The key {key.name} names {stored}, which cannot be read.") from error
+        raise HandoffFailed(f"The credential {credential.name} names {stored}, which cannot be "
+                            f"read.") from error
 
 
-def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
-                  keys: dict[str, Key], outside: OutsideReader | None = None,
+def linked_secret(vault: OrgVault, credential: Credential, first_fields: dict[str, str],
+                  credentials: dict[str, Credential], outside: OutsideReader | None = None,
                   ) -> dict[str, bytearray]:
-    """A key's secret with each linked field read from the key it links to.
+    """A credential's secret with each linked field read from the credential it links to.
 
-    A key whose needed fields are all linked needs no secret of its own.
+    A credential whose needed fields are all linked needs no secret of its own.
     """
-    needed = key.needs
-    if key.links and set(needed) <= set(key.links) and key.stored == "vault" \
-            and not any(info.name == key.name for info in vault.list()):
+    needed = credential.needs
+    if credential.links and set(needed) <= set(credential.links) and credential.stored == "vault" \
+            and not any(info.name == credential.name for info in vault.list()):
         secret: dict[str, bytearray] = {}
     else:
-        secret = secret_of(vault, key, first_fields.get(key.kind, key.first_field), outside)
+        secret = secret_of(vault, credential,
+                           first_fields.get(credential.kind, credential.first_field), outside)
     try:
-        for own, (name, field) in key.links.items():
-            other = keys.get(name)
+        for own, (name, field) in credential.links.items():
+            other = credentials.get(name)
             if other is None:
-                raise HandoffFailed(f"The key {key.name} links to {name}, which is not here.")
+                raise HandoffFailed(f"The credential {credential.name} links to {name}, which is "
+                                    f"not here.")
             theirs = secret_of(vault, other, first_fields.get(other.kind, other.first_field),
                                outside)
             try:
                 if field not in theirs:
-                    raise HandoffFailed(f"The key {name} has no {field} stored, which "
-                                        f"{key.name} links to.")
+                    raise HandoffFailed(f"The credential {name} has no {field} stored, which "
+                                        f"{credential.name} links to.")
                 if own in secret:
                     wipe(secret[own])
                 secret[own] = bytearray(theirs[field])
@@ -268,7 +273,7 @@ def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
                     wipe(value)
         missing = [field for field in needed if field not in secret]
         if missing:
-            raise HandoffFailed(f"The key {key.name} has no {', '.join(missing)}.")
+            raise HandoffFailed(f"The credential {credential.name} has no {', '.join(missing)}.")
     except BaseException:
         for value in secret.values():
             wipe(value)
@@ -294,7 +299,8 @@ def _start_agent(folder: Path) -> tuple[subprocess.Popen[bytes], Path]:
     return agent, socket
 
 
-def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytearray]) -> None:
+def _add_ssh_key(folder: Path, handoff: Handoff, credential: Credential,
+                 secret: dict[str, bytearray]) -> None:
     if handoff.agent is None:
         handoff.agent, socket = _start_agent(folder)
         handoff.env["SSH_AUTH_SOCK"] = str(socket)
@@ -314,13 +320,15 @@ def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, byt
                              input=bytes(secret["private_key"]), env=environment,
                              capture_output=True, timeout=30, check=False)
     if added.returncode != 0:
-        raise HandoffFailed(f"The SSH key {key.name} could not be loaded; check its passphrase.")
+        raise HandoffFailed(f"The SSH key of {credential.name} could not be loaded; check its "
+                            f"passphrase.")
     if secret.get("username"):
         handoff.arguments += ["--user", secret["username"].decode("utf-8")]
 
 
-def _inject(folder: Path, handoff: Handoff, kind: KeyType, secret: dict[str, bytearray]) -> None:
-    """Give a run a key of a custom type, as its templates say: files first, so environment
+def _inject(folder: Path, handoff: Handoff, kind: CredentialType,
+            secret: dict[str, bytearray]) -> None:
+    """Give a run a credential of a custom type, as its templates say: files first, so environment
     variables and extra variables can name their paths."""
     defaults = {item.name: item.default for item in kind.fields if item.default}
     values   = {**defaults, **values_view(secret)}
@@ -329,7 +337,7 @@ def _inject(folder: Path, handoff: Handoff, kind: KeyType, secret: dict[str, byt
     for name, text in kind.files.items():
         written = bytearray(render(text, values, paths).encode("utf-8"))
         try:
-            path = private_file(folder / f"key-{len(handoff.files)}-{name}", written)
+            path = private_file(folder / f"credential-{len(handoff.files)}-{name}", written)
         finally:
             wipe(written)
         handoff.files.append(path)
@@ -344,55 +352,58 @@ def _inject(folder: Path, handoff: Handoff, kind: KeyType, secret: dict[str, byt
     values.clear()
 
 
-def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytearray]) -> None:
-    """Give a run one key, by its kind."""
-    if key.type is not None:
+def _hand_one(folder: Path, handoff: Handoff, credential: Credential,
+              secret: dict[str, bytearray]) -> None:
+    """Give a run one credential, by its kind."""
+    if credential.type is not None:
         try:
-            _inject(folder, handoff, key.type, secret)
+            _inject(folder, handoff, credential.type, secret)
         except Exception as failed:  # Any failure: said without the template's own words.
-            LOGGER.warning("Key %s could not be handed over: %s", key.name, type(failed).__name__)
-            raise HandoffFailed(f"The key {key.name} could not be given to the run: its key "
-                                f"type's templates could not be filled.") from failed
-    elif key.kind == "ssh":
-        _add_ssh_key(folder, handoff, key, secret)
-    elif key.kind == "vault":
+            LOGGER.warning("Credential %s could not be handed over: %s", credential.name,
+                           type(failed).__name__)
+            raise HandoffFailed(f"The credential {credential.name} could not be given to the run: "
+                                f"its credential type's templates could not be filled.") from failed
+    elif credential.kind == "ssh":
+        _add_ssh_key(folder, handoff, credential, secret)
+    elif credential.kind == "vault":
         # Read once, by Ansible as it starts; never a file on disk, even in memory.
         path = one_time_file(folder / f"{VAULT_FILE}-{len(handoff.files)}", secret["password"],
                              handoff.done)
         handoff.files.append(path)
         handoff.arguments += ["--vault-password-file", str(path)]
-    elif key.kind == "become":
+    elif credential.kind == "become":
         handoff.variables["ansible_become_password"] = secret["password"].decode("utf-8")
-    elif key.kind == "password":
+    elif credential.kind == "password":
         handoff.variables["ansible_password"] = secret["password"].decode("utf-8")
         if secret.get("username"):
             handoff.variables["ansible_user"] = secret["username"].decode("utf-8")
-    elif key.kind == "token":
+    elif credential.kind == "token":
         tokens = handoff.variables.setdefault("antsible_tokens", {})
-        tokens[key.name] = secret["token"].decode("utf-8")
+        tokens[credential.name] = secret["token"].decode("utf-8")
 
 
 # =============================================================================
 # Core Logic
 # =============================================================================
 
-def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: dict[str, Any],
-              first_fields: dict[str, str], all_keys: dict[str, Key] | None = None,
+def hand_over(folder: Path, vault: OrgVault, credentials: list[Credential],
+              launch_variables: dict[str, Any], first_fields: dict[str, str],
+              all_credentials: dict[str, Credential] | None = None,
               lifetime: int | None = None) -> Handoff:
-    """Prepare a run's keys in ``folder``. Undo with ``take_back`` when the run ends.
+    """Prepare a run's credentials in ``folder``. Undo with ``take_back`` when the run ends.
 
-    ``first_fields`` names, for each kind, the field a secret from a file or environment
-    variable fills. ``all_keys`` holds the organization's keys, for fields linked to them.
-    """
+    ``first_fields`` names, for each kind, the field a secret from a file or environment variable
+    fills. ``all_credentials`` holds the organization's credentials, for fields linked to them."""
     handoff = Handoff(lifetime=lifetime or KEY_LIFETIME)
-    in_manager = any(key.stored.startswith("op://") for key in (all_keys or {}).values())
-    outside, forget = outside_reader(vault, all_keys or {}) if in_manager \
+    in_manager = any(credential.stored.startswith("op://")
+                     for credential in (all_credentials or {}).values())
+    outside, forget = outside_reader(vault, all_credentials or {}) if in_manager \
         else (None, lambda: None)
     try:
-        for key in keys:
-            secret = linked_secret(vault, key, first_fields, all_keys or {}, outside)
+        for credential in credentials:
+            secret = linked_secret(vault, credential, first_fields, all_credentials or {}, outside)
             try:
-                _hand_one(folder, handoff, key, secret)
+                _hand_one(folder, handoff, credential, secret)
             finally:
                 for value in secret.values():
                     wipe(value)

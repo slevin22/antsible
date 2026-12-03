@@ -131,13 +131,13 @@ export function openOrgForm(container, organization, people, targets, done) {
       level.addEventListener("change", () => { grant.can = level.value; });
       const on = pickMany({
         options: targets, chosen: grant.on, change: (list) => { grant.on = list; }, label: "Add what it is on",
-        placeholder: "Search projects, keys…", free: (text) => /^[A-Za-z0-9_:./* @-]+$/.test(text) || "Letters, digits and : . / * _ - only",
+        placeholder: "Search projects, credentials…", free: (text) => /^[A-Za-z0-9_:./* @-]+$/.test(text) || "Letters, digits and : . / * _ - only",
       });
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.grants.splice(index, 1); drawGrants(); });
       row.append(labelled("Who", to), labelled("Can", level, "Each level includes those before"),
-                 labelled("On", on, "all, projects, project:Name, key:name…"), remove);
+                 labelled("On", on, "all, projects, project:Name, credential:name…"), remove);
       return row;
     }));
   }

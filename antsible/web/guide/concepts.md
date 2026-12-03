@@ -4,7 +4,7 @@
 
 ## Organizations
 
-An **organization** is a separate corner of Antsible: its own people, projects, keys,
+An **organization** is a separate corner of Antsible: its own people, projects, credentials,
 inventories and runs. Nothing in one organization can see another. A person may belong to
 several; the bar at the top left shows which one you are in, in the organization's own
 **accent** color. See [Organizations and people](organizations.md).
@@ -13,16 +13,18 @@ several; the bar at the top left shows which one you are in, in the organization
 
 - A **project** says where playbooks come from: one or more Git repositories, or folders on the
   server. See [Projects](projects.md).
-- A **template** runs one playbook from a project on an inventory, with its keys, its defaults,
-  the questions it asks (a **survey**) and its **presets**. See [Templates and launching](templates.md).
+- A **template** runs one playbook from a project on an inventory, with its credentials, its
+  defaults, the questions it asks (a **survey**) and its **presets**. See
+  [Templates and launching](templates.md).
 - A **workflow** runs several templates in an order, with choices between them. See [Workflows](workflows.md).
 - A **schedule** runs a template or workflow at set times. See [Schedules](schedules.md).
 
-## Inventories, keys, the library and artifacts
+## Inventories, credentials, the library and artifacts
 
 - An **inventory** says which hosts there are. See [Inventories](inventories.md).
-- A **key** is a credential: an SSH key, a password, a token. Its secret lives in Antsible's
-  vault, in 1Password, or on the server; the config only says where. See [Keys and key types](keys.md).
+- A **credential** is a secret runs use: an SSH key, a password, a token. Its secret lives in
+  Antsible's vault, in 1Password, or on the server; the config only says where. See
+  [Credentials and credential types](credentials.md).
 - The **library** holds Ansible collections from Galaxy that projects may use. See [The library](library.md).
 - **Artifacts** are files: those runs leave behind, and versioned files kept for runs. See [Artifacts](artifacts.md).
 
@@ -33,7 +35,7 @@ are the folders under a project's `templates/` and `workflows/`. Drag an item to
 to move its file; hold Ctrl or Alt as you drop to show it in a second group too (a link).
 
 **New…, Group** makes the folder at once, with a `.keep` file in it (Antsible ignores it) so the
-group stays while nothing is in it yet. An empty group offers **Remove this group**. Keys,
+group stays while nothing is in it yet. An empty group offers **Remove this group**. Credentials,
 inventories, the library and schedules are shown in folders that fold too, by type, kind,
 namespace and project.
 

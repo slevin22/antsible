@@ -226,7 +226,7 @@ class LaunchRoutes:
                     "also_in"     : [list(group) for group in template.also_in],
                     "file"        : template.file,
                     "playbook"    : template.playbook, "repository": template.repository,
-                    "inventory"   : template.inventory, "keys": list(template.keys),
+                    "inventory"   : template.inventory, "credentials": list(template.credentials),
                     "inventories" : list(template.inventories),
                     "ask"         : list(template.ask),
                     "defaults"    : launch_values(template, None),

@@ -15,7 +15,7 @@ import pytest
 
 from antsible.config.loader   import load_config
 from antsible.config.model    import Config
-from antsible.inventories     import InventoryFailed, InventoryPaths, keys_for
+from antsible.inventories     import InventoryFailed, InventoryPaths, credentials_for
 from antsible.inventory_store import HIDDEN, hosts_of, shown_vars
 from antsible.projects        import ProjectFiles
 
@@ -49,9 +49,9 @@ TEMPLATE = "name: Deploy\nplaybook: site.yml\ninventories: [{names}]\n"
 def load(tmp_path: Path, extra: dict[str, str] | None = None) -> tuple[Config, Path]:
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\n")
-    write(root, "orgs/web/keys.yml", "keys:\n  cloud: { kind: token }\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  cloud: { kind: token }\n")
     write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
-    write(root, "orgs/web/inventories/main/inventory.yml", "name: Main\nkeys: [cloud]\n")
+    write(root, "orgs/web/inventories/main/inventory.yml", "name: Main\ncredentials: [cloud]\n")
     write(root, "orgs/web/inventories/main/hosts/hosts.yml", HOSTS)
     write(root, "orgs/web/inventories/main/hosts/group_vars/web.yml", "http_port: 8080\n")
     write(root, "orgs/web/inventories/prod/inventory.yml", "name: Prod\n")
@@ -101,7 +101,8 @@ def test_inventories_load_with_their_kinds(tmp_path: Path) -> None:
     ("orgs/web/inventories/a/inventory.yml", "name: A\nfrom: main\n", "needs a limit"),
     ("orgs/web/inventories/a/inventory.yml", "name: A\nfrom: main\nlimit: x\ncombine: [main]\n",
      "not from and combine"),
-    ("orgs/web/inventories/a/inventory.yml", "name: A\nkeys: [nope]\n", "no key “nope”"),
+    ("orgs/web/inventories/a/inventory.yml", "name: A\ncredentials: [nope]\n",
+     "no credential “nope”"),
     ("orgs/web/inventories/a/inventory.yml", "name: A\nsource: { project: nope, path: x }\n",
      "no project “nope”"),
     ("orgs/web/projects/site/templates/t.yml", "name: T\nplaybook: site.yml\n",
@@ -123,9 +124,9 @@ def test_circles_between_inventories_are_reported(tmp_path: Path) -> None:
     assert any("circle" in problem.message for problem in config.problems)
 
 
-def test_keys_come_through_what_an_inventory_is_made_from(tmp_path: Path) -> None:
+def test_credentials_come_through_what_an_inventory_is_made_from(tmp_path: Path) -> None:
     config, _ = load(tmp_path)
-    assert keys_for(config.organizations["web"], ["prod-web"]) == ["cloud"]
+    assert credentials_for(config.organizations["web"], ["prod-web"]) == ["cloud"]
 
 
 def test_a_run_gets_combined_and_filtered_hosts(tmp_path: Path) -> None:

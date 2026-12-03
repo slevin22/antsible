@@ -67,7 +67,7 @@ class InventoryRoutes:
             "slug": inventory.slug, "name": inventory.name, "description": inventory.description,
             "kind": inventory.kind, "file": inventory.file, "folder": inventory.folder,
             "source": inventory.source, "from": inventory.base, "limit": inventory.limit,
-            "combine": list(inventory.combine), "keys": list(inventory.keys),
+            "combine": list(inventory.combine), "credentials": list(inventory.credentials),
             "state": saved.get("state"), "at": saved.get("at", ""),
             "message": saved.get("message", ""), "host_count": len(saved.get("hosts", [])),
             "templates": users,

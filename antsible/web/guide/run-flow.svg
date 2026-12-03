@@ -12,7 +12,7 @@
   <text class="dg-small" x="225" y="77" text-anchor="middle">no ansible_ variables</text>
   <rect class="dg-box" x="320" y="20" width="130" height="70" rx="10"/>
   <text class="dg-text" x="385" y="44" text-anchor="middle">Runner</text>
-  <text class="dg-small" x="385" y="62" text-anchor="middle">private folder, keys,</text>
+  <text class="dg-small" x="385" y="62" text-anchor="middle">private folder, credentials,</text>
   <text class="dg-small" x="385" y="77" text-anchor="middle">inventories, library</text>
   <rect class="dg-box" x="480" y="20" width="110" height="70" rx="10"/>
   <text class="dg-text" x="535" y="50" text-anchor="middle">ansible-</text>

@@ -19,8 +19,8 @@ from typing      import Any
 # Access levels rise in this order, and each includes the ones before it.
 LEVELS = ("view", "use", "run", "edit", "admin")
 
-# What each kind of key holds: the fields it needs, then those it may have.
-KEY_KINDS = {
+# What each kind of credential holds: the fields it needs, then those it may have.
+CREDENTIAL_KINDS = {
     "ssh"     : (("private_key",), ("passphrase", "username")),
     "password": (("password",),    ("username",)),
     "become"  : (("password",),    ()),
@@ -28,20 +28,20 @@ KEY_KINDS = {
     "token"   : (("token",),       ()),
 }
 
-# The built-in kinds as key types, for listing beside custom ones.
+# The built-in kinds as credential types, for listing beside custom ones.
 _LABELS = {"private_key": "Private key", "passphrase": "Passphrase", "username": "Username",
            "password": "Password", "token": "Token"}
 _KIND_NAMES = {"ssh": "SSH key", "password": "Username and password", "become": "Become password",
                "vault": "Ansible Vault password", "token": "API token"}
 
 
-def builtin_types() -> dict[str, "KeyType"]:
-    """The built-in kinds, described as key types. Antsible hands these over itself."""
-    return {kind: KeyType(kind, _KIND_NAMES[kind], "Built in", tuple(
-                KeyField(name, _LABELS[name], secret=name != "username",
+def builtin_types() -> dict[str, "CredentialType"]:
+    """The built-in kinds, described as credential types. Antsible hands these over itself."""
+    return {kind: CredentialType(kind, _KIND_NAMES[kind], "Built in", tuple(
+                CredentialField(name, _LABELS[name], secret=name != "username",
                          multiline=name == "private_key", required=name in needed)
                 for name in (*needed, *optional)), builtin=True)
-            for kind, (needed, optional) in KEY_KINDS.items()}
+            for kind, (needed, optional) in CREDENTIAL_KINDS.items()}
 
 
 # The name of a project's repository when it has only one.
@@ -117,8 +117,8 @@ class Preset:
 
 @dataclass(frozen=True)
 class Template:
-    """How to run one playbook: where it is, on which hosts, with which keys and defaults, and
-    what may be changed when it is launched."""
+    """How to run one playbook: where it is, on which hosts, with which credentials and
+    defaults, and what may be changed when it is launched."""
 
     slug       : str
     name       : str
@@ -134,7 +134,7 @@ class Template:
     verbosity  : int
     forks      : int
     become     : bool
-    keys       : tuple[str, ...]
+    credentials: tuple[str, ...]
     vars       : dict[str, Any]
     ask        : tuple[str, ...]
     allow_vars : tuple[str, ...]
@@ -310,12 +310,12 @@ class Inventory:
     base       : str              = ""
     limit      : str              = ""
     combine    : tuple[str, ...]  = ()
-    keys       : tuple[str, ...]  = ()
+    credentials: tuple[str, ...]  = ()
 
 
 @dataclass(frozen=True)
-class KeyField:
-    """One field of a key type: what it is called, whether it is secret, and what it offers."""
+class CredentialField:
+    """One field of a credential type: what it is called, whether it is secret, what it offers."""
 
     name     : str
     label    : str
@@ -328,16 +328,16 @@ class KeyField:
 
 
 @dataclass(frozen=True)
-class KeyType:
-    """What a kind of key holds and how a run is given it, as AWX's credential types. Built-in
-    types are handed over by Antsible itself; a custom one says, with templates over its fields
-    (``{{ fields.token }}``) and the files it writes (``{{ files.config }}``), which environment
-    variables, extra variables and files a run gets."""
+class CredentialType:
+    """What a kind of credential holds and how a run is given it, like AWX's credential types.
+    Built-in types are handed over by Antsible itself; a custom one says, with templates over its
+    fields (``{{ fields.token }}``) and the files it writes (``{{ files.config }}``), which
+    environment variables, extra variables and files a run gets."""
 
     slug       : str
     name       : str
     description: str
-    fields     : tuple[KeyField, ...]
+    fields     : tuple[CredentialField, ...]
     env        : dict[str, str] = field(default_factory=dict)
     vars       : dict[str, str] = field(default_factory=dict)
     files      : dict[str, str] = field(default_factory=dict)
@@ -346,24 +346,23 @@ class KeyType:
 
     @property
     def needs(self) -> tuple[str, ...]:
-        """The fields a key of this type must have."""
+        """The fields a credential of this type must have."""
         return tuple(item.name for item in self.fields if item.required)
 
     @property
     def may_have(self) -> tuple[str, ...]:
-        """The fields a key of this type may have."""
+        """The fields a credential of this type may have."""
         return tuple(item.name for item in self.fields if not item.required)
 
 
 @dataclass(frozen=True)
-class Key:
+class Credential:
     """A credential: what kind it is and where its secret lives. Never the secret itself.
 
     ``stored`` is ``vault`` (Antsible's own vault), ``file:/path`` or ``env:NAME`` on the server.
-    ``links`` maps a field to the key and field it is always read from, so that changing one
-    secret changes every key linked to it. ``manages`` is ``onepassword`` for the key holding
-    the organization's 1Password token.
-    """
+    ``links`` maps a field to the credential and field it is always read from, so that changing one
+    secret changes every credential linked to it. ``manages`` is ``onepassword`` for the credential
+    holding the organization's 1Password token."""
 
     name       : str
     kind       : str
@@ -373,17 +372,17 @@ class Key:
     line       : int
     links      : dict[str, tuple[str, str]] = field(default_factory=dict)
     manages    : str = ""
-    type       : KeyType | None = None
+    type       : CredentialType | None = None
 
     @property
     def needs(self) -> tuple[str, ...]:
-        """The fields this key must have, from its type."""
-        return self.type.needs if self.type is not None else KEY_KINDS[self.kind][0]
+        """The fields this credential must have, from its type."""
+        return self.type.needs if self.type is not None else CREDENTIAL_KINDS[self.kind][0]
 
     @property
     def may_have(self) -> tuple[str, ...]:
-        """The fields this key may have, from its type."""
-        return self.type.may_have if self.type is not None else KEY_KINDS[self.kind][1]
+        """The fields this credential may have, from its type."""
+        return self.type.may_have if self.type is not None else CREDENTIAL_KINDS[self.kind][1]
 
     @property
     def first_field(self) -> str:
@@ -402,13 +401,13 @@ class Organization:
     teams      : dict[str, tuple[str, ...]]
     grants     : tuple[Grant, ...]
     projects   : dict[str, Project] = field(default_factory=dict)
-    keys       : dict[str, Key]     = field(default_factory=dict)
+    credentials: dict[str, Credential] = field(default_factory=dict)
     file       : str | None         = None
     library    : dict[str, str]     = field(default_factory=dict)
     # Whether the library takes only collection versions Galaxy has signed.
     signed_only: bool               = False
     environments: dict[str, "Environment"] = field(default_factory=dict)
-    key_types  : dict[str, KeyType] = field(default_factory=dict)
+    credential_types: dict[str, CredentialType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
     # Schedules of the organization's own: reading inventories.
     schedules  : dict[str, Schedule] = field(default_factory=dict)

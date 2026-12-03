@@ -28,7 +28,7 @@ const GROUP  = /^[A-Za-z_][A-Za-z0-9_]{0,120}$/;
 const SOURCE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 export const SOURCE_EXAMPLE = `# A dynamic source: Ansible runs this inventory plugin each time the inventory is read.
-# Uncomment one, and tick the keys it needs (a cloud token, say) in the inventory's settings.
+# Uncomment one, and tick the credentials it needs (a cloud token, say) in the inventory's settings.
 
 # Groups made from variables of the hosts beside this file:
 plugin: ansible.builtin.constructed

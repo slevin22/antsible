@@ -1,4 +1,4 @@
-// The Keys page: an organization's keys, whether each secret is set, and a write-only form for
+// The Credentials page: an organization's credentials, whether each secret is set, and a write-only form for
 // setting or removing one. Secrets typed here go to the server once and are never shown again,
 // stored nowhere in the browser, and cleared from the form as soon as they are sent.
 
@@ -10,10 +10,10 @@ import { drawBackdrops }                                     from "./backdrop.js
 import { element, setText, pageParts, say, sayProblem, emptyState }                  from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
-import { openKeyTypeForm }                                   from "./keytypeform.js";
+import { openCredentialTypeForm }                                   from "./credentialtypeform.js";
 import { pickLink }                                          from "./linkpicker.js";
 import { readFile }                                          from "./filereview.js";
-import { openKeyForm, spliceEntry }                          from "./keyform.js";
+import { openCredentialForm, spliceEntry }                          from "./credentialform.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -28,12 +28,12 @@ import { plural, dateText }                                            from "./f
 // Constants
 // =============================================================================
 
-const page = pageParts(["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
+const page = pageParts(["vault-status", "vault-closed", "credentials", "credential-name", "credential-kind", "credential-about", "credential-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail", "delete-key"]);
+   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential"]);
 
 let organization = "";
-let keys         = [];
+let credentials  = [];
 let view         = null;
 
 
@@ -46,24 +46,24 @@ function chosenType() {
   return wanted.startsWith("type:") && view?.kinds[wanted.slice(5)] ? { slug: wanted.slice(5), ...view.kinds[wanted.slice(5)] } : null;
 }
 
-function chosenKey() {
+function chosenCredential() {
   const name = decodeURIComponent(location.hash.slice(1));
-  return keys.find((key) => key.name === name) ?? null;
+  return credentials.find((credential) => credential.name === name) ?? null;
 }
 
-function linkedText(key) {
-  const links = Object.entries(key.linked ?? {});
+function linkedText(credential) {
+  const links = Object.entries(credential.linked ?? {});
   if (!links.length) return "";
   return ` ${links.map(([own, from]) => `Its ${own} is always the one in ${from}`).join("; ")}.`;
 }
 
-function setDescription(key) {
-  const linked = linkedText(key);
-  if (key.stored_in.startsWith("op://")) return `Its secret is kept in 1Password, at ${key.stored_in}, and read once per run.${linked}`;
-  if (key.stored_in !== "vault") return `Its secret is kept on the server, in ${key.stored_in}.${linked}`;
-  if (!key.set) return (key.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
-  const when = dateText(key.set.at);
-  return `Secret stored (${key.set.fields.join(", ")}), set by ${key.set.by} on ${when}.${linked}`;
+function setDescription(credential) {
+  const linked = linkedText(credential);
+  if (credential.stored_in.startsWith("op://")) return `Its secret is kept in 1Password, at ${credential.stored_in}, and read once per run.${linked}`;
+  if (credential.stored_in !== "vault") return `Its secret is kept on the server, in ${credential.stored_in}.${linked}`;
+  if (!credential.set) return (credential.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
+  const when = dateText(credential.set.at);
+  return `Secret stored (${credential.set.fields.join(", ")}), set by ${credential.set.by} on ${when}.${linked}`;
 }
 
 function showProblem(text, body = null) {
@@ -76,12 +76,12 @@ function showProblem(text, body = null) {
 // Drawing
 // =============================================================================
 
-function keyRow(key) {
-  const mark  = key.stored_in !== "vault" ? "skipped" : key.set ? "ok" : null;
-  const where = key.stored_in !== "vault" ? "on the server" : key.set ? "set" : "not set";
-  return listRow({ href: `#${encodeURIComponent(key.name)}`, data: { name: key.name }, name: key.name,
-                   detail: key.description, end: where, mark: statusShape(mark),
-                   title: key.description || `${key.name}: ${kindName(key.kind)}, ${where}` });
+function credentialRow(credential) {
+  const mark  = credential.stored_in !== "vault" ? "skipped" : credential.set ? "ok" : null;
+  const where = credential.stored_in !== "vault" ? "on the server" : credential.set ? "set" : "not set";
+  return listRow({ href: `#${encodeURIComponent(credential.name)}`, data: { name: credential.name }, name: credential.name,
+                   detail: credential.description, end: where, mark: statusShape(mark),
+                   title: credential.description || `${credential.name}: ${kindName(credential.kind)}, ${where}` });
 }
 
 const kindName   = (kind) => view?.kinds[kind]?.name ?? kind;
@@ -134,42 +134,42 @@ function withGenerate(label, input) {
   return holder;
 }
 
-// A field and, for those who may change the key, a way to link it to another key's field.
-function fieldRow(key, spec, needed) {
+// A field and, for those who may change the credential, a way to link it to another credential's field.
+function fieldRow(credential, spec, needed) {
   const row = element("div", "secret-field");
   row.append(field(spec, needed));
-  if (key.can_edit) row.append(linkButton(key, spec.name, "Link…"));
+  if (credential.can_edit) row.append(linkButton(credential, spec.name, "Link…"));
   return row;
 }
 
-function linkButton(key, name, text) {
+function linkButton(credential, name, text) {
   const button = element("button", "button link-button", text);
   button.type = "button";
-  button.title = "Read this field from another key instead";
+  button.title = "Read this field from another credential instead";
   button.addEventListener("click", async () => {
-    const others = keys.filter((other) => other.name !== key.name && !Object.keys(other.links ?? {}).length);
-    const chosen = await pickLink(name, others, (other) => typeFields(other.kind), key.links?.[name] ?? "");
-    if (chosen !== null) openForm(key, { link: [name, chosen] });
+    const others = credentials.filter((other) => other.name !== credential.name && !Object.keys(other.links ?? {}).length);
+    const chosen = await pickLink(name, others, (other) => typeFields(other.kind), credential.links?.[name] ?? "");
+    if (chosen !== null) openForm(credential, { link: [name, chosen] });
   });
   return button;
 }
 
-// Fields this key links from other keys, each with a way to change or undo the link.
-function linkedRows(key) {
-  return Object.entries(key.linked ?? {}).map(([own, from]) => {
+// Fields this credential links from other credentials, each with a way to change or undo the link.
+function linkedRows(credential) {
+  return Object.entries(credential.linked ?? {}).map(([own, from]) => {
     const row  = element("div", "secret-field linked-field");
-    const spec = typeFields(key.kind).find((item) => item.name === own) ?? { label: own };
+    const spec = typeFields(credential.kind).find((item) => item.name === own) ?? { label: own };
     const text = element("div", "form-field");
     text.append(element("span", "name", spec.label || own), element("span", "small muted", `Always read from ${from}`));
     row.append(text);
-    if (key.can_edit) row.append(linkButton(key, own, "Change link…"));
+    if (credential.can_edit) row.append(linkButton(credential, own, "Change link…"));
     return row;
   });
 }
 
 // Optional fields not shown yet, offered from the type's template.
-function addFieldControl(key, optional, holder) {
-  const shown = new Set(key.set?.fields ?? []);
+function addFieldControl(credential, optional, holder) {
+  const shown = new Set(credential.set?.fields ?? []);
   const hidden = optional.filter((spec) => !shown.has(spec.name));
   if (!hidden.length) return null;
   const pick = element("select", "field");
@@ -185,7 +185,7 @@ function addFieldControl(key, optional, holder) {
   line.append(pick, add);
   add.addEventListener("click", () => {
     const spec = hidden.find((item) => item.name === pick.value);
-    holder.insertBefore(fieldRow(key, spec, false), line);
+    holder.insertBefore(fieldRow(credential, spec, false), line);
     pick.querySelector(`option[value="${CSS.escape(spec.name)}"]`).remove();
     if (!pick.options.length) line.remove();
   });
@@ -193,18 +193,18 @@ function addFieldControl(key, optional, holder) {
 }
 
 function typeRow(slug, kind) {
-  const used = keys.filter((key) => key.kind === slug).length;
+  const used = credentials.filter((credential) => credential.kind === slug).length;
   return listRow({ href: `#type:${encodeURIComponent(slug)}`, data: { type: slug }, name: kind.name,
-                   detail: `${kind.builtin ? "Built in" : slug} · ${plural(used, "key")}`,
+                   detail: `${kind.builtin ? "Built in" : slug} · ${plural(used, "credential")}`,
                    mark: statusShape(kind.builtin ? "skipped" : "ok"),
                    title: kind.builtin ? `${kind.name}, built in` : `${kind.name}, defined in this organization` });
 }
 
 function drawType(kind) {
-  setText(page["key-name"], kind.name);
-  setText(page["key-kind"], kind.builtin ? "Built-in key type" : `Key type · ${kind.file}`);
-  page["edit-type"].hidden = page["delete-key"].hidden = kind.builtin || !view.can_create;
-  page["delete-key"].title = `Delete the key type ${kind.name}: shows what would be removed first`;
+  setText(page["credential-name"], kind.name);
+  setText(page["credential-kind"], kind.builtin ? "Built-in credential type" : `Credential type · ${kind.file}`);
+  page["edit-type"].hidden = page["delete-credential"].hidden = kind.builtin || !view.can_create;
+  page["delete-credential"].title = `Delete the credential type ${kind.name}: shows what would be removed first`;
   const facts = element("dl", "facts");
   const add = (term, value) => { if (value) facts.append(element("dt", "", term), element("dd", "", value)); };
   add("About", kind.description);
@@ -226,81 +226,81 @@ function drawType(kind) {
     parts.push(element("h3", "section-title", title), list);
   }
   if (kind.builtin) parts.push(element("p", "small muted", "Antsible hands built-in kinds to a run itself: SSH keys through an agent, passwords as Ansible's own variables, vault passwords as a file."));
-  const users = keys.filter((key) => key.kind === kind.slug);
+  const users = credentials.filter((credential) => credential.kind === kind.slug);
   if (users.length) {
     const chips = element("div", "chips");
-    chips.append(...users.map((key) => { const link = element("a", "chip", key.name); link.href = `#${encodeURIComponent(key.name)}`; return link; }));
-    parts.push(element("h3", "section-title", "Keys of this type"), chips);
+    chips.append(...users.map((credential) => { const link = element("a", "chip", credential.name); link.href = `#${encodeURIComponent(credential.name)}`; return link; }));
+    parts.push(element("h3", "section-title", "Credentials of this type"), chips);
   }
   page["type-detail"].replaceChildren(...parts);
   page["type-detail"].hidden = false;
 }
 
-function drawKey() {
+function drawCredential() {
   markCurrent(page.types, "type", location.hash.startsWith("#type:") ? decodeURIComponent(location.hash.slice(6)) : null);
   page["type-detail"].hidden = true;
   page["edit-type"].hidden = true;
   const kind = chosenType();
   if (kind) {
-    markCurrent(page.keys, "name", null);
-    page["key-form"].hidden = true;
-    page["key-form"].replaceChildren();
+    markCurrent(page.credentials, "name", null);
+    page["credential-form"].hidden = true;
+    page["credential-form"].replaceChildren();
     page["secret-form"].hidden = true;
     page["confirm-remove"].hidden = true;
-    page["edit-key"].hidden = true;
-    for (const id of ["key-about", "key-state"]) setText(page[id], "");
+    page["edit-credential"].hidden = true;
+    for (const id of ["credential-about", "credential-state"]) setText(page[id], "");
     drawType(kind);
     return;
   }
-  const key = chosenKey();
-  markCurrent(page.keys, "name", key?.name);
+  const credential = chosenCredential();
+  markCurrent(page.credentials, "name", credential?.name);
   page["confirm-remove"].hidden = true;
-  page["key-form"].hidden = true;
-  page["key-form"].replaceChildren();
-  for (const id of ["key-about", "key-state"]) page[id].hidden = false;
-  page["edit-key"].hidden = page["delete-key"].hidden = !key?.can_edit;
-  if (key) page["delete-key"].title = `Delete the key ${key.name}, with its secret: shows what would be removed first`;
+  page["credential-form"].hidden = true;
+  page["credential-form"].replaceChildren();
+  for (const id of ["credential-about", "credential-state"]) page[id].hidden = false;
+  page["edit-credential"].hidden = page["delete-credential"].hidden = !credential?.can_edit;
+  if (credential) page["delete-credential"].title = `Delete the credential ${credential.name}, with its secret: shows what would be removed first`;
   showProblem(null);
-  if (!key) {
-    setText(page["key-name"], keys.length ? "Choose a key" : "No keys yet");
-    for (const id of ["key-kind", "key-about", "key-state"]) setText(page[id], "");
+  if (!credential) {
+    setText(page["credential-name"], credentials.length ? "Choose a credential" : "No credentials yet");
+    for (const id of ["credential-kind", "credential-about", "credential-state"]) setText(page[id], "");
     page["secret-form"].hidden = true;
     return;
   }
-  setText(page["key-name"], key.name);
-  setText(page["key-kind"], kindName(key.kind));
-  setText(page["key-about"], key.description);
-  setText(page["key-state"], setDescription(key));
-  page["secret-form"].hidden = !key.can_change || !(key.needs.length + key.may_have.length);
-  const specs    = typeFields(key.kind);
+  setText(page["credential-name"], credential.name);
+  setText(page["credential-kind"], kindName(credential.kind));
+  setText(page["credential-about"], credential.description);
+  setText(page["credential-state"], setDescription(credential));
+  page["secret-form"].hidden = !credential.can_change || !(credential.needs.length + credential.may_have.length);
+  const specs    = typeFields(credential.kind);
   const specOf   = (name) => specs.find((item) => item.name === name) ?? { name, label: name, secret: true };
-  const optional = key.may_have.map(specOf);
-  const shown    = new Set(key.set?.fields ?? []);
+  const optional = credential.may_have.map(specOf);
+  const shown    = new Set(credential.set?.fields ?? []);
   const holder   = page["secret-fields"];
-  holder.replaceChildren(...key.needs.map((name) => fieldRow(key, specOf(name), true)),
-                         ...optional.filter((spec) => shown.has(spec.name)).map((spec) => fieldRow(key, spec, false)),
-                         ...linkedRows(key));
-  const adder = addFieldControl(key, optional, holder);
+  holder.replaceChildren(...credential.needs.map((name) => fieldRow(credential, specOf(name), true)),
+                         ...optional.filter((spec) => shown.has(spec.name)).map((spec) => fieldRow(credential, spec, false)),
+                         ...linkedRows(credential));
+  const adder = addFieldControl(credential, optional, holder);
   if (adder) holder.append(adder);
-  page.save.textContent = key.set ? "Replace secret" : "Save secret";
-  page.remove.hidden    = !key.set;
+  page.save.textContent = credential.set ? "Replace secret" : "Save secret";
+  page.remove.hidden    = !credential.set;
 }
 
-function drawKeys(reply) {
+function drawCredentials(reply) {
   const { vault } = reply;
   view = reply;
-  keys = reply.keys;
-  page["new-key"].hidden = !reply.can_create;
+  credentials = reply.credentials;
+  page["new-credential"].hidden = !reply.can_create;
   page["new-type"].hidden = !reply.can_create;
   page.types.replaceChildren(...Object.entries(reply.kinds).map(([slug, kind]) => typeRow(slug, kind)));
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
-  // Keys by their type, as folders that fold.
-  page.keys.replaceChildren(...(keys.length
-    ? drawTree(treeOf(keys, (key) => [kindName(key.kind)]), keyRow, { storage: "antsible-keys-closed" })
-    : [emptyState("No keys yet. Make one with New key, or list them in the organization's keys.yml.", "keys/making-a-key")]));
-  drawKey();
+  // Credentials by their type, as folders that fold.
+  page.credentials.replaceChildren(...(credentials.length
+    ? drawTree(treeOf(credentials, (credential) => [kindName(credential.kind)]), credentialRow, { storage: "antsible-credentials-closed" })
+    : [emptyState("No credentials yet. Make one with New credential, or list them in the organization's credentials.yml.", "credentials/making-a-credential")]));
+  drawCredential();
 }
 
 
@@ -324,7 +324,7 @@ async function change(path, body) {
   const result = await send(path, { org: organization, ...body });
   if (result.status === 403 && result.body.sign_in_again) {
     showProblem(`${result.body.error} Taking you to sign in…`);
-    setTimeout(() => goToLogin(`keys.html${location.search}`), 1500);
+    setTimeout(() => goToLogin(`credentials.html${location.search}`), 1500);
     return false;
   }
   if (!result.ok) {
@@ -350,10 +350,10 @@ async function change(path, body) {
 
 async function save(event) {
   event.preventDefault();
-  const key    = chosenKey();
+  const credential    = chosenCredential();
   const values = valuesOf(page["secret-form"]);
   clear(page["secret-form"]);
-  const saved = key ? await change("api/keys/set", { name: key.name, values }) : false;
+  const saved = credential ? await change("api/credentials/set", { name: credential.name, values }) : false;
   if (saved) {
     await load();
     // A secret that is part of a host name is saved, with a word that it is easy to guess.
@@ -362,18 +362,18 @@ async function save(event) {
 }
 
 function askToRemove() {
-  const key = chosenKey();
-  setText(page["confirm-text"], `Remove the secret for ${key.name}? Runs that use it will fail `
+  const credential = chosenCredential();
+  setText(page["confirm-text"], `Remove the secret for ${credential.name}? Runs that use it will fail `
                                 + "until a new one is saved. This cannot be undone.");
-  setText(page["confirm-yes"], `Remove ${key.name}'s secret`);
+  setText(page["confirm-yes"], `Remove ${credential.name}'s secret`);
   page["confirm-remove"].hidden = false;
   page["confirm-no"].focus();
 }
 
 async function remove() {
-  const key = chosenKey();
+  const credential = chosenCredential();
   page["confirm-remove"].hidden = true;
-  if (key && await change("api/keys/remove", { name: key.name })) await load();
+  if (credential && await change("api/credentials/remove", { name: credential.name })) await load();
 }
 
 
@@ -381,51 +381,51 @@ async function remove() {
 // Loading
 // =============================================================================
 
-// Deleting a key removes its secret from the vault (first, while the key still exists), then
-// its file, or its entry in keys.yml. A key type goes with its file. Templates or keys that
+// Deleting a credential removes its secret from the vault (first, while the credential still exists), then
+// its file, or its entry in credentials.yml. A credential type goes with its file. Templates or credentials that
 // still use either stop the review until they are changed.
 async function openRemoval() {
   const kind = chosenType();
-  const key  = kind ? null : chosenKey();
+  const credential  = kind ? null : chosenCredential();
   page["secret-form"].hidden = page["confirm-remove"].hidden = page["type-detail"].hidden = true;
-  page["edit-key"].hidden = page["edit-type"].hidden = page["delete-key"].hidden = true;
-  for (const id of ["key-about", "key-state"]) page[id].hidden = true;
-  page["key-form"].hidden = false;
-  const back = () => drawKey();
+  page["edit-credential"].hidden = page["edit-type"].hidden = page["delete-credential"].hidden = true;
+  for (const id of ["credential-about", "credential-state"]) page[id].hidden = true;
+  page["credential-form"].hidden = false;
+  const back = () => drawCredential();
   const done = async () => {
     history.replaceState(history.state, "", location.pathname + location.search);
     await load();
   };
   if (kind) {
-    reviewRemoval(page["key-form"], organization, { what: `the key type ${kind.name}`, file: kind.file, back, done });
+    reviewRemoval(page["credential-form"], organization, { what: `the credential type ${kind.name}`, file: kind.file, back, done });
     return;
   }
-  const inKeysFile = /\/keys\.ya?ml$/.test(key.file);
-  const file = inKeysFile ? await readFile(organization, key.file) : null;
-  reviewRemoval(page["key-form"], organization, {
-    what: `the key ${key.name}`, back, done,
-    ...(inKeysFile ? { wanted: [[key.file, spliceEntry(file?.text ?? "", key.line, key.name, null)]] } : { file: key.file }),
-    note: key.set ? "Its secret is removed from the vault first, for good. " : "",
+  const inCredentialsFile = /\/credentials\.ya?ml$/.test(credential.file);
+  const file = inCredentialsFile ? await readFile(organization, credential.file) : null;
+  reviewRemoval(page["credential-form"], organization, {
+    what: `the credential ${credential.name}`, back, done,
+    ...(inCredentialsFile ? { wanted: [[credential.file, spliceEntry(file?.text ?? "", credential.line, credential.name, null)]] } : { file: credential.file }),
+    note: credential.set ? "Its secret is removed from the vault first, for good. " : "",
     before: async () => {
-      if (!key.set) return "";
-      const result = await send("api/keys/remove", { org: organization, name: key.name });
-      return result.ok ? "" : (result.body.error ?? "Its secret could not be removed, so the key was kept.");
+      if (!credential.set) return "";
+      const result = await send("api/credentials/remove", { org: organization, name: credential.name });
+      return result.ok ? "" : (result.body.error ?? "Its secret could not be removed, so the credential was kept.");
     },
   });
 }
 
-function openForm(key, options = {}) {
+function openForm(credential, options = {}) {
   page["secret-form"].hidden = true;
   page["confirm-remove"].hidden = true;
-  page["edit-key"].hidden = true;
-  for (const id of ["key-about", "key-state"]) page[id].hidden = true;
-  if (!key) {
-    setText(page["key-name"], "New key");
-    setText(page["key-kind"], "");
+  page["edit-credential"].hidden = true;
+  for (const id of ["credential-about", "credential-state"]) page[id].hidden = true;
+  if (!credential) {
+    setText(page["credential-name"], "New credential");
+    setText(page["credential-kind"], "");
   }
-  page["key-form"].hidden = false;
-  openKeyForm(page["key-form"], organization, key, view, async (saved, name) => {
-    if (saved && !key && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
+  page["credential-form"].hidden = false;
+  openCredentialForm(page["credential-form"], organization, credential, view, async (saved, name) => {
+    if (saved && !credential && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
     await load();
   }, options);
 }
@@ -434,43 +434,43 @@ function openTypeForm(kind) {
   page["type-detail"].hidden = true;
   page["secret-form"].hidden = true;
   page["edit-type"].hidden = true;
-  page["edit-key"].hidden = true;
+  page["edit-credential"].hidden = true;
   if (!kind) {
-    setText(page["key-name"], "New key type");
-    setText(page["key-kind"], "");
+    setText(page["credential-name"], "New credential type");
+    setText(page["credential-kind"], "");
   }
-  page["key-form"].hidden = false;
-  openKeyTypeForm(page["key-form"], organization, kind, view.folder, async (saved, slug) => {
+  page["credential-form"].hidden = false;
+  openCredentialTypeForm(page["credential-form"], organization, kind, view.folder, async (saved, slug) => {
     if (saved && !kind && slug) history.replaceState(history.state, "", `#type:${encodeURIComponent(slug)}`);
     await load();
   });
 }
 
 async function load() {
-  const response = await fetch(inOrganization("api/keys", organization));
-  if (response.status === 401) goToLogin(`keys.html${location.search}`);
+  const response = await fetch(inOrganization("api/credentials", organization));
+  if (response.status === 401) goToLogin(`credentials.html${location.search}`);
   if (!response.ok) throw new Error(String(response.status));
-  drawKeys(await response.json());
+  drawCredentials(await response.json());
 }
 
 async function start() {
-  drawNavbar("keys");
-  startPanels("keys");
+  drawNavbar("credentials");
+  startPanels("credentials");
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
   wireNewMenu(page["new-open"], page["new-menu"]);
-  page["new-key"].addEventListener("click", () => openForm(null));
+  page["new-credential"].addEventListener("click", () => openForm(null));
   page["new-type"].addEventListener("click", () => openTypeForm(null));
   page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));
-  page["edit-key"].addEventListener("click", () => openForm(chosenKey()));
-  page["delete-key"].addEventListener("click", () => openRemoval().catch(() => {}));
+  page["edit-credential"].addEventListener("click", () => openForm(chosenCredential()));
+  page["delete-credential"].addEventListener("click", () => openRemoval().catch(() => {}));
   page["confirm-yes"].addEventListener("click", remove);
   page["confirm-no"].addEventListener("click", () => { page["confirm-remove"].hidden = true; });
-  addEventListener("hashchange", drawKey);
+  addEventListener("hashchange", drawCredential);
   await load();
 }
 
-start().catch((error) => setText(page["vault-status"], `Keys could not be read: ${error.message}`));
+start().catch((error) => setText(page["vault-status"], `Credentials could not be read: ${error.message}`));

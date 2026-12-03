@@ -40,7 +40,7 @@ A run with no organization is shown only to server administrators.
 ## The same as Antsible's own runs
 
 When Antsible runs a template it gives Ansible the same setup these commands do (the same
-callback, plugins and recording), then adds what only its own runs have: keys from the vault,
+callback, plugins and recording), then adds what only its own runs have: credentials from the vault,
 the project's `ansible.cfg` through the allowlist, and a container. So a run reads the same in
 the log whichever way it was started. Your own callbacks and plugin paths still apply; Antsible's
 come first.

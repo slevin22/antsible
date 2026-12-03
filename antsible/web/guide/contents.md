@@ -7,7 +7,7 @@
   - [Workflows](workflows.md)
   - [Schedules](schedules.md)
   - [Inventories](inventories.md)
-  - [Keys and key types](keys.md)
+  - [Credentials and credential types](credentials.md)
   - [The library](library.md)
   - [Artifacts](artifacts.md)
   - [Reading a run](runs.md)

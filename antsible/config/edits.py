@@ -23,19 +23,19 @@ from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-from antsible.access            import WHOLE_ORGANIZATION, Thing
-from antsible.activity          import who
-from antsible.auth.identity     import Identity
-from antsible.routes.auth       import Reply, problem
-from antsible.change_summary    import describe
-from antsible.config.loader     import load_config
-from antsible.config.model      import Config, Organization
-from antsible.config.yaml_lines import MAX_FILE_BYTES
-from antsible.routes.keys       import RECENT_SIGN_IN_SECONDS
-from antsible.routes.orgs       import NOT_FOUND, OrgRoutes
-from antsible.probes            import PAUSED, REFUSED, ProbeGuard, matches_secret
-from antsible.reach             import refusals
-from antsible.routes.workflows  import workflow_view
+from antsible.access             import WHOLE_ORGANIZATION, Thing
+from antsible.activity           import who
+from antsible.auth.identity      import Identity
+from antsible.routes.auth        import Reply, problem
+from antsible.change_summary     import describe
+from antsible.config.loader      import load_config
+from antsible.config.model       import Config, Organization
+from antsible.config.yaml_lines  import MAX_FILE_BYTES
+from antsible.routes.credentials import RECENT_SIGN_IN_SECONDS
+from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
+from antsible.probes             import PAUSED, REFUSED, ProbeGuard, matches_secret
+from antsible.reach              import refusals
+from antsible.routes.workflows   import workflow_view
 
 
 # =============================================================================
@@ -49,8 +49,8 @@ PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
 # A folder inside an organization, removed whole (a project, a template in its own folder).
 FOLDER       = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/"
                           r"((?:[A-Za-z0-9_@+-][A-Za-z0-9_.@+ -]*/)+)$")
-ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/|"
-                          r"environments/)")
+ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|credentials\.ya?ml|library\.ya?ml|credentials\.d/|"
+                          r"credential-types/|environments/)")
 INSTANCE_FILE = "instance.yml"
 # The file that says who belongs to an organization and what they may do.
 GRANT_FILES   = frozenset({"org.yml", "org.yaml"})

@@ -19,15 +19,15 @@ from typing      import Any
 import yaml
 
 from antsible.config.kinds      import (ENVIRONMENT_FILE, INSTANCE_FILE, INVENTORY_FILE,
-                                        KEY_TYPE_FILE, KEYS_FILE,
+                                        CREDENTIAL_TYPE_FILE, CREDENTIALS_FILE,
                                         LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
                                         SLUG)
 from antsible.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from antsible.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                         DEFAULT_ANSIBLE, DEFAULT_BASE,
-                                        DEFAULT_ENVIRONMENT, KEY_KINDS, MAIN_REPOSITORY,
-                                        Environment, Inventory, Key, KeyField,
-                                        KeyType, Organization, Project,
+                                        CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, MAIN_REPOSITORY,
+                                        Credential, CredentialField, CredentialType,
+                                        Environment, Inventory, Organization, Project,
                                         Schedule, Template, Workflow,
                                         stand_in_organization)
 from antsible.config.schedules  import schedule_of
@@ -35,7 +35,7 @@ from antsible.config.workflows  import workflow_of
 from antsible.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
                                         WORKFLOW_PIECE, Read, assemble_schedule,
                                         assemble_template, assemble_workflow,
-                                        gather_keys)
+                                        gather_credentials)
 from antsible.config.references import check_references
 from antsible.config.schema     import Record
 from antsible.config.yaml_lines import Located, YamlProblem, read_yaml
@@ -48,9 +48,9 @@ from antsible.config.yaml_lines import Located, YamlProblem, read_yaml
 INSTANCE_NAME     = "instance.yml"
 ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
-KEYS_NAME         = "keys.yml"
+CREDENTIALS_NAME  = "credentials.yml"
 LIBRARY_NAME      = "library.yml"
-KEY_TYPES_FOLDER  = "key-types"
+CREDENTIAL_TYPES_FOLDER = "credential-types"
 ENVIRONMENTS_FOLDER = "environments"
 INVENTORIES_FOLDER = "inventories"
 INVENTORY_NAME    = "inventory.yml"
@@ -171,12 +171,13 @@ def _as_list(value: Any) -> tuple[str, ...]:
 
 
 def _organization(slug: str, relative: str, located: Located,
-                  projects: dict[str, Project], keys: dict[str, Key]) -> Organization:
+                  projects: dict[str, Project], credentials: dict[str, Credential]) -> Organization:
     value = located.value
     teams = {name: _as_list(rules) for name, rules in value.get("teams", {}).items()}
     return Organization(slug=slug, name=value["name"], description=value.get("description", ""),
                         members=_as_list(value.get("members")), teams=teams,
-                        grants=_grants(relative, located), projects=projects, keys=keys,
+                        grants=_grants(relative, located), projects=projects,
+                        credentials=credentials,
                         file=relative, accent=value.get("accent", "").lower(),
                         self_approval=value.get("self_approval") is True,
                         outbound_email=_as_list(value.get("outbound", {}).get("email")),
@@ -184,17 +185,17 @@ def _organization(slug: str, relative: str, located: Located,
                                              _as_list(value.get("outbound", {}).get("hosts"))))
 
 
-def _key(name: str, spec: dict[str, Any], relative: str, line: int) -> Key:
+def _credential(name: str, spec: dict[str, Any], relative: str, line: int) -> Credential:
     links = {own: ((target.split(".", 1)[0], target.split(".", 1)[1]) if "." in target
                    else (target, own))
              for own, target in spec.get("links", {}).items()}
-    return Key(name=name, kind=spec["kind"], description=spec.get("description", ""),
+    return Credential(name=name, kind=spec["kind"], description=spec.get("description", ""),
                stored=spec.get("stored", "vault"), file=relative, line=line, links=links)
 
 
-def _keys(relative: str, located: Located) -> dict[str, Key]:
-    return {name: _key(name, spec, relative, located.line_of(("keys", name)))
-            for name, spec in located.value.get("keys", {}).items()}
+def _credentials(relative: str, located: Located) -> dict[str, Credential]:
+    return {name: _credential(name, spec, relative, located.line_of(("credentials", name)))
+            for name, spec in located.value.get("credentials", {}).items()}
 
 
 def _repositories(value: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -237,7 +238,7 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         notify      = dict(value.get("notify", {})),
         webhook     = dict(value.get("webhook", {})),
         become      = value.get("become", False),
-        keys        = _as_list(value.get("keys")),
+        credentials = _as_list(value.get("credentials")),
         vars        = dict(value.get("vars", {})),
         ask         = _as_list(value.get("ask")),
         allow_vars  = _as_list(value.get("allow_vars")),
@@ -267,9 +268,9 @@ class _OrgLoad:
         org_read = _read(self.root, org_path, ORGANIZATION_FILE)
         self.reads[org_path] = ("organization", org_read)
         projects = self._projects()
-        types    = self._key_types()
-        keys     = {name: replace(key, type=types.get(key.kind))
-                    for name, key in self._keys().items()}
+        types    = self._credential_types()
+        credentials     = {name: replace(credential, type=types.get(credential.kind))
+                    for name, credential in self._credentials().items()}
         library, signed_only = self._library()
         environments = self._environments()
         inventories = self._inventories()
@@ -279,8 +280,9 @@ class _OrgLoad:
         located      = org_read.clean()
         if located is not None:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
-                                                 keys), library=library, signed_only=signed_only,
-                                   key_types=types, environments=environments,
+                                                 credentials),
+                                   library=library, signed_only=signed_only,
+                                   credential_types=types, environments=environments,
                                    inventories=inventories, schedules=schedules)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
@@ -329,7 +331,7 @@ class _OrgLoad:
                 kind=kind, file=read.relative, folder=_relative(self.root, place),
                 source=dict(value.get("source", {})), base=value.get("from", ""),
                 limit=value.get("limit", ""), combine=_as_list(value.get("combine")),
-                keys=_as_list(value.get("keys")))
+                credentials=_as_list(value.get("credentials")))
         return found
 
     def _environments(self) -> dict[str, Environment]:
@@ -359,21 +361,21 @@ class _OrgLoad:
                 keep_conflicts=_as_list(value.get("keep_conflicts")), file=read.relative)
         return found
 
-    def _key_types(self) -> dict[str, KeyType]:
-        """The organization's own key types, one per file in ``key-types/``."""
-        folder = self.folder / KEY_TYPES_FOLDER
-        types: dict[str, KeyType] = {}
+    def _credential_types(self) -> dict[str, CredentialType]:
+        """The organization's own credential types, one per file in ``credential-types/``."""
+        folder = self.folder / CREDENTIAL_TYPES_FOLDER
+        types: dict[str, CredentialType] = {}
         for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
             if not path.is_file() or not _inside(self.folder, path):
                 continue
-            read = _read(self.root, path, KEY_TYPE_FILE)
-            self.reads[path] = ("key type", read)
+            read = _read(self.root, path, CREDENTIAL_TYPE_FILE)
+            self.reads[path] = ("credential type", read)
             slug = path.name.rsplit(".", 1)[0]
             if not re.fullmatch(SLUG, slug):
-                read.problems.append(FileProblem(read.relative, 1, "A key type's file name must "
-                                                 "be lowercase letters, digits and dashes."))
+                read.problems.append(FileProblem(read.relative, 1, "A credential type's file name "
+                                                 "must be lowercase letters, digits and dashes."))
                 continue
-            if slug in KEY_KINDS:
+            if slug in CREDENTIAL_KINDS:
                 read.problems.append(FileProblem(read.relative, 1, f"“{slug}” is a built-in kind; "
                                                  f"give this type another file name."))
                 continue
@@ -382,9 +384,9 @@ class _OrgLoad:
                 continue
             value  = located.value
             inject = value.get("inject", {})
-            types[slug] = KeyType(
+            types[slug] = CredentialType(
                 slug=slug, name=value["name"], description=value.get("description", ""),
-                fields=tuple(KeyField(name, spec.get("label", name), spec.get("help", ""),
+                fields=tuple(CredentialField(name, spec.get("label", name), spec.get("help", ""),
                                       spec.get("secret", True), spec.get("multiline", False),
                                       spec.get("required", False),
                                       tuple(spec.get("choices", ())), spec.get("default", ""))
@@ -414,32 +416,32 @@ class _OrgLoad:
     def _reader(self, path: Path, spec: Record) -> _Read:
         return _read(self.root, path, spec)
 
-    def _keys(self) -> dict[str, Key]:
-        """Keys from ``keys.yml``, then one per file from ``keys.d/``."""
-        keys: dict[str, Key] = {}
-        path = self.folder / KEYS_NAME
+    def _credentials(self) -> dict[str, Credential]:
+        """Credentials from ``credentials.yml``, then one per file from ``credentials.d/``."""
+        credentials: dict[str, Credential] = {}
+        path = self.folder / CREDENTIALS_NAME
         if path.is_file() and _inside(self.folder, path):
-            read = _read(self.root, path, KEYS_FILE)
-            self.reads[path] = ("keys", read)
+            read = _read(self.root, path, CREDENTIALS_FILE)
+            self.reads[path] = ("credentials", read)
             located = read.clean()
-            keys = _keys(read.relative, located) if located is not None else {}
+            credentials = _credentials(read.relative, located) if located is not None else {}
             token = located.value.get("onepassword", {}).get("token") if located else None
-            if token in keys:
-                keys[token] = replace(keys[token], manages="onepassword")
+            if token in credentials:
+                credentials[token] = replace(credentials[token], manages="onepassword")
             elif token is not None and located is not None:
                 read.problems.append(FileProblem(read.relative, located.line_of(("onepassword",)),
-                                                 f"There is no key “{token}” here to hold the "
-                                                 f"1Password token."))
-        pieces, reads = gather_keys(self.folder, self._reader, self._inside)
+                                                 f"There is no credential “{token}” here to hold "
+                                                 f"the 1Password token."))
+        pieces, reads = gather_credentials(self.folder, self._reader, self._inside)
         for _, piece_path, piece_read in reads:
-            self.reads[piece_path] = ("key", piece_read)
+            self.reads[piece_path] = ("credential", piece_read)
         for name, (piece_read, located) in pieces.items():
-            if name in keys:
-                piece_read.problems.append(FileProblem(piece_read.relative, 1,
-                                                       f"The key “{name}” is also in keys.yml."))
+            if name in credentials:
+                piece_read.problems.append(FileProblem(
+                    piece_read.relative, 1, f"The credential “{name}” is also in credentials.yml."))
                 continue
-            keys[name] = _key(name, located.value, piece_read.relative, 1)
-        return keys
+            credentials[name] = _credential(name, located.value, piece_read.relative, 1)
+        return credentials
 
     def _projects(self) -> dict[str, Project]:
         projects: dict[str, Project] = {}

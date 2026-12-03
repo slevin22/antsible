@@ -54,7 +54,7 @@ export function newOrganizationYaml(organization) {
 async function deleteOrganization(item, problem) {
   const detail = element("div");
   const list = element("ul", "small");
-  list.append(...["its config: projects, templates, workflows, schedules, inventories, keys and environments",
+  list.append(...["its config: projects, templates, workflows, schedules, inventories, credentials and environments",
                   "its secrets, in Antsible's vault", "its runs and workflow runs, and its activity log",
                   "the images built for its environments"].map((text) => element("li", "", text)));
   detail.append(element("p", "small", `Deleting ${item.name} removes, for good:`), list,

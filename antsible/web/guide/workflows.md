@@ -67,14 +67,15 @@ tell:
     text: "The check said {{ steps.check.state }}."
   after: deploy
 hook:
-  webhook: { url: "https://hooks.example.com/release", key: hook-token,
+  webhook: { url: "https://hooks.example.com/release", credential: hook-token,
              body: { release: "{{ workflow.release }}" } }
   after: deploy
 ```
 
-An **email** step writes to people, groups or teams (their accounts' addresses) and to addresses
-the organization allows in `org.yml` (`outbound: email`, such as `"@example.com"`). A
-**webhook** step sends a request through Antsible's checked fetcher: https only, no internal
-address unless `org.yml` allows that host (`outbound: hosts`), no redirects; `key` names a token
-key sent as the bearer authorization. `{{ }}` reads the workflow's answers (never its passwords)
-and its steps' states; in the address it may fill in the path and query, never the host. In the builder: **Send an email** and **Call a webhook**.
+An **email** step writes to people, groups or teams (their accounts' addresses) and to addresses the
+organization allows in `org.yml` (`outbound: email`, such as `"@example.com"`). A **webhook** step
+sends a request through Antsible's checked fetcher: https only, no internal address unless `org.yml`
+allows that host (`outbound: hosts`), no redirects; `credential` names a token credential sent as
+the bearer authorization. `{{ }}` reads the workflow's answers (never its passwords) and its steps'
+states; in the address it may fill in the path and query, never the host. In the builder:
+**Send an email** and **Call a webhook**.

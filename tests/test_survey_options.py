@@ -1,5 +1,5 @@
 """Survey options from a web address (through the checked fetcher, answers escaped, a token
-only from the template's own keys) and from a script in the project (run without secrets)."""
+only from the template's own credentials) and from a script in the project (run without secrets)."""
 
 # =============================================================================
 # Imports
@@ -23,9 +23,9 @@ from antsible.running        import Runner
 from antsible.survey_options import SurveyOptions
 from antsible.vault.store    import Vault
 
-from test_config     import write
+from test_config      import write
 from test_routes_orgs import FakeAuth
-from test_survey     import BODY, SAM, config_with
+from test_survey      import BODY, SAM, config_with
 
 
 # =============================================================================
@@ -107,10 +107,11 @@ def test_a_web_address_gives_options_with_answers_escaped(routes: LaunchRoutes,
     assert "Authorization" not in asked[0][1]
 
 
-def test_a_token_must_be_one_of_the_templates_keys(routes: LaunchRoutes, monkeypatch: Any) -> None:
+def test_a_token_must_be_one_of_the_templates_credentials(routes: LaunchRoutes,
+                                                          monkeypatch: Any) -> None:
     monkeypatch.setattr(survey_options, "fetch", lambda *_, **__: pytest.fail("fetched"))
     found = options(routes, "secret_page", {})
-    assert found["options"] == [] and "not one of the template's keys" in found["error"]
+    assert found["options"] == [] and "not one of the template's credentials" in found["error"]
 
 
 def test_a_refused_address_says_why(routes: LaunchRoutes, monkeypatch: Any) -> None:
@@ -125,7 +126,7 @@ def test_a_refused_address_says_why(routes: LaunchRoutes, monkeypatch: Any) -> N
                                  "https://lists.example.com{{ answers.region }}/list",
                                  "https://{{ answers.region }}.example.com/list"])
 def test_an_answer_cannot_choose_the_host(tmp_path: Path, url: str) -> None:
-    """A token key is sent to the address, so the host is fixed in the template; answers may
+    """A token credential is sent to the address, so the host is fixed in the template; answers may
     fill in only the path and query."""
     template = TEMPLATE.replace("https://lists.example.com/pages?region={{ answers.region }}", url)
     assert config_with(tmp_path, template).problems != []

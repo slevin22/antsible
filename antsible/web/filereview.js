@@ -125,7 +125,7 @@ export async function reviewFiles(container, organization, { wanted, removed = [
   confirm.disabled = Boolean(found.length);
   confirm.addEventListener("click", async () => {
     confirm.disabled = true;
-    // Something to do first (a key's secret removed while the key still exists); it says
+    // Something to do first (a credential's secret removed while the credential still exists); it says
     // why when it cannot.
     const refused = before ? await before() : "";
     if (refused) {

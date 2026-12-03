@@ -11,12 +11,11 @@ administrators). A rule is `method:name`, `method:@group`, or `method:*`.
 
 ## How long a sign-in lasts
 
-A sign-in lasts 8 hours, and ends sooner when the browser goes unused for 2 hours (an open page
-that refreshes itself counts as use); both are set under **Server settings, Access**. Some
-changes need a sign-in from the last 15 minutes: a key's secret, an API token, a webhook secret,
-an organization's members and grants (`org.yml`), sign-in settings, local accounts, and
-deleting an organization. Otherwise Antsible asks you to **Sign in again**, in a new tab so
-your change stays.
+A sign-in lasts 8 hours, and ends sooner when the browser goes unused for 2 hours (an open page that
+refreshes itself counts as use); both are set under **Server settings, Access**. Some changes need a
+sign-in from the last 15 minutes: a credential's secret, an API token, a webhook secret, an
+organization's members and grants (`org.yml`), sign-in settings, local accounts, and deleting an
+organization. Otherwise Antsible asks you to **Sign in again**, in a new tab so your change stays.
 
 One person may launch at most 30 runs, and change secrets at most 20 times, in any ten minutes
 in one organization.
@@ -60,7 +59,7 @@ account is switched off or deleted, it stops working too, and your tokens are re
 are signed out everywhere or an administrator or a reset link gives you a new password
 (changing your own password keeps them). A token never acts through a group: what it may do is
 what you hold as yourself, since your groups are only known when you sign in. With templates named, it can do no more than view everything else. It is never a
-server administrator, and cannot make tokens, sign in or change passwords. It changes a key's
+server administrator, and cannot make tokens, sign in or change passwords. It changes a credential's
 secret only when made at edit level or above (a person needs a recent sign-in instead). Making and revoking tokens, and every change made with
 one, are written to the organization's activity log. Server administrators see and may revoke
 everyone's tokens.

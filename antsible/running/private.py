@@ -1,4 +1,4 @@
-"""Runs' private folders: where a run's keys, variables and scratch files live while it goes.
+"""Runs' private folders: where a run's credentials, variables and scratch files live while it goes.
 
 They are made in memory-backed ``$XDG_RUNTIME_DIR`` when there is one, and swept on start for
 any a stopped server left behind.

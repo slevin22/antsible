@@ -12,8 +12,8 @@ An inventory says which hosts there are. Each is a folder `inventories/<name>/` 
 | Filtered | `from: datacenter` and `limit: "web:&prod"` | the hosts of another inventory matching a host pattern |
 | Combined | `combine: [datacenter, cloud]` | several inventories as one, as Ansible merges them |
 
-`keys: [cloud-token]` gives a dynamic source the keys it needs (a cloud API token, say): they
-reach whatever reads the inventory, as they reach a run.
+`credentials: [cloud-token]` gives a dynamic source the credentials it needs (a cloud API token,
+say): they reach whatever reads the inventory, as they reach a run.
 
 ## Hosts, groups and variables
 
@@ -39,8 +39,8 @@ keyed_groups:
 
 ## Reading an inventory
 
-**Read again** runs `ansible-inventory` with the inventory's keys and keeps its hosts, groups and
-variables for the page (as AWX's inventory update does). Runs never use this copy; they read
+**Read again** runs `ansible-inventory` with the inventory's credentials and keeps its hosts, groups
+and variables for the page (as AWX's inventory update does). Runs never use this copy; they read
 their inventories afresh each time.
 
 ## All hosts

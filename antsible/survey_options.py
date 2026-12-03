@@ -180,7 +180,7 @@ class SurveyOptions:
             return Worked(question.options or ())
         filled = _filled(question.source, answers)
         if "url" in question.source:
-            # The host is the one written in the template: a token key may go to it.
+            # The host is the one written in the template: a token credential may go to it.
             written = urllib.parse.urlsplit(str(question.source["url"])).netloc
             if "{" in written or urllib.parse.urlsplit(str(filled["url"])).netloc != written:
                 return Worked((), "Answers may fill in an address's path and query, never its "
@@ -201,15 +201,15 @@ class SurveyOptions:
 
     def _from_url(self, organization: str, template: Template, source: dict[str, Any]) -> Worked:
         """Options from a web address, through the checked fetcher, with one of the template's
-        token keys as the bearer when named."""
+        token credentials as the bearer when named."""
         headers = {"Accept": "application/json, text/plain"}
         token_name = source.get("token")
         if token_name:
-            if token_name not in template.keys:
-                return Worked((), f"“{token_name}” is not one of the template's keys.")
+            if token_name not in template.credentials:
+                return Worked((), f"“{token_name}” is not one of the template's credentials.")
             token = self._runner.token_of(organization, token_name)
             if token is None:
-                return Worked((), f"“{token_name}” is not a token key with a secret stored.")
+                return Worked((), f"“{token_name}” is not a token credential with a secret stored.")
             headers["Authorization"] = f"Bearer {token}"
         try:
             answer = fetch(source["url"], headers=headers,

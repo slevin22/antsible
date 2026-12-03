@@ -37,13 +37,13 @@ Levels rise, and each includes those before it:
 | Level | Lets a person |
 |---|---|
 | view | see things and their runs |
-| use | use keys and inventories in what they write |
+| use | use credentials and inventories in what they write |
 | run | launch, cancel and run again; sync projects |
 | edit | change config files, delete runs, upload artifacts |
-| admin | change who belongs and may do what, keys, key types and the library |
+| admin | change who belongs and may do what, credentials, credential types and the library |
 
-Things are `all`, a kind (`projects`, `templates`, `workflows`, `schedules`, `keys`,
-`inventories`), or one object (`project:Website`, `key:deploy-ssh`, `inventory:Datacenter`).
+Things are `all`, a kind (`projects`, `templates`, `workflows`, `schedules`, `credentials`,
+`inventories`), or one object (`project:Website`, `credential:deploy-ssh`, `inventory:Datacenter`).
 
 ![How access is decided](access.svg)
 
@@ -57,12 +57,12 @@ each project. Choose a cell to see *why*: every grant that gives it, with the fi
 
 Editing config is powerful, so Antsible checks what a change would reach:
 
-- `org.yml`, keys, key types and the library need **admin** on the organization.
-- A template may only use keys and inventories its editor may **use**; a workflow or schedule may
-  only start what its editor may **run**.
-- Pointing anything at a file or folder on the server (a project's `path:`, a key kept in a file
-  or environment variable, an inventory named by an absolute path) needs an **instance
-  administrator**.
+- `org.yml`, credentials, credential types and the library need **admin** on the organization.
+- A template may only use credentials and inventories its editor may **use**; a workflow or schedule
+  may only start what its editor may **run**.
+- Pointing anything at a file or folder on the server (a project's `path:`, a credential kept in a
+  file or environment variable, an inventory named by an absolute path) needs an
+  **instance administrator**.
 
 ## Accent colors
 

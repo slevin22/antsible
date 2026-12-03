@@ -1,7 +1,7 @@
 """Running Ansible's commands in containers (Podman), one per run, preview or listing.
 
 A run sees only what is mounted into it, each at the same path it has on the server so that
-nothing needs translating: its private folder (keys, variables, scratch), its own run folder
+nothing needs translating: its private folder (credentials, variables, scratch), its own run folder
 (where the callback writes the log), its project's files, and Antsible's plugins, read-only
 where it only reads. Other runs, other organizations, the vault and the master key (a key file
 or a systemd credential) are not there. The image is the project's environment.

@@ -51,7 +51,7 @@ function stepYaml(step) {
   }
   if (step.action === "webhook") {
     out.webhook = { url: step.call?.url || "https://", ...(step.call?.method && step.call.method !== "POST" ? { method: step.call.method } : {}),
-                    ...(step.call?.key ? { key: step.call.key } : {}), ...(step.call?.body !== undefined ? { body: step.call.body } : {}) };
+                    ...(step.call?.credential ? { credential: step.call.credential } : {}), ...(step.call?.body !== undefined ? { body: step.call.body } : {}) };
   }
   if (step.action === "approve") {
     out.approve = step.approvers?.length ? step.approvers : ["team:"];
@@ -495,11 +495,11 @@ export function openBuilder(container, organization, workflow, templates, projec
       url.addEventListener("input", () => { step.call.url = url.value.trim(); });
       const method = choice([["POST", "POST"], ["PUT", "PUT"], ["PATCH", "PATCH"], ["GET", "GET"]], step.call.method ?? "POST");
       method.addEventListener("change", () => { step.call.method = method.value; });
-      const key = input(step.call.key ?? "", "None");
-      key.addEventListener("input", () => { step.call.key = key.value.trim() || undefined; });
+      const credential = input(step.call.credential ?? "", "None");
+      credential.addEventListener("input", () => { step.call.credential = credential.value.trim() || undefined; });
       parts.push(labelled("Address", url, "https://; an internal host must be allowed in org.yml (outbound: hosts)"),
                  labelled("Method", method),
-                 labelled("Token key", key, "A token key sent as the bearer authorization; the body is edited as text"));
+                 labelled("Token credential", credential, "A token credential sent as the bearer authorization; the body is edited as text"));
     }
     if (step.action === "approve") {
       const who = pickPeople(organization, { chosen: step.approvers ?? [], change: (list) => { step.approvers = list; }, label: "Add an approver" });

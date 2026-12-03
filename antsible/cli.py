@@ -15,7 +15,7 @@ from antsible.activity           import ActivityLog
 from antsible.artifacts          import ArtifactStore
 from antsible.auth.service       import AuthService
 from antsible.auth.settings      import InvalidSettings, tls_context
-from antsible.config.model       import Key
+from antsible.config.model       import Credential
 from antsible.config.watcher     import ConfigWatcher
 from antsible.events             import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
 from antsible.hardening          import harden_process
@@ -93,10 +93,10 @@ def library_of(watcher: ConfigWatcher, organization: str) -> dict[str, str]:
     return dict(found.library) if found is not None else {}
 
 
-def keys_of(watcher: ConfigWatcher, organization: str) -> dict[str, Key]:
-    """An organization's keys as the config now says, for the runner."""
+def credentials_of(watcher: ConfigWatcher, organization: str) -> dict[str, Credential]:
+    """An organization's credentials as the config now says, for the runner."""
     found = watcher.config.organizations.get(organization)
-    return dict(found.keys) if found is not None else {}
+    return dict(found.credentials) if found is not None else {}
 
 
 def open_vault(state_dir: Path, key_file: Path | None) -> Vault | None:
@@ -143,7 +143,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     files   = ProjectFiles(state_dir)
     library = Library(state_dir)
     environments = Environments(state_dir, library)
-    runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug),
+    runner = Runner(run_dir, state_dir, vault, files, lambda slug: credentials_of(watcher, slug),
                     library=library, library_of=lambda slug: library_of(watcher, slug),
                     organization_of=lambda slug: watcher.config.organizations.get(slug),
                     config_root=watcher.root, artifacts=ArtifactStore(state_dir),

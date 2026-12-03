@@ -103,7 +103,7 @@ export function field(name, value) {
       warning.hidden = !found.length;
       warning.replaceChildren(found.length ? `${found.join(", ")} look${found.length === 1 ? "s" : ""} like a secret. `
         + "Typed here, it is hidden in the log but kept as typed with the run and reused by Run again. "
-        + "Ask for it with a survey password question, or keep it in a key. " : "");
+        + "Ask for it with a survey password question, or keep it in a credential. " : "");
       if (found.length) warning.append(howLink("templates/surveys", "Survey password questions, in the Guide"));
     };
     input.addEventListener("input", check);

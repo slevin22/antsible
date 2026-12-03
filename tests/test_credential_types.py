@@ -1,4 +1,4 @@
-"""Key types, as AWX's credential types: fields, and how a run is given them."""
+"""Credential types, as AWX's credential types: fields, and how a run is given them."""
 
 # =============================================================================
 # Imports
@@ -43,8 +43,8 @@ inject:
     cloud_endpoint: "{{ fields.endpoint }}"
 """
 
-KEYS = """\
-keys:
+CREDENTIALS = """\
+credentials:
   prod-cloud: { kind: cloud }
   copy-cloud: { kind: cloud, links: { token: prod-cloud } }
 """
@@ -61,11 +61,11 @@ UnsafeLoader.add_constructor("!unsafe", lambda loader, node: loader.construct_sc
 # Helpers
 # =============================================================================
 
-def load(tmp_path: Path, kind: str = CLOUD, keys: str = KEYS) -> Config:
+def load(tmp_path: Path, kind: str = CLOUD, credentials: str = CREDENTIALS) -> Config:
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\n")
-    write(root, "orgs/web/key-types/cloud.yml", kind)
-    write(root, "orgs/web/keys.yml", keys)
+    write(root, "orgs/web/credential-types/cloud.yml", kind)
+    write(root, "orgs/web/credentials.yml", credentials)
     return load_config(root)
 
 
@@ -73,35 +73,36 @@ def load(tmp_path: Path, kind: str = CLOUD, keys: str = KEYS) -> Config:
 # Tests
 # =============================================================================
 
-def test_a_key_type_loads_and_its_keys_follow_it(tmp_path: Path) -> None:
+def test_a_credential_type_loads_and_its_credentials_follow_it(tmp_path: Path) -> None:
     config = load(tmp_path)
     assert config.problems == []
-    key = config.organizations["web"].keys["prod-cloud"]
-    assert key.needs == ("endpoint", "token")
-    assert key.may_have == ("region",)
+    credential = config.organizations["web"].credentials["prod-cloud"]
+    assert credential.needs == ("endpoint", "token")
+    assert credential.may_have == ("region",)
 
 
-@pytest.mark.parametrize(("kind", "keys", "message"), [
-    (CLOUD, "keys:\n  a: { kind: clowd }\n", "no key type “clowd”"),
-    (CLOUD, "keys:\n  a: { kind: cloud, links: { password: b } }\n  b: { kind: password }\n",
+@pytest.mark.parametrize(("kind", "credentials", "message"), [
+    (CLOUD, "credentials:\n  a: { kind: clowd }\n", "no credential type “clowd”"),
+    (CLOUD, "credentials:\n  a: { kind: cloud, links: { password: b } }\n  b: { kind: password }\n",
      "has no field “password”"),
-    (CLOUD.replace("CLOUD_REGION", "PATH"), KEYS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "PATH"), CREDENTIALS, "may not set it"),
     # Variables that make a shell, the C library or a tool run code, or trust other certificates.
-    (CLOUD.replace("CLOUD_REGION", "BASH_ENV"), KEYS, "may not set it"),
-    (CLOUD.replace("CLOUD_REGION", "GCONV_PATH"), KEYS, "may not set it"),
-    (CLOUD.replace("CLOUD_REGION", "GIT_SSH_COMMAND"), KEYS, "may not set it"),
-    (CLOUD.replace("CLOUD_REGION", "SSL_CERT_FILE"), KEYS, "may not set it"),
-    (CLOUD.replace("fields.region", "fields.zone"), KEYS, "no field “zone”"),
-    (CLOUD.replace("{{ files.config }}", "{{ secrets.x }}"), KEYS, "“secrets” is not known"),
-    (CLOUD.replace("{{ fields.token }}\n", "{{ fields.token \n"), KEYS, "cannot be read"),
+    (CLOUD.replace("CLOUD_REGION", "BASH_ENV"), CREDENTIALS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "GCONV_PATH"), CREDENTIALS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "GIT_SSH_COMMAND"), CREDENTIALS, "may not set it"),
+    (CLOUD.replace("CLOUD_REGION", "SSL_CERT_FILE"), CREDENTIALS, "may not set it"),
+    (CLOUD.replace("fields.region", "fields.zone"), CREDENTIALS, "no field “zone”"),
+    (CLOUD.replace("{{ files.config }}", "{{ secrets.x }}"), CREDENTIALS, "“secrets” is not known"),
+    (CLOUD.replace("{{ fields.token }}\n", "{{ fields.token \n"), CREDENTIALS, "cannot be read"),
 ])
-def test_bad_key_types_are_reported(tmp_path: Path, kind: str, keys: str, message: str) -> None:
-    found = [problem.message for problem in load(tmp_path, kind, keys).problems]
+def test_bad_credential_types_are_reported(tmp_path: Path, kind: str, credentials: str,
+                                           message: str) -> None:
+    found = [problem.message for problem in load(tmp_path, kind, credentials).problems]
     assert any(message in text for text in found), found
 
 
 def test_a_run_gets_the_files_environment_and_variables_the_type_says(tmp_path: Path) -> None:
-    keys = load(tmp_path).organizations["web"].keys
+    credentials = load(tmp_path).organizations["web"].credentials
     create_key_file(tmp_path / "master.key")
     vault = Vault(tmp_path / "state", load_master_key(tmp_path / "master.key")).of("web")
     vault.put("prod-cloud", "cloud", {"endpoint": "https://old.example", "token": "s3cret"},
@@ -109,7 +110,7 @@ def test_a_run_gets_the_files_environment_and_variables_the_type_says(tmp_path: 
     vault.put("copy-cloud", "cloud", {"endpoint": "https://api.example"}, "pam:sam")
     folder = tmp_path / "private"
     folder.mkdir()
-    handoff = hand_over(folder, vault, [keys["copy-cloud"]], {}, {}, keys)
+    handoff = hand_over(folder, vault, [credentials["copy-cloud"]], {}, {}, credentials)
     try:
         config = Path(handoff.env["CLOUD_CONFIG"])
         assert config.read_text() == "endpoint = https://api.example\ntoken = s3cret\n"
@@ -125,14 +126,14 @@ def test_a_run_gets_the_files_environment_and_variables_the_type_says(tmp_path: 
 
 
 def test_a_missing_field_stops_the_run(tmp_path: Path) -> None:
-    keys = load(tmp_path).organizations["web"].keys
+    credentials = load(tmp_path).organizations["web"].credentials
     create_key_file(tmp_path / "master.key")
     vault = Vault(tmp_path / "state", load_master_key(tmp_path / "master.key")).of("web")
     vault.put("prod-cloud", "cloud", {"token": "s3cret"}, "pam:sam")
     folder = tmp_path / "private"
     folder.mkdir()
     with pytest.raises(HandoffFailed, match="endpoint"):
-        hand_over(folder, vault, [keys["prod-cloud"]], {}, {}, keys)
+        hand_over(folder, vault, [credentials["prod-cloud"]], {}, {}, credentials)
 
 
 def test_launch_values_are_never_templated(tmp_path: Path) -> None:

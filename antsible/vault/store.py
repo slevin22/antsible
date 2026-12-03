@@ -227,7 +227,7 @@ class Vault:
 
     @property
     def source(self) -> str:
-        """Where the master key came from, for the Keys page; empty when closed."""
+        """Where the master key came from, for the Credentials page; empty when closed."""
         return self._master.source if self._master else ""
 
     def of(self, organization: str) -> OrgVault:

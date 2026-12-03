@@ -16,7 +16,7 @@ from antsible.auth.identity     import Identity
 from antsible.routes.auth       import Reply, problem
 from antsible.config.model      import Organization, Project, Workflow
 from antsible.config.references import find_template
-from antsible.inventories       import keys_for
+from antsible.inventories       import credentials_for
 from antsible.config.survey     import answers_problem, with_defaults
 from antsible.config.workflows  import fill_workflow
 from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values, \
@@ -142,7 +142,8 @@ class WorkflowRoutes:
                 target = find_template(organization, project, step.target) \
                     if step.action == "run" else None
                 if target is not None:
-                    names += [*target[1].keys, *keys_for(organization, target[1].inventories)]
+                    names += [*target[1].credentials,
+                              *credentials_for(organization, target[1].inventories)]
             return self.launches.runner.secret_values(organization.slug, sorted(set(names)))
         refused = self.launches.probe_check(
             organization.slug, person, {name: given[name] for name in given if name in kept},

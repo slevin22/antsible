@@ -1,6 +1,6 @@
-// Making or changing a key type in the GUI, as AWX's credential types: its fields, and what a
+// Making or changing a credential type in the GUI, as AWX's credential types: its fields, and what a
 // run is given from them (files, environment variables, extra variables). The form only writes
-// key-types/<name>.yml, through the code editor, which checks the templates and shows the
+// credential-types/<name>.yml, through the code editor, which checks the templates and shows the
 // change before saving.
 
 // =============================================================================
@@ -22,12 +22,12 @@ const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const FIELD = /^[a-z_][a-z0-9_]{0,39}$/;
 const BUILT_IN = new Set(["ssh", "password", "become", "vault", "token"]);
 
-export const KEY_TYPE_EXAMPLE = (name = "Example cloud") => `# A key type: the fields its keys hold, and what a run is given from them.
+export const CREDENTIAL_TYPE_EXAMPLE = (name = "Example cloud") => `# A credential type: the fields its credentials hold, and what a run is given from them.
 name: ${JSON.stringify(name)}
 fields:
   token: { label: API token, required: true }
 
-# description: What keys of this type open.
+# description: What credentials of this type open.
 #
 # More fields. Each may be secret (the default), multiline, required, or offer choices:
 #   endpoint: { label: Endpoint, secret: false, required: true, help: "https://api.example.com" }
@@ -51,8 +51,8 @@ fields:
 // Helpers
 // =============================================================================
 
-// The key type as the text of its file.
-export function keyTypeYaml(kind) {
+// The credential type as the text of its file.
+export function credentialTypeYaml(kind) {
   const fields = Object.fromEntries(kind.fields.filter((item) => item.name).map((item) => [item.name, Object.fromEntries(Object.entries({
     label: item.label || item.name, help: item.help || undefined,
     secret: item.secret ? undefined : false, multiline: item.multiline || undefined,
@@ -74,7 +74,7 @@ export function keyTypeYaml(kind) {
 
 // Open the form in ``container``. ``kind`` is a type's view (with ``slug``), or null for a new
 // one; ``folder`` is the organization's config folder.
-export function openKeyTypeForm(container, organization, kind, folder, done) {
+export function openCredentialTypeForm(container, organization, kind, folder, done) {
   const rows = (map) => Object.entries(map ?? {}).map(([name, text]) => ({ name, text }));
   const draft = {
     slug: kind?.slug ?? "", name: kind?.name ?? "", description: kind?.description ?? "",
@@ -102,13 +102,13 @@ export function openKeyTypeForm(container, organization, kind, folder, done) {
   function drawHead() {
     const name = input(draft.name, "Example cloud");
     name.addEventListener("input", () => { draft.name = name.value; });
-    const about = input(draft.description, "What keys of this type open");
+    const about = input(draft.description, "What credentials of this type open");
     about.addEventListener("input", () => { draft.description = about.value; });
     head.replaceChildren(labelled("Name", name), labelled("Description", about));
     if (!kind) {
       const slug = input(draft.slug, "example-cloud");
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
-      head.append(labelled("File name", slug, "Lowercase letters, digits and dashes; keys name it as their kind"));
+      head.append(labelled("File name", slug, "Lowercase letters, digits and dashes; credentials name it as their kind"));
     }
   }
 
@@ -181,7 +181,7 @@ export function openKeyTypeForm(container, organization, kind, folder, done) {
     if (!kind && !SLUG.test(draft.slug)) return "Give the type a file name of lowercase letters, digits and dashes.";
     if (!kind && BUILT_IN.has(draft.slug)) return `“${draft.slug}” is a built-in kind; choose another file name.`;
     if (!draft.name.trim()) return "Give the type a name.";
-    if (!draft.fields.length) return "A key type needs at least one field.";
+    if (!draft.fields.length) return "A credential type needs at least one field.";
     const bad = draft.fields.find((item) => !FIELD.test(item.name));
     if (bad) return `“${bad.name || "(empty)"}” is not a field name: lowercase letters, digits and _.`;
     return "";
@@ -195,11 +195,11 @@ export function openKeyTypeForm(container, organization, kind, folder, done) {
       setText(note, found);
       return;
     }
-    const path = kind ? kind.file : `${folder}/key-types/${draft.slug}.yml`;
+    const path = kind ? kind.file : `${folder}/credential-types/${draft.slug}.yml`;
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? keyTypeYaml(draft) : kind ? null : KEY_TYPE_EXAMPLE(draft.name || undefined),
+               fromForm ? credentialTypeYaml(draft) : kind ? null : CREDENTIAL_TYPE_EXAMPLE(draft.name || undefined),
                null, { review: fromForm });
   }
 

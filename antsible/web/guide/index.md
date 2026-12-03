@@ -15,7 +15,7 @@ always showing the change before saving it. A hand edit appears in the pages wit
 - New here? Read [How Antsible fits together](concepts.md).
 - To run something: open **Launch**, choose a template, and press Run. [Templates and launching](templates.md) says more.
 - To set up a team: [Organizations and people](organizations.md), then [Projects](projects.md).
-- To store a password or SSH key: [Keys and key types](keys.md).
+- To store a password or SSH key: [Credentials and credential types](credentials.md).
 - To set up signing in: [Signing in and accounts](accounts.md).
 
 ## The page bar
@@ -42,7 +42,7 @@ two: Overview and Log.
 | Inventory | Every host, in each inventory and all together |
 | Library | Collections from Galaxy that projects may use |
 | Artifacts | Files kept for runs, by name and version |
-| Keys | Credentials, and the kinds of credential there are |
+| Credentials | Passwords, SSH keys and tokens for runs, and the kinds of credential there are |
 | Schedules | What runs when, with a week ahead |
 | People | Who belongs and who can do what, and why |
 | Config | Every config file, to read and edit as text |

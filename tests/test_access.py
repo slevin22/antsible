@@ -94,4 +94,4 @@ def test_grants_on_all_projects_cover_what_is_inside_them(config_root: Path) -> 
           "grants:\n  - to: pam:sam\n    can: run\n    on: projects\n")
     organization = load_config(config_root).organizations["web-team"]
     assert can(organization, SAM, "run", DEPLOY)
-    assert not can(organization, SAM, "view", Thing("key", "deploy"))
+    assert not can(organization, SAM, "view", Thing("credential", "deploy"))

@@ -16,7 +16,7 @@ from antsible.config.watcher import ConfigWatcher
 from antsible.config.edits   import ConfigEdits, fingerprint
 from antsible.routes.orgs    import OrgRoutes
 
-from test_config     import write
+from test_config      import write
 from test_routes_orgs import FakeAuth
 
 
@@ -218,16 +218,17 @@ def test_an_item_can_be_linked_into_another_group_and_taken_out(edits: ConfigEdi
 def test_org_wide_files_need_the_organizations_admins(edits: ConfigEdits) -> None:
     text = (edits.root / "orgs/web/org.yml").read_text() + "\n"
     assert save(edits, EDITOR, "orgs/web/org.yml", text).status == HTTPStatus.NOT_FOUND
-    assert save(edits, EDITOR, "orgs/web/keys.yml", "keys: {}\n").status == HTTPStatus.NOT_FOUND
-    assert save(edits, ROOT, "orgs/web/keys.yml", "keys: {}\n").status == HTTPStatus.OK
+    wanted = "orgs/web/credentials.yml"
+    assert save(edits, EDITOR, wanted, "credentials: {}\n").status == HTTPStatus.NOT_FOUND
+    assert save(edits, ROOT, wanted, "credentials: {}\n").status == HTTPStatus.OK
 
 
 def test_an_editor_cannot_reach_beyond_their_own_rights(edits: ConfigEdits) -> None:
-    save(edits, ROOT, "orgs/web/keys.yml",
-         "keys:\n  deploy: { kind: token }\n  local: { kind: token, stored: env:HOME }\n")
-    reply = save(edits, EDITOR, PLACE, TEMPLATE + "keys: [deploy]\n")
+    save(edits, ROOT, "orgs/web/credentials.yml",
+         "credentials:\n  deploy: { kind: token }\n  local: { kind: token, stored: env:HOME }\n")
+    reply = save(edits, EDITOR, PLACE, TEMPLATE + "credentials: [deploy]\n")
     assert reply.status == HTTPStatus.UNPROCESSABLE_ENTITY
-    assert any("may not use the key" in item["message"] for item in reply.body["problems"])
+    assert any("may not use the credential" in item["message"] for item in reply.body["problems"])
     reply = save(edits, EDITOR, PLACE, TEMPLATE.replace("inventory.ini", "/etc/hosts"))
     assert any("path on the server" in item["message"] for item in reply.body["problems"])
     project = "name: Site\nrepository: { path: /var/lib }\n"

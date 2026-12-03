@@ -1,8 +1,8 @@
-"""Templates in key types: how a custom key type turns its fields into the environment
+"""Templates in credential types: how a custom credential type turns its fields into the environment
 variables, extra variables and files a run is given.
 
 Templates are Jinja, run in the immutable sandbox with undefined names refused, and see only
-``fields`` (the key's values) and ``files`` (the paths of the files the type writes). So
+``fields`` (the credential's values) and ``files`` (the paths of the files the type writes). So
 ``{{ fields.token }}`` or ``--config {{ files.config }}``.
 """
 
@@ -31,7 +31,7 @@ _ENVIRONMENT = ImmutableSandboxedEnvironment(autoescape=False, undefined=StrictU
 # =============================================================================
 
 class InjectionFailed(Exception):
-    """A key type's template could not be filled. The message names no secret."""
+    """A credential type's template could not be filled. The message names no secret."""
 
 
 # =============================================================================
@@ -86,12 +86,13 @@ def reads_all_fields(text: str) -> bool:
 
 
 def render(text: str, fields: dict[str, str], files: dict[str, str]) -> str:
-    """Fill a template with a key's values and its files' paths."""
+    """Fill a template with a credential's values and its files' paths."""
     try:
         return _ENVIRONMENT.from_string(text).render(fields=fields, files=files)
     except TemplateError as error:
         # The message may quote the template, never a value: values only appear when output.
-        raise InjectionFailed(f"A key type's template could not be filled: {error}.") from error
+        raise InjectionFailed(f"A credential type's template could not be filled: {error}."
+                              ) from error
 
 
 def values_view(values: dict[str, Any]) -> dict[str, str]:

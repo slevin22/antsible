@@ -1,6 +1,6 @@
-// Choosing where a key's field comes from: a dialog listing the organization's other keys and
-// each one's fields, searchable, so one secret can be shared. Resolves "key" (the same field
-// name), "key.field", "" to unlink, or null when closed without choosing.
+// Choosing where a credential's field comes from: a dialog listing the organization's other credentials and
+// each one's fields, searchable, so one secret can be shared. Resolves "credential" (the same field
+// name), "credential.field", "" to unlink, or null when closed without choosing.
 
 // =============================================================================
 // Imports
@@ -13,17 +13,17 @@ import { element } from "./dom.js";
 // Core logic
 // =============================================================================
 
-// ``field`` is the field being linked; ``keys`` the other keys, each with its type's fields
-// (``fieldsOf(key)`` gives [{name, label}]); ``current`` the link it has now, if any.
-export function pickLink(field, keys, fieldsOf, current = "") {
+// ``field`` is the field being linked; ``credentials`` the other credentials, each with its type's fields
+// (``fieldsOf(credential)`` gives [{name, label}]); ``current`` the link it has now, if any.
+export function pickLink(field, credentials, fieldsOf, current = "") {
   return new Promise((resolve) => {
     const dialog = element("dialog", "confirm-dialog link-dialog");
     const head   = element("h2", "", `Where “${field}” comes from`);
-    const about  = element("p", "small muted", "A linked field is always read from the other key, so changing that secret changes both.");
+    const about  = element("p", "small muted", "A linked field is always read from the other credential, so changing that secret changes both.");
     const search = element("input", "field");
     search.type  = "search";
-    search.placeholder = "Search keys and fields";
-    search.setAttribute("aria-label", "Search keys and fields");
+    search.placeholder = "Search credentials and fields";
+    search.setAttribute("aria-label", "Search credentials and fields");
     const list   = element("div", "link-options");
     const unlink = element("button", "button", "Use its own value");
     unlink.type  = "button";
@@ -43,15 +43,15 @@ export function pickLink(field, keys, fieldsOf, current = "") {
 
     function draw() {
       const wanted = search.value.trim().toLowerCase();
-      const groups = keys.map((key) => {
-        const fields = fieldsOf(key).filter((item) => !wanted
-          || `${key.name} ${item.name} ${item.label}`.toLowerCase().includes(wanted));
+      const groups = credentials.map((credential) => {
+        const fields = fieldsOf(credential).filter((item) => !wanted
+          || `${credential.name} ${item.name} ${item.label}`.toLowerCase().includes(wanted));
         if (!fields.length) return null;
         const group = element("section", "link-group");
-        group.append(element("h3", "small", key.name));
+        group.append(element("h3", "small", credential.name));
         const options = element("div", "chips");
         options.append(...fields.map((item) => {
-          const target = item.name === field ? key.name : `${key.name}.${item.name}`;
+          const target = item.name === field ? credential.name : `${credential.name}.${item.name}`;
           const choice = element("button", "chip", item.label || item.name);
           choice.type = "button";
           choice.title = target;
@@ -63,7 +63,7 @@ export function pickLink(field, keys, fieldsOf, current = "") {
         group.append(options);
         return group;
       }).filter(Boolean);
-      list.replaceChildren(...(groups.length ? groups : [element("p", "small muted", "No key has a field like that.")]));
+      list.replaceChildren(...(groups.length ? groups : [element("p", "small muted", "No credential has a field like that.")]));
     }
 
     search.addEventListener("input", draw);

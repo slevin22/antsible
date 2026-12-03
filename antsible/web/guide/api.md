@@ -26,8 +26,8 @@ curl -H "Authorization: Bearer $TOKEN" "$ANTSIBLE/api/orgs"
   `code` is fixed per kind (`not-found`, `invalid-request`, `conflict`…); `detail` is safe
   to show.
 - With a token, a few things are for people only: making tokens, signing in, changing
-  passwords, making webhook secrets, and server settings. Setting or removing a key's secret
-  (`/api/keys/set`, `/api/keys/remove`) needs a token made at edit level or above.
+  passwords, making webhook secrets, and server settings. Setting or removing a credential's secret
+  (`/api/credentials/set`, `/api/credentials/remove`) needs a token made at edit level or above.
 
 ## Examples
 
@@ -231,7 +231,7 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | POST | `/api/schedules/pause` | `org`, `paused`, `project`, `schedule` | Pause or resume a schedule by writing `paused:` in its file. |
 | POST | `/api/schedules/preview` | `cron`, `rule`, `timezone` | A rule in plain words and its next times, or why it cannot be read, for the form. |
 
-### Keys, the library and environments
+### Credentials, the library and environments
 
 | | Route | Sends | Does |
 |---|---|---|---|
@@ -240,9 +240,9 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | POST | `/api/environments/check` | `org`, `env` | Work out an environment's Python packages without building it, with any conflicts. |
 | GET | `/api/environments/log` | `org`, `env` | An environment's latest build log. |
 | POST | `/api/environments/test` | `org`, `env` | What a built environment holds, and pip's conflicts in it. |
-| GET | `/api/keys` | `org` | An organization's keys a person may view, whether each secret is set, never a value. |
-| POST | `/api/keys/remove` | `org`, `name` | Delete every copy of a key's secret. |
-| POST | `/api/keys/set` | `org`, `name`, `values` | Store a key's secret. The values are sealed at once and never sent back. |
+| GET | `/api/credentials` | `org` | An organization's credentials a person may view, whether each secret is set, never a value. |
+| POST | `/api/credentials/remove` | `org`, `name` | Delete every copy of a credential's secret. |
+| POST | `/api/credentials/set` | `org`, `name`, `values` | Store a credential's secret. The values are sealed at once and never sent back. |
 | GET | `/api/library` | `org` | The organization's collections, each with its install and the projects using it. |
 | POST | `/api/library/install` | `name`, `org` | Start installing one library collection at the version library.yml names. |
 | GET | `/api/library/search` | `org`, `q` | Galaxy's collections matching a query. |

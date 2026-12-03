@@ -44,10 +44,10 @@ from antsible.projects            import ProjectFiles
 from antsible.request_info        import RequestInfo, describe
 from antsible.routes.artifacts    import ArtifactRoutes
 from antsible.routes.auth         import AuthRoutes, Reply
+from antsible.routes.credentials  import CredentialRoutes
 from antsible.routes.environments import EnvironmentRoutes
 from antsible.routes.hosts        import HostRoutes
 from antsible.routes.inventories  import InventoryRoutes
-from antsible.routes.keys         import KeyRoutes
 from antsible.routes.launch       import LaunchRoutes
 from antsible.routes.library      import LibraryRoutes
 from antsible.routes.orgs         import OrgRoutes
@@ -113,7 +113,8 @@ LAUNCHES_PER_WINDOW     = 30
 VAULT_WRITES_PER_WINDOW = 20
 LIMIT_WINDOW_S          = 10 * 60
 LAUNCH_ROUTES = ("/api/launch", "/api/runs/again", "/api/workflow/launch")
-VAULT_ROUTES  = ("/api/keys/set", "/api/keys/remove", "/api/webhooks/secret", "/api/tokens/create")
+VAULT_ROUTES  = ("/api/credentials/set", "/api/credentials/remove", "/api/webhooks/secret",
+                 "/api/tokens/create")
 TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again; the limit keeps "
                  "one person from running or changing too much at once.")
 
@@ -124,8 +125,8 @@ TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again;
 #   approver  whoever the workflow step names
 #   server    the server's administrators
 CHANGES : dict[str, tuple[str, Change, str]] = {
-    "/api/keys/set"     : ("keys",     KeyRoutes.set_secret, "edit"),
-    "/api/keys/remove"  : ("keys",     KeyRoutes.remove_secret, "edit"),
+    "/api/credentials/set"   : ("credentials", CredentialRoutes.set_secret, "edit"),
+    "/api/credentials/remove": ("credentials", CredentialRoutes.remove_secret, "edit"),
     "/api/projects/sync": ("projects", ProjectRoutes.sync, "run"),
     "/api/launch"       : ("launches", LaunchRoutes.launch, "run"),
     "/api/launch/preview": ("launches", LaunchRoutes.preview, "view"),
@@ -186,7 +187,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/config/history" : ("orgs",        "config_history",  ("org", "path"), "view"),
     "/api/config/version" : ("orgs",        "config_version",  ("org", "path", "commit"), "view"),
     "/api/activity"       : ("orgs",        "activity_of",     ("org",), "admin"),
-    "/api/keys"           : ("keys",        "keys_of",         ("org",), "view"),
+    "/api/credentials"    : ("credentials", "credentials_of",  ("org",), "view"),
     "/api/projects"       : ("projects",    "projects_of",     ("org",), "view"),
     "/api/playbook"       : ("projects",    "playbook",
                              ("org", "project", "repository", "path"), "view"),
@@ -683,7 +684,7 @@ class AntsibleServer(ThreadingHTTPServer):
         self.auth        = auth
         self.auth_routes = AuthRoutes(auth)
         self.orgs        = orgs
-        self.keys        = KeyRoutes(orgs, vault or Vault(Path(), None))
+        self.credentials = CredentialRoutes(orgs, vault or Vault(Path(), None))
         unused_state     = Path(DEFAULT_STATE).expanduser()
         self.projects    = ProjectRoutes(orgs, files or ProjectFiles(unused_state))
         self.launches    = (LaunchRoutes(orgs, runner, SurveyOptions(runner, runner.files,
@@ -698,10 +699,10 @@ class AntsibleServer(ThreadingHTTPServer):
                              if runner is not None else None)
         if self.inventories is not None:
             listings = self.inventories.store
-            self.keys.host_names = lambda organization: {
+            self.credentials.host_names = lambda organization: {
                 host["name"] for inventory in organization.inventories.values()
                 for host in listings.saved(organization.slug, inventory.slug).get("hosts", [])}
-            self.keys.group_names = lambda organization: {
+            self.credentials.group_names = lambda organization: {
                 group for inventory in organization.inventories.values()
                 for group in listings.saved(organization.slug, inventory.slug).get("groups", {})}
         self.hosts        = (HostRoutes(orgs, self.inventories, store, runner)
@@ -721,7 +722,7 @@ class AntsibleServer(ThreadingHTTPServer):
                              if runner is not None else None)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
-        self.webhooks    = (WebhookRoutes(self.launches, self.workflows, self.keys.vault,
+        self.webhooks    = (WebhookRoutes(self.launches, self.workflows, self.credentials.vault,
                                           runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         if runner is not None and getattr(runner, "notifier", None) is not None \
@@ -746,7 +747,7 @@ class AntsibleServer(ThreadingHTTPServer):
             runner.on_probe = lambda organization, person: guard.record(organization, person,
                                                                         "a run")
             self.config_edits.org_secrets = lambda slug: runner.secret_values(
-                slug, list(getattr(orgs.watcher.config.organizations.get(slug), "keys", {})))
+                slug, list(getattr(orgs.watcher.config.organizations.get(slug), "credentials", {})))
         self.probes = ProbeRoutes(orgs, self.guard) if self.guard is not None else None
         # Each run's launch record, read once (it never changes): who, project and template.
         self._facts: dict[str, tuple[str, str, str] | None] = {}

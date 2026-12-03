@@ -8,8 +8,8 @@ Looked for in order (docs/SECURITY.md 2.2):
 2. A key file, by default ``/etc/antsible/master.key``. Refused if anyone but its owner and group
    could read it.
 
-Without either, the vault is closed: nothing can be stored or used, and the Keys page says how to
-make a key. The key is read once, at start, and only the vault ever sees it.
+Without either, the vault is closed: nothing can be stored or used, and the Credentials page says
+how to make a key. The key is read once, at start, and only the vault ever sees it.
 """
 
 # =============================================================================

@@ -24,7 +24,7 @@ from antsible.projects       import ProjectFiles
 from antsible.running        import Runner
 from antsible.vault.store    import Vault
 
-from test_config     import write
+from test_config      import write
 from test_routes_orgs import FakeAuth
 
 
@@ -57,11 +57,11 @@ def setup(tmp_path: Path) -> tuple[LaunchRoutes, ConfigEdits, ProbeRoutes]:
     write(site, "site.yml", "- hosts: all\n  tasks: []\n")
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", ORG)
-    write(root, "orgs/web/keys.yml", "keys:\n  api: { kind: token }\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  api: { kind: token }\n")
     write(root, "orgs/web/projects/site/project.yml",
           f"name: Site\nrepository: {{ path: {site} }}\n")
     write(root, "orgs/web/projects/site/templates/deploy.yml",
-          "name: Deploy\nplaybook: site.yml\ninventory: inventory.ini\nkeys: [api]\n"
+          "name: Deploy\nplaybook: site.yml\ninventory: inventory.ini\ncredentials: [api]\n"
           "ask: [limit, vars]\n")
     write(root, "orgs/web/inventories/web/inventory.yml", "name: Web\n")
     write(root, "orgs/web/inventories/web/hosts/hosts.yml", "all:\n  hosts:\n    web1: {}\n")

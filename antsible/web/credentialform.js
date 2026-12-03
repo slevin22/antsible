@@ -1,6 +1,6 @@
-// Making or changing a key's definition in the GUI: its kind, where its secret lives, and which
-// fields always come from another key. Never the secret itself, which the Keys page's own form
-// sets. A new key gets a file of its own in keys.d/; a key already in keys.yml is changed where
+// Making or changing a credential's definition in the GUI: its kind, where its secret lives, and which
+// fields always come from another credential. Never the secret itself, which the Credentials page's own form
+// sets. A new credential gets a file of its own in credentials.d/; a credential already in credentials.yml is changed where
 // it is, leaving the rest of that file as it was. Either way the change is reviewed first.
 
 // =============================================================================
@@ -35,16 +35,16 @@ function placeOf(stored) {
   return ["vault", ""];
 }
 
-// A key's definition, as its file or its entry in keys.yml holds it.
-export function keyDefinition(key) {
+// A credential's definition, as its file or its entry in credentials.yml holds it.
+export function credentialDefinition(credential) {
   return {
-    kind: key.kind, description: key.description || undefined,
-    stored: key.stored === "vault" ? undefined : key.stored,
-    links: Object.keys(key.links).length ? key.links : undefined,
+    kind: credential.kind, description: credential.description || undefined,
+    stored: credential.stored === "vault" ? undefined : credential.stored,
+    links: Object.keys(credential.links).length ? credential.links : undefined,
   };
 }
 
-// ``text`` (keys.yml) with the entry for ``name`` at ``line`` (1-based) replaced by
+// ``text`` (credentials.yml) with the entry for ``name`` at ``line`` (1-based) replaced by
 // ``definition`` (or left out, for null): the entry is that line and every following line
 // indented deeper or blank.
 export function spliceEntry(text, line, name, definition) {
@@ -66,12 +66,12 @@ export function spliceEntry(text, line, name, definition) {
 // Core logic
 // =============================================================================
 
-// Open the form in ``container``. ``key`` is its view, or null for a new one; ``view`` is the
-// Keys page's whole reply (other keys, kinds, the organization's folder).
+// Open the form in ``container``. ``credential`` is its view, or null for a new one; ``view`` is the
+// Credentials page's whole reply (other credentials, kinds, the organization's folder).
 // ``options.link`` ([field, target]) links one field and goes straight to the review.
-export function openKeyForm(container, organization, key, view, done, options = {}) {
-  const draft = { name: key?.name ?? "", kind: key?.kind ?? "ssh", description: key?.description ?? "",
-                  stored: key?.stored_in ?? "vault", links: { ...(key?.links ?? {}) } };
+export function openCredentialForm(container, organization, credential, view, done, options = {}) {
+  const draft = { name: credential?.name ?? "", kind: credential?.kind ?? "ssh", description: credential?.description ?? "",
+                  stored: credential?.stored_in ?? "vault", links: { ...(credential?.links ?? {}) } };
   if (options.link) {
     const [own, target] = options.link;
     if (target) draft.links[own] = target;
@@ -84,21 +84,21 @@ export function openKeyForm(container, organization, key, view, done, options = 
   note.hidden = true;
   const save  = element("button", "button-primary", "Review and save");
   const text  = element("button", "button", "Edit the file as text");
-  if (!key) text.textContent = "Start from an example";
+  if (!credential) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
   for (const button of [save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
   container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its secret lives"), where,
-                            element("h3", "section-title", "Fields from other keys"),
-                            element("p", "small muted", "A linked field is always read from the other key, so one change updates both."),
+                            element("h3", "section-title", "Fields from other credentials"),
+                            element("p", "small muted", "A linked field is always read from the other credential, so one change updates both."),
                             links, note, actions);
 
   const fieldsOf = (kind) => (view.kinds[kind] ? [...view.kinds[kind].needs, ...view.kinds[kind].may_have] : []);
 
   function drawHead() {
     const parts = [];
-    if (!key) {
+    if (!credential) {
       const name = input(draft.name, "web-ssh");
       name.addEventListener("input", () => { draft.name = name.value.trim(); });
       parts.push(labelled("Name", name, "Letters, digits, dots and dashes"));
@@ -127,14 +127,14 @@ export function openKeyForm(container, organization, key, view, done, options = 
     };
     kind.addEventListener("change", () => { draft.stored = kind.value === "vault" ? "vault" : ""; drawWhere(); });
     value.addEventListener("input", update);
-    const help = { vault: "Set it on the Keys page once saved; it is sealed and never shown again.",
-                   op: "A secret reference; the organization's 1Password token key reads it.",
+    const help = { vault: "Set it on the Credentials page once saved; it is sealed and never shown again.",
+                   op: "A secret reference; the organization's 1Password token credential reads it.",
                    file: "A path starting with /", env: "Capital letters, digits and _" }[place];
     where.replaceChildren(labelled("Kept in", kind, help), ...(place === "vault" ? [] : [labelled(PLACES.find(([id]) => id === place)[1], value)]));
   }
 
   function drawLinks() {
-    const others = view.keys.filter((other) => other.name !== draft.name);
+    const others = view.credentials.filter((other) => other.name !== draft.name);
     const header = ["Field", "Comes from", "Its field"].map((title) => element("span", "small muted link-head", title));
     links.replaceChildren(...header, ...fieldsOf(draft.kind).flatMap((own) => {
       const target = draft.links[own] ?? "";
@@ -156,28 +156,28 @@ export function openKeyForm(container, organization, key, view, done, options = 
       fromField.addEventListener("change", update);
       fill();
       from.setAttribute("aria-label", `${own} comes from`);
-      fromField.setAttribute("aria-label", `${own}: the other key's field`);
+      fromField.setAttribute("aria-label", `${own}: the other credential's field`);
       return [element("span", "mono link-field", own), from, fromField];
     }));
   }
 
   async function review(fromForm) {
     note.hidden = true;
-    const problem = !key && !NAME.test(draft.name) ? "Give the key a name of letters, digits, dots and dashes."
-      : !key && view.keys.some((other) => other.name === draft.name) ? "There is already a key with that name."
+    const problem = !credential && !NAME.test(draft.name) ? "Give the credential a name of letters, digits, dots and dashes."
+      : !credential && view.credentials.some((other) => other.name === draft.name) ? "There is already a credential with that name."
       : draft.stored === "" ? "Say where its secret is kept." : "";
     if (problem) {
       note.hidden = false;
       setText(note, problem);
       return;
     }
-    const inKeysFile = Boolean(key) && /\/keys\.ya?ml$/.test(key.file);
-    const path = key ? key.file : `${view.folder}/keys.d/${draft.name}.yml`;
+    const inCredentialsFile = Boolean(credential) && /\/credentials\.ya?ml$/.test(credential.file);
+    const path = credential ? credential.file : `${view.folder}/credentials.d/${draft.name}.yml`;
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
-    const definition = keyDefinition(draft);
-    const written = !fromForm ? (key ? null : EXAMPLES.key({ kind: draft.kind }))
-      : inKeysFile ? spliceEntry(file.text, key.line, key.name, definition)
+    const definition = credentialDefinition(draft);
+    const written = !fromForm ? (credential ? null : EXAMPLES.credential({ kind: draft.kind }))
+      : inCredentialsFile ? spliceEntry(file.text, credential.line, credential.name, definition)
       : `${toYaml(definition)}\n`;
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written, null,
                { review: fromForm });

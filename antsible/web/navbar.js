@@ -28,7 +28,7 @@ const ICONS = {
   inventory: "M4 5h16v5H4zM4 14h16v5H4zM7.5 7.5h.01M7.5 16.5h.01",
   library  : "M4 4h4v16H4zM10 4h4v16h-4zM15.5 5.4l3.4-.9 3.6 14.6-3.4.9z",
   artifacts: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
-  keys     : "M8 20a4 4 0 1 1 3.6-5.7L19 7M16 10l2 2M18.5 7.5l1.5 1.5",
+  credentials: "M8 20a4 4 0 1 1 3.6-5.7L19 7M16 10l2 2M18.5 7.5l1.5 1.5",
   schedules: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3",
   people   : "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.3a3 3 0 0 1 0 5.4M18 14.5a6 6 0 0 1 3 5.5",
   alerts   : "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
@@ -70,7 +70,7 @@ const PROFILE  = ["profile", "Profile", "profile.html", "", "Your profile: who y
 const GUIDE = ["guide", "Guide", "guide.html"];
 // What runs are made from, folded into one entry like Admin and Settings.
 const RESOURCES = [["projects", "Projects", "projects.html"], ["library", "Library", "library.html"],
-                   ["artifacts", "Artifacts", "artifacts.html"], ["keys", "Keys", "keys.html"]];
+                   ["artifacts", "Artifacts", "artifacts.html"], ["credentials", "Creds", "credentials.html", "", "Credentials"]];
 const PAGES = [...GROUPS.flat(), ...RESOURCES, ...OVERSIGHT, ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.

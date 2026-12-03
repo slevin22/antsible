@@ -1,5 +1,5 @@
 // Making or changing a template in the GUI, a step at a time as in AWX: what it runs, its
-// defaults, its keys, what may be changed at launch, and its survey. The form only writes the
+// defaults, its credentials, what may be changed at launch, and its survey. The form only writes the
 // template's file (or, for a template split into a .d folder, its pieces): "Review and save"
 // shows the change, checked against the whole config, before anything is saved.
 
@@ -29,7 +29,7 @@ import { toYaml }                                 from "./yamlout.js";
 const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
                ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
-const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Keys"],
+const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Credentials"],
                ["survey", "Survey"], ["presets", "Presets"]];
 
 
@@ -76,7 +76,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
                                             to: template.notify.to } : undefined,
     webhook: webhookYaml(template.webhook),
     become: template.become || undefined,
-    keys: template.keys.length ? template.keys : undefined,
+    credentials: template.credentials.length ? template.credentials : undefined,
     ask: template.ask.length ? template.ask : undefined,
     allow_vars: template.allow_vars.length ? template.allow_vars : undefined,
     vars: Object.keys(defaults.vars).length ? defaults.vars : undefined,
@@ -99,7 +99,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
-    playbook: "", repository: "", inventory: "", inventories: [], forks: 5, become: false, keys: [], ask: [],
+    playbook: "", repository: "", inventory: "", inventories: [], forks: 5, become: false, credentials: [], ask: [],
     allow_vars: [], survey: [], presets: [], file: "",
     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
   });
@@ -108,7 +108,7 @@ export function openTemplateForm(container, organization, template, projects, gr
   const split = /\/template\.ya?ml$/.test(draft.file);
   let step = start;
   let project = null;
-  let keys = [];
+  let credentials = [];
   let named = [];
   draft.inventories ??= [];
 
@@ -133,20 +133,20 @@ export function openTemplateForm(container, organization, template, projects, gr
     const [found, held] = await Promise.all([
       fetch(inOrganization(`api/project?slug=${encodeURIComponent(draft.project)}`, organization))
         .then((reply) => (reply.ok ? reply.json() : null)).catch(() => null),
-      keys.length ? null : fetch(inOrganization("api/keys", organization))
-        .then((reply) => (reply.ok ? reply.json() : { keys: [] })).catch(() => ({ keys: [] })),
+      credentials.length ? null : fetch(inOrganization("api/credentials", organization))
+        .then((reply) => (reply.ok ? reply.json() : { credentials: [] })).catch(() => ({ credentials: [] })),
       named.length ? null : fetch(inOrganization("api/inventories", organization))
         .then((reply) => (reply.ok ? reply.json() : { inventories: [] })).catch(() => ({ inventories: [] })),
     ]).then(([a, b, c]) => { if (c) named = c.inventories; return [a, b]; });
     project = found;
-    if (held) keys = held.keys.map((key) => key.name);
+    if (held) credentials = held.credentials.map((credential) => credential.name);
   }
 
   // What each step holds, to tell which steps changed since the form opened.
   const parts = () => [
     [draft.name, draft.description, draft.project, draft.slug, draft.group, draft.playbook, draft.repository, draft.inventory, draft.inventories],
     [draft.defaults, draft.forks, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
-    [draft.keys], [draft.survey], [draft.presets]].map((part) => JSON.stringify(part));
+    [draft.credentials], [draft.survey], [draft.presets]].map((part) => JSON.stringify(part));
   const opened = parts();
 
   // Each step's problem, if it has one.
@@ -319,7 +319,7 @@ export function openTemplateForm(container, organization, template, projects, gr
                 withAsk(labelled("Tags", tags, "Separated by commas"), "tags"),
                 withAsk(labelled("Skipped tags", skip, "Separated by commas"), "skip_tags"),
                 labelled("Forks", forks, "Hosts worked on at once"),
-                labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its keys go with it"),
+                labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its credentials go with it"),
                 withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");
@@ -368,11 +368,11 @@ export function openTemplateForm(container, organization, template, projects, gr
 
   function drawAccess() {
     const picker = pickMany({
-      options: [...keys].sort(), chosen: draft.keys, change: (list) => { draft.keys = list; },
-      placeholder: "Search the organization's keys", label: "Add a key",
-      unknown: "Not a key in this organization", none: "This organization has no keys yet.",
+      options: [...credentials].sort(), chosen: draft.credentials, change: (list) => { draft.credentials = list; },
+      placeholder: "Search the organization's credentials", label: "Add a credential",
+      unknown: "Not a credential in this organization", none: "This organization has no credentials yet.",
     });
-    body.replaceChildren(element("h3", "section-title", "Keys it uses"),
+    body.replaceChildren(element("h3", "section-title", "Credentials it uses"),
                          element("p", "small muted", "Their secrets are handed to its runs: SSH keys through an agent, passwords as Ansible's own variables."),
                          picker);
   }

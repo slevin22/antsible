@@ -1,4 +1,4 @@
-"""1Password keys: read by reference with the organization's own token, never on a command
+"""1Password credentials: read by reference with the organization's own token, never on a command
 line, and checked at load."""
 
 # =============================================================================
@@ -27,9 +27,9 @@ from test_config import write
 
 TOKEN = "ops_canary_token_never_on_a_command_line"
 
-KEYS = """\
+CREDENTIALS = """\
 onepassword: { token: op-token }
-keys:
+credentials:
   op-token: { kind: token }
   database: { kind: password, stored: "op://Production/Database/password" }
 """
@@ -50,10 +50,10 @@ esac
 # Helpers
 # =============================================================================
 
-def load(tmp_path: Path, keys: str = KEYS) -> Config:
+def load(tmp_path: Path, credentials: str = CREDENTIALS) -> Config:
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\n")
-    write(root, "orgs/web/keys.yml", keys)
+    write(root, "orgs/web/credentials.yml", credentials)
     return load_config(root)
 
 
@@ -77,12 +77,12 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Config, obje
 # Tests
 # =============================================================================
 
-def test_a_key_kept_in_1password_is_read_with_the_organizations_token(setup) -> None:
+def test_a_credential_kept_in_1password_is_read_with_the_organizations_token(setup) -> None:
     config, vault, log = setup
     assert config.problems == []
-    keys = config.organizations["web"].keys
-    read, forget = outside_reader(vault, keys)
-    secret = secret_of(vault, keys["database"], "password", read)
+    credentials = config.organizations["web"].credentials
+    read, forget = outside_reader(vault, credentials)
+    secret = secret_of(vault, credentials["database"], "password", read)
     forget()
     assert secret == {"password": bytearray(b"s3cret-from-1password")}
     assert TOKEN not in log.read_text()
@@ -91,21 +91,21 @@ def test_a_key_kept_in_1password_is_read_with_the_organizations_token(setup) -> 
 
 def test_unknown_items_and_missing_setup_say_why(setup, tmp_path: Path) -> None:
     config, vault, _ = setup
-    keys = config.organizations["web"].keys
-    read, _ = outside_reader(vault, keys)
+    credentials = config.organizations["web"].credentials
+    read, _ = outside_reader(vault, credentials)
     with pytest.raises(HandoffFailed, match="could not find item"):
         read("op://Production/Missing/password")
     with pytest.raises(HandoffFailed, match="not a 1Password reference"):
         read("op:// bad")
-    with pytest.raises(HandoffFailed, match="names no key holding"):
-        secret_of(vault, keys["database"], "password", None)
+    with pytest.raises(HandoffFailed, match="names no credential holding"):
+        secret_of(vault, credentials["database"], "password", None)
 
 
-def test_the_token_key_must_be_a_vault_token(tmp_path: Path) -> None:
+def test_the_token_credential_must_be_a_vault_token(tmp_path: Path) -> None:
     found = [problem.message for problem in load(
-        tmp_path, KEYS.replace("op-token: { kind: token }",
+        tmp_path, CREDENTIALS.replace("op-token: { kind: token }",
                                "op-token: { kind: token, stored: \"op://x/y/z\" }")).problems]
     assert any("1Password token should be a token kept in the vault" in text for text in found)
     missing = [problem.message for problem in load(tmp_path, "onepassword: { token: nope }\n"
-                                                             "keys: {}\n").problems]
-    assert any("no key “nope”" in text for text in missing)
+                                                             "credentials: {}\n").problems]
+    assert any("no credential “nope”" in text for text in missing)

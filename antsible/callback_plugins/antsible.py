@@ -385,7 +385,7 @@ class CallbackModule(CallbackBase):
             if name:
                 self._redactor.learn(manager.extra_vars.get(name))
 
-        # Every secret field of a key handed to this run, however it was given (an extra
+        # Every secret field of a credential handed to this run, however it was given (an extra
         # variable, an environment variable or a file): Antsible lists their values in a
         # private file that only this run can read.
         listed = os.environ.get("ANTSIBLE_SECRET_VALUES_FILE", "")

@@ -1,6 +1,6 @@
 // Making or changing an inventory's settings in the GUI: its name, and where its hosts come
 // from (its own files, a project's file, a filter of another inventory, or several combined),
-// with the keys its dynamic sources need. A new inventory of its own files also gets a starting
+// with the credentials its dynamic sources need. A new inventory of its own files also gets a starting
 // hosts.yml. Everything is written through the reviewed editor.
 
 // =============================================================================
@@ -28,7 +28,7 @@ export const INVENTORY_EXAMPLE = (name = "Datacenter") => `# An inventory: where
 name: ${JSON.stringify(name)}
 
 # description: What these hosts are, in a sentence.
-# keys: [cloud-token]            # Keys a dynamic source in hosts/ needs, such as a cloud token.
+# credentials: [cloud-token]            # Credentials a dynamic source in hosts/ needs, such as a cloud token.
 #
 # Instead of its own hosts/ folder, one of:
 # source: { project: website, path: inventory/production.yml }   # A file in a project.
@@ -71,7 +71,7 @@ export function inventoryYaml(inventory) {
     from: inventory.kind === "filtered" ? inventory.from : undefined,
     limit: inventory.kind === "filtered" ? inventory.limit : undefined,
     combine: inventory.kind === "combined" ? inventory.combine : undefined,
-    keys: inventory.keys,
+    credentials: inventory.credentials,
   })}\n`;
 }
 
@@ -82,16 +82,16 @@ export function inventoryYaml(inventory) {
 
 // ``inventory`` is its view, or null for a new one; ``listing`` the reply of api/inventories.
 export async function openInventoryForm(container, organization, inventory, listing, done) {
-  const [projects, keyView] = await Promise.all([
+  const [projects, credentialView] = await Promise.all([
     fetch(inOrganization("api/projects", organization)).then((reply) => (reply.ok ? reply.json() : [])).catch(() => []),
-    fetch(inOrganization("api/keys", organization)).then((reply) => (reply.ok ? reply.json() : { keys: [] })).catch(() => ({ keys: [] })),
+    fetch(inOrganization("api/credentials", organization)).then((reply) => (reply.ok ? reply.json() : { credentials: [] })).catch(() => ({ credentials: [] })),
   ]);
   const draft = structuredClone(inventory ?? { slug: "", name: "", description: "", kind: "files",
-                                               source: {}, from: "", limit: "", combine: [], keys: [] });
+                                               source: {}, from: "", limit: "", combine: [], credentials: [] });
   draft.source = { project: "", repository: "", path: "", ...draft.source };
   const head  = element("div", "builder-head");
   const where = element("div", "builder-head");
-  const keys  = element("div");
+  const credentials = element("div");
   const note  = element("p", "small failed");
   note.hidden = true;
   const save  = element("button", "button-primary", "Review and save");
@@ -101,7 +101,7 @@ export async function openInventoryForm(container, organization, inventory, list
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
   container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"), where,
-                            element("h3", "section-title", "Keys its sources need"), keys, note, actions);
+                            element("h3", "section-title", "Credentials its sources need"), credentials, note, actions);
   const others = listing.inventories.filter((item) => item.slug !== draft.slug);
 
   function drawHead() {
@@ -156,11 +156,11 @@ export async function openInventoryForm(container, organization, inventory, list
     where.replaceChildren(...parts);
   }
 
-  function drawKeys() {
-    keys.replaceChildren(pickMany({
-      options: keyView.keys.map((key) => key.name).sort(), chosen: draft.keys, change: (list) => { draft.keys = list; },
-      placeholder: "Search the organization's keys", label: "Add a key", unknown: "Not a key in this organization",
-      none: "This organization has no keys yet.",
+  function drawCredentials() {
+    credentials.replaceChildren(pickMany({
+      options: credentialView.credentials.map((credential) => credential.name).sort(), chosen: draft.credentials, change: (list) => { draft.credentials = list; },
+      placeholder: "Search the organization's credentials", label: "Add a credential", unknown: "Not a credential in this organization",
+      none: "This organization has no credentials yet.",
     }));
   }
 
@@ -207,5 +207,5 @@ export async function openInventoryForm(container, organization, inventory, list
 
   drawHead();
   drawWhere();
-  drawKeys();
+  drawCredentials();
 }

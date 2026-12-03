@@ -1,8 +1,9 @@
 """Secrets kept in an outside manager: 1Password, read with its ``op`` command.
 
-A key stores a secret reference (``op://vault/item/field``), never the value. Each organization
-names, in its keys.yml, the key that holds its own 1Password service-account token, so
-organizations never share 1Password access; that token lives in Antsible's vault.
+A credential stores a secret reference (``op://vault/item/field``), never the value. Each
+organization names, in its credentials.yml, the credential that holds its own 1Password
+service-account token, so organizations never share 1Password access; that token lives in
+Antsible's vault.
 
 The token reaches ``op`` only through its environment, never its command line, and ``op`` runs
 with a private, throwaway home. Values are read once per run; a cache of under a minute, in

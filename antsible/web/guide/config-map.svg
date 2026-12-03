@@ -14,7 +14,7 @@
   <rect class="dg-box" x="200" y="80" width="220" height="40" rx="8"/>
   <text class="dg-text" x="215" y="100">org.yml</text><text class="dg-small" x="215" y="114">people, teams, grants, accent</text>
   <rect class="dg-box" x="200" y="130" width="220" height="40" rx="8"/>
-  <text class="dg-text" x="215" y="150">keys.yml, keys.d/, key-types/</text><text class="dg-small" x="215" y="164">where secrets live, never them</text>
+  <text class="dg-text" x="215" y="150">credentials.yml, credentials.d/, credential-types/</text><text class="dg-small" x="215" y="164">where secrets live, never them</text>
   <rect class="dg-box" x="200" y="180" width="220" height="40" rx="8"/>
   <text class="dg-text" x="215" y="200">library.yml</text><text class="dg-small" x="215" y="214">collections from Galaxy</text>
   <rect class="dg-box" x="200" y="230" width="220" height="40" rx="8"/>

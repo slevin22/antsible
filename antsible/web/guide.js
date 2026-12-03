@@ -1,6 +1,6 @@
 // The Guide: a documentation wiki. Its pages are Markdown files in guide/ (editable as text, as
 // everything in Antsible is), listed in guide/contents.md. The address names the page and, after
-// a slash, a heading on it: "#keys/link-a-field". Search covers every page. Diagrams are SVG
+// a slash, a heading on it: "#credentials/link-a-field". Search covers every page. Diagrams are SVG
 // files drawn into the page, so they take the color scheme's colors.
 
 // =============================================================================
@@ -44,7 +44,7 @@ function address() {
   return { name: /^[a-z0-9-]+$/.test(name) ? name : FIRST, heading };
 }
 
-// Guide pages are linked as "keys.md" or "keys.md#heading"; other pages of Antsible as they are.
+// Guide pages are linked as "credentials.md" or "credentials.md#heading"; other pages of Antsible as they are.
 function linkFor(target) {
   const found = target.match(/^([a-z0-9-]+)\.md(?:#([a-z0-9-]+))?$/);
   if (found) return `#${found[1]}${found[2] ? `/${found[2]}` : ""}`;

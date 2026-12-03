@@ -29,14 +29,14 @@ TEAM   = r"team:[A-Za-z0-9][A-Za-z0-9_.-]{0,62}"
 
 # Kinds that grants may name. Those after projects arrive with later parts of Antsible; grants
 # naming them are accepted now so that access files need not change when they do.
-OBJECT_KINDS = ("project", "template", "workflow", "schedule", "inventory", "key")
+OBJECT_KINDS = ("project", "template", "workflow", "schedule", "inventory", "credential")
 IN_PROJECT   = ("template", "workflow", "schedule")
 KIND_PLURALS = (*(f"{kind}s" for kind in OBJECT_KINDS if kind != "inventory"), "inventories")
 
 TARGET = (rf"all|{'|'.join(KIND_PLURALS)}"
           rf"|project:{NAME_TEXT}"
           rf"|(?:{'|'.join(IN_PROJECT)}):{NAME_TEXT}/{NAME_TEXT}"
-          rf"|(?:inventory|key):{NAME_TEXT}")
+          rf"|(?:inventory|credential):{NAME_TEXT}")
 
 
 # =============================================================================
@@ -157,14 +157,15 @@ REPOSITORY = Record(
     checks = (one_repository,),
 )
 
-KEY_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a key name: letters, digits, dots, dashes")
+CREDENTIAL_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                       "a credential name: letters, digits, dots, dashes")
 
 VARIABLE_NAME = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
-KEY_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+CREDENTIAL_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
 FIELD_NAME    = r"[a-z_][a-z0-9_]{0,39}"
 ENV_NAME      = r"[A-Z_][A-Z0-9_]{0,63}"
 
-# Environment variables a key type may not set: what the run itself depends on; how Ansible,
+# Environment variables a credential type may not set: what the run itself depends on; how Ansible,
 # Python and the shells and tools it starts find their code (BASH_ENV, GCONV_PATH, NODE_OPTIONS
 # and the like run code of their own); and which certificates and names the run trusts.
 RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_AUTH_SOCK|IFS"
@@ -177,13 +178,13 @@ RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_
 
 
 def env_not_reserved(value: dict[str, Any], path: Path) -> list[Problem]:
-    """A key type sets no environment variable the run depends on."""
+    """A credential type sets no environment variable the run depends on."""
     return [Problem((*path, "inject", "env", name), f"“{name}” is used by Antsible or Ansible "
-                    f"itself, so a key type may not set it.")
+                    f"itself, so a credential type may not set it.")
             for name in value.get("inject", {}).get("env", {}) if RESERVED_ENV.match(name)]
 
 
-KEY_FIELD = Record(fields={
+CREDENTIAL_FIELD = Record(fields={
     "label"    : Text(r"[^\n]{1,80}", "one line of text"),
     "help"     : DESCRIPTION,
     "secret"   : Flag(),
@@ -197,12 +198,12 @@ TEMPLATE_TEXT = Text(max_length=64 * 1024)
 
 
 
-KEY_TYPE_FILE = Record(
+CREDENTIAL_TYPE_FILE = Record(
     fields   = {
         "name"       : NAME,
         "description": DESCRIPTION,
         "fields"     : MapOf(Text(FIELD_NAME, "a field name: lowercase letters, digits and _"),
-                             KEY_FIELD),
+                             CREDENTIAL_FIELD),
         "inject"     : Record(fields={
             "env"  : MapOf(Text(ENV_NAME, "an environment variable: capitals, digits and _"),
                            TEMPLATE_TEXT),
@@ -215,25 +216,25 @@ KEY_TYPE_FILE = Record(
     checks   = (env_not_reserved,),
 )
 
-KEY = Record(
+CREDENTIAL = Record(
     fields   = {
-        "kind"       : Text(KEY_TYPE_SLUG, "ssh, password, become, vault, token, or one of "
-                            "the organization's key types"),
+        "kind"       : Text(CREDENTIAL_TYPE_SLUG, "ssh, password, become, vault, token, or one of "
+                            "the organization's credential types"),
         "description": DESCRIPTION,
         "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/]\S*",
                             "vault, file:/path/on/the/server, env:NAME, or a 1Password "
                             "reference such as op://Vault/Item/field"),
         "links"      : MapOf(Text(FIELD_NAME, "a field name such as password"),
                              Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
-                                  "another key, or key.field")),
+                                  "another credential, or credential.field")),
     },
     required = frozenset({"kind"}),
 )
 
-KEYS_FILE = Record(fields={
-    "keys"       : MapOf(KEY_NAME, KEY),
-    # Which key holds this organization's 1Password service-account token.
-    "onepassword": Record(fields={"token": KEY_NAME}, required=frozenset({"token"})),
+CREDENTIALS_FILE = Record(fields={
+    "credentials": MapOf(CREDENTIAL_NAME, CREDENTIAL),
+    # Which credential holds this organization's 1Password service-account token.
+    "onepassword": Record(fields={"token": CREDENTIAL_NAME}, required=frozenset({"token"})),
 })
 
 REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
@@ -336,8 +337,8 @@ INVENTORY_FILE = Record(
         "limit"      : Text(r"[^\n]{1,500}", "a host pattern such as web:&prod"),
         # Several inventories as one.
         "combine"    : ListOf(INVENTORY_NAME, allow_single=False),
-        # Keys a dynamic source needs (a cloud token, say), given to anything that reads it.
-        "keys"       : ListOf(KEY_NAME),
+        # Credentials a dynamic source needs (a cloud token, say), given to anything that reads it.
+        "credentials": ListOf(CREDENTIAL_NAME),
     },
     required = frozenset({"name"}),
     checks   = (one_inventory_kind,),

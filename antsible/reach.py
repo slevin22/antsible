@@ -1,11 +1,11 @@
 """What a config change may reach, checked for the person making it.
 
 Editing a file is not allowed to give its editor more than they hold already:
-- a template may only use keys and inventories its editor may use, and a workflow or schedule
+- a template may only use credentials and inventories its editor may use, and a workflow or schedule
   may only start templates and workflows its editor may run (SECURITY.md section 7);
 - allowing a project more of its repository's ansible.cfg is for the organization's
   administrators;
-- naming a file or folder on the server (a project's ``path:``, a key ``stored`` in a file or
+- naming a file or folder on the server (a project's ``path:``, a credential ``stored`` in a file or
   an environment variable, a template's inventory given as an absolute path) is for instance
   administrators, since those can reach anything the server can read.
 
@@ -73,11 +73,11 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
             if not _touched(template.file, changed):
                 continue
             old = earlier.templates.get(template.slug) if earlier is not None else None
-            for name in template.keys:
-                if (old is None or name not in old.keys) and \
-                        not allows("key.use", Thing("key", name)):
-                    found.append(_problem(template.file, f"You may not use the key “{name}”, so "
-                                          f"you may not give it to a template."))
+            for name in template.credentials:
+                if (old is None or name not in old.credentials) and \
+                        not allows("credential.use", Thing("credential", name)):
+                    found.append(_problem(template.file, f"You may not use the credential "
+                                          f"“{name}”, so you may not give it to a template."))
             for name in template.inventories:
                 inventory = after.inventories.get(name)
                 if inventory is not None and (old is None or name not in old.inventories) and \
@@ -120,12 +120,14 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
                 found.append(_problem(schedule.file, f"You may not run “{thing.name}”, so a "
                                       f"schedule you write may not either."))
 
-    old_keys = before.keys if before is not None else {}
-    for key in after.keys.values():
-        if key.file not in changed or key.stored in ("vault",) or key.stored.startswith("op://"):
+    old_credentials = before.credentials if before is not None else {}
+    for credential in after.credentials.values():
+        if credential.file not in changed or credential.stored in ("vault",) \
+                or credential.stored.startswith("op://"):
             continue
-        earlier_key = old_keys.get(key.name)
-        if earlier_key is None or earlier_key.stored != key.stored:
-            found.append(_problem(key.file, f"Only an instance administrator may keep a key's "
-                                  f"secret in a file or variable on the server (“{key.name}”)."))
+        earlier_credential = old_credentials.get(credential.name)
+        if earlier_credential is None or earlier_credential.stored != credential.stored:
+            found.append(_problem(credential.file, f"Only an instance administrator may keep a "
+                                  f"credential's secret in a file or variable on the server "
+                                  f"(“{credential.name}”)."))
     return found

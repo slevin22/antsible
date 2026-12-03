@@ -103,8 +103,9 @@ def body_for(route: str, person: str) -> dict[str, Any] | None:
     to refuse those below their level, and answer "not found" to everyone else)."""
     mine = f"{TEMPLATES}/t-{person}.yml"
     bodies: dict[str, dict[str, Any]] = {
-        "/api/keys/set"           : {"name": "deploy", "values": {"secret": "Zq8-unguessable-Wx"}},
-        "/api/keys/remove"        : {"name": "deploy"},
+        "/api/credentials/set"    : {"name": "deploy",
+                                     "values": {"secret": "Zq8-unguessable-Wx"}},
+        "/api/credentials/remove" : {"name": "deploy"},
         "/api/projects/sync"      : {"project": "site"},
         "/api/launch"             : {"project": "site", "template": "hello"},
         "/api/launch/preview"     : {"project": "site", "template": "hello"},
@@ -163,7 +164,7 @@ def address(tmp_path: Path) -> Iterator[str]:
           "name: Flow\nsteps:\n  one: { run: hello }\n")
     write(root, "orgs/web/projects/site/schedules/nightly.yml",
           "name: Nightly\nrun: hello\nevery: day at 02:00\npaused: true\n")
-    write(root, "orgs/web/keys.yml", "keys:\n  deploy:\n    kind: password\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  deploy:\n    kind: password\n")
     # Each person changes files of their own, so one person's move never undoes another's test.
     for name in PEOPLE:
         for prefix in ("t", "l"):
@@ -403,5 +404,5 @@ def test_one_person_launches_and_writes_secrets_only_so_often(tight_limits: None
                    Cookie=runner)[0] == 429
     assert request(f"{address}/api/launch", launch, Cookie=editor)[0] == 202
     secret = {"org": "web", "name": "deploy", "values": {"secret": "Zq8-unguessable-Wx"}}
-    assert [request(f"{address}/api/keys/set", secret, Cookie=editor)[0] for _ in range(2)][1] \
-        == 429
+    assert [request(f"{address}/api/credentials/set", secret, Cookie=editor)[0]
+            for _ in range(2)][1] == 429

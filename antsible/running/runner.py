@@ -2,7 +2,7 @@
 decrypted secrets, for no longer than it takes to hand them over (docs/SECURITY.md section 3).
 
 A launch is queued, then started when fewer than ``max_parallel`` runs are going. Each run gets
-a private folder for its keys (see ``handoff``), a minimal environment so nothing of the
+a private folder for its credentials (see ``handoff``), a minimal environment so nothing of the
 server's own environment reaches it, and its own process group so that cancelling stops
 everything it started. A record of every launch (who asked, for what, and how it went) is kept
 in the organization's state folder; secrets never appear in it.
@@ -75,7 +75,7 @@ class Runner:
     """Queues and starts runs, and cancels them."""
 
     def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
-                 keys_of: Any, max_parallel: int = MAX_PARALLEL,
+                 credentials_of: Any, max_parallel: int = MAX_PARALLEL,
                  library: Library | None = None, library_of: Any = None,
                  organization_of: Any = None, config_root: Path | None = None,
                  artifacts: ArtifactStore | None = None, image_of: Any = None) -> None:
@@ -85,8 +85,8 @@ class Runner:
         self.library   = library
         self.artifacts = artifacts
         self.records   = LaunchRecords(state_dir)
-        self._prep     = Preparation(self.records, vault, files, keys_of, library, library_of,
-                                     organization_of, config_root, artifacts, image_of)
+        self._prep     = Preparation(self.records, vault, files, credentials_of, library,
+                                     library_of, organization_of, config_root, artifacts, image_of)
         self._listings = Listings(self._prep, run_dir)
         self.queue     = RunQueue(max_parallel)
         self._lock     = threading.Lock()
@@ -219,15 +219,15 @@ class Runner:
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
         prep    = self._prep
         base    = prep.private_base(launch.organization)
-        if (prep.keys(launch) or launch.secrets) and not in_memory(base):
+        if (prep.credentials(launch) or launch.secrets) and not in_memory(base):
             raise HandoffFailed(NOT_IN_MEMORY)
         private = make_private(base, record.run_id, "tmp", ARTIFACTS_FOLDER)
         roots   = prep.files.roots(launch.organization, launch.project)
         limit   = launch.template.time_limit
-        # Keys stay in the run's agent no longer than the run may take, and a little.
-        handoff = hand_over(private, prep.vault.of(launch.organization), prep.keys(launch),
+        # SSH keys stay in the run's agent no longer than the run may take, and a little.
+        handoff = hand_over(private, prep.vault.of(launch.organization), prep.credentials(launch),
                             launch.all_variables(), prep.built_in_fields(),
-                            prep.keys_of(launch.organization),
+                            prep.credentials_of(launch.organization),
                             lifetime=limit * 60 + KEY_GRACE_S if limit else None)
         output  = self.records.output(launch.organization, record.run_id)
         sandbox = None
@@ -339,15 +339,15 @@ class Runner:
             LOGGER.exception("Run %s: its notifications failed", record.run_id)
 
     def secret_values(self, organization: str, names: list[str]) -> list[str]:
-        """The secrets of the named keys, as text, for checking values against what the log
-        would mask; never kept or logged. Keys whose secret cannot be read are left out."""
-        keys, found = self._prep.keys_of(organization), []
+        """The secrets of the named credentials, as text, for checking values against what the log
+        would mask; never kept or logged. Credentials whose secret cannot be read are left out."""
+        credentials, found = self._prep.credentials_of(organization), []
         for name in names:
-            key = keys.get(name)
-            if key is None:
+            credential = credentials.get(name)
+            if credential is None:
                 continue
             try:
-                secret = secret_of(self._prep.vault.of(organization), key, "secret")
+                secret = secret_of(self._prep.vault.of(organization), credential, "secret")
             except (HandoffFailed, VaultClosed, OSError):
                 continue
             try:
@@ -359,18 +359,18 @@ class Runner:
         return found
 
     def launch_secrets(self, launch: Launch) -> list[str]:
-        """The secrets a launch's run would mask: its template's keys and its sources'."""
-        return self.secret_values(launch.organization,
-                                  [key.name for key in self._prep.keys(launch)])
+        """The secrets a launch's run would mask: its template's credentials and its sources'."""
+        return self.secret_values(launch.organization, [credential.name for credential
+                                                        in self._prep.credentials(launch)])
 
     def token_of(self, organization: str, name: str) -> str | None:
-        """A token key's secret, for a workflow's webhook step; None when there is no such
-        token key or no secret for it."""
-        key = self._prep.keys_of(organization).get(name)
-        if key is None or key.kind != "token":
+        """A token credential's secret, for a workflow's webhook step; None when there is no such
+        token credential or no secret for it."""
+        credential = self._prep.credentials_of(organization).get(name)
+        if credential is None or credential.kind != "token":
             return None
         try:
-            secret = secret_of(self._prep.vault.of(organization), key, "token")
+            secret = secret_of(self._prep.vault.of(organization), credential, "token")
         except (HandoffFailed, VaultClosed):
             return None
         try:

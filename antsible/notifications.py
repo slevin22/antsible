@@ -8,7 +8,7 @@ how the run went, which hosts were in trouble and where to see it, and never hol
 log text.
 
 A workflow's ``email`` step writes to the same allowed recipients, and its ``webhook`` step calls
-an address through the checked fetcher, optionally with a key's token.
+an address through the checked fetcher, optionally with a credential's token.
 """
 
 # =============================================================================
@@ -274,10 +274,10 @@ def wire(notifier: Notifier, runner: Any, engine: Any, orgs: Any) -> None:
         if step.action == "email":
             ok, said = notifier.email_step(organization, step.call, readable)
         else:
-            name  = step.call.get("key")
+            name  = step.call.get("credential")
             token = runner.token_of(organization.slug, name) if name else None
             if name and token is None:
-                return False, f"The key {name} is not a token key with a secret."
+                return False, f"The credential {name} is not a token credential with a secret."
             ok, said = notifier.webhook_step(organization, step.call, readable, token)
         orgs.activity.record(organization.slug, "antsible", f"workflow.{step.action}",
                              thing=f"workflow:{record.project}/{record.workflow}",

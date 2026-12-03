@@ -1,5 +1,5 @@
-"""Web routes for keys: what an organization's keys are and whether their secrets are set, and
-setting or removing a secret. Secrets go in and never come out (docs/SECURITY.md 2.4).
+"""Web routes for credentials: what an organization's credentials are and whether their secrets
+are set, and setting or removing a secret. Secrets go in and never come out (docs/SECURITY.md 2.4).
 """
 
 # =============================================================================
@@ -14,7 +14,7 @@ from antsible.access        import WHOLE_ORGANIZATION, Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import RECENT_SIGN_IN_SECONDS, Reply, problem
-from antsible.config.model  import LEVELS, Key, KeyType, Organization, builtin_types
+from antsible.config.model  import LEVELS, Credential, CredentialType, Organization, builtin_types
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.redaction     import MIN_KNOWN_LENGTH
 from antsible.vault.store   import SecretInfo, Vault
@@ -38,8 +38,8 @@ COMMON_SECRETS = frozenset({
 IN_VAULT               = "vault"
 
 SIGN_IN_AGAIN = "Sign in again to change secrets; your sign-in is more than 15 minutes old."
-VAULT_CLOSED  = ("The vault has no master key, so secrets cannot be stored. See the Keys page "
-                 "for how to make one.")
+VAULT_CLOSED  = ("The vault has no master key, so secrets cannot be stored. See the Credentials "
+                 "page for how to make one.")
 ROUTINE       = ("{fields} is something people type every day here (a host or group name, or a "
                  "template's default). The log would hide it everywhere, and anyone typing it "
                  "would be counted as guessing a secret and soon paused. Choose another; Generate "
@@ -58,7 +58,7 @@ def _stored_view(info: SecretInfo | None) -> dict[str, Any] | None:
             "by"     : info.set_by,       "at"     : info.set_at}
 
 
-def _type_view(kind: KeyType) -> dict[str, Any]:
+def _type_view(kind: CredentialType) -> dict[str, Any]:
     return {"name": kind.name, "description": kind.description, "builtin": kind.builtin,
             "file": kind.file, "needs": list(kind.needs), "may_have": list(kind.may_have),
             "fields": [{"name": item.name, "label": item.label, "help": item.help,
@@ -68,7 +68,8 @@ def _type_view(kind: KeyType) -> dict[str, Any]:
             "inject": {"env": kind.env, "vars": kind.vars, "files": kind.files}}
 
 
-def _short_secret(key: Key, kind: KeyType | None, values: dict[str, str]) -> str | None:
+def _short_secret(credential: Credential, kind: CredentialType | None,
+                  values: dict[str, str]) -> str | None:
     """Why a secret field's value is too short for the log to hide, or ``None``."""
     secret = {item.name for item in kind.fields if item.secret} if kind is not None \
         else set(values)
@@ -105,21 +106,21 @@ def _template_values(organization: Organization) -> set[str]:
     return found
 
 
-def _values_problem(key: Key, values: Any) -> str | None:
-    """Why a set of values cannot be a secret of this key's kind, or ``None`` when it can."""
-    needed, optional = key.needs, key.may_have
+def _values_problem(credential: Credential, values: Any) -> str | None:
+    """Why a set of values cannot be a secret of this credential's kind, or ``None`` when it can."""
+    needed, optional = credential.needs, credential.may_have
     if not isinstance(values, dict) or not all(isinstance(value, str) for value in values.values()):
         return "Values must be text."
     unknown = set(values) - set(needed) - set(optional)
     if unknown:
-        return f"A {key.kind} key has no field {', '.join(sorted(unknown))}."
-    linked = [field for field in values if field in key.links]
+        return f"A {credential.kind} credential has no field {', '.join(sorted(unknown))}."
+    linked = [field for field in values if field in credential.links]
     if linked:
-        name, _ = key.links[linked[0]]
-        return f"“{linked[0]}” always comes from the key {name}; change it there."
-    missing = [field for field in needed if not values.get(field) and field not in key.links]
+        name, _ = credential.links[linked[0]]
+        return f"“{linked[0]}” always comes from the credential {name}; change it there."
+    missing = [field for field in needed if not values.get(field) and field not in credential.links]
     if missing:
-        return f"A {key.kind} key needs {', '.join(missing)}."
+        return f"A {credential.kind} credential needs {', '.join(missing)}."
     if any(len(value) > MAX_VALUE_CHARACTERS for value in values.values()):
         return "A value is longer than 64 KiB."
     return None
@@ -129,8 +130,8 @@ def _values_problem(key: Key, values: Any) -> str | None:
 # Core Logic
 # =============================================================================
 
-class KeyRoutes:
-    """Answers the key requests; the server only passes them on."""
+class CredentialRoutes:
+    """Answers the credential requests; the server only passes them on."""
 
     def __init__(self, orgs: OrgRoutes, vault: Vault) -> None:
         self.orgs  = orgs
@@ -144,40 +145,45 @@ class KeyRoutes:
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
         return self.orgs.member_of(person, slug)
 
-    def keys_of(self, person: Identity | None, slug: str) -> Reply:
-        """An organization's keys a person may view, whether each secret is set, never a value."""
+    def credentials_of(self, person: Identity | None, slug: str) -> Reply:
+        """An organization's credentials a person may view, whether each secret is set; never a
+        value."""
         organization = self._organization(person, slug)
         if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         secrets = self.vault.of(slug).list() if self.vault.is_open else []
         stored  = {info.name: info for info in secrets}
-        keys   = []
-        for key in sorted(organization.keys.values(), key=lambda key: key.name.lower()):
-            thing = Thing("key", key.name)
-            if not self.orgs.allows(organization, person, "key.view", thing):
+        credentials = []
+        for credential in sorted(organization.credentials.values(),
+                                 key=lambda credential: credential.name.lower()):
+            thing = Thing("credential", credential.name)
+            if not self.orgs.allows(organization, person, "credential.view", thing):
                 continue
-            needed, optional = key.needs, key.may_have
-            keys.append({
-                "name"       : key.name,
-                "kind"       : key.kind,
-                "description": key.description,
-                "stored_in"  : key.stored,
-                "needs"      : [field for field in needed if field not in key.links],
-                "may_have"   : [field for field in optional if field not in key.links],
-                "linked"     : {own: f"{name}.{field}" for own, (name, field) in key.links.items()},
-                "set"        : _stored_view(stored.get(key.name)),
-                "file"       : key.file, "line": key.line, "manages": key.manages,
+            needed, optional = credential.needs, credential.may_have
+            credentials.append({
+                "name"       : credential.name,
+                "kind"       : credential.kind,
+                "description": credential.description,
+                "stored_in"  : credential.stored,
+                "needs"      : [field for field in needed if field not in credential.links],
+                "may_have"   : [field for field in optional if field not in credential.links],
+                "linked"     : {own: f"{name}.{field}"
+                                for own, (name, field) in credential.links.items()},
+                "set"        : _stored_view(stored.get(credential.name)),
+                "file"       : credential.file, "line": credential.line,
+                "manages"    : credential.manages,
                 "links"      : {own: name if field == own else f"{name}.{field}"
-                                for own, (name, field) in key.links.items()},
+                                for own, (name, field) in credential.links.items()},
                 "can_edit"   : self._can_edit(organization, person, thing),
-                "can_change" : (key.stored == IN_VAULT and self.vault.is_open
-                                and self.orgs.allows(organization, person, "key.set", thing)),
+                "can_change" : (credential.stored == IN_VAULT and self.vault.is_open
+                                and self.orgs.allows(organization, person, "credential.set",
+                                                     thing)),
             })
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
-                      "keys": keys,
+                      "credentials": credentials,
                       "kinds": {slug: _type_view(kind)
                                 for slug, kind in {**builtin_types(),
-                                                   **organization.key_types}.items()},
+                                                   **organization.credential_types}.items()},
                       "folder": f"orgs/{organization.slug}",
                       "can_create": self._can_edit(organization, person, WHOLE_ORGANIZATION)})
 
@@ -187,26 +193,26 @@ class KeyRoutes:
                                                               "config.edit", thing)
 
     def _changeable(self, person: Identity | None, signed_in_for: float | None,
-                    body: dict[str, Any], action: str) -> tuple[Organization, Key] | Reply:
-        """The key a change is for, or the reply refusing it."""
+                    body: dict[str, Any], action: str) -> tuple[Organization, Credential] | Reply:
+        """The credential a change is for, or the reply refusing it."""
         slug, name   = body.get("org"), body.get("name")
         organization = self._organization(person, slug) if isinstance(slug, str) else None
-        key          = None
+        credential          = None
         if organization is not None and isinstance(name, str):
-            key = organization.keys.get(name)
-        if organization is None or key is None:
+            credential = organization.credentials.get(name)
+        if organization is None or credential is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        if not self.orgs.allows(organization, person, action, Thing("key", key.name)):
+        if not self.orgs.allows(organization, person, action, Thing("credential", credential.name)):
             self.orgs.activity.record(organization.slug, who(person), "refused",
-                                      thing=f"key:{key.name}")
+                                      thing=f"credential:{credential.name}")
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        if key.stored != IN_VAULT:
-            return problem(f"This key's secret lives in {key.stored}, not in the vault.",
-                           HTTPStatus.CONFLICT)
+        if credential.stored != IN_VAULT:
+            return problem(f"This credential's secret lives in {credential.stored}, not in the "
+                           f"vault.", HTTPStatus.CONFLICT)
         if not self.vault.is_open:
             return problem(VAULT_CLOSED, HTTPStatus.CONFLICT)
         # A person must have signed in lately; a script's token must be one made at edit level
-        # or above (its person's own right to the key was checked above, capped by it).
+        # or above (its person's own right to the credential was checked above, capped by it).
         if person is not None and person.scope is not None:
             if LEVELS.index(person.scope.level) < LEVELS.index("edit"):
                 return problem("Only a token made at edit level or above may change secrets.",
@@ -214,23 +220,23 @@ class KeyRoutes:
         elif self.orgs.requires_sign_in(person) and (
                 signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS):
             return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
-        return organization, key
+        return organization, credential
 
     def set_secret(self, person: Identity | None, signed_in_for: float | None,
                    body: dict[str, Any]) -> Reply:
-        """Store a key's secret. The values are sealed at once and never sent back."""
-        found = self._changeable(person, signed_in_for, body, "key.set")
+        """Store a credential's secret. The values are sealed at once and never sent back."""
+        found = self._changeable(person, signed_in_for, body, "credential.set")
         if isinstance(found, Reply):
             return found
-        organization, key = found
+        organization, credential = found
         values = body.get("values")
-        wrong  = _values_problem(key, values)
-        kinds = {**builtin_types(), **organization.key_types}
+        wrong  = _values_problem(credential, values)
+        kinds = {**builtin_types(), **organization.credential_types}
         if wrong is None and isinstance(values, dict):
-            wrong = _short_secret(key, kinds.get(key.kind), values)
+            wrong = _short_secret(credential, kinds.get(credential.kind), values)
         if wrong is not None or not isinstance(values, dict):
             return problem(wrong or "Values must be text.", HTTPStatus.UNPROCESSABLE_ENTITY)
-        routine = self._routine_fields(organization, key, kinds.get(key.kind), values)
+        routine = self._routine_fields(organization, credential, kinds.get(credential.kind), values)
         admin   = self.orgs.is_admin(person) or self.orgs.allows(
             organization, person, "organization.admin", WHOLE_ORGANIZATION)
         if routine and not (body.get("override") is True and admin):
@@ -239,21 +245,22 @@ class KeyRoutes:
                           "code": "routine-secret", "may_override": admin},
                          HTTPStatus.UNPROCESSABLE_ENTITY)
         kept = {field: value for field, value in values.items() if value}
-        info = self.vault.of(organization.slug).put(key.name, key.kind, kept, who(person))
-        self.orgs.activity.record(organization.slug, who(person), "key.set",
-                                  thing=f"key:{key.name}",
+        info = self.vault.of(organization.slug).put(credential.name, credential.kind, kept,
+                                                    who(person))
+        self.orgs.activity.record(organization.slug, who(person), "credential.set",
+                                  thing=f"credential:{credential.name}",
                                   detail=f"fields {', '.join(info.fields)}, version {info.version}"
                                          + (", saved although people type it" if routine else ""))
         reply = _stored_view(info) or {}
-        if self._in_host_names(organization, key, kinds.get(key.kind), kept):
+        if self._in_host_names(organization, credential, kinds.get(credential.kind), kept):
             # Which host is never said: that would tell the reader part of the secret.
             reply["warning"] = ("Saved, but this secret appears inside a host name in the "
                                 "organization's inventories, so it is probably easy to guess. "
                                 "Consider choosing another.")
         return Reply(reply)
 
-    def _routine_fields(self, organization: Organization, key: Key, kind: KeyType | None,
-                        values: dict[str, str]) -> list[str]:
+    def _routine_fields(self, organization: Organization, credential: Credential,
+                        kind: CredentialType | None, values: dict[str, str]) -> list[str]:
         """The secret fields whose value people type every day here, compared without case."""
         secret  = {item.name for item in kind.fields if item.secret} if kind is not None \
             else set(values)
@@ -263,8 +270,8 @@ class KeyRoutes:
         return sorted(name for name, value in values.items()
                       if name in secret and value and value.strip().lower() in routine)
 
-    def _in_host_names(self, organization: Organization, key: Key, kind: KeyType | None,
-                       values: dict[str, str]) -> bool:
+    def _in_host_names(self, organization: Organization, credential: Credential,
+                       kind: CredentialType | None, values: dict[str, str]) -> bool:
         secret = {item.name for item in kind.fields if item.secret} if kind is not None \
             else set(values)
         found  = [value.strip().lower() for name, value in values.items()
@@ -277,14 +284,14 @@ class KeyRoutes:
 
     def remove_secret(self, person: Identity | None, signed_in_for: float | None,
                       body: dict[str, Any]) -> Reply:
-        """Delete every copy of a key's secret."""
-        found = self._changeable(person, signed_in_for, body, "key.remove")
+        """Delete every copy of a credential's secret."""
+        found = self._changeable(person, signed_in_for, body, "credential.remove")
         if isinstance(found, Reply):
             return found
-        organization, key = found
-        removed = self.vault.of(organization.slug).remove(key.name)
+        organization, credential = found
+        removed = self.vault.of(organization.slug).remove(credential.name)
         if removed:
-            self.orgs.activity.record(organization.slug, who(person), "key.removed",
-                                      thing=f"key:{key.name}")
+            self.orgs.activity.record(organization.slug, who(person), "credential.removed",
+                                      thing=f"credential:{credential.name}")
         return Reply({"removed": removed})
 

@@ -32,9 +32,9 @@ ACTIONS = {
     "config.view"      : "view",
     "config.edit"      : "edit",
     "activity.view"    : "admin",
-    "key.view"         : "view",
-    "key.set"          : "edit",
-    "key.remove"       : "edit",
+    "credential.view"  : "view",
+    "credential.set"   : "edit",
+    "credential.remove": "edit",
     "project.view"     : "view",
     "project.sync"     : "run",
     "template.view"    : "view",
@@ -48,14 +48,14 @@ ACTIONS = {
     "inventory.view"   : "view",
     "inventory.sync"   : "run",
     "artifact.upload"  : "edit",
-    "key.use"          : "use",
+    "credential.use"   : "use",
     "inventory.use"    : "use",
     "organization.admin": "admin",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.
 PLURALS = {"project": "projects", "template": "templates", "workflow": "workflows",
-           "schedule": "schedules", "inventory": "inventories", "key": "keys"}
+           "schedule": "schedules", "inventory": "inventories", "credential": "credentials"}
 
 
 # =============================================================================
@@ -85,7 +85,7 @@ class Thing:
             # Everything in a project is covered by grants on that project, or on all projects.
             names |= {"projects", f"project:{self.project}",
                       f"{self.kind}:{self.project}/{self.name}"}
-        elif self.kind in ("inventory", "key"):
+        elif self.kind in ("inventory", "credential"):
             names.add(f"{self.kind}:{self.name}")
         return frozenset(names)
 

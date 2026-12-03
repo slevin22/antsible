@@ -8,7 +8,7 @@ import { questionYaml, surveyProblem }        from "../../antsible/web/surveyedi
 
 const BASE = {
   name: "Deploy web", description: "", playbook: "site.yml", repository: "main", inventory: "hosts.ini",
-  forks: 5, become: false, keys: [], ask: [], allow_vars: [], survey: [], presets: [],
+  forks: 5, become: false, credentials: [], ask: [], allow_vars: [], survey: [], presets: [],
   defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
 };
 

@@ -1,5 +1,5 @@
 """Inventories as a run sees them: the --inventory paths that stand for named inventories, and
-the keys their dynamic sources need.
+the credentials their dynamic sources need.
 
 An inventory of ``files`` is its own ``hosts/`` folder, which Ansible reads natively: static
 hosts, ``group_vars/`` and ``host_vars/``, and dynamic source configs such as ``aws_ec2.yml``.
@@ -45,8 +45,8 @@ class InventoryFailed(HandoffFailed):
 # Core Logic
 # =============================================================================
 
-def keys_for(organization: Organization, names: tuple[str, ...] | list[str]) -> list[str]:
-    """Every key the named inventories need, through what they are made from, in order."""
+def credentials_for(organization: Organization, names: tuple[str, ...] | list[str]) -> list[str]:
+    """Every credential the named inventories need, through what they are made from, in order."""
     found: list[str] = []
     waiting, seen = list(names), set()
     while waiting:
@@ -55,7 +55,7 @@ def keys_for(organization: Organization, names: tuple[str, ...] | list[str]) -> 
         if inventory is None or name in seen:
             continue
         seen.add(name)
-        found += [key for key in inventory.keys if key not in found]
+        found += [credential for credential in inventory.credentials if credential not in found]
         waiting += [*inventory.combine, *([inventory.base] if inventory.base else [])]
     return found
 
@@ -70,7 +70,7 @@ class InventoryPaths:
     def paths(self, organization: Organization, names: tuple[str, ...] | list[str],
               private: Path, env: dict[str, str], depth: int = 0) -> list[str]:
         """The paths, in order. Filtered inventories are written into ``private``, using
-        ``env`` (which carries the keys) to read what they filter."""
+        ``env`` (which carries the credentials) to read what they filter."""
         if depth > DEPTH_LIMIT:
             raise InventoryFailed("Inventories are made from each other too deeply.")
         paths: list[str] = []

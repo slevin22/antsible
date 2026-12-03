@@ -249,13 +249,14 @@ STEP = Record(
                                     "text": Text(max_length=20000)},
                             required=frozenset({"to", "subject"})),
         # A webhook: a request to an address, with an optional JSON body whose text may hold
-        # {{ }}, and a key (a token) sent as its bearer authorization.
+        # {{ }}, and a credential (a token) sent as its bearer authorization.
         "webhook"  : Record(fields={"url": Text(r"https?://[^\s{}/?#]{1,253}(?:[/?#]\S{0,2000})?",
                                                     "an https:// address; {{ }} may fill in its "
                                                     "path and query, never its host"),
                                     "method": Choice(("POST", "PUT", "PATCH", "GET")),
-                                    "body": Plain(), "key": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
-                                                                  "a key's name")},
+                                    "body": Plain(),
+                                    "credential": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                                                       "a credential's name")},
                             required=frozenset({"url"})),
         "message"  : Text(max_length=1000),
         "wait"     : Whole(1, 43200),

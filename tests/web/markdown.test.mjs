@@ -17,8 +17,8 @@ const { renderMarkdown, slug } = await import("../../antsible/web/markdown.js");
 const page = (text) => { const root = new Node("root"); root.append(...renderMarkdown(text)); return root; };
 
 test("headings, lists, tables and code become their elements", () => {
-  const root = page("# Keys\n\nSome **bold** and `code`.\n\n- one\n  - inner\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```yaml\nname: x\n```\n");
-  assert.equal(root.find("h1")[0].id, "keys");
+  const root = page("# Credentials\n\nSome **bold** and `code`.\n\n- one\n  - inner\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```yaml\nname: x\n```\n");
+  assert.equal(root.find("h1")[0].id, "credentials");
   assert.equal(root.find("strong")[0].textContent, "bold");
   assert.equal(root.find("ul").length, 2);
   assert.equal(root.find("td").map((cell) => cell.textContent).join(","), "1,2");
@@ -26,9 +26,9 @@ test("headings, lists, tables and code become their elements", () => {
 });
 
 test("only safe links are made", () => {
-  const root = page("[ok](keys.md) [web](https://example.com) [bad](javascript:alert(1))");
+  const root = page("[ok](credentials.md) [web](https://example.com) [bad](javascript:alert(1))");
   const links = root.find("a");
-  assert.deepEqual(links.map((link) => link.href), ["keys.md", "https://example.com"]);
+  assert.deepEqual(links.map((link) => link.href), ["credentials.md", "https://example.com"]);
   assert.match(root.textContent, /bad/);
 });
 

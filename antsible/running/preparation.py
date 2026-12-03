@@ -1,5 +1,5 @@
-"""What every Ansible command for a launch needs before it starts: the template's keys and those
-its inventories' sources need, the library collections the project ticked, the project's
+"""What every Ansible command for a launch needs before it starts: the template's credentials
+and those its inventories' sources need, the library collections the project ticked, the project's
 versioned files, its named inventories, and a private folder for all of it."""
 
 # =============================================================================
@@ -10,8 +10,8 @@ from pathlib import Path
 from typing  import Any
 
 from antsible.artifacts          import ArtifactStore
-from antsible.config.model       import KEY_KINDS, Key, Organization
-from antsible.inventories        import InventoryFailed, InventoryPaths, keys_for
+from antsible.config.model       import CREDENTIAL_KINDS, Credential, Organization
+from antsible.inventories        import InventoryFailed, InventoryPaths, credentials_for
 from antsible.library            import Library
 from antsible.projects           import ProjectFiles
 from antsible.running.commands   import PACKAGE_FOLDER
@@ -49,14 +49,14 @@ def source_projects(organization: Organization, slug: str) -> set[str]:
 class Preparation:
     """Gathers what a launch's commands need. Shared by running and by listing."""
 
-    def __init__(self, records: LaunchRecords, vault: Vault, files: ProjectFiles, keys_of: Any,
-                 library: Library | None = None, library_of: Any = None,
+    def __init__(self, records: LaunchRecords, vault: Vault, files: ProjectFiles,
+                 credentials_of: Any, library: Library | None = None, library_of: Any = None,
                  organization_of: Any = None, config_root: Path | None = None,
                  artifacts: ArtifactStore | None = None, image_of: Any = None) -> None:
         self.records   = records
         self.vault     = vault
         self.files     = files
-        self.keys_of   = keys_of
+        self.credentials_of = credentials_of
         self.library   = library
         self.artifacts = artifacts
         self._library_of     : Any = library_of or (lambda _organization: {})
@@ -82,22 +82,24 @@ class Preparation:
 
     @staticmethod
     def built_in_fields() -> dict[str, str]:
-        """The field each built-in key kind hands over first."""
-        return {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
+        """The field each built-in credential kind hands over first."""
+        return {kind: needed[0] for kind, (needed, _) in CREDENTIAL_KINDS.items()}
 
-    def keys(self, launch: Launch) -> list[Key]:
-        """The template's keys, then those its inventories' dynamic sources need."""
-        keys  = self.keys_of(launch.organization)
+    def credentials(self, launch: Launch) -> list[Credential]:
+        """The template's credentials, then those its inventories' dynamic sources need."""
+        credentials  = self.credentials_of(launch.organization)
         found = self.organization_of(launch.organization)
-        extra = keys_for(found, launch.template.inventories) if found is not None else []
-        names = [*launch.template.keys, *(name for name in extra
-                                          if name not in launch.template.keys)]
-        return [keys[name] for name in names if name in keys]
+        extra = credentials_for(found, launch.template.inventories) if found is not None else []
+        names = [*launch.template.credentials, *(name for name in extra
+                                          if name not in launch.template.credentials)]
+        return [credentials[name] for name in names if name in credentials]
 
-    def source_keys(self, launch: Launch) -> set[str]:
-        """The names of the keys the template's inventories' sources need."""
+    def source_credentials(self, launch: Launch) -> set[str]:
+        """The names of the credentials the template's inventories' sources need."""
         found = self.organization_of(launch.organization)
-        return set(keys_for(found, launch.template.inventories)) if found is not None else set()
+        if found is None:
+            return set()
+        return set(credentials_for(found, launch.template.inventories))
 
     def collections(self, launch: Launch, private: Path) -> Path | None:
         """A collections folder holding only the library collections the project ticked."""

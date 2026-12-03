@@ -36,7 +36,7 @@ inventory: ${scalar(facts.inventory || "inventory/production.ini")}
 # verbosity: 1               # 0 to 4, like -v to -vvvv.
 # forks: 10                  # Hosts worked on at once.
 # become: true               # Run tasks with sudo or similar.
-# keys: [deploy-ssh]         # Keys from the Keys page.
+# credentials: [deploy-ssh]         # Credentials from the Credentials page.
 # vars:
 #   http_port: 8080
 #
@@ -142,19 +142,19 @@ every: weekday at 02:00
 #   environment: staging
 `,
 
-  key: (facts = {}) => `# A key: what kind of secret it is and where the secret lives. Never the secret.
+  credential: (facts = {}) => `# A credential: what kind of secret it is and where the secret lives. Never the secret.
 kind: ${scalar(facts.kind || "ssh")}               # ssh, password, become, vault or token.
 
 # description: What it opens, in a sentence.
 #
-# Where the secret lives (default: Antsible's vault, set on the Keys page):
+# Where the secret lives (default: Antsible's vault, set on the Credentials page):
 # stored: op://Vault/Item/field         # 1Password
 # stored: file:/etc/antsible/deploy.key # A file on the server
 # stored: env:DEPLOY_KEY                # An environment variable on the server
 #
-# Fields always read from another key, so one change updates both:
+# Fields always read from another credential, so one change updates both:
 # links:
-#   username: admin-password            # The same field of that key.
+#   username: admin-password            # The same field of that credential.
 #   passphrase: admin-password.password # Or a named field of it.
 `,
 
@@ -171,7 +171,7 @@ members: []
 #   web-ops: [pam:sam, pam:pat]
 #
 # What each may do. Levels: view, use, run, edit, admin (each includes those before).
-# Things: all, projects, templates, workflows, schedules, keys, project:Name, key:name…
+# Things: all, projects, templates, workflows, schedules, credentials, project:Name, credential:name…
 # grants:
 #   - to: team:web-ops
 #     can: run

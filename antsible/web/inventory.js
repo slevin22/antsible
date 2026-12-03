@@ -205,7 +205,7 @@ function drawFacts(item) {
   }
   if (item.kind === "filtered") add("Hosts of", inventoryLink(item.from), ` matching ${item.limit}`);
   if (item.kind === "combined") add("Combines", ...joined(item.combine.map(inventoryLink)));
-  if (item.keys.length) add("Keys", ...joined(item.keys.map((name) => link(name, `keys.html${inOrganization("", organization)}#${encodeURIComponent(name)}`))));
+  if (item.credentials.length) add("Credentials", ...joined(item.credentials.map((name) => link(name, `credentials.html${inOrganization("", organization)}#${encodeURIComponent(name)}`))));
   if (item.templates.length) {
     add("Used by", ...joined(item.templates.map((template) => link(template.name,
       `launch.html${inOrganization("", organization)}#${encodeURIComponent(template.project)}/${encodeURIComponent(template.slug)}`))));

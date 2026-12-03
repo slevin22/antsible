@@ -10,8 +10,9 @@ antsible.d/
   preferences/<method>/<name>.yml   each person's panels and accents
   orgs/<org>/
     org.yml                    people, teams, grants, accent
-    keys.yml, keys.d/<key>.yml keys
-    key-types/<type>.yml       key types
+    credentials.yml            credentials
+    credentials.d/<name>.yml   credentials, one per file
+    credential-types/<type>.yml  credential types
     library.yml                collections
     shared/                    pieces shared within the organization
     inventories/<name>/inventory.yml, hosts/
@@ -31,7 +32,7 @@ antsible.d/
 | `repository` | Which repository, when the project has several |
 | `inventories` / `inventory` | Named inventories, or an inventory's path |
 | `limit`, `tags`, `skip_tags`, `check`, `diff`, `verbosity`, `forks`, `become` | Defaults for each run |
-| `keys` | Keys it uses |
+| `credentials` | Credentials it uses |
 | `vars` | Extra variables |
 | `ask` | What may be changed at launch: limit, tags, skip_tags, check, diff, verbosity, vars |
 | `allow_vars` | Variables that may be set at launch, including `ansible_` ones |
@@ -54,11 +55,12 @@ launch values, `answers` and `paused`.
 `name`, `description`, `owner`, `repository` or `repositories` (each `git` and `branch`, or
 `path`), `collections` and `retention`.
 
-## Key, key type, inventory, library, organization, instance
+## Credential, credential type, inventory, library, organization, instance
 
-See [Keys and key types](keys.md), [Inventories](inventories.md), [The library](library.md),
-[Organizations and people](organizations.md) and [Settings and retention](settings.md). Each has
-an example: make one new in the pages and choose **Start from an example**.
+See [Credentials and credential types](credentials.md), [Inventories](inventories.md),
+[The library](library.md), [Organizations and people](organizations.md) and
+[Settings and retention](settings.md). Each has an example: make one new in the pages and choose
+**Start from an example**.
 
 ## How files are read
 

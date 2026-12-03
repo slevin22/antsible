@@ -128,29 +128,30 @@ def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
 
 
 def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
-    from antsible.activity       import ActivityLog
-    from antsible.auth.identity  import TokenScope
-    from antsible.config.watcher import ConfigWatcher
-    from antsible.routes.keys    import KeyRoutes
-    from antsible.routes.orgs    import OrgRoutes
-    from antsible.vault.store    import Vault
-    from antsible.vault.master   import create_key_file, load_master_key
-    from test_config             import write
-    from test_routes_orgs         import FakeAuth
+    from antsible.activity           import ActivityLog
+    from antsible.auth.identity      import TokenScope
+    from antsible.config.watcher     import ConfigWatcher
+    from antsible.routes.credentials import CredentialRoutes
+    from antsible.routes.orgs        import OrgRoutes
+    from antsible.vault.store        import Vault
+    from antsible.vault.master       import create_key_file, load_master_key
+    from test_config                 import write
+    from test_routes_orgs            import FakeAuth
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
                                     "grants:\n  - { to: local:sam, can: admin, on: all }\n")
-    write(root, "orgs/web/keys.yml", "keys:\n  api: { kind: token }\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  api: { kind: token }\n")
     auth: Any = FakeAuth()
     orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
     create_key_file(tmp_path / "master.key")
-    keys  = KeyRoutes(orgs, Vault(tmp_path / "state", load_master_key(tmp_path / "master.key")))
+    vault = Vault(tmp_path / "state", load_master_key(tmp_path / "master.key"))
+    credentials = CredentialRoutes(orgs, vault)
     body  = {"org": "web", "name": "api", "values": {"token": "a-long-enough-secret"}}
     run   = Identity("local", "sam", frozenset(), TokenScope("t1", "bot", "web", "run"))
     edit  = Identity("local", "sam", frozenset(), TokenScope("t2", "bot", "web", "edit"))
-    assert keys.set_secret(run, None, body).status in (403, 404)
-    assert keys.set_secret(edit, None, body).status == 200
-    assert keys.remove_secret(edit, None, {"org": "web", "name": "api"}).body["removed"]
+    assert credentials.set_secret(run, None, body).status in (403, 404)
+    assert credentials.set_secret(edit, None, body).status == 200
+    assert credentials.remove_secret(edit, None, {"org": "web", "name": "api"}).body["removed"]
 
 
 def test_a_token_ends_with_its_account_and_carries_no_groups(tmp_path: Path) -> None:

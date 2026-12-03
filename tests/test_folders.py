@@ -1,4 +1,4 @@
-"""``.d`` folders: templates and keys split into one file per piece, and shared pieces."""
+"""``.d`` folders: templates and credentials split into one file per piece, and shared pieces."""
 
 # =============================================================================
 # Imports
@@ -102,16 +102,18 @@ def test_pieces_linking_outside_the_config_are_ignored(tmp_path: Path) -> None:
     assert template.question("sneaky") is None
 
 
-def test_keys_can_be_one_per_file(tmp_path: Path) -> None:
+def test_credentials_can_be_one_per_file(tmp_path: Path) -> None:
     root = setup(tmp_path)
-    write(root, "orgs/web/keys.yml", "keys:\n  deploy: { kind: ssh }\n")
-    write(root, "orgs/web/keys.d/database.yml", "kind: password\ndescription: The database\n")
-    keys = load_config(root).organizations["web"].keys
-    assert sorted(keys) == ["database", "deploy"]
-    assert keys["database"].file == "orgs/web/keys.d/database.yml"
-    write(root, "orgs/web/keys.d/deploy.yml", "kind: ssh\n")
+    write(root, "orgs/web/credentials.yml", "credentials:\n  deploy: { kind: ssh }\n")
+    write(root, "orgs/web/credentials.d/database.yml",
+          "kind: password\ndescription: The database\n")
+    credentials = load_config(root).organizations["web"].credentials
+    assert sorted(credentials) == ["database", "deploy"]
+    assert credentials["database"].file == "orgs/web/credentials.d/database.yml"
+    write(root, "orgs/web/credentials.d/deploy.yml", "kind: ssh\n")
     found = problems(load_config(root))
-    assert any("also in keys.yml" in message for message in found["orgs/web/keys.d/deploy.yml"])
+    assert any("also in credentials.yml" in message
+               for message in found["orgs/web/credentials.d/deploy.yml"])
 
 
 def test_folders_are_groups_and_links_list_a_template_twice(tmp_path: Path) -> None:

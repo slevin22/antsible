@@ -4,11 +4,11 @@ from antsible.change_summary import describe
 
 
 def test_changes_are_said_plainly() -> None:
-    before = "name: Deploy\nlimit: web1\nkeys: [deploy]\nvars: { port: 80 }\n"
-    after  = ("name: Deploy\nlimit: web1,web2\nkeys: [deploy, vault]\n"
+    before = "name: Deploy\nlimit: web1\ncredentials: [deploy]\nvars: { port: 80 }\n"
+    after  = ("name: Deploy\nlimit: web1,web2\ncredentials: [deploy, vault]\n"
               "vars: { port: 80, tls: true }\n")
     assert set(describe(before, after)) == {"Changes limit from web1 to web1,web2",
-                                            "Adds vault to keys", "Adds vars.tls: on"}
+                                            "Adds vault to credentials", "Adds vars.tls: on"}
 
 
 def test_new_removed_and_unreadable_files() -> None:

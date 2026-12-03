@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 from antsible.config.kinds      import (ASKABLE, CONNECTION_VARIABLE, DESCRIPTION,
-                                        KEY_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
+                                        CREDENTIAL_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
                                         NOTIFY, SERVER_PATH, TAG, VARIABLE, WEBHOOK)
 from antsible.config.model      import Preset, Question
 from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Number, Plain,
@@ -56,9 +56,8 @@ DOTTED = Text(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*",
               "names separated by dots, such as sites.names")
 
 
-# A web address for options, which may hold earlier answers.
-# The host is written out: answers may fill in only the path and query, since a token key may be
-# sent to the address.
+# A web address for options, which may hold earlier answers. The host is written out: answers may
+# fill in only the path and query, since a token credential may be sent to the address.
 WEB_ADDRESS = (r"https?://[^\s{}/?#]+"
                r"(?:[/?#](?:[^\s{}]|\{\{ *answers\.[A-Za-z_][A-Za-z0-9_]* *\}\})*)?")
 
@@ -82,14 +81,14 @@ SOURCES = {
                                        "names separated by dots, such as sites.names")},
         required = frozenset({"file"})),
     # A list from a web address (JSON, or one option per line), through Antsible's checked
-    # fetcher; ``token`` names one of the template's token keys, sent as the bearer.
+    # fetcher; ``token`` names one of the template's token credentials, sent as the bearer.
     "url": Record(
         fields   = {"url"  : Text(WEB_ADDRESS,
                                   "an https:// address; {{ answers.name }} may fill in its "
                                   "path and query, never its host", 500),
                     "key"  : DOTTED,
                     "token": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
-                                  "one of the template's token keys")},
+                                  "one of the template's token credentials")},
         required = frozenset({"url"})),
     # A list a script in the template's repository prints (JSON, or one option per line), run
     # in the project's environment with a time limit and none of the template's secrets.
@@ -452,13 +451,13 @@ TEMPLATE_FILE = Record(
         "diff"       : Flag(),
         "verbosity"  : Whole(0, 4),
         "forks"      : Whole(1, 500),
-        # Minutes a run may take before it is stopped, and its keys with it.
+        # Minutes a run may take before it is stopped, and its credentials with it.
         "time_limit" : Whole(1, 10080),
         # Who hears how its runs went, and when.
         "notify"     : NOTIFY,
         "webhook"    : WEBHOOK,
         "become"     : Flag(),
-        "keys"       : ListOf(KEY_NAME),
+        "credentials": ListOf(CREDENTIAL_NAME),
         "vars"       : MapOf(VARIABLE, Plain()),
         "ask"        : ListOf(Choice(ASKABLE)),
         "allow_vars" : ListOf(VARIABLE),

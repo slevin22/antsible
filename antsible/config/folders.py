@@ -2,11 +2,10 @@
 
 A template is either ``templates/<name>.yml`` or a folder ``templates/<name>.d/`` holding
 ``template.yml`` plus ``survey.d/`` (one question per file) and ``presets.d/`` (one preset per
-file). Keys may likewise be split into ``keys.d/`` beside ``keys.yml``. A piece's name is its
-file name, less any leading number used to order it (``10-ticket.yml`` is the question
-``ticket``). Because each piece is a file of its own, one piece can be a link to a file under the
-organization's ``shared/`` folder, and many templates then use the same question.
-"""
+file). Credentials may likewise be split into ``credentials.d/`` beside ``credentials.yml``. A
+piece's name is its file name, less any leading number used to order it (``10-ticket.yml`` is the
+question ``ticket``). Because each piece is a file of its own, one piece can be a link to a file
+under the organization's ``shared/`` folder, and many templates then use the same question."""
 
 # =============================================================================
 # Imports
@@ -19,7 +18,7 @@ from dataclasses     import dataclass
 from pathlib         import Path
 from typing          import Any, Protocol
 
-from antsible.config.kinds      import KEY, VARIABLE
+from antsible.config.kinds      import CREDENTIAL, VARIABLE
 from antsible.config.model      import FileProblem
 from antsible.config.schema     import Record
 from antsible.config.schedules  import SCHEDULE_FILE, schedule_fits
@@ -37,13 +36,13 @@ SURVEY_FOLDER  = "survey.d"
 PRESETS_FOLDER = "presets.d"
 STEPS_FOLDER   = "steps.d"
 WORKFLOW_PIECE = "workflow.yml"
-KEYS_FOLDER    = "keys.d"
+CREDENTIALS_FOLDER = "credentials.d"
 FOLDER_SUFFIX  = ".d"
 SHARED_FOLDER  = "shared"
 
 ORDER_PREFIX = re.compile(r"^\d+[-_ ]")
 PRESET_NAME  = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-KEY_NAME     = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
+CREDENTIAL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 
 
 # =============================================================================
@@ -187,8 +186,9 @@ def assemble_template(base: Path, folder: Path | None, spec: Record, reader: Rea
                     reader, inside)
 
 
-def gather_keys(folder: Path, reader: Reader, inside: Callable[[Path], bool],
+def gather_credentials(folder: Path, reader: Reader, inside: Callable[[Path], bool],
                 ) -> tuple[dict[str, tuple[Read, Located]], list[tuple[str, Path, Read]]]:
-    """Keys written one per file in ``keys.d/``."""
+    """Credentials written one per file in ``credentials.d/``."""
     reads: list[tuple[str, Path, Read]] = []
-    return _gather(folder / KEYS_FOLDER, KEY, KEY_NAME, "key", reader, inside, reads), reads
+    return _gather(folder / CREDENTIALS_FOLDER, CREDENTIAL, CREDENTIAL_NAME, "credential", reader,
+                   inside, reads), reads
