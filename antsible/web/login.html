@@ -48,12 +48,24 @@
         <label class="form-field"><span class="name">New password again</span><input id="new-password-again" class="field" type="password" autocomplete="new-password" required></label>
         <button title="Keep the new password and sign in" class="button-primary">Save the new password</button>
       </form>
+      <form id="first-admin-form" hidden>
+        <h2>Make the administrator account</h2>
+        <p class="help">A local account that may change every setting. You sign in with it straight away.</p>
+        <label class="form-field"><span class="name">Username<span class="required-mark" title="Required" aria-hidden="true">*</span></span><input id="admin-username" class="field" value="admin" autocomplete="username" required aria-required="true">
+          <span class="help">Lowercase letters, digits, dots, dashes and _</span></label>
+        <label class="form-field"><span class="name">Name</span><input id="admin-name" class="field" autocomplete="name"></label>
+        <label class="form-field"><span class="name">Password<span class="required-mark" title="Required" aria-hidden="true">*</span></span><input id="admin-password" class="field" type="password" autocomplete="new-password" minlength="15" required aria-required="true">
+          <span class="help">At least 15 characters. A few ordinary words together are strong and easy to remember.</span></label>
+        <label class="form-field"><span class="name">Password again<span class="required-mark" title="Required" aria-hidden="true">*</span></span><input id="admin-password-again" class="field" type="password" autocomplete="new-password" required aria-required="true"></label>
+        <button title="Make the account, make it an administrator and sign in with it" class="button-primary">Make it and sign in</button>
+        <a class="small" href="settings.html" title="For signing in with system, directory or OpenID Connect accounts instead">Skip: set up another sign-in method</a>
+      </form>
       <details id="setup">
         <summary>Use a setup code</summary>
         <form id="setup-form">
-          <p class="help">The code is in the output of the <span class="ant-part">Ants</span>ible server.</p>
+          <p class="help">The <span class="ant-part">Ants</span>ible server writes it to its log: <code>journalctl -u antsible</code>.</p>
           <label class="form-field"><span class="name">Setup code</span><input id="code" class="field" type="password" autocomplete="off" required></label>
-          <button title="Go on to the server settings" class="button">Continue to settings</button>
+          <button title="Go on to making the administrator account" class="button">Continue</button>
         </form>
       </details>
       <p class="small"><a href="guide.html#sign-in-setup">Setting up sign-in</a></p>

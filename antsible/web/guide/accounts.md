@@ -22,8 +22,17 @@ in one organization.
 
 ## Local accounts
 
-Switch them on under Sign-in methods, then make accounts under **People, Accounts** (server administrators only). Add
-`local:*` (or `local:name`) to an access rule, and the person to an organization's members.
+The first administrator is made with the setup code ([Setting up sign-in](sign-in-setup.md)).
+After that, administrators make accounts under **People, Accounts**, each with its password.
+Add `local:*` (or `local:name`) to an access rule, and the person to an organization's members.
+
+- **Must choose their own at the next sign-in** makes the password a temporary one.
+- **Administrator** adds the account's own rule (`local:name`) to Who may view and change
+  settings, or takes it away. An account that is an administrator through another rule shows it,
+  greyed; change that rule under **Server settings, Access**. Nobody takes away their own
+  administrator rights; another administrator does.
+- **Edit** changes the name, email, password, administrator rights and whether the account may
+  sign in. Leave **New password** empty to keep the current one.
 
 - Passwords are at least 15 characters; a few ordinary words together are strong and easy to
   remember. Common passwords, and ones containing the username, are refused.

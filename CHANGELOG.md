@@ -9,6 +9,14 @@ All notable changes to Antsible are recorded here.
 - The packages add the `antsible` user to `dialout`, so runs outside containers can open serial
   devices; the container image does the same for devices passed in with `--device`.
 - The packages say, after installing, where to open Antsible and where to find the setup code.
+- A setup code leads straight to making the first administrator account, which is then signed in.
+- New local accounts are made with their password, and Edit can set a new one.
+- An Administrator box and column on People, Accounts.
+
+### Fixed
+
+- The ⋯ menu of an account was clipped by the table and could not be used.
+- The Accounts tab no longer overflows its panel, and "Signed in now" is no longer squeezed.
 
 ## [0.9.0] - 2026-12-03
 

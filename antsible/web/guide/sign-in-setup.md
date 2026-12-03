@@ -11,11 +11,14 @@ enter, how long it lasts, local accounts) is in [Signing in and accounts](accoun
 2. On the sign-in page, open **Use a setup code** and enter the code the server writes to its log
    when it starts (`journalctl -u antsible`). Each code works once, lasts an hour once used, and
    a new one is written after use.
-3. Configure one method, save, and use **Test saved connection**.
-4. Under **Access**, add yourself as an admin. Sign-in is required from the start, so until then
-   only the setup code gets in.
+3. **Make the administrator account**: a username, a name and a password. Antsible switches local
+   accounts on, makes the account an administrator and signs you in with it.
+4. To sign in with system, directory or OpenID Connect accounts instead, choose **Skip: set up
+   another sign-in method**, configure it under **Server settings**, use **Test saved
+   connection**, and add yourself under **Access**, Who may view and change settings.
 
-If a setting locks you out, the setup code still works.
+If a setting locks you out, or an administrator forgets their password, the setup code still
+works: making the administrator account again with the same username sets a new password.
 
 Some methods need packages on the server:
 

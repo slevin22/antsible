@@ -547,8 +547,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .link-button-plain   { justify-self: start; padding: 0; border: 0; background: none; color: var(--link, var(--brand));
                        text-decoration: underline; cursor: pointer; font: inherit; }
 .sign-in h2          { margin: 0; font-size: 1.125rem; }
-.accounts-form       { display: grid; gap: 12px; justify-items: start; }
-.accounts-form > .account-list, .accounts-form > .account-form, .accounts-form > .note { justify-self: stretch; }
+.accounts-form       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .account-list        { display: grid; gap: 8px; }
 .account-form        { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line);
                        border-radius: calc(8px * var(--smooth)); }
@@ -645,7 +644,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 
 /* People: a member's chip notes what its account still needs, for server administrators. */
 .chip-note           { color: var(--failed); font-family: var(--sans, inherit); }
-.people-view         { display: grid; gap: 12px; align-content: start; min-height: 0; }
+.people-view         { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }
 
 /* New…: a small menu of what a page can make, under its button. */
 .new-holder          { position: relative; display: inline-flex; }
@@ -737,10 +736,11 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .account-table .field { width: 100%; min-width: 8rem; min-height: 30px; }
 .account-table tr.adding td { border-top: 1px dashed var(--edge); }
 .account-actions     { position: relative; display: flex; gap: 6px; justify-content: flex-end; }
-.account-menu        { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; display: grid; gap: 6px; padding: 8px;
+/* A popover (accounts.js places it under its button), so no scrolling box clips it. */
+.account-menu        { position: fixed; inset: auto; margin: 0; gap: 6px; padding: 8px; color: var(--text);
                        border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth)); background: var(--panel);
                        box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); white-space: nowrap; }
-.account-menu[hidden] { display: none; }
+.account-menu:popover-open { display: grid; }
 .account-flag        { color: var(--changed); }
 .temporary-row td    { border-top: none; }
 
@@ -829,7 +829,9 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .runs-list .table-scroll { flex: 1; }
 .run-status          { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
 .data-table tr.running td { background: color-mix(in oklab, var(--live) 6%, var(--panel)); }
-.account-fields      { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.account-fields > .field { flex: 1 1 9rem; min-width: 8rem; }
+.account-fields      { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+                       gap: 8px 16px; align-items: start; max-width: 60rem; }
+.account-fields .field { width: 100%; }
+.account-form-buttons { display: flex; gap: 8px; grid-column: 1 / -1; }
 #schedule-detail > .section-title { margin-top: 12px; }
 .schedules-page .home-run-text .small { overflow-wrap: break-word; }

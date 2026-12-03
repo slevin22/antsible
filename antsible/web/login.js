@@ -21,7 +21,8 @@ const PROBLEMS = {
 const page = pageParts(["problem", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
    "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
    "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
-   "new-password", "new-password-again", "current-label"]);
+   "new-password", "new-password-again", "current-label", "first-admin-form", "admin-username", "admin-name",
+   "admin-password", "admin-password-again"]);
 
 
 // =============================================================================
@@ -30,13 +31,6 @@ const page = pageParts(["problem", "oidc", "password-form", "method-row", "metho
 
 function showProblem(text) {
   say(page.problem, text);
-}
-
-async function submit(path, body, destination) {
-  showProblem(null);
-  const result = await send(path, body);
-  if (result.ok) location.href = destination;
-  else           showProblem(result.body.error);
 }
 
 function showMethods(session) {
@@ -138,10 +132,31 @@ page["forgot-form"].addEventListener("submit", async (event) => {
   if (result.ok) setText(page["forgot-said"], result.body.message);
   else showProblem(result.body.error);
 });
-page["setup-form"].addEventListener("submit", (event) => {
+// A setup code leads straight to making the administrator account, which is then signed in.
+page["setup-form"].addEventListener("submit", async (event) => {
   event.preventDefault();
-  submit("api/setup", { code: page.code.value.trim() }, "settings.html")
-    .finally(() => { page.code.value = ""; });
+  showProblem(null);
+  const result = await send("api/setup", { code: page.code.value.trim() });
+  page.code.value = "";
+  if (!result.ok) {
+    showProblem(result.body.error);
+    return;
+  }
+  for (const id of ["oidc", "password-form", "forgot-form", "setup"]) page[id].hidden = true;
+  page["first-admin-form"].hidden = false;
+  page["admin-password"].focus();
+});
+page["first-admin-form"].addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (page["admin-password"].value !== page["admin-password-again"].value) {
+    showProblem("The two passwords are not the same.");
+    return;
+  }
+  showProblem(null);
+  const result = await send("api/setup/admin", { username: page["admin-username"].value.trim(),
+    name: page["admin-name"].value.trim(), password: page["admin-password"].value });
+  if (result.ok) location.href = "./";
+  else           showProblem(result.body.error);
 });
 start();
 

@@ -1,7 +1,7 @@
 // Local accounts on People's Accounts tab, for instance administrators: a table of accounts
-// with their email and state, each changed in its row, a last row to add one, and for each a
-// temporary password (shown once, to pass on; it must be changed at the next sign-in) or an
-// emailed link to choose one.
+// with their email, state and whether each is an administrator, each changed in its row, a form
+// under it to add one with its password, and for each a temporary password (shown once, to pass
+// on; it must be changed at the next sign-in) or an emailed link to choose one.
 
 // =============================================================================
 // Imports
@@ -10,8 +10,8 @@
 import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { dataTable }        from "./datatable.js";
-import { element, setText, sayProblem, closeOnOutside } from "./dom.js";
-import { input, labelled }  from "./forms.js";
+import { element, setText, sayProblem } from "./dom.js";
+import { checkField, input, labelled } from "./forms.js";
 import { plural }           from "./format.js";
 import { send }             from "./session.js";
 
@@ -19,6 +19,17 @@ import { send }             from "./session.js";
 // =============================================================================
 // Helpers
 // =============================================================================
+
+// A popover menu sits in the top layer, positioned against the window: put it under its
+// button, right edges lined up, and kept inside the window.
+const EDGE = 8;
+
+function placeUnder(menu, anchor) {
+  const box   = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  menu.style.top  = `${Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - EDGE)}px`;
+  menu.style.left = `${Math.max(EDGE, Math.min(box.right - width, window.innerWidth - width - EDGE))}px`;
+}
 
 function button(text, primary = false) {
   const node = element("button", primary ? "button-primary" : "button", text);
@@ -66,25 +77,22 @@ export async function drawAccounts(holder) {
       : `Email ${account.username} a link to choose a new password`);
     link.disabled = !view.email || !account.email;
     const remove = rowButton("Delete…", `Delete ${account.username}'s account`);
-    // The password actions, used now and then, wait under ⋯.
+    // The password actions, used now and then, wait under ⋯. The menu is a popover, in the
+    // page's top layer, so the table's scrolling box cannot clip it; the browser closes it on
+    // Escape or a click elsewhere.
     const more = rowButton("⋯", `Password actions for ${account.username}`);
     more.setAttribute("aria-label", more.title);
-    more.setAttribute("aria-expanded", "false");
     const menu = element("div", "account-menu");
-    menu.hidden = true;
+    menu.popover = "auto";
+    menu.id = `account-menu-${account.username}`;
+    more.popoverTargetElement = menu;
     menu.append(temporary, link);
-    const show = (open) => {
-      menu.hidden = !open;
-      more.setAttribute("aria-expanded", String(open));
-    };
-    more.addEventListener("click", (event) => {
-      event.stopPropagation();
-      show(menu.hidden);
+    menu.addEventListener("toggle", (event) => {
+      if (event.newState === "open") placeUnder(menu, more);
     });
-    menu.addEventListener("click", () => show(false));
+    menu.addEventListener("click", () => menu.hidePopover());
     const buttons = element("span", "account-actions");
     buttons.append(edit, remove, more, menu);
-    closeOnOutside(buttons, () => show(false));
     edit.addEventListener("click", () => {
       const row = edit.closest("tr");
       const line = element("tr", "editing");
@@ -130,34 +138,56 @@ export async function drawAccounts(holder) {
     return [buttons];
   }
 
-  // An account's fields in a line: one being changed, or (``account`` null) a new one.
+  // An account's fields: one being changed, or (``account`` null) a new one, which needs a
+  // password. An administrator box switches the account's own rule (local:<username>); one that
+  // is an administrator through another rule shows it, and that rule is changed under Settings.
   function accountFields(account) {
-    const line = element("div", "account-fields");
-    const username = input(account?.username, "sam", { label: "Username" });
+    const form = element("div", "account-fields");
+    const username = input(account?.username, "sam");
     username.disabled = Boolean(account);
-    const name  = input(account?.name, "Sam Levine", { label: "Name" });
-    const email = input(account?.email, "sam@example.com", { label: "Email", type: "email" });
-    const off = element("input");
-    off.type = "checkbox";
-    off.checked = Boolean(account?.disabled);
-    const offLabel = element("label", "tick small");
-    offLabel.append(off, element("span", "", "Switched off"));
-    offLabel.title = "Cannot sign in while switched off";
-    const save = button(account ? "Save" : "Add", true);
-    save.title = account ? `Save ${account.username}` : "Make the account; then give it a temporary password or email a link";
-    line.append(username, name, email, offLabel, save);
+    const name     = input(account?.name, "Sam Levine");
+    const email    = input(account?.email, "sam@example.com", { type: "email" });
+    const password = input("", account ? "Leave empty to keep it" : "", { type: "password" });
+    password.autocomplete = "new-password";
+    let mustChange = !account;
+    let admin      = Boolean(account?.admin_rule);
+    let off        = Boolean(account?.disabled);
+    const adminBox = checkField("Administrator", account?.admin || false, (on) => { admin = on; },
+                                "Changes settings and accounts, and may do anything");
+    const throughOther = Boolean(account?.admin && !account.admin_rule);
+    if (throughOther) {
+      adminBox.querySelector("input").disabled = true;
+      adminBox.querySelector(".help").textContent = "Through another rule; change it under Settings, Access";
+    }
+    form.append(
+      labelled("Username", username, "Lowercase letters, digits, dots, dashes and _", { required: !account }),
+      labelled("Name", name),
+      labelled("Email", email, "For emailed links to choose a password"),
+      labelled(account ? "New password" : "Password", password, "At least 15 characters", { required: !account }),
+      checkField("Must choose their own at the next sign-in", mustChange, (on) => { mustChange = on; }),
+      adminBox,
+      checkField("Switched off", off, (on) => { off = on; }, "Cannot sign in while switched off"));
+    const save = button(account ? "Save" : "Add the account", true);
+    save.title = account ? `Save ${account.username}` : "Make the account with this password";
+    const buttons = element("div", "account-form-buttons");
+    buttons.append(save);
     if (account) {
       const cancel = button("Cancel");
       cancel.addEventListener("click", () => drawAccounts(holder));
-      line.append(cancel);
+      buttons.append(cancel);
     }
-    const submit = () => saveAccount({ username: username.value.trim(), name: name.value.trim(), email: email.value.trim(), disabled: off.checked });
+    form.append(buttons);
+    const submit = () => saveAccount({
+      username: username.value.trim(), name: name.value.trim(), email: email.value.trim(), disabled: off,
+      ...(password.value ? { password: password.value, must_change: mustChange } : {}),
+      ...(throughOther ? {} : { admin }),
+    });
     save.addEventListener("click", submit);
-    for (const field of [username, name, email]) {
+    for (const field of [username, name, email, password]) {
       field.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
     }
     if (account) queueMicrotask(() => name.focus());
-    return line;
+    return form;
   }
 
   const tableHolder = element("div", "accounts-table");
@@ -167,6 +197,8 @@ export async function drawAccounts(holder) {
       { key: "username", label: "Username", fixed: true, value: (account) => account.username, className: "mono" },
       { key: "name", label: "Name", value: (account) => account.name || "" },
       { key: "email", label: "Email", value: (account) => account.email || "" },
+      { key: "admin", label: "Administrator", value: (account) => (account.admin ? "Yes" : ""),
+        render: (account) => element("span", "small", account.admin ? "Yes" : "") },
       { key: "state", label: "State", value: stateOf,
         render: (account) => element("span", `small${account.disabled || account.must_change || !account.has_password ? " account-flag" : " muted"}`, stateOf(account)) },
     ],
@@ -177,7 +209,7 @@ export async function drawAccounts(holder) {
     actions: accountActions,
     empty: view.enabled ? "No local accounts yet." : "No local accounts.", howTo: "accounts/local-accounts", noMatch: "No account matches.",
   });
-  const adding = view.enabled ? [element("p", "small muted", "Add an account:"), accountFields(null)] : [];
+  const adding = view.enabled ? [element("h3", "section-title", "Add an account"), accountFields(null)] : [];
   parts.push(element("h3", "section-title", "Local accounts"), tableHolder, ...adding, said,
              ...signedIn(view, () => drawAccounts(holder), said));
   holder.replaceChildren(...parts);
@@ -197,7 +229,7 @@ function signedIn(view, redraw, said) {
       else sayProblem(said, result.body);
     });
     const minutes = Math.round(person.seconds / 60);
-    const since = minutes < 1 ? "just now" : minutes < 90 ? `${minutes} minutes ago` : `${Math.round(minutes / 60)} hours ago`;
+    const since = minutes < 1 ? "just now" : minutes < 90 ? `${plural(minutes, "minute")} ago` : `${plural(Math.round(minutes / 60), "hour")} ago`;
     const row = actionRow({ label, actions: [out], body: [element("span", "home-run-name mono", label),
       element("span", "small muted", `${plural(person.browsers, "browser")} · latest sign-in ${since}`)] });
     row.dataset.person = label;
