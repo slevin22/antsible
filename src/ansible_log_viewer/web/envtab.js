@@ -15,6 +15,7 @@ import { plural }                                  from "./format.js";
 import { input, labelled }                         from "./forms.js";
 import { listRow, markCurrent }                    from "./listrow.js";
 import { inOrganization }                          from "./orgs.js";
+import { reviewRemoval }                           from "./removal.js";
 import { fetchJson, send }                         from "./session.js";
 import { statusShape }                             from "./shapes.js";
 import { toYaml }                                  from "./yamlout.js";
@@ -144,7 +145,14 @@ export function showEnvironment(detail, environment, context) {
     if (!environment.builtin) {
       const text = rowButton("Edit as text", `Open ${environment.file}`);
       text.addEventListener("click", () => editText(detail, environment.file, null, context));
-      actions.append(text);
+      // Projects that still name it stop the review until they choose another.
+      const remove = rowButton("Delete…", `Delete the environment ${environment.name}: shows what would be removed first`);
+      remove.addEventListener("click", () => reviewRemoval(detail, context.organization, {
+        what: `the environment ${environment.name}`, file: environment.file,
+        note: environment.slug === "default" ? "The built-in default takes its place. " : "",
+        back: () => context.refresh(), done: () => context.refresh(),
+      }));
+      actions.append(text, remove);
     }
   }
   const log = element("details", "env-log");

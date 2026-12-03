@@ -102,8 +102,10 @@ class WorkflowRoutes:
             for workflow in sorted(project.workflows.values(), key=lambda item: item.name.lower()):
                 thing = thing_of(project, workflow)
                 if self.orgs.allows(organization, person, "workflow.view", thing):
-                    listed.append(workflow_view(project, workflow, self.orgs.allows(
-                        organization, person, "workflow.launch", thing)))
+                    listed.append({**workflow_view(project, workflow, self.orgs.allows(
+                        organization, person, "workflow.launch", thing)),
+                        "can_edit": self.orgs.is_admin(person) or self.orgs.allows(
+                            organization, person, "config.edit", thing)})
         return Reply(listed)
 
     # -- launching ------------------------------------------------------------

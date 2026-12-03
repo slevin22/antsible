@@ -13,6 +13,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { openScheduleForm }                                  from "./scheduleform.js";
+import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { plural, dateText }                                  from "./format.js";
@@ -23,7 +24,7 @@ import { plural, dateText }                                  from "./format.js";
 // =============================================================================
 
 const page = pageParts(["count", "schedules", "new-schedule", "agenda", "schedule-name", "schedule-project", "pause",
-   "edit-schedule", "schedule-problem", "schedule-detail", "schedule-form"]);
+   "edit-schedule", "delete-schedule", "schedule-problem", "schedule-detail", "schedule-form"]);
 
 const REFRESH_MS = 30000;
 const DAY_MS     = 24 * 60 * 60 * 1000;
@@ -133,7 +134,7 @@ function drawDetail() {
   page["schedule-detail"].hidden = false;
   page["schedule-problem"].hidden = true;
   page.pause.hidden = !item?.can_edit;
-  page["edit-schedule"].hidden = !item?.can_edit;
+  page["edit-schedule"].hidden = page["delete-schedule"].hidden = !item?.can_edit;
   drawList();
   if (!item) {
     setText(page["schedule-name"], schedules.length ? "Choose a schedule" : "No schedules yet");
@@ -185,10 +186,25 @@ async function togglePause() {
   await refresh();
 }
 
+// Deleting a schedule removes its file; its runs so far stay on the Runs page.
+function openRemoval(item) {
+  page["schedule-detail"].hidden = true;
+  page.pause.hidden = page["edit-schedule"].hidden = page["delete-schedule"].hidden = true;
+  page["schedule-form"].hidden = false;
+  reviewRemoval(page["schedule-form"], organization, {
+    what: `the schedule ${item.name}`, file: item.file, note: "The runs it started stay on the Runs page. ",
+    back: drawDetail,
+    done: async () => {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      await refresh();
+    },
+  });
+}
+
 function openForm(item) {
   page["schedule-detail"].hidden = true;
   page.pause.hidden = true;
-  page["edit-schedule"].hidden = true;
+  page["edit-schedule"].hidden = page["delete-schedule"].hidden = true;
   page["schedule-form"].hidden = false;
   if (!item) {
     setText(page["schedule-name"], "New schedule");
@@ -225,6 +241,7 @@ async function start() {
   targets = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
   page.pause.addEventListener("click", togglePause);
   page["edit-schedule"].addEventListener("click", () => openForm(chosen()));
+  page["delete-schedule"].addEventListener("click", () => openRemoval(chosen()));
   page["new-schedule"].addEventListener("click", () => openForm(null));
   addEventListener("hashchange", drawDetail);
   await refresh();

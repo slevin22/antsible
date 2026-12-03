@@ -13,6 +13,7 @@ import { input }                            from "./forms.js";
 import { openEditor }                       from "./editor.js";
 import { reviewFiles }                      from "./filereview.js";
 import { inOrganization }                   from "./orgs.js";
+import { reviewRemoval }                    from "./removal.js";
 import { readValue, showValue }             from "./templateform.js";
 import { EMPTY_MAP, toYaml }                from "./yamlout.js";
 import { plural }                           from "./format.js";
@@ -192,9 +193,24 @@ export async function openHostsEditor(container, organization, inventory, done) 
   const sources = files.sources.length ? element("p", "small muted") : null;
   if (sources) {
     sources.append("Dynamic sources and other files: ", ...files.sources.flatMap((path, index) => {
-      const link = element("a", "mono", path.split("/hosts/")[1]);
+      const name = path.split("/hosts/")[1];
+      const link = element("a", "mono", name);
       link.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(path)}`;
-      return index ? [", ", link] : [link];
+      const parts = index ? [", ", link] : [link];
+      // A source file (YAML) can be removed here, through the review.
+      if (/\.ya?ml$/.test(path)) {
+        const remove = element("button", "chip", "×");
+        remove.type  = "button";
+        remove.title = `Delete the source ${name}: shows what would be removed first`;
+        remove.setAttribute("aria-label", remove.title);
+        remove.addEventListener("click", () => reviewRemoval(container, organization, {
+          what: `the source ${name}`, removed: [path],
+          back: () => openHostsEditor(container, organization, inventory, done),
+          done: (saved) => done(saved, inventory.slug),
+        }));
+        parts.push(" ", remove);
+      }
+      return parts;
     }));
   }
   container.replaceChildren(names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,

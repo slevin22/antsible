@@ -273,3 +273,42 @@ def test_only_organization_administrators_allow_more_of_ansible_cfg(edits: Confi
     # Editing something else in the file keeps what an administrator allowed.
     kept = text.replace("name: Site", "name: Site\ndescription: The site")
     assert save(edits, EDITOR, path, kept).status == HTTPStatus.OK
+
+
+def test_a_folder_is_removed_whole_once_nothing_uses_what_is_in_it(edits: ConfigEdits) -> None:
+    write(edits.root, "orgs/web/projects/site/templates/check/template.yml", TEMPLATE)
+    write(edits.root, "orgs/web/projects/site/templates/check/survey.d/10-where.yml",
+          "where: { type: text }\n")
+    (edits.root / "orgs/web/projects/site/templates/check/notes.txt").write_text("kept by hand")
+    write(edits.root, "orgs/web/projects/site/workflows/uses.yml",
+          "name: Uses\nsteps:\n  one: { run: check }\n")
+    edits.orgs.watcher.check()
+    folder = {"path": "orgs/web/projects/site/templates/check/"}
+
+    # A workflow still runs it, so nothing is removed.
+    checked = edits.check_many(EDITOR, None, {"remove_folders": [folder]})
+    assert checked.body["problems"] and sorted(checked.body["removing"]) == [
+        "orgs/web/projects/site/templates/check/notes.txt",
+        "orgs/web/projects/site/templates/check/survey.d/10-where.yml",
+        "orgs/web/projects/site/templates/check/template.yml"]
+    assert edits.save_many(EDITOR, None, {"remove_folders": [folder]}).status == \
+        HTTPStatus.UNPROCESSABLE_ENTITY
+    assert (edits.root / folder["path"]).is_dir()
+
+    uses = edits.root / "orgs/web/projects/site/workflows/uses.yml"
+    gone = edits.save_many(EDITOR, None, {
+        "remove": [{"path": str(uses.relative_to(edits.root)),
+                    "base": fingerprint(uses.read_text())}],
+        "remove_folders": [folder]})
+    assert gone.status == HTTPStatus.OK
+    assert not (edits.root / folder["path"]).exists()
+    assert (edits.root / "orgs/web/projects/site/templates").is_dir()
+
+
+def test_folders_are_removed_only_where_the_person_may_edit(edits: ConfigEdits) -> None:
+    for path in ["orgs/web/projects/site/", "orgs/web/", "orgs/web/projects/../",
+                 "orgs/web/nowhere/"]:
+        refused = edits.save_many(VIEWER if path.endswith("site/") else EDITOR, None,
+                                  {"remove_folders": [{"path": path}]})
+        assert refused.status == HTTPStatus.NOT_FOUND, path
+    assert (edits.root / "orgs/web/projects/site/project.yml").is_file()

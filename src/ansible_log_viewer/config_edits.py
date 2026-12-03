@@ -12,6 +12,7 @@ they live, so every place that links them changes together).
 # Imports
 # =============================================================================
 
+import contextlib
 import hashlib
 import os
 import re
@@ -42,6 +43,9 @@ from ansible_log_viewer.workflow_routes   import workflow_view
 EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]*/)*"
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
 PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
+# A folder inside an organization, removed whole (a project, a template in its own folder).
+FOLDER       = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/"
+                          r"((?:[A-Za-z0-9_@+-][A-Za-z0-9_.@+ -]*/)+)$")
 ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/|"
                           r"environments/)")
 INSTANCE_FILE = "instance.yml"
@@ -73,6 +77,29 @@ def _split(path: Any) -> tuple[str, str] | None:
         return None
     found = EDITABLE.match(path)
     return (found.group(1), found.group(2)) if found else None
+
+
+def _every_file(folder: Path) -> list[Path]:
+    """Every file and link under ``folder``, never following a link (a linked folder is one
+    entry, the link itself)."""
+    found: list[Path] = []
+    for place, folders, files in os.walk(folder, followlinks=False):
+        found += [Path(place) / name for name in files]
+        found += [Path(place) / name for name in folders if (Path(place) / name).is_symlink()]
+    return sorted(found)
+
+
+def _prune(folder: Path) -> None:
+    """Remove ``folder`` and the folders in it, once their files are gone. A file left in it
+    (one that appeared since) keeps it and the folders holding it."""
+    if not folder.is_dir() or folder.is_symlink():
+        return
+    for place, _, _ in sorted(os.walk(folder, followlinks=False),
+                              key=lambda found: len(Path(found[0]).parts), reverse=True):
+        with contextlib.suppress(OSError):
+            Path(place).rmdir()
+    with contextlib.suppress(OSError):
+        folder.rmdir()
 
 
 def link_in(root: Path, path: Path) -> Path | None:
@@ -338,7 +365,8 @@ class ConfigEdits:
         """The config as it would load with ``text`` in ``path``, from a private copy."""
         return self._trial_all(slug, {path: text})
 
-    def _trial_all(self, slug: str, changes: dict[Path, str | None]) -> Config:
+    def _trial_all(self, slug: str, changes: dict[Path, str | None],
+                   folders: list[Path] | None = None) -> Config:
         """The config as it would load with each path given its text, or removed for ``None``."""
         with tempfile.TemporaryDirectory(prefix="antsible-check-") as folder:
             trial = Path(folder)
@@ -352,20 +380,43 @@ class ConfigEdits:
             for path, text in changes.items():
                 written = trial / path.relative_to(self.root)
                 if text is None:
-                    written.unlink(missing_ok=True)
+                    # The trial copied links as what they point to.
+                    if written.is_dir() and not written.is_symlink():
+                        shutil.rmtree(written)
+                    else:
+                        written.unlink(missing_ok=True)
                     continue
                 written.parent.mkdir(parents=True, exist_ok=True)
                 written.write_text(text, encoding="utf-8")
+            for whole in folders or []:
+                _prune(trial / whole.relative_to(self.root))
             return load_config(trial)
 
+    def _folder(self, person: Identity | None, entry: Any) -> tuple[str, Path] | Reply:
+        """A folder to remove whole: inside an organization the person may edit there, real
+        (not a link, not reached through one) and existing."""
+        found = FOLDER.match(entry.get("path", "")) if isinstance(entry, dict) \
+            and isinstance(entry.get("path"), str) else None
+        if found is None or ".." in found.group(2).split("/") \
+                or not self._may_edit(person, found.group(1), found.group(2)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        path = self.root / entry["path"]
+        if link_in(self.root, path) is not None or not path.is_dir():
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return found.group(1), path
+
     def _changes(self, person: Identity | None, body: dict[str, Any],
-                 ) -> tuple[str, dict[Path, str | None], dict[Path, str]] | Reply:
+                 ) -> tuple[str, dict[Path, str | None], dict[Path, str], list[Path]] | Reply:
         """The files a request writes (path to text) or removes (path to None), with the
-        fingerprint each was opened at, all in one organization the person may edit."""
-        files  = body.get("files", [])
-        remove = body.get("remove", [])
+        fingerprint each was opened at, all in one organization the person may edit; and the
+        folders removed whole, each file in them removed as it is now."""
+        files   = body.get("files", [])
+        remove  = body.get("remove", [])
+        folders = body.get("remove_folders", [])
         if not isinstance(files, list) or not isinstance(remove, list) \
-                or len(files) + len(remove) > MAX_FILES_AT_ONCE or not files + remove:
+                or not isinstance(folders, list) \
+                or len(files) + len(remove) + len(folders) > MAX_FILES_AT_ONCE \
+                or not files + remove + folders:
             return problem("Name up to 200 files to write or remove.",
                            HTTPStatus.UNPROCESSABLE_ENTITY)
         changes: dict[Path, str | None] = {}
@@ -385,10 +436,21 @@ class ConfigEdits:
             slugs.add(slug)
             changes[path] = None if removing else entry["text"]
             bases[path]   = entry.get("base", "")
+        whole: list[Path] = []
+        for entry in folders:
+            found = self._folder(person, entry)
+            if isinstance(found, Reply):
+                return found
+            slugs.add(found[0])
+            whole.append(found[1])
+            for path in _every_file(found[1]):
+                changes[path] = None
+                bases[path]   = fingerprint(path.read_text(encoding="utf-8", errors="replace")
+                                            if path.is_file() and not path.is_symlink() else None)
         if len(slugs) != 1:
             return problem("All files must belong to one organization.",
                            HTTPStatus.UNPROCESSABLE_ENTITY)
-        return slugs.pop(), changes, bases
+        return slugs.pop(), changes, bases, whole
 
     def check_many(self, person: Identity | None, _age: float | None,
                    body: dict[str, Any]) -> Reply:
@@ -396,10 +458,13 @@ class ConfigEdits:
         found = self._changes(person, body)
         if isinstance(found, Reply):
             return found
-        slug, changes, _ = found
-        trial = self._trial_all(slug, changes)
+        slug, changes, _, folders = found
+        trial = self._trial_all(slug, changes, folders)
         focus = body.get("focus", "")
         return Reply({"problems": self._checked(person, slug, trial, changes),
+                      "removing": sorted(os.path.relpath(path, self.root)
+                                         for folder in folders for path in changes
+                                         if path.is_relative_to(folder)),
                       "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), focus)
                                   if isinstance(focus, str) else None})
@@ -411,22 +476,26 @@ class ConfigEdits:
         found = self._changes(person, body)
         if isinstance(found, Reply):
             return found
-        slug, changes, bases = found
+        slug, changes, bases, folders = found
         for path in changes:
+            if any(path.is_relative_to(folder) for folder in folders):
+                continue  # Removed as it is now, with its folder.
             current = path.read_text(encoding="utf-8") if path.is_file() else None
             if bases[path] != fingerprint(current):
                 return problem(f"{os.path.relpath(path, self.root)} changed since you opened it. "
                                f"Open it again to see the change, then make yours.",
                                HTTPStatus.CONFLICT)
-        problems = self._checked(person, slug, self._trial_all(slug, changes), changes)
+        problems = self._checked(person, slug, self._trial_all(slug, changes, folders), changes)
         if problems:
             return Reply({"error": "Saving would leave problems in the config.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
         for path, text in changes.items():
             if text is None:
-                path.unlink()
+                path.unlink(missing_ok=True)
             else:
                 _write(path, text)
+        for folder in folders:
+            _prune(folder)
         touched = [os.path.relpath(path, self.root) for path in changes]
         self._record(slug, who(person), "config.save",
                      detail=f"{len(changes)} files: " + ", ".join(touched)[:500],

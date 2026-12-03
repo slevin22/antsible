@@ -45,7 +45,8 @@ export function keyDefinition(key) {
 }
 
 // ``text`` (keys.yml) with the entry for ``name`` at ``line`` (1-based) replaced by
-// ``definition``: the entry is that line and every following line indented deeper or blank.
+// ``definition`` (or left out, for null): the entry is that line and every following line
+// indented deeper or blank.
 export function spliceEntry(text, line, name, definition) {
   const lines  = text.split("\n");
   const named  = (item) => new RegExp(`^\\s*["']?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*:`).test(item);
@@ -56,7 +57,7 @@ export function spliceEntry(text, line, name, definition) {
   let end = start + 1;
   while (end < lines.length && (lines[end].trim() === "" || lines[end].match(/^\s*/)[0].length > indent.length)) end += 1;
   while (end > start + 1 && lines[end - 1].trim() === "") end -= 1;
-  const written = toYaml({ [name]: definition }).split("\n").filter((item) => item !== "").map((item) => indent + item);
+  const written = definition === null ? [] : toYaml({ [name]: definition }).split("\n").filter((item) => item !== "").map((item) => indent + item);
   return [...lines.slice(0, start), ...written, ...lines.slice(end)].join("\n");
 }
 

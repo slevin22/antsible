@@ -19,6 +19,7 @@ import { openHostsEditor }                                   from "./hostseditor
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
+import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { plural, dateText }                                  from "./format.js";
@@ -29,7 +30,7 @@ import { plural, dateText }                                  from "./format.js";
 // =============================================================================
 
 const page = pageParts(["count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
-   "edit-inventory", "about", "facts", "status", "groups-part", "groups", "table", "inventory-form",
+   "edit-inventory", "delete-inventory", "about", "facts", "status", "groups-part", "groups", "table", "inventory-form",
    "host-name", "host-detail"]);
 
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
@@ -149,7 +150,7 @@ async function drawMain() {
     shown = null;
     setText(page["main-title"], "All hosts");
     setText(page["main-sub"], "");
-    for (const id of ["sync", "edit-hosts", "edit-inventory"]) page[id].hidden = true;
+    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory"]) page[id].hidden = true;
     setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
     page.facts.replaceChildren();
     const unread = listing.inventories.filter((item) => item.state !== "synced" && item.kind !== "combined" && item.kind !== "filtered");
@@ -169,7 +170,7 @@ async function drawMain() {
   setText(page["main-sub"], KINDS[shown.kind]);
   page.sync.hidden = !shown.can_sync;
   page.sync.disabled = shown.state === "syncing";
-  page["edit-inventory"].hidden = !shown.can_edit;
+  page["edit-inventory"].hidden = page["delete-inventory"].hidden = !shown.can_edit;
   page["edit-hosts"].hidden = !shown.can_edit || shown.kind !== "files";
   setText(page.about, shown.description);
   drawFacts(shown);
@@ -221,7 +222,7 @@ function closeForm() {
 
 function openForm(kind) {
   for (const id of ["about", "facts", "status", "table", "groups-part"]) page[id].hidden = true;
-  for (const id of ["sync", "edit-hosts", "edit-inventory"]) page[id].hidden = true;
+  for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
@@ -229,6 +230,16 @@ function openForm(kind) {
   };
   if (kind === "hosts") {
     openHostsEditor(page["inventory-form"], organization, shown, done);
+    return;
+  }
+  // Deleting an inventory removes its folder, host files included. Templates or combined
+  // inventories that still name it stop the review until they are changed.
+  if (kind === "delete") {
+    reviewRemoval(page["inventory-form"], organization, {
+      what: `the inventory ${shown.name}`, file: shown.file,
+      back: async () => { await refresh(); },
+      done: async () => { go(""); await refresh(); },
+    });
     return;
   }
   const item = kind === "new" ? null : shown;
@@ -261,6 +272,7 @@ async function start() {
   page["new-inventory"].addEventListener("click", () => openForm("new"));
   page["edit-inventory"].addEventListener("click", () => openForm("edit"));
   page["edit-hosts"].addEventListener("click", () => openForm("hosts"));
+  page["delete-inventory"].addEventListener("click", () => openForm("delete"));
   addEventListener("hashchange", () => drawMain().catch(() => {}));
   await refresh();
 }

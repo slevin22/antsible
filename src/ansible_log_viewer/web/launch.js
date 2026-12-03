@@ -21,6 +21,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
+import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, readSession, send }                      from "./session.js";
 import { drawSurvey }                                        from "./survey.js";
 import { openTemplateForm }                                  from "./templateform.js";
@@ -35,7 +36,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 let organization = "";
 let templates    = [];
@@ -215,6 +216,8 @@ function drawTemplate() {
   page["edit-workflow"].hidden = !isWorkflow(template);
   page["edit-template"].hidden = !template || isWorkflow(template) || !template.can_edit;
   page["save-preset"].hidden   = !template || isWorkflow(template) || !template.can_edit;
+  page["delete-thing"].hidden  = !template?.can_edit;
+  page["delete-thing"].title   = template ? `Delete the ${isWorkflow(template) ? "workflow" : "template"} ${template.name}: shows what would be removed first` : "";
   page["edit-workflow"].title  = template?.split ? "Edits the workflow's own file and its steps' files together" : "";
   markChosen();
   preset = "";
@@ -274,6 +277,7 @@ function openAway(title) {
   page.builder.hidden = false;
   page["edit-workflow"].hidden = true;
   page["edit-template"].hidden = true;
+  page["delete-thing"].hidden  = true;
   if (title) {
     setText(page["template-name"], title);
     setText(page["template-project"], "");
@@ -285,6 +289,21 @@ function build(workflow) {
   openBuilder(page.builder, organization, workflow, templates, projectsOf(), (saved) => {
     if (saved) location.reload();
     else drawTemplate();
+  });
+}
+
+// Deleting a template or workflow removes its file, or its folder with its pieces. Schedules,
+// workflow steps or links that still name it stop the review until they are changed.
+function removeChosen() {
+  const template = chosen();
+  openAway("");
+  reviewRemoval(page.builder, organization, {
+    what: `the ${isWorkflow(template) ? "workflow" : "template"} ${template.name}`, file: template.file,
+    back: drawTemplate,
+    done: () => {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      location.reload();
+    },
   });
 }
 
@@ -458,6 +477,7 @@ async function start() {
   page["new-workflow"].addEventListener("click", () => build(null));
   page["new-template"].addEventListener("click", () => editTemplate(null));
   page["edit-template"].addEventListener("click", () => editTemplate(chosen()));
+  page["delete-thing"].addEventListener("click", removeChosen);
   page["save-preset"].addEventListener("click", saveAsPreset);
   page["new-group"].addEventListener("click", () => {
     page["group-form"].hidden = !page["group-form"].hidden;

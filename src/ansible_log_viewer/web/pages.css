@@ -307,6 +307,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .split-file          { display: grid; align-content: start; overflow: hidden; border: 1px solid var(--edge);
                        border-radius: calc(8px * var(--smooth)); background: var(--panel);
                        font: 0.75rem/1.6 var(--mono); }
+.removed-files       { margin: 0; padding: 6px 12px 8px 28px; color: var(--muted); }
 .split-file h3       { display: flex; gap: 8px; align-items: baseline; padding: 6px 12px; margin: 0;
                        border-bottom: 1px solid var(--line); background: var(--raised); font: 600 0.75rem/1.6 var(--mono);
                        overflow-wrap: anywhere; }

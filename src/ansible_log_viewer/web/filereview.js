@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element }                 from "./dom.js";
+import { element, setText }        from "./dom.js";
 import { colourLines, lineDiff }   from "./editor.js";
 import { inOrganization }          from "./orgs.js";
 import { send }                    from "./session.js";
@@ -37,7 +37,9 @@ export const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "")
 
 // Show the changes from ``wanted`` (path → new text) and ``removed`` (paths) in ``container``.
 // ``back()`` returns to the form; ``done(true)`` follows a save. ``textAddress`` opens the files.
-export async function reviewFiles(container, organization, { wanted, removed = [], focus, back, done, textAddress }) {
+// ``folders`` are removed whole, with every file in them; ``intro`` says what the change is.
+export async function reviewFiles(container, organization, { wanted, removed = [], folders = [], focus, back, done,
+                                                             textAddress, intro = "", saveText = "", before = null }) {
   const files = [], remove = [], shown = [];
   for (const [path, text] of wanted) {
     const current = await readFile(organization, path);
@@ -67,30 +69,55 @@ export async function reviewFiles(container, organization, { wanted, removed = [
     }));
     list.append(block);
   }
-  const confirm = element("button", "button-primary", "Save these changes");
+  const confirm = element("button", "button-primary", saveText || "Save these changes");
   const backButton = element("button", "button", "Back to the form");
   const text    = element("a", "button", "Edit the files as text");
   text.href     = textAddress;
   const actions = element("div", "form-actions");
   actions.append(confirm, backButton, text);
   const problems = element("div", "editor-problems");
-  container.replaceChildren(status, list, problems, actions);
+  container.replaceChildren(...(intro ? [element("p", "", intro)] : []), status, list, problems, actions);
+  setText(backButton, intro ? "Keep it" : "Back to the form");
   backButton.addEventListener("click", back);
-  if (!files.length && !remove.length) {
+  const remove_folders = folders.map((path) => ({ path }));
+  if (!files.length && !remove.length && !folders.length) {
     status.textContent = "Nothing has changed.";
     confirm.disabled = true;
     return;
   }
-  const checked = await send("api/config/check-many", { org: organization, files, remove, focus });
+  const checked = await send("api/config/check-many", { org: organization, files, remove, remove_folders, focus });
+  // A folder removed whole lists its files, by name only.
+  if (checked.ok && checked.body.removing?.length) {
+    const block = element("section", "split-file");
+    const head  = element("h3");
+    head.append(element("span", "tag removed", "Removed"), element("span", "", folders.join(", ")));
+    const names = element("ul", "small mono removed-files");
+    names.append(...checked.body.removing.map((path) => element("li", "", path.replace(/^orgs\/[^/]+\//, ""))));
+    block.append(head, names);
+    list.append(block);
+    shown.push(...checked.body.removing);
+  }
   const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
-  status.textContent = found.length ? `${plural(found.length, "problem")}; it would not be saved.`
-                                    : `${plural(shown.length, "file")} change. Antsible would load this.`;
+  status.textContent = intro
+    ? (found.length ? `It is still in use, so it would not be deleted. Change these first (${plural(found.length, "problem")}):`
+                    : `${plural(remove.length + (checked.body.removing?.length ?? 0), "file")} would be removed.`)
+    : found.length ? `${plural(found.length, "problem")}; it would not be saved.`
+                   : `${plural(shown.length, "file")} change. Antsible would load this.`;
   status.className = `small ${found.length ? "failed" : "muted"}`;
   problems.replaceChildren(...found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`)));
   confirm.disabled = Boolean(found.length);
   confirm.addEventListener("click", async () => {
     confirm.disabled = true;
-    const saved = await send("api/config/save-many", { org: organization, files, remove });
+    // Something to do first (a key's secret removed while the key still exists); it says
+    // why when it cannot.
+    const refused = before ? await before() : "";
+    if (refused) {
+      confirm.disabled = false;
+      status.textContent = refused;
+      status.className = "small failed";
+      return;
+    }
+    const saved = await send("api/config/save-many", { org: organization, files, remove, remove_folders });
     if (saved.ok) {
       done(true);
       return;

@@ -43,3 +43,10 @@ test("a line pointing at the entry's first field still finds the entry", () => {
   assert.equal(changed.match(/web-ssh:/g).length, 1);
   assert.doesNotMatch(changed, /Old words/);
 });
+
+test("an entry is cut out whole, leaving the others", () => {
+  const changed = spliceEntry(FILE, 3, "web-ssh", null);
+  assert.doesNotMatch(changed, /web-ssh|Old words/);
+  assert.match(changed, /keys:\n\n {2}web-become: \{ kind: become \}/);
+  assert.match(changed, /onepassword:\n {2}token: op-token/);
+});

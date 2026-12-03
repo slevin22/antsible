@@ -12,10 +12,12 @@ import { listRow, markCurrent }                              from "./listrow.js"
 import { drawTree, treeOf }                                  from "./tree.js";
 import { openKeyTypeForm }                                   from "./keytypeform.js";
 import { pickLink }                                          from "./linkpicker.js";
-import { openKeyForm }                                       from "./keyform.js";
+import { readFile }                                          from "./filereview.js";
+import { openKeyForm, spliceEntry }                          from "./keyform.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { reviewRemoval }                                     from "./removal.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
@@ -28,7 +30,7 @@ import { plural }                                            from "./format.js";
 
 const page = pageParts(["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"]);
+   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail", "delete-key"]);
 
 let organization = "";
 let keys         = [];
@@ -183,7 +185,8 @@ function typeRow(slug, kind) {
 function drawType(kind) {
   setText(page["key-name"], kind.name);
   setText(page["key-kind"], kind.builtin ? "Built-in key type" : `Key type · ${kind.file}`);
-  page["edit-type"].hidden = kind.builtin || !view.can_create;
+  page["edit-type"].hidden = page["delete-key"].hidden = kind.builtin || !view.can_create;
+  page["delete-key"].title = `Delete the key type ${kind.name}: shows what would be removed first`;
   const facts = element("dl", "facts");
   const add = (term, value) => { if (value) facts.append(element("dt", "", term), element("dd", "", value)); };
   add("About", kind.description);
@@ -237,7 +240,8 @@ function drawKey() {
   page["key-form"].hidden = true;
   page["key-form"].replaceChildren();
   for (const id of ["key-about", "key-state"]) page[id].hidden = false;
-  page["edit-key"].hidden = !key?.can_edit;
+  page["edit-key"].hidden = page["delete-key"].hidden = !key?.can_edit;
+  if (key) page["delete-key"].title = `Delete the key ${key.name}, with its secret: shows what would be removed first`;
   showProblem(null);
   if (!key) {
     setText(page["key-name"], keys.length ? "Choose a key" : "No keys yet");
@@ -345,6 +349,39 @@ async function remove() {
 // Loading
 // =============================================================================
 
+// Deleting a key removes its secret from the vault (first, while the key still exists), then
+// its file, or its entry in keys.yml. A key type goes with its file. Templates or keys that
+// still use either stop the review until they are changed.
+async function openRemoval() {
+  const kind = chosenType();
+  const key  = kind ? null : chosenKey();
+  page["secret-form"].hidden = page["confirm-remove"].hidden = page["type-detail"].hidden = true;
+  page["edit-key"].hidden = page["edit-type"].hidden = page["delete-key"].hidden = true;
+  for (const id of ["key-about", "key-state"]) page[id].hidden = true;
+  page["key-form"].hidden = false;
+  const back = () => drawKey();
+  const done = async () => {
+    history.replaceState(history.state, "", location.pathname + location.search);
+    await load();
+  };
+  if (kind) {
+    reviewRemoval(page["key-form"], organization, { what: `the key type ${kind.name}`, file: kind.file, back, done });
+    return;
+  }
+  const inKeysFile = /\/keys\.ya?ml$/.test(key.file);
+  const file = inKeysFile ? await readFile(organization, key.file) : null;
+  reviewRemoval(page["key-form"], organization, {
+    what: `the key ${key.name}`, back, done,
+    ...(inKeysFile ? { wanted: [[key.file, spliceEntry(file?.text ?? "", key.line, key.name, null)]] } : { file: key.file }),
+    note: key.set ? "Its secret is removed from the vault first, for good. " : "",
+    before: async () => {
+      if (!key.set) return "";
+      const result = await send("api/keys/remove", { org: organization, name: key.name });
+      return result.ok ? "" : (result.body.error ?? "Its secret could not be removed, so the key was kept.");
+    },
+  });
+}
+
 function openForm(key, options = {}) {
   page["secret-form"].hidden = true;
   page["confirm-remove"].hidden = true;
@@ -397,6 +434,7 @@ async function start() {
   page["new-type"].addEventListener("click", () => openTypeForm(null));
   page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));
   page["edit-key"].addEventListener("click", () => openForm(chosenKey()));
+  page["delete-key"].addEventListener("click", () => openRemoval().catch(() => {}));
   page["confirm-yes"].addEventListener("click", remove);
   page["confirm-no"].addEventListener("click", () => { page["confirm-remove"].hidden = true; });
   addEventListener("hashchange", drawKey);
