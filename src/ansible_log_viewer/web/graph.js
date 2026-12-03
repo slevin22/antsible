@@ -22,7 +22,7 @@ const MAX_TEXT = 24;
 
 const STATE_TEXT = {
   waiting: "Waiting", running: "Running", succeeded: "Succeeded", failed: "Failed",
-  "not needed": "Not needed", cancelled: "Cancelled",
+  "not needed": "Not needed", cancelled: "Cancelled", skipped: "Skipped",
 };
 
 
@@ -100,10 +100,15 @@ export function drawGraph(container, steps, states = null, choose = null) {
       const x1 = from.x + BOX_W / 2, y1 = from.y + BOX_H, x2 = to.x + BOX_W / 2, y2 = to.y - 2;
       const bend = (y2 - y1) / 2;
       lines.push(svg("path", { d: `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`,
-                               class: `wf-line ${wanted}`, "marker-end": "url(#wf-arrow)" }));
+                               class: `wf-line ${["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case"}`,
+                               "marker-end": "url(#wf-arrow)" }));
       if (wanted !== "succeeded") {
-        const label = svg("text", { x: (x1 + x2) / 2 + 6, y: (y1 + y2) / 2, class: `wf-line-label ${wanted}` });
-        label.textContent = wanted === "failed" ? "on failure" : "either way";
+        // Three quarters along the curve, near the step it leads to and clear of boxes passed on the way.
+        const t = 0.75, u = 1 - t;
+        const at = (p0, p1, p2, p3) => u ** 3 * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t ** 3 * p3;
+        const label = svg("text", { x: at(x1, x1, x2, x2) + 6, y: at(y1, y1 + bend, y2 - bend, y2),
+                                    class: `wf-line-label ${wanted}` });
+        label.textContent = wanted === "failed" ? "on failure" : wanted === "finished" ? "either way" : wanted;
         lines.push(label);
       }
     }
@@ -115,15 +120,22 @@ export function drawGraph(container, steps, states = null, choose = null) {
     const group = svg("g", { class: `wf-node ${state.replace(" ", "-")}`, transform: `translate(${at.x} ${at.y})`,
                              tabindex: choose ? "0" : "-1", role: choose ? "button" : "img" });
     const title = svg("title");
-    title.textContent = `${step.name}: ${step.action === "sync" ? "sync the project" : `run ${step.target}`}${state ? ` (${STATE_TEXT[state] ?? state})` : ""}`;
+    const action = { sync: "sync the project", switch: `choose a branch by ${step.target}` }[step.action] ?? `run ${step.target}`;
+    const route  = states?.[step.name]?.route ? `, chose ${states[step.name].route}` : "";
+    title.textContent = `${step.name}: ${action}${step.when ? `, only if ${step.when}` : ""}${state ? ` (${STATE_TEXT[state] ?? state}${route})` : ""}`;
     const name = svg("text", { x: "12", y: "22", class: "wf-name" });
     name.textContent = cut(step.name);
     const what = svg("text", { x: "12", y: "40", class: "wf-what" });
-    what.textContent = cut(step.action === "sync" ? "Sync the project" : step.target);
-    group.append(title, svg("rect", { width: BOX_W, height: BOX_H, rx: "8", class: "wf-box" }), name, what);
+    const doing = { sync: "Sync the project", switch: `Switch: ${step.target}` }[step.action] ?? step.target;
+    what.textContent = cut(step.when ? `If ${step.when.replace(/^\{\{\s*|\s*\}\}$/g, "")}` : doing);
+    const box = step.action === "switch"
+      ? svg("rect", { width: BOX_W, height: BOX_H, rx: "26", class: "wf-box switch" })
+      : svg("rect", { width: BOX_W, height: BOX_H, rx: "8", class: "wf-box" });
+    group.append(title, box, name, what);
     if (state) {
       const badge = svg("text", { x: String(BOX_W - 12), y: "22", class: "wf-state", "text-anchor": "end" });
-      badge.textContent = STATE_TEXT[state] ?? state;
+      const route = states?.[step.name]?.route;
+      badge.textContent = route ? `→ ${route}` : STATE_TEXT[state] ?? state;
       group.append(badge);
     }
     if (step.join === "any" && Object.keys(step.after).length > 1) {

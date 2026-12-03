@@ -24,7 +24,7 @@ const IDLE_MS    = 10000;
 const STATE_TEXT = { running: "Running", succeeded: "Succeeded", failed: "Failed",
                      cancelled: "Cancelled", interrupted: "Interrupted" };
 const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", cancelled: "skipped",
-                     "not needed": "skipped", waiting: null, interrupted: "failed" };
+                     "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
 const page = Object.fromEntries(
   ["run-state", "elapsed", "workflow-name", "headline", "cancel", "again", "problem", "steps",
