@@ -18,4 +18,5 @@
 - Reference
   - [Config files](config-files.md)
   - [The API](api.md)
+  - [Commands](commands.md)
   - [Keyboard and editor](editor.md)
