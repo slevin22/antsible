@@ -383,3 +383,25 @@ def test_a_call_to_no_hook_is_answered_without_reading_its_body(address: str) ->
                            + f"{host}:{port}".encode() + b"\r\nContent-Length: 900000\r\n\r\n")
         answer = connection.recv(200)
     assert answer.startswith(b"HTTP/1.") and b" 404 " in answer
+
+
+@pytest.fixture
+def tight_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    import antsible.server as server_module
+    monkeypatch.setattr(server_module, "LAUNCHES_PER_WINDOW", 2)
+    monkeypatch.setattr(server_module, "VAULT_WRITES_PER_WINDOW", 1)
+
+
+def test_one_person_launches_and_writes_secrets_only_so_often(tight_limits: None,
+                                                              address: str) -> None:
+    runner, editor = cookie(address, "runner"), cookie(address, "editor")
+    launch = {"org": "web", "project": "site", "template": "hello"}
+    assert [request(f"{address}/api/launch", launch, Cookie=runner)[0] for _ in range(3)] \
+        == [202, 202, 429]
+    # Running it again counts too; another person has room of their own.
+    assert request(f"{address}/api/runs/again", {"org": "web", "run": "none"},
+                   Cookie=runner)[0] == 429
+    assert request(f"{address}/api/launch", launch, Cookie=editor)[0] == 202
+    secret = {"org": "web", "name": "deploy", "values": {"secret": "Zq8-unguessable-Wx"}}
+    assert [request(f"{address}/api/keys/set", secret, Cookie=editor)[0] for _ in range(2)][1] \
+        == 429

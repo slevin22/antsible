@@ -33,6 +33,7 @@ from antsible.config.edits        import ConfigEdits
 from antsible.home                import home_view
 from antsible.inventory_store     import InventoryStore
 from antsible.library             import Library
+from antsible.limits              import RateLimit
 from antsible.log_writer          import LOG_ORDERS, PLAYBOOK_ORDER, render
 from antsible.notifications       import wire
 from antsible.org_removal         import OrgRemoval
@@ -107,6 +108,15 @@ PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.
 # Requests that change something in an organization: which routes answer each, and how. Each
 # answer takes the routes, the person, how long ago they signed in, and the request's body.
 Change  = Callable[[Any, Identity | None, float | None, dict[str, Any]], Reply]
+# How often one person may launch runs, and write to the vault, in one organization.
+LAUNCHES_PER_WINDOW     = 30
+VAULT_WRITES_PER_WINDOW = 20
+LIMIT_WINDOW_S          = 10 * 60
+LAUNCH_ROUTES = ("/api/launch", "/api/runs/again", "/api/workflow/launch")
+VAULT_ROUTES  = ("/api/keys/set", "/api/keys/remove", "/api/webhooks/secret", "/api/tokens/create")
+TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again; the limit keeps "
+                 "one person from running or changing too much at once.")
+
 # Requests that change something: which routes answer each, and the access each needs, which
 # tests/test_route_access.py checks against the running server:
 #   person    anyone who may sign in (changes only what is theirs: preferences, own tokens)
@@ -403,6 +413,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise NotFound
             # A token never counts as a recent sign-in, so it cannot change secrets.
             age = None if by_token else self.server.auth.signed_in_for(info.session_token)
+            limit = self.server.limits.get(path)
+            person = f"{who.method}:{who.username}" if who is not None else "the one user"
+            if limit is not None and not limit.allow(f"{person}|{body.get('org', '')}"):
+                self._send_reply(Reply({"error": TOO_OFTEN, "code": "too-many-requests"},
+                                       HTTPStatus.TOO_MANY_REQUESTS))
+                return
             reply = change(answering, who, age, body)
             if who is not None and who.scope is not None:
                 self.server.orgs.activity.record(
@@ -735,6 +751,10 @@ class AntsibleServer(ThreadingHTTPServer):
         # Each run's launch record, read once (it never changes): who, project and template.
         self._facts: dict[str, tuple[str, str, str] | None] = {}
         self.has_tls     = tls is not None
+        launches, writes = (RateLimit(LAUNCHES_PER_WINDOW, LIMIT_WINDOW_S),
+                            RateLimit(VAULT_WRITES_PER_WINDOW, LIMIT_WINDOW_S))
+        self.limits = {**dict.fromkeys(LAUNCH_ROUTES, launches),
+                       **dict.fromkeys(VAULT_ROUTES, writes)}
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that
             # stalls cannot hold up everyone else.
