@@ -1,7 +1,7 @@
 # Security
 
 Antsible holds credentials and runs code on many machines, so it is built to keep both safe.
-The full rules are in `docs/SECURITY.md`; the latest audit is in `docs/2026-12-03 Security audit.md`.
+The full rules are in `docs/SECURITY.md`; the latest audit is in `docs/reviews/2026-12-03-security-audit.md`.
 
 ## What it does
 
