@@ -222,6 +222,7 @@ export function dataTable(holder, rows, options) {
     const total = options.noun ? plural(rows.length, options.noun, options.nouns) : String(rows.length);
     setText(count, found.length === rows.length ? total : `${found.length} of ${total}`);
     count.hidden = !rows.length;
+    bar.hidden = !rows.length && !options.tools?.length;
     const table = element("table", "data-table");
     const head = element("tr");
     for (const column of columns) {
@@ -249,7 +250,8 @@ export function dataTable(holder, rows, options) {
       line.append(...columns.map((column) => {
         const cell = element("td", column.className ?? "");
         const shown = column.render ? column.render(row) : plainText(column.value(row));
-        if (shown instanceof Node) cell.append(shown);
+        if (Array.isArray(shown)) cell.append(...shown);
+        else if (shown instanceof Node) cell.append(shown);
         else cell.textContent = shown;
         return cell;
       }));

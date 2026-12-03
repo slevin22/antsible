@@ -6,7 +6,8 @@
 // Imports
 // =============================================================================
 
-import { actionRow, rowButton }      from "./actionrow.js";
+import { rowButton }                 from "./actionrow.js";
+import { dataTable }                 from "./datatable.js";
 import { element, fillOptions, say } from "./dom.js";
 import { lineDiff }                  from "./editor.js";
 import { dateText }                  from "./format.js";
@@ -78,22 +79,30 @@ export async function showHistory(container, organization, file, { restore, clos
   const picker = element("div", "form-actions");
   picker.append(labelled("From", from), labelled("To", to));
 
-  const list = element("div", "action-list");
-  list.append(...versions.map((item, index) => {
-    const actions = [];
-    const look = rowButton("Compare with now", "Show what changed since this version");
-    look.addEventListener("click", () => { from.value = item.commit; to.value = NOW; compare(); });
-    actions.push(look);
-    if (index > 0 && file.can_edit !== false) {
+  const list = element("div");
+  const rows = versions.map((item, index) => ({ ...item, index }));
+  dataTable(list, rows, {
+    id: "history", search: "Find versions", noun: "version", sort: "at", down: true,
+    rowKey: (item) => item.commit, empty: "No versions yet.", noMatch: "No version matches these filters.",
+    columns: [
+      { key: "at", label: "When", value: (item) => item.at, render: (item) => dateText(item.at, "year"), className: "small" },
+      { key: "author", label: "Who", value: (item) => item.author },
+      { key: "message", label: "Change", value: (item) => item.message, fixed: true,
+        render: (item) => (item.index === 0 ? [item.message, element("span", "small muted", " · the current version")] : item.message) },
+      { key: "path", label: "File then", value: (item) => item.path, className: "mono small", shown: versions.some((item) => item.path !== file.path) },
+    ],
+    filters: [{ key: "author", label: "Person", kind: "select", all: "Everyone",
+                options: (all) => [...new Set(all.map((item) => item.author))].sort().map((name) => [name, name]),
+                match: (item, value) => item.author === value }],
+    actions: (item) => {
+      const look = rowButton("Compare with now", "Show what changed since this version");
+      look.addEventListener("click", () => { from.value = item.commit; to.value = NOW; compare(); });
+      if (item.index === 0 || file.can_edit === false) return [look];
       const again = rowButton("Restore…", "Open the editor with this version's text, to review and save");
       again.addEventListener("click", async () => restore(await textAt(organization, file.path, item.commit, file)));
-      actions.push(again);
-    }
-    const moved = item.path !== file.path ? ` · then ${item.path}` : "";
-    return actionRow({ label: item.message, actions, body: [
-      element("span", "home-run-name", item.message),
-      element("span", "small muted", `${item.author} · ${dateText(item.at, "year")}${moved}${index === 0 ? " · the current version" : ""}`)] });
-  }));
+      return [look, again];
+    },
+  });
   container.replaceChildren(back, element("h3", "section-title", "Compare"), picker, said, shown,
                             element("h3", "section-title", `Versions (${versions.length})`), list);
   if (versions.length > 1) compare();

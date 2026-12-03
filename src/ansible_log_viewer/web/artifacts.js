@@ -7,6 +7,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
+import { dataTable }                                         from "./datatable.js";
 import { element, setText, pageParts, fillOptions }          from "./dom.js";
 import { listRow }                                           from "./listrow.js";
 import { sizeText, plural, dateText }                        from "./format.js";
@@ -68,46 +69,48 @@ function drawProject() {
   link.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}`;
   page["project-name"].replaceChildren(link);
   fillOptions(page["artifact-names"], project.artifacts.map((item) => item.name));
-  page.artifacts.replaceChildren(...(project.artifacts.length ? project.artifacts.map((item) => {
-    const block = element("section", "artifact-block");
-    block.append(element("h3", "mono", item.name));
-    const table = element("table", "host-table artifact-table");
-    const head = element("tr");
-    head.append(...["Version", "File", "Size", "SHA-256", "Kept", ""].map((title) => element("th", "", title)));
-    const body = element("tbody");
-    for (const version of item.versions) {
-      const row = element("tr");
-      const download = element("a", "mono", version.file);
-      download.href = inOrganization(`api/artifacts/file?project=${encodeURIComponent(project.slug)}&name=${encodeURIComponent(item.name)}&version=${encodeURIComponent(version.version)}`, organization);
-      download.setAttribute("download", version.file);
-      const sum = element("td", "mono small", `${version.sha256.slice(0, 16)}…`);
-      sum.title = version.sha256;
-      const kept = element("td", "small", `${when(version.at)} · ${version.by}`);
-      if (version.note) kept.append(element("span", "muted", ` · ${version.note}`));
-      const actions = element("td");
-      if (project.can_upload) {
-        const remove = element("button", "button small-button", "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", async () => {
-          const yes = await confirmAction(`Remove ${item.name} ${version.version}?`,
-            "Runs that ask for this version will fail. This cannot be undone.", "Remove", "Keep it");
-          if (!yes) return;
-          const result = await send("api/artifacts/delete", { org: organization, project: project.slug, name: item.name, version: version.version });
-          if (result.ok) await refresh();
-        });
-        actions.append(remove);
-      }
-      const name = element("td");
-      name.append(download);
-      row.append(element("td", "mono", version.version), name, element("td", "small", sizeText(version.size)), sum, kept, actions);
-      body.append(row);
-    }
-    const thead = element("thead");
-    thead.append(head);
-    table.append(thead, body);
-    block.append(table);
-    return block;
-  }) : [element("p", "empty", "Nothing kept for this project yet.")]));
+  const versions = project.artifacts.flatMap((item) => item.versions.map((version) => ({ ...version, name: item.name })));
+  dataTable(page.artifacts, versions, {
+    id: "artifacts", search: "Find versions", noun: "version", sort: "at", down: true,
+    empty: "Nothing kept for this project yet.", noMatch: "No version matches these filters.",
+    rowKey: (row) => `${row.name}@${row.version}`,
+    columns: [
+      { key: "name", label: "Artifact", value: (row) => row.name, className: "mono", fixed: true },
+      { key: "version", label: "Version", value: (row) => row.version, className: "mono" },
+      { key: "file", label: "File", value: (row) => row.file, render: (row) => {
+        const download = element("a", "mono", row.file);
+        download.href = inOrganization(`api/artifacts/file?project=${encodeURIComponent(project.slug)}&name=${encodeURIComponent(row.name)}&version=${encodeURIComponent(row.version)}`, organization);
+        download.setAttribute("download", row.file);
+        download.title = `Download ${row.file}`;
+        return download;
+      } },
+      { key: "size", label: "Size", value: (row) => row.size, render: (row) => sizeText(row.size), className: "small" },
+      { key: "sha256", label: "SHA-256", value: (row) => row.sha256, render: (row) => {
+        const sum = element("span", "mono small", `${row.sha256.slice(0, 16)}…`);
+        sum.title = row.sha256;
+        return sum;
+      } },
+      { key: "at", label: "Kept", value: (row) => row.at, render: (row) => when(row.at), className: "small" },
+      { key: "by", label: "By", value: (row) => row.by, className: "small" },
+      { key: "note", label: "Note", value: (row) => row.note ?? "", className: "small muted" },
+    ],
+    filters: [{ key: "name", label: "Artifact", kind: "select", all: "Every artifact",
+                options: (rows) => [...new Set(rows.map((row) => row.name))].sort().map((name) => [name, name]),
+                match: (row, value) => row.name === value }],
+    actions: project.can_upload ? (row) => {
+      const remove = element("button", "button small-button", "Remove…");
+      remove.type  = "button";
+      remove.title = `Remove ${row.name} ${row.version}`;
+      remove.addEventListener("click", async () => {
+        const yes = await confirmAction(`Remove ${row.name} ${row.version}?`,
+          "Runs that ask for this version will fail. This cannot be undone.", "Remove", "Keep it");
+        if (!yes) return;
+        const result = await send("api/artifacts/delete", { org: organization, project: project.slug, name: row.name, version: row.version });
+        if (result.ok) await refresh();
+      });
+      return [remove];
+    } : undefined,
+  });
 }
 
 

@@ -5,7 +5,8 @@
 // Imports
 // =============================================================================
 
-import { actionRow, rowButton }      from "./actionrow.js";
+import { rowButton }                 from "./actionrow.js";
+import { dataTable }                 from "./datatable.js";
 import { confirmAction }             from "./confirm.js";
 import { element, fillOptions, say } from "./dom.js";
 import { dateText }                  from "./format.js";
@@ -39,26 +40,39 @@ export async function drawTokens(holder, organizations) {
   const said = element("p", "small");
   said.hidden = true;
   const names = Object.fromEntries(organizations.map((item) => [item.slug, item.name]));
-  const list = element("div", "action-list");
+  const list = element("div");
+  let table = null;
   function drawList(tokens) {
-    list.replaceChildren(...(tokens.length ? tokens.map((token) => {
-      const revoke = rowButton("Revoke…", `Stop ${token.name} working, now`);
-      revoke.addEventListener("click", async () => {
-        if (!await confirmAction(`Revoke ${token.name}?`, "Anything using it stops working at once. This cannot be undone.",
-                                 "Revoke", "Keep it")) return;
-        const result = await send("api/tokens/revoke", { id: token.id });
-        if (result.ok) await refreshList();
-        else say(said, result.body.error);
-      });
-      const expired = token.expires * 1000 < Date.now();
-      const facts = [names[token.organization] ?? token.organization, token.level,
-                     token.templates.length ? `only ${token.templates.join(", ")}` : "",
-                     expired ? "expired" : `until ${when(token.expires)}`,
-                     token.last_used ? `last used ${when(token.last_used)}` : "never used",
-                     view.admin ? token.owner : ""].filter(Boolean).join(" · ");
-      return actionRow({ label: token.name, actions: [revoke], body: [
-        element("span", "home-run-name", token.name), element("span", `small ${expired ? "failed" : "muted"}`, facts)] });
-    }) : [element("p", "small muted", "No tokens yet.")]));
+    const rows = tokens.map((token) => ({ ...token, expired: token.expires * 1000 < Date.now() }));
+    if (table) { table.draw(rows); return; }
+    table = dataTable(list, rows, {
+      id: "tokens", search: "Find tokens", noun: "token", sort: "name",
+      empty: "No tokens yet.", noMatch: "No token matches these filters.",
+      columns: [
+        { key: "name", label: "Name", value: (token) => token.name, fixed: true },
+        { key: "organization", label: "Organization", value: (token) => names[token.organization] ?? token.organization },
+        { key: "level", label: "Level", value: (token) => token.level },
+        { key: "templates", label: "Only", value: (token) => token.templates.join(", "), className: "small" },
+        { key: "expires", label: "Until", value: (token) => token.expires, className: "small",
+          render: (token) => element("span", token.expired ? "failed" : "", token.expired ? "expired" : when(token.expires)) },
+        { key: "last_used", label: "Last used", value: (token) => token.last_used ?? 0, className: "small",
+          render: (token) => (token.last_used ? when(token.last_used) : "never") },
+        ...(view.admin ? [{ key: "owner", label: "Owner", value: (token) => token.owner }] : []),
+      ],
+      filters: [{ key: "expired", label: "Hide expired", kind: "tick", when: (all) => all.some((token) => token.expired),
+                  match: (token) => !token.expired }],
+      actions: (token) => {
+        const revoke = rowButton("Revoke…", `Stop ${token.name} working, now`);
+        revoke.addEventListener("click", async () => {
+          if (!await confirmAction(`Revoke ${token.name}?`, "Anything using it stops working at once. This cannot be undone.",
+                                   "Revoke", "Keep it")) return;
+          const result = await send("api/tokens/revoke", { id: token.id });
+          if (result.ok) await refreshList();
+          else say(said, result.body.error);
+        });
+        return [revoke];
+      },
+    });
   }
   async function refreshList() {
     const again = await fetch("api/tokens");

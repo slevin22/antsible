@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { actionRow }                                         from "./actionrow.js";
+import { dataTable }                                         from "./datatable.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { addFact, element, linkTo, pageParts, setText }      from "./dom.js";
 import { dateText, plural }                                  from "./format.js";
@@ -105,8 +106,25 @@ function draw(host) {
   setText(page.count, `${plural(host.runs.length, "run")} reached it${more}; in ${plural(host.inventories.length, "inventory", "inventories")}.`);
   page.latest.replaceChildren(...(host.latest.length ? host.latest.map((run) => runRow(run, true))
     : [element("p", "small muted", "No template has run on it yet.")]));
-  page["host-runs"].replaceChildren(...(host.runs.length ? host.runs.map((run) => runRow(run, false))
-    : [element("p", "small muted", "No run has reached it yet.")]));
+  dataTable(page["host-runs"], host.runs, {
+    id: "host-runs", search: "Find runs", noun: "run", sort: "started", down: true,
+    empty: "No run has reached it yet.", noMatch: "No run matches these filters.",
+    columns: [
+      { key: "result", label: "Result", value: (run) => RESULT_TEXT[run.result] ?? "", render: (run) => {
+        const cell = element("span", "run-status");
+        cell.append(statusShape(run.result), element("span", "small", RESULT_TEXT[run.result] ?? "—"));
+        return cell;
+      } },
+      { key: "playbook", label: "Playbook", value: (run) => run.playbook, fixed: true,
+        render: (run) => linkTo(run.playbook, `run.html${inOrganization("", organization)}#${encodeURIComponent(run.id)}`, "Open this run") },
+      { key: "template", label: "Template", value: (run) => run.template?.name ?? "" },
+      { key: "project", label: "Project", value: (run) => run.project_name ?? "" },
+      { key: "started", label: "Started", value: (run) => run.started, render: (run) => at(run.started), className: "small" },
+    ],
+    filters: [{ key: "result", label: "Result", kind: "toggles",
+                options: (runs) => [["", "All"], ...[...new Set(runs.map((run) => run.result))].filter(Boolean).map((key) => [key, RESULT_TEXT[key] ?? key])],
+                match: (run, value) => run.result === value }],
+  });
   drawFacts(host);
   drawInventories(host);
 }
