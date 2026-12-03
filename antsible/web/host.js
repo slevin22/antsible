@@ -101,7 +101,7 @@ function drawInventories(host) {
 
 function draw(host) {
   setText(page["host-name"], host.name);
-  document.title = `Antsible ${host.name}`;
+  document.title = `${host.name} · Host · Antsible`;
   const more = host.more_runs ? `, and ${plural(host.more_runs, "older run")} on the Runs page` : "";
   setText(page.count, `${plural(host.runs.length, "run")} reached it${more}; in ${plural(host.inventories.length, "inventory", "inventories")}.`);
   page.latest.replaceChildren(...(host.latest.length ? host.latest.map((run) => runRow(run, true))

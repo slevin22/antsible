@@ -346,6 +346,7 @@ function drawRunLinks(run) {
                       "Open its template on Launch"));
   }
   if (run?.launched_by) parts.push(`by ${run.launched_by}`);
+  if (run) document.title = `${run.playbook} · Run · Antsible`;
   page["run-links"].replaceChildren(...parts.flatMap((part, index) => (index ? [" · ", part] : [part])));
 }
 

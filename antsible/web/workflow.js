@@ -85,6 +85,7 @@ function draw(run) {
   page["run-state"].className = run.state;
   setText(page.elapsed, seconds(run.started_at, run.ended_at));
   setText(page["workflow-name"], run.definition.name);
+  document.title = `${run.definition.name} · Workflow · Antsible`;
   page["all-runs"].href = `runs.html${inOrganization("", organization)}`;
   setText(page.headline, headline(run));
   page.cancel.hidden = !run.can_cancel || run.state !== "running";

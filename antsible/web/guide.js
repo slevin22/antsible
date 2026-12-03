@@ -102,7 +102,7 @@ async function drawPage() {
     return;
   }
   article.replaceChildren(...renderMarkdown(text, { link: linkFor }));
-  document.title = `${article.querySelector("h1")?.textContent ?? "Guide"} · Antsible Guide`;
+  document.title = `${article.querySelector("h1")?.textContent ?? "Welcome"} · Guide · Antsible`;
   await Promise.all([...article.querySelectorAll(".md-figure")].map((holder) => drawFigure(holder).catch(() => {})));
   drawContents();
   const target = heading ? document.getElementById(heading) : null;
