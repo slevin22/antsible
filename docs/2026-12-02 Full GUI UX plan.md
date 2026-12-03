@@ -731,6 +731,13 @@ Settled on 2026-12-02.
 5. **Organizations, kept as separate as separate installations,** with teams inside each.
 6. **Runs started from the command line keep showing** in Runs, marked as started outside
    Antsible, within the organization the plugin names.
+7. **The server stays in Python.** Ansible itself is Python, so Antsible can use its inventory,
+   vault and variable code directly, and the callback plugin must be Python anyway. Code is
+   written with efficiency in mind (work done once and reused, nothing rescanned per request,
+   cheap checks first), and a benchmark with a set budget is run early in milestone 2, before
+   much is built on it: for example a 200-host run with 50,000 events, 20 people watching, and
+   pages answering within 0.2 s. The web layer may move to a small established framework once
+   live updates need pushing to the browser.
 
 Added in the same conversation: a **shared library** of roles and collections that projects
 tick, and a **Galaxy browser** for adding to it.
