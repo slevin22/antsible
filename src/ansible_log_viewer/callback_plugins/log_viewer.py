@@ -24,7 +24,7 @@ from ansible.release          import __version__ as ansible_version
 from ansible.utils.display    import Display
 
 from ansible_log_viewer               import debug_capture
-from ansible_log_viewer.events        import EventWriter, new_run_id
+from ansible_log_viewer.events        import RUN_ID, EventWriter, new_run_id
 from ansible_log_viewer.log_writer    import write_ordered_log
 from ansible_log_viewer.redaction     import Redactor
 from ansible_log_viewer.vault_secrets import VaultScanner
@@ -87,6 +87,7 @@ PASSWORD_VARIABLES = (
 
 ORGANIZATION_VARIABLE = "ANTSIBLE_ORGANIZATION"
 PROJECT_VARIABLE      = "ANTSIBLE_PROJECT"
+RUN_ID_VARIABLE       = "ANTSIBLE_RUN_ID"
 
 
 # =============================================================================
@@ -202,7 +203,10 @@ class CallbackModule(CallbackBase):
             safe_keys      = self.get_option("safe_keys"),
         )
         root         = Path(self.get_option("run_dir")).expanduser()
-        self._writer = EventWriter(root / new_run_id(self._playbook), self._redactor)
+        # Antsible names runs it starts, so that it can link to them before they begin.
+        given        = os.environ.get(RUN_ID_VARIABLE, "")
+        run_id       = given if RUN_ID.match(given) else new_run_id(self._playbook)
+        self._writer = EventWriter(root / run_id, self._redactor)
         # Antsible sets these when it starts a run; for a run started by hand, they say where it
         # belongs, and without them only instance administrators see it.
         self._writer.write_start(self._playbook, ansible_version,

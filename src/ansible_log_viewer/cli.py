@@ -15,6 +15,7 @@ from ansible_log_viewer.auth.service    import AuthService
 from ansible_log_viewer.auth.settings   import InvalidSettings, tls_context
 from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.events          import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
+from ansible_log_viewer.hardening       import harden_process
 from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
@@ -102,6 +103,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
         logging.error("Not starting: fix or remove the settings in %s", config_dir)
         return 1
 
+    harden_process()
     vault = open_vault(state_dir, key_file)
     if vault is None:
         return 1
