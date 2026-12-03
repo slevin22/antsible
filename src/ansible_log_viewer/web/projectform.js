@@ -49,6 +49,7 @@ export function projectYaml(project) {
     name: project.name, description: project.description, owner: project.owner || undefined,
     ...(one ? { repository: source(repositories[0]) }
             : { repositories: Object.fromEntries(repositories.map((repository) => [repository.name, source(repository)])) }),
+    collections: project.collections?.length ? [...project.collections].sort() : undefined,
   })}\n`;
 }
 
@@ -59,11 +60,13 @@ export function projectYaml(project) {
 
 // Open the form in ``container`` for ``project`` (its view from the server), or for a new one
 // when it is null. ``done(saved, slug)`` closes it.
-export function openProjectForm(container, organization, project, done) {
+// ``available`` names the library's collections a project may tick.
+export function openProjectForm(container, organization, project, done, available = []) {
   const draft = structuredClone(project ?? {
     slug: "", name: "", description: "", owner: "", file: "",
-    repositories: [{ name: MAIN, kind: "git", address: "", branch: "" }],
+    repositories: [{ name: MAIN, kind: "git", address: "", branch: "" }], collections: [],
   });
+  draft.collections ??= [];
   draft.repositories = draft.repositories.map((repository) => ({ branch: "", address: "", path: "", ...repository }));
 
   const head  = element("div", "builder-head");
@@ -77,7 +80,33 @@ export function openProjectForm(container, organization, project, done) {
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, add, text, quit);
-  container.replaceChildren(head, element("h3", "section-title", "Repositories"), repos, note, actions);
+  const ticks = element("div", "collection-ticks");
+  container.replaceChildren(head, element("h3", "section-title", "Repositories"), repos,
+                            element("h3", "section-title", "Collections from the library"), ticks, note, actions);
+
+  function drawCollections() {
+    const names = [...new Set([...available, ...draft.collections])].sort();
+    if (!names.length) {
+      const link = element("a", "", "the Library");
+      link.href  = `library.html${inOrganization("", organization)}`;
+      const empty = element("p", "small muted");
+      empty.append("The library holds no collections yet. Add them in ", link, ".");
+      ticks.replaceChildren(empty);
+      return;
+    }
+    ticks.replaceChildren(...names.map((name) => {
+      const box = element("input");
+      box.type = "checkbox";
+      box.checked = draft.collections.includes(name);
+      box.addEventListener("change", () => {
+        draft.collections = box.checked ? [...draft.collections, name] : draft.collections.filter((item) => item !== name);
+      });
+      const label = element("label", "form-field bool");
+      label.append(box, element("span", "name mono", name),
+                   element("span", "help", available.includes(name) ? "" : "Not in the library"));
+      return label;
+    }));
+  }
 
   function drawHead() {
     const name = input(draft.name, "Website");
@@ -168,4 +197,5 @@ export function openProjectForm(container, organization, project, done) {
 
   drawHead();
   drawRepositories();
+  drawCollections();
 }

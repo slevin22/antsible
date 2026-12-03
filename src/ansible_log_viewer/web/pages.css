@@ -386,3 +386,27 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .access-reasons      { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .team-row            { grid-template-columns: minmax(8rem, 12rem) minmax(12rem, 1fr) auto; }
 .grant-row           { grid-template-columns: minmax(10rem, 1fr) minmax(7rem, 9rem) minmax(12rem, 1.4fr) auto; }
+
+
+/* =============================================================================
+   Library: collections held, and Galaxy search
+   ============================================================================= */
+
+.library-list        { display: grid; gap: 8px; align-content: start; overflow: auto; min-height: 0; }
+.library-row         { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px;
+                       align-items: start; padding: 10px 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.library-row > :first-child:not(.home-run-text) { margin-top: 4px; }
+#collections .library-actions { grid-column: 2; justify-content: start; }
+#results .library-row { grid-template-columns: minmax(0, 1fr) auto; }
+.library-row .home-run-text { display: grid; gap: 4px; min-width: 0; }
+.library-row .home-run-name { overflow-wrap: anywhere; }
+.library-row .chips  { margin-top: 2px; }
+.library-page .chips .chip { padding: 0 8px; }
+.library-actions     { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; }
+.library-search      { display: flex; gap: 12px; align-items: center; }
+.library-search .button-primary { margin-top: 4px; }
+.library-output      { max-height: 12rem; overflow: auto; white-space: pre-wrap; padding: 8px;
+                       background: var(--sunken, var(--panel)); border-radius: calc(6px * var(--smooth)); }
+.collection-ticks    { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 4px 16px; }
+.project-collections { display: grid; gap: 4px; margin: 12px 0; }

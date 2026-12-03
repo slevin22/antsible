@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <title>Antsible Library</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="library-page">
+  <a class="skip-link" href="#galaxy-panel">Skip to Galaxy search</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="library-panel" class="panel side-list" aria-label="The library" data-backdrop="summary">
+      <div class="file-head">
+        <h1 class="grow">Library</h1>
+        <button id="edit-library" class="button" type="button" hidden>Edit library.yml</button>
+      </div>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="collections" class="library-list"></div>
+    </section>
+
+    <main id="galaxy-panel" class="panel detail-panel" aria-label="Galaxy" data-backdrop="map">
+      <div class="file-head">
+        <h2 id="heading" class="grow">Find on Galaxy</h2>
+      </div>
+      <form id="search-form" class="library-search" role="search">
+        <label class="form-field grow">
+          <span class="name">Search</span>
+          <input id="search" class="field" type="search" placeholder="docker, community.general…" spellcheck="false" autocomplete="off">
+          <span class="help">Words, or a full name such as community.general</span>
+        </label>
+        <button class="button-primary" type="submit">Search</button>
+      </form>
+      <p id="search-note" class="small muted" role="status"></p>
+      <div id="results" class="library-list"></div>
+      <div id="library-form" class="builder" hidden></div>
+    </main>
+  </div>
+  <script src="library.js" type="module"></script>
+</body>
+</html>

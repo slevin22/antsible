@@ -158,7 +158,7 @@ function closeForm() {
   for (const id of DETAIL) page[id].classList.remove("away");
 }
 
-function openForm(project) {
+async function openForm(project) {
   for (const id of DETAIL) page[id].classList.add("away");
   page["edit-project"].hidden = true;
   page["project-form"].hidden = false;
@@ -166,11 +166,13 @@ function openForm(project) {
     setText(page["project-name"], "New project");
     setText(page["project-owner"], "");
   }
+  const library = await fetch(inOrganization("api/library", organization))
+    .then((response) => (response.ok ? response.json() : { collections: [] })).catch(() => ({ collections: [] }));
   openProjectForm(page["project-form"], organization, project, async (saved, slug) => {
     closeForm();
     if (saved && !project && slug) history.replaceState(history.state, "", `#${encodeURIComponent(slug)}`);
     await refresh();
-  });
+  }, library.collections.map((item) => item.name));
 }
 
 function drawDetail(project) {
@@ -187,6 +189,17 @@ function drawDetail(project) {
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");
   setText(page["project-about"], project.description);
   page["project-facts"].replaceChildren(...project.repositories.map((repository) => repositoryNode(repository, named)));
+  if (project.collections?.length) {
+    const used = element("div", "chips");
+    used.append(...project.collections.map((name) => {
+      const link = element("a", "chip mono", name);
+      link.href  = `library.html${inOrganization("", organization)}`;
+      return link;
+    }));
+    const block = element("div", "project-collections");
+    block.append(element("span", "small muted", "Collections from the library"), used);
+    page["project-facts"].append(block);
+  }
   page.sync.hidden   = !project.can_sync;
   page.sync.disabled = project.repositories.some((repository) => repository.status.state === "syncing");
 
