@@ -24,6 +24,11 @@ What Sam decided, item by item, when reviewing `2026-12-03 UX review and ideas.m
 
 **Later:** comparing two runs; importing from AWX (a compatibility study first).
 
+**Added after the reviews** (see *Additions* below): more Runs columns (with phase 5); the secret
+probe plan (with phase 3's redaction work, before polish); the `antsible-*` commands, which the
+server also launches through, and adapting existing repositories (a new phase between 5 and 6);
+a release plan for .deb, .rpm and a container image (before the audits); a TUI (after v1).
+
 ## UX
 
 | # | Decision |
@@ -98,3 +103,30 @@ What Sam decided, item by item, when reviewing `2026-12-03 UX review and ideas.m
 - A review of the repository's file tree.
 - A stability and bug audit.
 - A security review of the redaction rules in Security 8.
+
+## Additions
+
+| # | Decision |
+|---|---|
+| A1 | **Runs columns:** *Launched by*, *Inventory*, and a quick view of the hosts a run targeted (a small pop-up with each host's result, linked to its host page). Chosen per person, as the host table's columns are. |
+| A2 | **Secret probes:** a masked value tells whoever chose it that it equals a secret, so masking must not become a guess-and-check tool. See *Secret probe plan*. |
+| A3 | **Adapting repositories:** when a project's repository is set up, Antsible scans it and recognizes common layouts (`site.yml` at the top, `playbooks/`, `inventories/<env>/hosts` with `group_vars`, `roles/`, `collections/requirements.yml`, paths in `ansible.cfg`). The person chooses **Map** (a mapping, `layout:` in the project's files, that says where things are; nothing in the repository changes; the default) or **Adapt** (the files are moved into Antsible's layout, shown first as a preview of every move and edit, committed on a new branch for review, never straight to the main branch). Either way, templates and inventories are offered for what was found. |
+| A4 | **`antsible-*` commands:** `antsible-playbook`, `antsible-inventory`, `antsible-galaxy`, `antsible-vault`, `antsible-config`, `antsible-doc`, `antsible-pull`, `antsible-console` and `antsible` (ad hoc), taking the same arguments as Ansible's, adding Antsible's features: masking, the recorded log, containers and environments, keys from the vault, runs shown on the Runs page. Short forms `ant-playbook` and so on; not a bare `ant` for `antsible`, since that is Apache Ant's command. The server launches runs through the same entry, so a run behaves the same from either. |
+| A5 | **Release plan:** .deb, .rpm and a container image, with signed packages, a systemd unit, upgrades that keep the config, and how runs reach Podman from inside the container. |
+| A6 | **TUI:** mostly the run screen (hosts, tasks, results, following a run), with ant sprites. After v1. |
+
+## Secret probe plan
+
+1. **Uniform masks.** Every masked value looks the same, whatever its length or which secret it is.
+2. **Probe detection.** Masking that hits a value someone supplied (launch variables, survey
+   answers, a limit, a host name in an inventory they changed) is logged as a possible probe,
+   with who supplied it, and organization administrators are told.
+3. **A cap.** After a few probes a person's launches and inventory changes are paused until an
+   administrator lets them go on; values equal to a secret are refused at launch and at
+   inventory save, and the refusal counts the same.
+4. **Strength.** Secrets must be long enough that guessing under the cap is hopeless; short or
+   common ones are refused, and Antsible offers to generate one.
+5. **The hint stays with key editors.** "This secret appears in a host name" is shown only to
+   people who may change that key.
+6. **A test** that tries guesses as a launcher and as an inventory editor, and checks they are
+   logged, capped and refused.
