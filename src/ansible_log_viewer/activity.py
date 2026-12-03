@@ -12,6 +12,7 @@ never passed in: callers describe what happened, not the values involved.
 import datetime
 import json
 import os
+import tempfile
 import threading
 
 from collections import deque
@@ -39,6 +40,15 @@ SYSTEM = "antsible"
 # =============================================================================
 # Helpers
 # =============================================================================
+
+def _time_of(line: str) -> str:
+    """An entry's time, as written; an entry that cannot be read counts as new, so it is kept."""
+    try:
+        found = json.loads(line).get("time", "")
+    except (ValueError, AttributeError):
+        return "~"
+    return found if isinstance(found, str) else "~"
+
 
 def who(identity: Identity | None) -> str:
     """Name a person the way grants do, or the server itself."""
@@ -83,6 +93,26 @@ class ActivityLog:
             descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE)
             with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
                 handle.write(line)
+
+    def prune(self, organization: str, before: datetime.datetime) -> int:
+        """Remove entries older than ``before``; returns how many. The file is rewritten in
+        one step, so a reader sees it whole, before or after."""
+        path = self._path(organization)
+        if not path.is_file():
+            return 0
+        cutoff = before.isoformat(timespec="seconds")
+        with self._lock:
+            with path.open(encoding="utf-8") as handle:
+                lines = handle.readlines()
+            kept = [line for line in lines if _time_of(line) >= cutoff]
+            removed = len(lines) - len(kept)
+            if removed:
+                descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".activity-")
+                with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                    handle.writelines(kept)
+                os.chmod(temporary, PRIVATE_FILE)
+                os.replace(temporary, path)
+        return removed
 
     def latest(self, organization: str, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
         """Return up to ``limit`` of an organization's newest entries, newest first."""

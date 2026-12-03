@@ -167,7 +167,10 @@ class OrgRoutes:
             unloaded = {file.organization for file in config.files
                         if file.organization and file.organization not in config.organizations}
             listed  += [{"slug": slug, "name": slug, "broken": True} for slug in sorted(unloaded)]
-        return Reply({"instance": config.instance.name, "admin": admin, "organizations": listed})
+        return Reply({"instance": config.instance.name, "admin": admin, "organizations": listed,
+                      **({"retention": config.instance.retention,
+                          "default_organization": config.instance.default_organization}
+                         if admin else {})})
 
     # -- config ---------------------------------------------------------------
 

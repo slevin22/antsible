@@ -22,6 +22,7 @@ from ansible_log_viewer.library         import Library
 from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
+from ansible_log_viewer.retention       import Retention
 from ansible_log_viewer.runner          import Runner
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
@@ -140,6 +141,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
                           runner)
     if server.scheduler is not None:
         server.scheduler.start()
+    Retention(lambda: watcher.config, server.store, orgs.activity, runner.forget).start()
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:

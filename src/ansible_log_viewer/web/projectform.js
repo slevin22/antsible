@@ -51,6 +51,8 @@ export function projectYaml(project) {
     ...(one ? { repository: source(repositories[0]) }
             : { repositories: Object.fromEntries(repositories.map((repository) => [repository.name, source(repository)])) }),
     collections: project.collections?.length ? [...project.collections].sort() : undefined,
+    retention: Object.fromEntries(Object.entries({ days: project.retention?.days, keep: project.retention?.keep })
+      .filter(([, value]) => value !== undefined)),
   })}\n`;
 }
 
@@ -116,8 +118,18 @@ export function openProjectForm(container, organization, project, done, availabl
     about.addEventListener("input", () => { draft.description = about.value; });
     const owner = input(draft.owner, "team:web-ops");
     owner.addEventListener("input", () => { draft.owner = owner.value.trim(); });
+    const whole = (text) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
+    draft.retention ??= {};
+    const days = input(draft.retention.days ?? "", "The instance's");
+    days.inputMode = "numeric";
+    days.addEventListener("input", () => { draft.retention.days = whole(days.value); });
+    const keep = input(draft.retention.keep ?? "", "The instance's");
+    keep.inputMode = "numeric";
+    keep.addEventListener("input", () => { draft.retention.keep = whole(keep.value); });
     head.replaceChildren(labelled("Name", name), labelled("Description", about),
-                         labelled("Owner", owner, "A team such as team:web-ops, or a person"));
+                         labelled("Owner", owner, "A team such as team:web-ops, or a person"),
+                         labelled("Keep runs for (days)", days, "Empty follows the instance's setting"),
+                         labelled("Keep at most (runs)", keep, "Empty follows the instance's setting"));
     if (!project) {
       const folder = input(draft.slug, "website");
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });

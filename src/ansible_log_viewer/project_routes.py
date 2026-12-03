@@ -71,6 +71,7 @@ class ProjectRoutes:
                  "status": status_view(self.files.status(organization.slug, project, name))}
                 for name, source in project.repositories.items()],
             "collections" : list(project.collections),
+            "retention"   : project.retention,
             "can_sync"    : self.files.has_git(project) and self.orgs.allows(
                                 organization, person, "project.sync", thing),
         }

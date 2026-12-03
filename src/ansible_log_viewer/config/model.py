@@ -244,6 +244,7 @@ class Project:
     workflows   : dict[str, Workflow] = field(default_factory=dict)
     schedules   : dict[str, Schedule] = field(default_factory=dict)
     collections : tuple[str, ...]     = ()
+    retention   : dict[str, int]      = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -373,6 +374,7 @@ class Instance:
 
     name                : str
     default_organization: str | None
+    retention           : dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

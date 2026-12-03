@@ -196,7 +196,8 @@ def _project(slug: str, relative: str, located: Located,
     return Project(slug=slug, name=value["name"], description=value.get("description", ""),
                    owner=value.get("owner"), repositories=_repositories(value),
                    file=relative, templates=templates, workflows=workflows,
-                   collections=_as_list(value.get("collections")))
+                   collections=_as_list(value.get("collections")),
+                   retention=dict(value.get("retention", {})))
 
 
 def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],
@@ -515,7 +516,9 @@ def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:
         return None
     value = located.value
     return Instance(name=value.get("name", DEFAULT_INSTANCE.name),
-                    default_organization=value.get("default_organization"))
+                    default_organization=value.get("default_organization"),
+                    retention={part: dict(rules)
+                               for part, rules in value.get("retention", {}).items()})
 
 
 def load_config(root: Path, previous: Config | None = None) -> Config:

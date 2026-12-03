@@ -27,3 +27,9 @@ test("text that would break an inline mapping is quoted", async () => {
   const { toYaml } = await import("../../src/ansible_log_viewer/web/yamlout.js");
   assert.equal(toYaml({ a: { b: "x, y", c: "[z]" } }), 'a: { b: "x, y", c: "[z]" }');
 });
+
+test("a project's own retention is written only when set", () => {
+  const text = projectYaml({ name: "Site", description: "", owner: "", retention: { days: 30 },
+                             repositories: [{ name: "main", kind: "path", path: "/srv" }] });
+  assert.match(text, /retention: \{ days: 30 \}/);
+});

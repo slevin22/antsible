@@ -11,7 +11,7 @@ from typing import Any
 from ansible_log_viewer.auth.identity  import METHODS
 from ansible_log_viewer.config.model   import EVERYONE, LEVELS
 from ansible_log_viewer.config.schema  import (Choice, Flag, ListOf, MapOf, OneOf, Problem, Record,
-                                              Text)
+                                              Text, Whole)
 from ansible_log_viewer.config.yaml_lines import Path
 
 
@@ -85,10 +85,21 @@ GRANT = Record(
     required = frozenset({"to", "can", "on"}),
 )
 
+# How long run output is kept: younger than ``days``, and only the newest ``keep`` of each
+# project. Either, both, or neither (forever).
+RUN_RETENTION = Record(fields={"days": Whole(1, 36500), "keep": Whole(1, 1_000_000)})
+
+# The activity (audit) log is never kept for less than this, so it cannot be quietly emptied.
+ACTIVITY_FLOOR_DAYS = 30
+
 INSTANCE_FILE = Record(
     fields = {
         "name"                : NAME,
         "default_organization": Text(SLUG, "an organization's folder name"),
+        "retention"           : Record(fields={
+            "runs"    : RUN_RETENTION,
+            "activity": Record(fields={"days": Whole(ACTIVITY_FLOOR_DAYS, 36500)}),
+        }),
     },
 )
 
@@ -266,6 +277,8 @@ PROJECT_FILE = Record(
         "repository"  : REPOSITORY,
         "repositories": MapOf(REPOSITORY_NAME, REPOSITORY),
         "collections" : ListOf(COLLECTION),
+        # How long this project's run output is kept, instead of the instance's default.
+        "retention"   : RUN_RETENTION,
     },
     required = frozenset({"name"}),
     checks   = (one_way_to_name_repositories,),
