@@ -1,8 +1,8 @@
 """The antsible-* commands: Ansible's own commands, with Antsible's features. Each takes exactly
 the arguments its Ansible command takes (``antsible-playbook site.yml -l web``) and runs that
 command with Antsible's callback (an ordered log, secrets masked, the run recorded where the
-Runs page can show it) and its lookups. Short forms: ``ant-playbook`` and so on (never a bare
-``ant``, which is Apache Ant's).
+Runs page can show it) and its lookups. Short forms: ``ants-playbook`` and so on (``ants``,
+never ``ant``, whose commands are Apache Ant's).
 
 The server's runs are given the same setup (``antsible_environment``), so a run behaves the
 same whether a person starts it here or Antsible does.
@@ -100,10 +100,10 @@ def command_environment(tool: str, environ: dict[str, str] | None = None) -> dic
 
 def tool_for(program: str) -> str | None:
     """The Ansible command an Antsible command name stands for: antsible-playbook and
-    ant-playbook alike."""
+    ants-playbook alike."""
     name = Path(program).name
-    if name.startswith("ant-"):
-        name = "antsible-" + name.removeprefix("ant-")
+    if name.startswith("ants-"):
+        name = "antsible-" + name.removeprefix("ants-")
     return TOOLS.get(name)
 
 

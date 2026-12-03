@@ -60,12 +60,12 @@ for pair in ansible:adhoc ansible-config:config ansible-console:console ansible-
     launcher "$BIN/${pair%%:*}" "ansible.cli.${pair#*:}" main
 done
 
-# The server, and Ansible's commands with Antsible's features (antsible-*, ant-*).
+# The server, and Ansible's commands with Antsible's features (antsible-*, ants-*).
 launcher "$DEST/usr/bin/antsible-server" antsible.cli main
 for tool in antsible antsible-playbook antsible-inventory antsible-galaxy antsible-vault \
             antsible-config antsible-doc antsible-pull antsible-console \
-            ant-playbook ant-inventory ant-galaxy ant-vault ant-config ant-doc ant-pull \
-            ant-console; do
+            ants-playbook ants-inventory ants-galaxy ants-vault ants-config ants-doc \
+            ants-pull ants-console; do
     launcher "$DEST/usr/bin/$tool" antsible.wrappers main
 done
 

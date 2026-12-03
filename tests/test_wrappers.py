@@ -22,7 +22,8 @@ from test_config import write
 
 def test_each_name_stands_for_its_ansible_command() -> None:
     assert tool_for("/usr/bin/antsible-playbook") == "ansible-playbook"
-    assert tool_for("ant-playbook") == "ansible-playbook"
+    assert tool_for("ants-playbook") == "ansible-playbook"
+    assert tool_for("ant-playbook") is None  # Apache Ant's name, never ours
     assert tool_for("antsible") == "ansible"
     assert tool_for("ant") is None and tool_for("ansible-playbook") is None
 
@@ -45,7 +46,7 @@ def test_ant_playbook_records_its_run(tmp_path: Path) -> None:
           f"web1 ansible_connection=local ansible_python_interpreter={sys.executable}\n")
     runs = tmp_path / "runs"
     done = subprocess.run(
-        [sys.executable, "-c", "import sys; sys.argv[0] = 'ant-playbook'; "
+        [sys.executable, "-c", "import sys; sys.argv[0] = 'ants-playbook'; "
                                "from antsible.wrappers import main; main()",
          "-i", "inventory.ini", "site.yml"],
         cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False,

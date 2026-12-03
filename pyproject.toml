@@ -28,7 +28,7 @@ dev  = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [project.scripts]
 antsible-server    = "antsible.cli:main"
-# Ansible's commands with Antsible's features, and short forms (no bare "ant": Apache Ant's).
+# Ansible's commands with Antsible's features, and short forms (ants-*, never ant-*: Apache Ant's).
 antsible           = "antsible.wrappers:main"
 antsible-playbook  = "antsible.wrappers:main"
 antsible-inventory = "antsible.wrappers:main"
@@ -38,14 +38,14 @@ antsible-config    = "antsible.wrappers:main"
 antsible-doc       = "antsible.wrappers:main"
 antsible-pull      = "antsible.wrappers:main"
 antsible-console   = "antsible.wrappers:main"
-ant-playbook       = "antsible.wrappers:main"
-ant-inventory      = "antsible.wrappers:main"
-ant-galaxy         = "antsible.wrappers:main"
-ant-vault          = "antsible.wrappers:main"
-ant-config         = "antsible.wrappers:main"
-ant-doc            = "antsible.wrappers:main"
-ant-pull           = "antsible.wrappers:main"
-ant-console        = "antsible.wrappers:main"
+ants-playbook      = "antsible.wrappers:main"
+ants-inventory     = "antsible.wrappers:main"
+ants-galaxy        = "antsible.wrappers:main"
+ants-vault         = "antsible.wrappers:main"
+ants-config        = "antsible.wrappers:main"
+ants-doc           = "antsible.wrappers:main"
+ants-pull          = "antsible.wrappers:main"
+ants-console       = "antsible.wrappers:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["antsible"]

@@ -6,20 +6,20 @@ masked, and the run recorded so the Runs page can show it.
 
 | Antsible | Short | Runs |
 |---|---|---|
-| `antsible-playbook` | `ant-playbook` | `ansible-playbook` |
+| `antsible-playbook` | `ants-playbook` | `ansible-playbook` |
 | `antsible` | — | `ansible` (ad hoc) |
-| `antsible-inventory` | `ant-inventory` | `ansible-inventory` |
-| `antsible-galaxy` | `ant-galaxy` | `ansible-galaxy` |
-| `antsible-vault` | `ant-vault` | `ansible-vault` |
-| `antsible-config` | `ant-config` | `ansible-config` |
-| `antsible-doc` | `ant-doc` | `ansible-doc` |
-| `antsible-pull` | `ant-pull` | `ansible-pull` |
-| `antsible-console` | `ant-console` | `ansible-console` |
+| `antsible-inventory` | `ants-inventory` | `ansible-inventory` |
+| `antsible-galaxy` | `ants-galaxy` | `ansible-galaxy` |
+| `antsible-vault` | `ants-vault` | `ansible-vault` |
+| `antsible-config` | `ants-config` | `ansible-config` |
+| `antsible-doc` | `ants-doc` | `ansible-doc` |
+| `antsible-pull` | `ants-pull` | `ansible-pull` |
+| `antsible-console` | `ants-console` | `ansible-console` |
 
 There is no bare `ant`: that is Apache Ant's command.
 
 ```bash
-ant-playbook -i inventories/production site.yml --limit web --check
+ants-playbook -i inventories/production site.yml --limit web --check
 ```
 
 ## Where runs go
@@ -32,7 +32,7 @@ organization and project they belong to:
 export ANTSIBLE_RUN_DIR=/srv/antsible/runs
 export ANTSIBLE_ORGANIZATION=web
 export ANTSIBLE_PROJECT=site
-ant-playbook -i inventory.ini site.yml
+ants-playbook -i inventory.ini site.yml
 ```
 
 A run with no organization is shown only to server administrators.
