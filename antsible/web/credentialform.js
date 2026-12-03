@@ -10,7 +10,7 @@
 import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
-import { EXAMPLES }         from "./examples.js";
+import { openExample }      from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -163,6 +163,14 @@ export function openCredentialForm(container, organization, credential, view, do
 
   async function review(fromForm) {
     note.hidden = true;
+    if (!credential && !fromForm) {
+      // A credential in credentials.d/ is named by its file, so the name is the file's.
+      openExample(container, organization, {
+        kind: "credential", name: NAME.test(draft.name) ? draft.name : "new-credential", pattern: NAME, explain: "letters, digits, dots and dashes",
+        top: { kind: draft.kind }, place: (name) => `${view.folder}/credentials.d/${name}.yml`, done,
+      });
+      return;
+    }
     const problem = !credential && !NAME.test(draft.name) ? "Give the credential a name of letters, digits, dots and dashes."
       : !credential && view.credentials.some((other) => other.name === draft.name) ? "There is already a credential with that name."
       : draft.stored === "" ? "Say where its secret is kept." : "";
@@ -176,7 +184,7 @@ export function openCredentialForm(container, organization, credential, view, do
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     const definition = credentialDefinition(draft);
-    const written = !fromForm ? (credential ? null : EXAMPLES.credential({ kind: draft.kind }))
+    const written = !fromForm ? null
       : inCredentialsFile ? spliceEntry(file.text, credential.line, credential.name, definition)
       : `${toYaml(definition)}\n`;
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written, null,

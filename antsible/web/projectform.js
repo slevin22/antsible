@@ -8,7 +8,7 @@
 
 import { element, fillOptions, setText } from "./dom.js";
 import { input, labelled, backBar }  from "./forms.js";
-import { EXAMPLES }         from "./examples.js";
+import { openExample }      from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { pickMany }         from "./pickmany.js";
@@ -183,6 +183,13 @@ export function openProjectForm(container, organization, project, done, availabl
 
   async function openText(fromForm) {
     note.hidden = true;
+    if (!project && !fromForm) {
+      openExample(container, organization, {
+        kind: "project", name: SLUG.test(draft.slug) ? draft.slug : "", top: { name: draft.name },
+        place: (name) => `orgs/${organization}/projects/${name}/project.yml`, done,
+      });
+      return;
+    }
     if (!project && !SLUG.test(draft.slug)) {
       note.hidden = false;
       setText(note, "Give the project a folder name of lowercase letters, digits and dashes.");
@@ -197,8 +204,7 @@ export function openProjectForm(container, organization, project, done, availabl
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? projectYaml(draft) : project ? null : EXAMPLES.project({ name: draft.name }),
-               null, { review: fromForm });
+               fromForm ? projectYaml(draft) : null, null, { review: fromForm });
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));

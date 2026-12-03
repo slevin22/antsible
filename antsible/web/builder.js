@@ -9,7 +9,7 @@
 import { element, setText, emptyState }     from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }           from "./editor.js";
-import { EXAMPLES }             from "./examples.js";
+import { openExample }          from "./examples.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { attachFill }           from "./fillpreview.js";
 import { drawGraph, markNode }  from "./graph.js";
@@ -595,18 +595,31 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   async function openCode(fromBuilder) {
     note.hidden = true;
-    if (!workflow && (!SLUG.test(draft.slug) || !draft.project)) {
+    if (!workflow && !draft.project) {
       note.hidden = false;
-      setText(note, "Give the workflow a project and a file name of lowercase letters, digits and dashes.");
+      setText(note, "Make a project first: a workflow belongs to one.");
+      return;
+    }
+    if (!workflow && !fromBuilder) {
+      // The example, with this workflow's name and its project's first template put in.
+      openExample(container, organization, {
+        kind: "workflow", name: SLUG.test(draft.slug) ? draft.slug : "",
+        place: (name) => ["orgs", organization, "projects", draft.project, "workflows", ...draft.group, `${name}.yml`].join("/"),
+        top: { name: draft.name }, anywhere: { run: targets()[0]?.[0] }, done,
+      });
+      return;
+    }
+    if (!workflow && !SLUG.test(draft.slug)) {
+      note.hidden = false;
+      setText(note, "Give the workflow a file name of lowercase letters, digits and dashes.");
       return;
     }
     const place    = path();
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
     // A workflow not saved yet has no file: the editor creates it.
     const file = response.ok ? await response.json() : { text: "", base: "" };
-    const example = () => EXAMPLES.workflow({ name: draft.name, target: targets()[0]?.[0] });
     openEditor(container, organization, { ...file, path: place }, done,
-               fromBuilder ? workflowYaml(finished()) : workflow ? null : example(), (parsed) => reopen(parsed),
+               fromBuilder ? workflowYaml(finished()) : null, (parsed) => reopen(parsed),
                { review: fromBuilder });
   }
 

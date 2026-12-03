@@ -9,7 +9,7 @@
 import { actionRow, rowButton }                    from "./actionrow.js";
 import { addFact, element, fillOptions, linkTo, say, sayProblem, emptyState } from "./dom.js";
 import { openEditor }                              from "./editor.js";
-import { EXAMPLES }                                from "./examples.js";
+import { openExample }                             from "./examples.js";
 import { reviewFiles }                             from "./filereview.js";
 import { plural, dateText }                                  from "./format.js";
 import { input, labelled }                         from "./forms.js";
@@ -358,9 +358,11 @@ export function openEnvironmentForm(detail, environment, context) {
 // A new environment: start from the example, or the form.
 export function newEnvironment(detail, context) {
   const form = rowButton("Use the form", "Fill in a form, then review the file", "button-primary");
-  const example = rowButton("Start from an example", "A file with the basics, and more commented out");
+  const example = rowButton("Start from an example", "A complete file, every setting shown, in the code editor");
   form.addEventListener("click", () => openEnvironmentForm(detail, null, context));
-  example.addEventListener("click", () => editText(detail, environmentPath(context.organization, "new-environment"), EXAMPLES.environment(), context));
+  example.addEventListener("click", () => openExample(detail, context.organization, {
+    kind: "environment", place: (name) => environmentPath(context.organization, name), done: () => context.refresh(),
+  }));
   const actions = element("div", "form-actions");
   actions.append(form, example);
   detail.replaceChildren(element("h3", "section-title", "New environment"),

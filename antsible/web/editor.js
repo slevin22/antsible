@@ -7,7 +7,9 @@
 // =============================================================================
 
 import { reviewFiles } from "./filereview.js";
-import { backBar } from "./forms.js";
+import { backBar, input, labelled } from "./forms.js";
+import { confirmAction }    from "./confirm.js";
+import { exampleKindOf, fillExample, nameIn, readExample, slugOf } from "./examples.js";
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText, sayProblem } from "./dom.js";
 import { diffFold, opensDiff, summaryList } from "./changesummary.js";
@@ -97,8 +99,17 @@ function problemList(problems, path, jump) {
 // With ``review`` (a form's Review and save), the change goes straight to the review: its
 // summary, its lines, any problems, and Save. Two clicks from the form to saved. Back to the
 // form puts the form back as it was left; Edit as text opens this editor with the same text.
+//
+// With ``newFile`` ({place, name, pattern, explain, follow, problem}), the file is new and its
+// name can be changed above the text: ``place(name)`` is its path, ``pattern`` what a name must
+// match on saving (``explain`` says it in words), and with ``follow`` the name follows the text's name: line until it is typed
+// itself. ``done(true, name)`` is then told the name it was saved under.
+//
+// Whenever Antsible has an example of the kind of file being edited, "Start from the example"
+// puts it in place of the text (asking first if the text was changed), as one change Undo
+// takes back.
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
-                                 { review: reviewFirst = false } = {}) {
+                                 { review: reviewFirst = false, newFile = null } = {}) {
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
     return reviewFiles(container, organization, {
@@ -107,6 +118,8 @@ export async function openEditor(container, organization, file, done, draft = nu
       edit: () => openEditor(container, organization, file, done, draft, visual),
     });
   }
+  file          = { ...file };
+  const opened  = draft ?? file.text;
   const code    = element("div", "editor-code");
   let editor    = null;
   const status  = element("p", "small muted editor-status", "Checking…");
@@ -124,17 +137,58 @@ export async function openEditor(container, organization, file, done, draft = nu
   vimKeys.title = "Edit with Vim's keys; :w saves, as Ctrl+S does";
   const back    = element("button", "button", "Visual editor");
   back.hidden   = true;
+  const kind    = exampleKindOf(file.path, opened);
+  const example = element("button", "button", "Start from the example");
+  example.hidden = !kind;
   const actions = element("div", "form-actions");
-  actions.append(save, back, wrap, vimKeys, cancel);
+  actions.append(save, back, example, wrap, vimKeys, cancel);
+  for (const button of actions.children) button.type = "button";
+  const hint    = element("p", "small muted editor-hint");
+  hint.hidden   = true;
   let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(code, graph);
-  container.replaceChildren(backBar(() => done(false)), status, body, found, review, actions);
+  const naming  = newFile ? fileName() : null;
+  container.replaceChildren(backBar(() => done(false)), ...(naming ? [naming.field] : []),
+                            ...(newFile?.problem ? [element("p", "small failed", newFile.problem)] : []),
+                            status, body, found, review, actions, hint);
+
+  // A new file's name, above the text, with the path it is saved as.
+  function fileName() {
+    let named = false;
+    const box = input(newFile.name, "file name", { label: "File name" });
+    const field = labelled("File name", box, "");
+    const where = field.querySelector(".help");
+    const rename = (name) => {
+      newFile.name = name;
+      file.path = newFile.place(name || "…");
+      setText(where, `Saved as ${file.path}`);
+    };
+    rename(newFile.name);
+    box.addEventListener("input", () => {
+      named = true;
+      rename(box.value.trim());
+      checkSoon();
+    });
+    // While the name was not typed, it follows the name: line.
+    const follow = (text) => {
+      const fresh = slugOf(nameIn(text));
+      if (!newFile.follow || named || !fresh || fresh === newFile.name) return;
+      box.value = fresh;
+      rename(fresh);
+    };
+    return { field, follow };
+  }
   // The editor (CodeMirror, about 170 KB) loads the first time one is opened, not with every
   // page that might open one.
   const { createCodeEditor } = await import("./codeeditor.js");
-  editor = createCodeEditor(code, draft ?? file.text, {
-    label: `Text of ${file.path}`, onChange: () => checkSoon(), onSave: () => save.click(),
+  editor = createCodeEditor(code, opened, {
+    label: `Text of ${file.path}`,
+    onChange: () => {
+      naming?.follow(editor.text());
+      checkSoon();
+    },
+    onSave: () => save.click(),
   });
   editor.focus();
   wrap.setAttribute("aria-pressed", String(editor.wrapped()));
@@ -185,9 +239,33 @@ export async function openEditor(container, organization, file, done, draft = nu
   }
 
   cancel.addEventListener("click", () => done(false));
+  example.addEventListener("click", async () => {
+    const current = editor.text();
+    if (current !== file.text && current !== opened && !await confirmAction("Replace the text with the example?",
+      "What the editor holds now is replaced by Antsible's example of this kind of file. Undo (Ctrl+Z) brings it back.",
+      "Replace it", "Keep it", false)) return;
+    let text;
+    try {
+      text = await readExample(kind);
+    } catch (error) {
+      hint.hidden = false;
+      setText(hint, error.message);
+      return;
+    }
+    // An existing file keeps its own name.
+    const name = nameIn(current);
+    editor.replace(fillExample(text, name ? { name } : {}));
+    hint.hidden = false;
+    setText(hint, "The example is in the editor, with a word on each setting. Undo (Ctrl+Z) brings back what was there.");
+  });
   back.addEventListener("click", () => visual(parsed, editor.text()));
 
   save.addEventListener("click", async () => {
+    if (newFile && !newFile.pattern.test(newFile.name)) {
+      setText(status, `Give the file a name of ${newFile.explain ?? "lowercase letters, digits and dashes"}.`);
+      status.className = "small failed editor-status";
+      return;
+    }
     if (review.hidden) {
       const lines = lineDiff(file.text, editor.text());
       const changed = lines.filter((line) => line.kind !== "same").length;
@@ -208,7 +286,8 @@ export async function openEditor(container, organization, file, done, draft = nu
     save.disabled = true;
     const reply = await send("api/config/save", { org: organization, path: file.path, text: editor.text(), base: file.base });
     if (reply.ok) {
-      done(true);
+      if (newFile) done(true, newFile.name);
+      else done(true);
       return;
     }
     save.disabled = false;

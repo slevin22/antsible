@@ -10,6 +10,7 @@
 import { element, setText }    from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }          from "./editor.js";
+import { openExample, readExample } from "./examples.js";
 import { reviewFiles }         from "./filereview.js";
 import { inOrganization }      from "./orgs.js";
 import { pickMany }            from "./pickmany.js";
@@ -23,39 +24,8 @@ import { toYaml }              from "./yamlout.js";
 const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const KINDS = [["files", "Its own hosts and sources"], ["source", "A file in a project"],
                ["filtered", "Some hosts of another inventory"], ["combined", "Several inventories together"]];
-
-export const INVENTORY_EXAMPLE = (name = "Datacenter") => `# An inventory: where hosts come from. Its hosts/ folder is Ansible's own inventory folder.
-name: ${JSON.stringify(name)}
-
-# description: What these hosts are, in a sentence.
-# credentials: [cloud-token]            # Credentials a dynamic source in hosts/ needs, such as a cloud token.
-#
-# Instead of its own hosts/ folder, one of:
-# source: { project: website, path: inventory/production.yml }   # A file in a project.
-# from: datacenter               # Some hosts of another inventory,
-# limit: "web:&prod"             # those matching this host pattern.
-# combine: [datacenter, cloud]   # Several inventories as one.
-`;
-
-export const HOSTS_EXAMPLE = `# Hosts and groups, in Ansible's YAML inventory format.
-all:
-  children:
-    web:
-      hosts:
-        web01: {}
-
-# More hosts and groups:
-#     db:
-#       hosts:
-#         db01: { ansible_host: 10.0.0.21 }
-#     prod:
-#       children:
-#         web: {}
-#         db: {}
-#
-# Variables go in group_vars/<group>.yml and host_vars/<host>.yml beside this file.
-# Dynamic sources are other files here, such as aws_ec2.yml (plugin: amazon.aws.aws_ec2).
-`;
+// The example of each kind of inventory.
+const EXAMPLE_OF = { files: "inventory", source: "inventory-source", filtered: "inventory-filtered", combined: "inventory-combined" };
 
 
 // =============================================================================
@@ -178,18 +148,26 @@ export async function openInventoryForm(container, organization, inventory, list
 
   async function review(fromForm) {
     note.hidden = true;
-    const found = fromForm ? problem() : !inventory && !SLUG.test(draft.slug) ? "Give the inventory a folder name of lowercase letters, digits and dashes." : "";
+    if (!inventory && !fromForm) {
+      // The example of the kind chosen above; its folder is named after it.
+      openExample(container, organization, {
+        kind: EXAMPLE_OF[draft.kind] ?? "inventory", name: SLUG.test(draft.slug) ? draft.slug : "",
+        top: { name: draft.name }, place: (name) => `${listing.folder}/${name}/inventory.yml`, done,
+      });
+      return;
+    }
+    const found = fromForm ? problem() : "";
     if (found) {
       note.hidden = false;
       setText(note, found);
       return;
     }
     const path = `${folder()}/inventory.yml`;
-    const written = fromForm ? inventoryYaml(draft) : inventory ? null : INVENTORY_EXAMPLE(draft.name || undefined);
+    const written = fromForm ? inventoryYaml(draft) : null;
     if (!inventory && draft.kind === "files" && fromForm) {
       // A new inventory of its own files starts with a hosts.yml to fill in.
       await reviewFiles(container, organization, {
-        wanted: new Map([[path, written], [`${folder()}/hosts/hosts.yml`, HOSTS_EXAMPLE]]),
+        wanted: new Map([[path, written], [`${folder()}/hosts/hosts.yml`, await readExample("hosts").catch(() => "all: {}\n")]]),
         focus: path, done: (saved) => done(saved, draft.slug),
         back: () => openInventoryForm(container, organization, null, listing, done),
         textAddress: `config.html${inOrganization("", organization)}`,

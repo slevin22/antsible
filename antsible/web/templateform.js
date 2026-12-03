@@ -11,7 +11,7 @@ import { element, setText }                       from "./dom.js";
 import { checkField, choice, input, labelled, backBar }    from "./forms.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
-import { EXAMPLES }                               from "./examples.js";
+import { openExample }                            from "./examples.js";
 import { attachFill }                             from "./fillpreview.js";
 import { inOrganization }                         from "./orgs.js";
 import { pickMany }                               from "./pickmany.js";
@@ -441,9 +441,27 @@ export function openTemplateForm(container, organization, template, projects, gr
   const reopen = () => openTemplateForm(container, organization, draft, projects, groups, done, { start: step });
   const closed = (saved) => done(saved, template ? null : `${draft.project}/${draft.slug}`);
 
+  // A new template from the example: the editor, with whatever the form has so far put in.
+  function fromExample() {
+    if (!draft.project) {
+      note.hidden = false;
+      setText(note, "Make a project first: a template belongs to one.");
+      return;
+    }
+    const place = (name) => ["orgs", organization, "projects", draft.project, "templates", ...draft.group, `${name}.yml`].join("/");
+    openExample(container, organization, {
+      kind: "template", place, name: SLUG.test(draft.slug) ? draft.slug : "",
+      top: { name: draft.name, playbook: draft.playbook, inventory: draft.inventory },
+      done: (saved, name) => done(saved, saved && name ? `${draft.project}/${name}` : null),
+    });
+  }
+
   async function review(fromForm) {
-    const found = fromForm ? problem()
-      : !template && !SLUG.test(draft.slug) ? [0, "Give the template a file name of lowercase letters, digits and dashes."] : null;
+    if (!fromForm && !template) {
+      fromExample();
+      return;
+    }
+    const found = fromForm ? problem() : null;
     if (found) {
       step = found[0];
       draw();
@@ -463,9 +481,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, closed,
-               fromForm ? templateYaml(finished())
-                 : template ? null : EXAMPLES.template({ name: draft.name, playbook: draft.playbook, inventory: draft.inventory }),
-               null, { review: fromForm });
+               fromForm ? templateYaml(finished()) : null, null, { review: fromForm });
   }
 
   // A template split into a .d folder: its own file, and one file per survey question kept in

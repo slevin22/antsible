@@ -11,6 +11,7 @@
 import { element, setText, fillOptions }    from "./dom.js";
 import { input, backBar }                            from "./forms.js";
 import { openEditor }                       from "./editor.js";
+import { readExample }                      from "./examples.js";
 import { reviewFiles }                      from "./filereview.js";
 import { inOrganization }                   from "./orgs.js";
 import { reviewRemoval }                    from "./removal.js";
@@ -26,27 +27,6 @@ import { plural }                           from "./format.js";
 const NAME   = /^[A-Za-z0-9_][A-Za-z0-9_.:[\]-]{0,120}$/;
 const GROUP  = /^[A-Za-z_][A-Za-z0-9_]{0,120}$/;
 const SOURCE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
-
-export const SOURCE_EXAMPLE = `# A dynamic source: Ansible runs this inventory plugin each time the inventory is read.
-# Uncomment one, and tick the credentials it needs (a cloud token, say) in the inventory's settings.
-
-# Groups made from variables of the hosts beside this file:
-plugin: ansible.builtin.constructed
-strict: false
-use_vars_plugins: true
-keyed_groups:
-  - key: tier
-    prefix: tier
-
-# Amazon EC2 (needs the amazon.aws collection and AWS keys):
-# plugin: amazon.aws.aws_ec2
-# regions: [eu-west-1]
-# keyed_groups:
-#   - key: tags.Role
-#     prefix: role
-#
-# VMware, Azure, GCP, OpenStack, NetBox and others work the same way: see each plugin's docs.
-`;
 
 
 // =============================================================================
@@ -380,14 +360,17 @@ export async function openHostsEditor(container, organization, inventory, done) 
     part.append(element("span", "small", "A name for the file:"), name, open);
     actions.before(part);
     name.focus();
-    open.addEventListener("click", () => {
-      if (!SOURCE.test(name.value) || files.sources.some((path) => path.endsWith(`/${name.value}.yml`))) {
+    open.addEventListener("click", async () => {
+      // Nothing typed: the example's own name.
+      const chosen = name.value.trim() || name.placeholder;
+      if (!SOURCE.test(chosen) || files.sources.some((path) => path.endsWith(`/${chosen}.yml`))) {
         note.hidden = false;
         setText(note, "Name it with lowercase letters, digits, - and _, and not like another file here.");
         return;
       }
-      const path = `${files.folder}/${name.value}.yml`;
-      openEditor(container, organization, { text: "", base: "", path }, (saved) => done(saved, inventory.slug), SOURCE_EXAMPLE);
+      const path = `${files.folder}/${chosen}.yml`;
+      const example = await readExample("inventory-plugin").catch(() => "plugin: ansible.builtin.constructed\n");
+      openEditor(container, organization, { text: "", base: "", path }, (saved) => done(saved, inventory.slug), example);
     });
   });
   quit.addEventListener("click", () => done(false));

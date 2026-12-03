@@ -21,7 +21,8 @@ const SHARED = {
   "Columns…":              "Choose the columns this table shows; kept for you",
   "Show the file change":  "Show the lines of the file that change",
   "Keep it":               "Leave it as it is",
-  "Start from an example": "Fill the form with a worked example to change",
+  "Start from an example": "Open the code editor with a complete example file, every setting shown",
+  "Start from the example": "Put Antsible's example of this kind of file in the editor; Undo brings your text back",
 };
 
 // "Add a step", "Add an inventory": one more of that thing.

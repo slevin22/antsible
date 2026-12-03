@@ -10,6 +10,7 @@
 import { element, setText } from "./dom.js";
 import { input, labelled, tick, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
+import { openExample }      from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -21,30 +22,6 @@ import { toYaml }           from "./yamlout.js";
 const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const FIELD = /^[a-z_][a-z0-9_]{0,39}$/;
 const BUILT_IN = new Set(["ssh", "password", "become", "vault", "token"]);
-
-export const CREDENTIAL_TYPE_EXAMPLE = (name = "Example cloud") => `# A credential type: the fields its credentials hold, and what a run is given from them.
-name: ${JSON.stringify(name)}
-fields:
-  token: { label: API token, required: true }
-
-# description: What credentials of this type open.
-#
-# More fields. Each may be secret (the default), multiline, required, or offer choices:
-#   endpoint: { label: Endpoint, secret: false, required: true, help: "https://api.example.com" }
-#   region:   { label: Region, secret: false, choices: [eu-west, us-east], default: eu-west }
-#   key_file: { label: Client key, multiline: true }
-#
-# What a run gets, as templates over fields.<name> and files.<name>:
-# inject:
-#   files:                       # Private files, removed when the run ends.
-#     config: |
-#       [default]
-#       token = {{ fields.token }}
-#   env:                         # Environment variables (not PATH, ANSIBLE_*, LD_* and such).
-#     EXAMPLE_CONFIG: "{{ files.config }}"
-#   vars:                        # Extra variables; ones made from secret fields are masked.
-#     example_token: "{{ fields.token }}"
-`;
 
 
 // =============================================================================
@@ -189,7 +166,14 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
 
   async function review(fromForm) {
     note.hidden = true;
-    const found = fromForm ? problem() : !kind && !SLUG.test(draft.slug) ? "Give the type a file name of lowercase letters, digits and dashes." : "";
+    if (!kind && !fromForm) {
+      openExample(container, organization, {
+        kind: "credential-type", name: SLUG.test(draft.slug) && !BUILT_IN.has(draft.slug) ? draft.slug : "",
+        top: { name: draft.name }, place: (name) => `${folder}/credential-types/${name}.yml`, done,
+      });
+      return;
+    }
+    const found = fromForm ? problem() : "";
     if (found) {
       note.hidden = false;
       setText(note, found);
@@ -199,8 +183,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? credentialTypeYaml(draft) : kind ? null : CREDENTIAL_TYPE_EXAMPLE(draft.name || undefined),
-               null, { review: fromForm });
+               fromForm ? credentialTypeYaml(draft) : null, null, { review: fromForm });
   }
 
   addField.addEventListener("click", () => {

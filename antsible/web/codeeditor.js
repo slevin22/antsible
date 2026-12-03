@@ -180,6 +180,12 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
       view.focus();
     },
     text: () => view.state.doc.toString(),
+    // Put other text in place of all of it, as one change that Undo takes back.
+    replace(text) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 },
+                      scrollIntoView: true, userEvent: "input.replace" });
+      view.focus();
+    },
     focus: () => view.focus(),
     // Mark each problem (``{line, message}``) on its line.
     showProblems(problems) {

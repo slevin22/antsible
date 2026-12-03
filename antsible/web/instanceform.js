@@ -11,7 +11,7 @@ import { confirmAction }    from "./confirm.js";
 import { element, setText, sayProblem } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { openEditor }       from "./editor.js";
-import { EXAMPLES }         from "./examples.js";
+import { openExample }      from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { send }             from "./session.js";
 import { toYaml }           from "./yamlout.js";
@@ -173,6 +173,20 @@ export async function drawInstance(node, orgs) {
   });
   const create = (fromExample) => {
     note.hidden = true;
+    if (fromExample) {
+      // The example in the editor, its folder named after its name: unless one was typed.
+      for (const part of parts.slice(0, -1)) part.hidden = true;
+      editor.hidden = false;
+      openExample(editor, anyOrganization, {
+        kind: "organization", name: SLUG.test(fresh.slug) ? fresh.slug : "", top: { name: fresh.name, description: fresh.description },
+        place: (name) => `orgs/${name}/org.yml`,
+        done: (saved, name) => {
+          if (saved) location.href = `people.html${inOrganization("", name)}`;
+          else drawInstance(node, orgs);
+        },
+      });
+      return;
+    }
     const problem = !SLUG.test(fresh.slug) ? "Give it a folder name of lowercase letters, digits and dashes."
       : orgs.organizations.some((item) => item.slug === fresh.slug) ? "There is already an organization in that folder."
       : !fresh.name ? "Give it a name." : "";
@@ -181,8 +195,7 @@ export async function drawInstance(node, orgs) {
       setText(note, problem);
       return;
     }
-    openFile(`orgs/${fresh.slug}/org.yml`, { text: "", base: "" },
-             fromExample ? EXAMPLES.organization({ name: fresh.name }) : newOrganizationYaml(fresh),
+    openFile(`orgs/${fresh.slug}/org.yml`, { text: "", base: "" }, newOrganizationYaml(fresh),
              () => { location.href = `people.html${inOrganization("", fresh.slug)}`; });
   };
   make.addEventListener("click", () => create(false));

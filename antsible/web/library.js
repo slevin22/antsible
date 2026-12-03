@@ -9,7 +9,7 @@
 import { drawBackdrops }                                     from "./backdrop.js";
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { element, setText, pageParts, sayProblem }                       from "./dom.js";
-import { EXAMPLES }                                          from "./examples.js";
+import { readExample }                                       from "./examples.js";
 import { openEditor }                                        from "./editor.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -227,7 +227,7 @@ async function openText(changes) {
     setText(page.heading, "Find on Galaxy");
     await refresh();
     if (page.results.children.length) page["search-form"].requestSubmit();
-  }, changes ? libraryYaml(library.collections, changes) : file.text ? null : EXAMPLES.library());
+  }, changes ? libraryYaml(library.collections, changes) : file.text ? null : await readExample("library").catch(() => null));
 }
 
 

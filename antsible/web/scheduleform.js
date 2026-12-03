@@ -9,7 +9,7 @@
 import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
-import { EXAMPLES as FILE_EXAMPLES } from "./examples.js";
+import { openExample }      from "./examples.js";
 import { attachFill, NOW_NAMES } from "./fillpreview.js";
 import { inOrganization }   from "./orgs.js";
 import { send }             from "./session.js";
@@ -207,6 +207,22 @@ export function openScheduleForm(container, organization, schedule, targets, pro
 
   async function openText(fromForm) {
     note.hidden = true;
+    if (!schedule && !fromForm) {
+      const read = draft.kind === "read";
+      if (!read && !draft.project) {
+        note.hidden = false;
+        setText(note, "Make a project first: a schedule that runs a template or workflow belongs to one.");
+        return;
+      }
+      // An inventory read is the organization's; any other schedule its project's.
+      openExample(container, organization, {
+        kind: read ? "inventory-read" : "schedule", name: SLUG.test(draft.slug) ? draft.slug : "",
+        top: { name: draft.name, ...(read ? { read: draft.target } : draft.kind === "template" ? { run: draft.target } : {}) },
+        place: (name) => (read ? `orgs/${organization}/schedules/${name}.yml` : `orgs/${organization}/projects/${draft.project}/schedules/${name}.yml`),
+        done: (saved, name) => done(saved, { ...draft, slug: name ?? draft.slug }),
+      });
+      return;
+    }
     if (!schedule && !SLUG.test(draft.slug)) {
       note.hidden = false;
       setText(note, "Give the schedule a file name of lowercase letters, digits and dashes.");
@@ -217,8 +233,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft),
-               fromForm ? scheduleYaml(draft) : schedule ? null : FILE_EXAMPLES.schedule({ name: draft.name, target: draft.target }),
-               null, { review: fromForm });
+               fromForm ? scheduleYaml(draft) : null, null, { review: fromForm });
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
