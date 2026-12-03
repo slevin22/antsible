@@ -1,0 +1,120 @@
+"""The loaded config: the instance, its organizations, and what each holds.
+
+Every value here has passed its file's checks. Objects are frozen, so a config can be handed
+to many requests at once and swapped whole when the files change.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from dataclasses import dataclass, field
+from typing      import Any
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# Access levels rise in this order, and each includes the ones before it.
+LEVELS = ("view", "use", "run", "edit", "admin")
+
+# Members of the stand-in organization used when no organizations are configured.
+EVERYONE = "everyone"
+
+DEFAULT_ORG = "default"
+
+
+# =============================================================================
+# Types
+# =============================================================================
+
+@dataclass(frozen=True)
+class FileProblem:
+    """A problem in one config file, at one line."""
+
+    file   : str
+    line   : int
+    message: str
+
+
+@dataclass(frozen=True)
+class Grant:
+    """An access level given to a person, sign-in group or team, on some objects."""
+
+    to     : str
+    level  : str
+    targets: tuple[str, ...]
+    file   : str
+    line   : int
+
+
+@dataclass(frozen=True)
+class Project:
+    """A repository and everything about it."""
+
+    slug       : str
+    name       : str
+    description: str
+    owner      : str | None
+    repository : dict[str, Any]
+    file       : str
+
+
+@dataclass(frozen=True)
+class Organization:
+    """A separate corner of the instance: its people, access and projects."""
+
+    slug       : str
+    name       : str
+    description: str
+    members    : tuple[str, ...]
+    teams      : dict[str, tuple[str, ...]]
+    grants     : tuple[Grant, ...]
+    projects   : dict[str, Project] = field(default_factory=dict)
+    file       : str | None         = None
+
+    @property
+    def is_stand_in(self) -> bool:
+        """Whether this organization exists only because none are configured."""
+        return self.file is None
+
+
+@dataclass(frozen=True)
+class Instance:
+    """Settings for the whole server."""
+
+    name                : str
+    default_organization: str | None
+
+
+@dataclass(frozen=True)
+class ConfigFile:
+    """One file Antsible found, as the Config page lists it."""
+
+    path        : str
+    organization: str | None
+    kind        : str
+    problems    : tuple[FileProblem, ...] = ()
+
+
+@dataclass(frozen=True)
+class Config:
+    """Everything loaded: the instance, the organizations in use, and every file found."""
+
+    instance     : Instance
+    organizations: dict[str, Organization]
+    files        : tuple[ConfigFile, ...]
+    loaded_at    : str
+
+    @property
+    def problems(self) -> list[FileProblem]:
+        """Every problem in every file."""
+        return [problem for file in self.files for problem in file.problems]
+
+
+def stand_in_organization() -> Organization:
+    """Return the organization used when none are configured: everyone who may sign in can view."""
+    grant = Grant(to=EVERYONE, level="view", targets=("all",), file="", line=0)
+    return Organization(slug=DEFAULT_ORG, name="Default", description="", members=(EVERYONE,),
+                        teams={}, grants=(grant,))

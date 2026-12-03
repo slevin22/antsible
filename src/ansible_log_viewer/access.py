@@ -1,0 +1,110 @@
+"""Decide what a person may do in an organization.
+
+Every request that touches an organization's data goes through ``can``. It refuses by
+default: a person must be a member of the organization, and a grant must give them at least
+the level asked for on that object. Nothing here reaches across organizations.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from dataclasses import dataclass
+
+from ansible_log_viewer.auth.identity import Identity, rule_matches
+from ansible_log_viewer.config.model  import EVERYONE, LEVELS, Config, Organization
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+NO_LEVEL = -1
+
+# The plural each kind is granted by, as in ``can: view, on: templates``.
+PLURALS = {"project": "projects", "template": "templates", "workflow": "workflows",
+           "schedule": "schedules", "inventory": "inventories", "key": "keys"}
+
+
+# =============================================================================
+# Types
+# =============================================================================
+
+@dataclass(frozen=True)
+class Thing:
+    """Something in an organization that access can be granted on.
+
+    ``kind`` is ``organization`` for the organization as a whole (its people, grants and runs
+    started outside any project), which only ``all`` covers.
+    """
+
+    kind   : str
+    name   : str        = ""
+    project: str | None = None
+
+    def target_names(self) -> frozenset[str]:
+        """Every grant target that covers this thing."""
+        names = {"all"}
+        if self.kind in PLURALS:
+            names.add(PLURALS[self.kind])
+        if self.kind == "project":
+            names.add(f"project:{self.name}")
+        elif self.project is not None:
+            names |= {f"project:{self.project}", f"{self.kind}:{self.project}/{self.name}"}
+        elif self.kind in ("inventory", "key"):
+            names.add(f"{self.kind}:{self.name}")
+        return frozenset(names)
+
+
+WHOLE_ORGANIZATION = Thing("organization")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def _rule_covers(rule: str, identity: Identity) -> bool:
+    return rule == EVERYONE or rule_matches(rule, identity)
+
+
+def _principal_covers(organization: Organization, principal: str, identity: Identity) -> bool:
+    if principal.startswith("team:"):
+        rules = organization.teams.get(principal.removeprefix("team:"), ())
+        return any(_rule_covers(rule, identity) for rule in rules)
+    return _rule_covers(principal, identity)
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+def is_member(organization: Organization, identity: Identity | None) -> bool:
+    """Whether a person may enter an organization at all. Team members count as members."""
+    if identity is None:
+        return False
+    in_teams = (rule for team in organization.teams.values() for rule in team)
+    rules    = [*organization.members, *in_teams]
+    return any(_rule_covers(rule, identity) for rule in rules)
+
+
+def level_on(organization: Organization, identity: Identity | None, thing: Thing) -> int:
+    """Return the highest level a person holds on a thing, as an index into ``LEVELS``."""
+    if identity is None or not is_member(organization, identity):
+        return NO_LEVEL
+    targets = thing.target_names()
+    return max((LEVELS.index(grant.level) for grant in organization.grants
+                if targets.intersection(grant.targets)
+                and _principal_covers(organization, grant.to, identity)),
+               default=NO_LEVEL)
+
+
+def can(organization: Organization, identity: Identity | None, level: str, thing: Thing) -> bool:
+    """Whether a person holds at least ``level`` on a thing in an organization."""
+    return level_on(organization, identity, thing) >= LEVELS.index(level)
+
+
+def organizations_for(config: Config, identity: Identity | None) -> list[Organization]:
+    """The organizations a person may enter, in name order."""
+    return sorted((organization for organization in config.organizations.values()
+                   if is_member(organization, identity)),
+                  key=lambda organization: organization.name.lower())

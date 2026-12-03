@@ -45,6 +45,6 @@ files          = ["src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module                 = ["ansible.*", "ldap.*", "jwt.*", "cryptography.*"]
+module                 = ["ansible.*", "ldap.*", "jwt.*", "cryptography.*", "yaml.*"]
 ignore_missing_imports = true
 follow_imports         = "skip"

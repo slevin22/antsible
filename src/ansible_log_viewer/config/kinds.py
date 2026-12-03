@@ -1,0 +1,113 @@
+"""The specs for each kind of config file, and the names that may appear in them."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from typing import Any
+
+from ansible_log_viewer.auth.identity  import METHODS
+from ansible_log_viewer.config.model   import EVERYONE, LEVELS
+from ansible_log_viewer.config.schema  import (Choice, ListOf, MapOf, OneOf, Problem, Record,
+                                               Text)
+from ansible_log_viewer.config.yaml_lines import Path
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# Folder names become parts of paths and addresses, so they are kept to a safe alphabet.
+SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+
+NAME_TEXT = r"\S(?:[^\n/]{0,118}\S)?"
+
+PERSON = rf"(?:{'|'.join(METHODS)}):(?:\*|@?\S(?:.*\S)?)"
+TEAM   = r"team:[A-Za-z0-9][A-Za-z0-9_.-]{0,62}"
+
+# Kinds that grants may name. Those after projects arrive with later parts of Antsible; grants
+# naming them are accepted now so that access files need not change when they do.
+OBJECT_KINDS = ("project", "template", "workflow", "schedule", "inventory", "key")
+IN_PROJECT   = ("template", "workflow", "schedule")
+KIND_PLURALS = (*(f"{kind}s" for kind in OBJECT_KINDS if kind != "inventory"), "inventories")
+
+TARGET = (rf"all|{'|'.join(KIND_PLURALS)}"
+          rf"|project:{NAME_TEXT}"
+          rf"|(?:{'|'.join(IN_PROJECT)}):{NAME_TEXT}/{NAME_TEXT}"
+          rf"|(?:inventory|key):{NAME_TEXT}")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def one_repository(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A repository is either a Git address or a folder on the server, never both."""
+    has_git, has_path = "git" in value, "path" in value
+    if has_git == has_path:
+        return [Problem(path, "Give either “git” (an address) or “path” (a folder), not both.")]
+    if "branch" in value and not has_git:
+        return [Problem((*path, "branch"), "A branch only applies to a Git repository.")]
+    return []
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+NAME        = Text(NAME_TEXT, "a name without line breaks or “/”, up to 120 characters")
+DESCRIPTION = Text()
+PRINCIPAL   = Text(rf"{PERSON}|{TEAM}|{EVERYONE}",
+                   "a person or group such as pam:sam, ldap:@admins, team:web-ops, or everyone")
+PERSON_RULE = Text(rf"{PERSON}|{EVERYONE}",
+                   "a person or group such as pam:sam, ldap:@admins, or everyone")
+TARGET_TEXT = Text(TARGET, "all, a kind such as projects, or an object such as project:Website")
+
+GRANT = Record(
+    fields   = {
+        "to" : PRINCIPAL,
+        "can": Choice(LEVELS),
+        "on" : ListOf(TARGET_TEXT),
+    },
+    required = frozenset({"to", "can", "on"}),
+)
+
+INSTANCE_FILE = Record(
+    fields = {
+        "name"                : NAME,
+        "default_organization": Text(SLUG, "an organization's folder name"),
+    },
+)
+
+ORGANIZATION_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "members"    : ListOf(PERSON_RULE),
+        "teams"      : MapOf(Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a team name"),
+                             ListOf(PERSON_RULE)),
+        "grants"     : ListOf(GRANT, allow_single=False),
+    },
+    required = frozenset({"name"}),
+)
+
+REPOSITORY = Record(
+    fields = {
+        "git"   : Text(r"(?:https://|ssh://|git@)\S+",
+                       "a Git address starting https://, ssh:// or git@"),
+        "branch": Text(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", "a branch name"),
+        "path"  : Text(r"/\S.*", "a folder on the server, starting with /"),
+    },
+    checks = (one_repository,),
+)
+
+PROJECT_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "owner"      : OneOf((Text(TEAM), Text(PERSON)),
+                             "a team such as team:web-ops, or a person"),
+        "repository" : REPOSITORY,
+    },
+    required = frozenset({"name", "repository"}),
+)
