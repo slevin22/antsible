@@ -3,6 +3,8 @@
 Editing a file is not allowed to give its editor more than they hold already:
 - a template may only use keys and inventories its editor may use, and a workflow or schedule
   may only start templates and workflows its editor may run (SECURITY.md section 7);
+- allowing a project more of its repository's ansible.cfg is for the organization's
+  administrators;
 - naming a file or folder on the server (a project's ``path:``, a key ``stored`` in a file or
   an environment variable, a template's inventory given as an absolute path) is for instance
   administrators, since those can reach anything the server can read.
@@ -18,7 +20,7 @@ for those who edit other parts of it.
 from pathlib import PurePosixPath
 from typing  import Any
 
-from ansible_log_viewer.access            import Thing
+from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.config.model      import Organization, Project
 from ansible_log_viewer.config.references import find_template, find_workflow
@@ -56,6 +58,11 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
     for project in after.projects.values():
         earlier: Project | None = old_projects.get(project.slug)
         if project.file in changed:
+            earlier_allowed = set(earlier.cfg_allowed) if earlier is not None else set()
+            added = [name for name in project.cfg_allowed if name not in earlier_allowed]
+            if added and not allows("organization.admin", WHOLE_ORGANIZATION):
+                found.append(_problem(project.file, f"Only the organization's administrators may "
+                                      f"allow ansible.cfg settings ({', '.join(added)})."))
             for name, source in project.repositories.items():
                 kept = earlier is not None and earlier.repositories.get(name) == source
                 if "path" in source and not kept:

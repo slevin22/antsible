@@ -219,6 +219,8 @@ CONNECTION_VARIABLE = re.compile(r"^ansible_")
 ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
 
 # A collection's full name, namespace.name, as Galaxy writes it.
+ANSIBLE_SETTING = Text(r"[a-z0-9_]{1,40}\.[a-z0-9_]{1,60}",
+                       "a setting as section.key, such as defaults.log_path")
 COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "
                   "community.general")
 
@@ -280,6 +282,9 @@ PROJECT_FILE = Record(
         "collections" : ListOf(COLLECTION),
         # How long this project's run output is kept, instead of the instance's default.
         "retention"   : RUN_RETENTION,
+        # Settings of the repository's ansible.cfg allowed beyond the reviewed list
+        # (running/ansible_cfg.py); only the organization's administrators may add to it.
+        "ansible_cfg" : Record(fields={"allow": ListOf(ANSIBLE_SETTING)}),
     },
     required = frozenset({"name"}),
     checks   = (one_way_to_name_repositories,),

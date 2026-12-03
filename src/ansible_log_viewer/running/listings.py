@@ -23,6 +23,7 @@ from ansible_log_viewer.handoff             import HandoffFailed, Handoff, hand_
 from ansible_log_viewer.inventories         import keys_for
 from ansible_log_viewer.running.commands    import (command_for, environment_for, inventory_of,
                                                     parse_listing)
+from ansible_log_viewer.running.ansible_cfg import ProjectConfig, write_config
 from ansible_log_viewer.running.launches    import Launch
 from ansible_log_viewer.running.preparation import Preparation
 from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
@@ -148,7 +149,8 @@ class Listings:
             return str(error) or "The vault is closed."
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(private / "home"),
                "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCAL_TEMP": str(private),
-               "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False", **handoff.env}
+               "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
+               "ANSIBLE_CONFIG": str(write_config(private, ProjectConfig())), **handoff.env}
         try:
             paths   = prep.inventory_paths.paths(organization, [slug], private, env)
             program = shutil.which("ansible-inventory") or "ansible-inventory"

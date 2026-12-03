@@ -35,3 +35,17 @@ runs of this project get those, and only those.
 
 `retention: { days: 30, keep: 100 }` keeps this project's runs for 30 days, and at most the newest
 100, instead of the instance's setting. See [Settings and retention](settings.md).
+
+## The repository's ansible.cfg
+
+Ansible reads a configuration Antsible writes for each run, holding the repository's
+`ansible.cfg` settings that are safe for anyone's run: how plays run and what they show (forks,
+timeouts, gathering, become, pipelining…). Settings that could write files, load code from
+other paths or run commands on this server are left out, and each template says which (**Ignored
+from ansible.cfg**); turning host key checking off is kept, with a note. An organization's
+administrators may allow a setting for one project in its `project.yml`:
+
+```yaml
+ansible_cfg:
+  allow: [defaults.log_path]
+```

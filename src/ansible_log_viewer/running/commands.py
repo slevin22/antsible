@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ansible_log_viewer.config.model     import Template
 from ansible_log_viewer.handoff          import Handoff
+from ansible_log_viewer.running.ansible_cfg import ProjectConfig, read_project_config, write_config
 from ansible_log_viewer.running.launches import Launch
 
 
@@ -72,7 +73,11 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         collections.append(str(library))
     home = private / "home"
     home.mkdir(mode=0o700, exist_ok=True)
+    # The repository's ansible.cfg, through the allowlist: Ansible reads only this file.
+    root   = roots.get(launch.template.repository)
+    config = read_project_config(root, launch.project.cfg_allowed) if root else ProjectConfig()
     return {
+        "ANSIBLE_CONFIG"            : str(write_config(private, config)),
         "PATH"                      : os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME"                      : str(home),
         "LANG"                      : "C.UTF-8",

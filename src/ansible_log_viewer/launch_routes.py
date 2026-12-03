@@ -24,6 +24,7 @@ from ansible_log_viewer.config.model  import Organization, Project, Question, Te
 from ansible_log_viewer.config.schema import Plain
 from ansible_log_viewer.config.survey import answers_problem, references_in, with_defaults
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.running.ansible_cfg import read_project_config
 from ansible_log_viewer.running        import Launch, LaunchRefused, Runner
 from ansible_log_viewer.survey_options import SurveyOptions
 
@@ -143,12 +144,31 @@ class LaunchRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         return organization, project, template
 
+    def _project_config(self, organization: str, project: Project,
+                        repository: str) -> dict[str, list[str]]:
+        """What the repository's ansible.cfg would not give a run, and what it warns of."""
+        roots = self.runner.files.roots(organization, project)
+        root  = roots.get(repository)
+        if root is None:
+            return {"ignored": [], "warnings": []}
+        found = read_project_config(root, project.cfg_allowed)
+        return {"ignored": found.ignored, "warnings": found.warnings}
+
+    def _cached_config(self, cache: dict[tuple[str, str], dict[str, list[str]]],
+                       organization: str, project: Project, repository: str,
+                       ) -> dict[str, list[str]]:
+        key = (project.slug, repository)
+        if key not in cache:
+            cache[key] = self._project_config(organization, project, repository)
+        return cache[key]
+
     def templates_of(self, person: Identity | None, slug: str) -> Reply:
         """Every template a person may see in an organization, with its defaults."""
         organization = self.organization_for(person, slug)
         if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         listed = []
+        configs: dict[tuple[str, str], dict[str, list[str]]] = {}
         for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
             for template in sorted(project.templates.values(), key=lambda item: item.name.lower()):
                 thing  = thing_of(project, template)
@@ -174,6 +194,8 @@ class LaunchRoutes:
                     "can_edit"    : self.orgs.is_admin(person) or allows(
                                         organization, person, "config.edit", thing),
                     "forks"       : template.forks, "become": template.become,
+                    "ansible_cfg" : self._cached_config(configs, organization.slug, project,
+                                                        template.repository),
                     "allow_vars"  : list(template.allow_vars),
                 })
         return Reply(listed)

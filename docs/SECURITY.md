@@ -172,6 +172,13 @@ that receives decrypted secrets.
 - **Never on the command line or in the environment.** `/proc/<pid>/cmdline` is readable by
   every user, and `/proc/<pid>/environ` by the same user; the environment is also inherited by
   every module and callback the run starts.
+- **The project's `ansible.cfg`:** Ansible reads only a configuration Antsible writes into the
+  run's private folder (`ANSIBLE_CONFIG`), holding the repository's settings that are on a
+  reviewed allowlist (`running/ansible_cfg.py`). Settings that write files (`log_path`, caches),
+  load code from paths, run local commands (`ssh_args`), prompt, or weaken certificate checks are
+  dropped and named on the template; an organization's administrators may allow one for a
+  project by name. Every setting ansible-core 2.16 to 2.21 knows is listed as allowed or
+  refused, and a test fails on any new one, so an upgrade cannot add an unreviewed setting.
 - **Per-run private folder:** each run gets a folder under `$XDG_RUNTIME_DIR` (tmpfs), mode
   0700, removed when the run ends, whatever its outcome. A run, preview or inventory read that
   needs secrets is refused when that folder would not be in memory (the mount table decides),

@@ -204,7 +204,8 @@ def _project(slug: str, relative: str, located: Located,
                    owner=value.get("owner"), repositories=_repositories(value),
                    file=relative, templates=templates, workflows=workflows,
                    collections=_as_list(value.get("collections")),
-                   retention=dict(value.get("retention", {})))
+                   retention=dict(value.get("retention", {})),
+                   cfg_allowed=_as_list(value.get("ansible_cfg", {}).get("allow")))
 
 
 def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],

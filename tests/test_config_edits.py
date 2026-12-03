@@ -258,3 +258,18 @@ def test_a_new_group_stays_while_empty_and_goes_only_when_empty(edits: ConfigEdi
     assert (edits.root / group).is_dir()
     assert edits.remove_group(EDITOR, 0, {"path": group}).status == HTTPStatus.OK
     assert not (edits.root / "orgs/web/projects/site/templates/Nightly").exists()
+
+
+def test_only_organization_administrators_allow_more_of_ansible_cfg(edits: ConfigEdits) -> None:
+    path = "orgs/web/projects/site/project.yml"
+    text = ("name: Site\nrepository: { path: /srv }\n"
+            "ansible_cfg:\n  allow: [defaults.log_path]\n")
+    refused = save(edits, EDITOR, path, text)
+    assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert "administrators may allow ansible.cfg settings" in str(refused.body)
+    assert save(edits, ROOT, path, text).status == HTTPStatus.OK
+    project = edits.orgs.watcher.config.organizations["web"].projects["site"]
+    assert project.cfg_allowed == ("defaults.log_path",)
+    # Editing something else in the file keeps what an administrator allowed.
+    kept = text.replace("name: Site", "name: Site\ndescription: The site")
+    assert save(edits, EDITOR, path, kept).status == HTTPStatus.OK

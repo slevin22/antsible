@@ -245,6 +245,8 @@ class Project:
     schedules   : dict[str, Schedule] = field(default_factory=dict)
     collections : tuple[str, ...]     = ()
     retention   : dict[str, int]      = field(default_factory=dict)
+    # ansible.cfg settings allowed for this project beyond the reviewed list.
+    cfg_allowed : tuple[str, ...]     = ()
 
 
 @dataclass(frozen=True)

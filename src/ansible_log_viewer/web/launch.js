@@ -171,6 +171,14 @@ function drawFacts(template) {
     facts.append(element("dt", "", "Inventories"), holder);
   } else fact(facts, "Inventory", template.inventory);
   fact(facts, "Keys", template.keys.join(", "));
+  // The repository's ansible.cfg passes through an allowlist; say what it does not give.
+  const { ignored = [], warnings = [] } = template.ansible_cfg ?? {};
+  for (const warning of warnings) fact(facts, "Note", warning);
+  if (ignored.length) {
+    const list = element("span", "mono small", ignored.join(", "));
+    list.title = "These settings in the repository's ansible.cfg are not used: they could write files, load code or run commands on this server. An organization's administrators may allow one for this project in its project.yml (ansible_cfg: allow).";
+    fact(facts, "Ignored from ansible.cfg", list);
+  }
   for (const [name, value] of Object.entries(template.defaults)) {
     if (template.ask.includes(name)) continue;
     const shown = Array.isArray(value) ? value.join(", ") : typeof value === "object" ? showVariables(value) : String(value);
