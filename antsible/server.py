@@ -107,48 +107,54 @@ PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.
 # Requests that change something in an organization: which routes answer each, and how. Each
 # answer takes the routes, the person, how long ago they signed in, and the request's body.
 Change  = Callable[[Any, Identity | None, float | None, dict[str, Any]], Reply]
-CHANGES : dict[str, tuple[str, Change]] = {
-    "/api/keys/set"     : ("keys",     KeyRoutes.set_secret),
-    "/api/keys/remove"  : ("keys",     KeyRoutes.remove_secret),
-    "/api/projects/sync": ("projects", ProjectRoutes.sync),
-    "/api/launch"       : ("launches", LaunchRoutes.launch),
-    "/api/launch/preview": ("launches", LaunchRoutes.preview),
-    "/api/fill/preview" : ("launches", LaunchRoutes.fill_preview),
-    "/api/survey/options": ("launches", LaunchRoutes.survey_options),
-    "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
-    "/api/runs/again"   : ("launches", LaunchRoutes.again),
-    "/api/queue/next"   : ("launches", LaunchRoutes.run_next),
-    "/api/workflow/launch"      : ("workflows", WorkflowRoutes.launch),
-    "/api/config/check"         : ("config_edits", ConfigEdits.check),
-    "/api/config/save"          : ("config_edits", ConfigEdits.save),
-    "/api/config/move"          : ("config_edits", ConfigEdits.move),
-    "/api/config/link"          : ("config_edits", ConfigEdits.link),
-    "/api/config/unlink"        : ("config_edits", ConfigEdits.unlink),
-    "/api/config/group"         : ("config_edits", ConfigEdits.make_group),
-    "/api/config/group/remove"  : ("config_edits", ConfigEdits.remove_group),
-    "/api/config/check-many"    : ("config_edits", ConfigEdits.check_many),
-    "/api/config/save-many"     : ("config_edits", ConfigEdits.save_many),
-    "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
-    "/api/preferences/accent"   : ("preferences", Preferences.set_accent),
-    "/api/preferences/options"  : ("preferences", Preferences.set_options),
-    "/api/runs/delete"          : ("history", RunHistory.delete),
-    "/api/runs/clear"           : ("history", RunHistory.clear),
-    "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
-    "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
-    "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
-    "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete),
-    "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete),
-    "/api/tokens/create"        : ("token_routes", TokenRoutes.create),
-    "/api/webhooks/secret"      : ("webhooks", WebhookRoutes.make_secret),
-    "/api/probes/release"       : ("probes", ProbeRoutes.release),
-    "/api/tokens/revoke"        : ("token_routes", TokenRoutes.revoke),
-    "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
-    "/api/library/install"      : ("library", LibraryRoutes.install),
-    "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
-    "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync),
-    "/api/environments/build"   : ("environments", EnvironmentRoutes.build),
-    "/api/environments/check"   : ("environments", EnvironmentRoutes.check),
-    "/api/environments/test"    : ("environments", EnvironmentRoutes.test),
+# Requests that change something: which routes answer each, and the access each needs, which
+# tests/test_route_access.py checks against the running server:
+#   person    anyone who may sign in (changes only what is theirs: preferences, own tokens)
+#   view, run, edit, admin   a member with that level on the thing changed
+#   approver  whoever the workflow step names
+#   server    the server's administrators
+CHANGES : dict[str, tuple[str, Change, str]] = {
+    "/api/keys/set"     : ("keys",     KeyRoutes.set_secret, "edit"),
+    "/api/keys/remove"  : ("keys",     KeyRoutes.remove_secret, "edit"),
+    "/api/projects/sync": ("projects", ProjectRoutes.sync, "run"),
+    "/api/launch"       : ("launches", LaunchRoutes.launch, "run"),
+    "/api/launch/preview": ("launches", LaunchRoutes.preview, "view"),
+    "/api/fill/preview" : ("launches", LaunchRoutes.fill_preview, "view"),
+    "/api/survey/options": ("launches", LaunchRoutes.survey_options, "run"),
+    "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel, "run"),
+    "/api/runs/again"   : ("launches", LaunchRoutes.again, "run"),
+    "/api/queue/next"   : ("launches", LaunchRoutes.run_next, "admin"),
+    "/api/workflow/launch"      : ("workflows", WorkflowRoutes.launch, "run"),
+    "/api/config/check"         : ("config_edits", ConfigEdits.check, "edit"),
+    "/api/config/save"          : ("config_edits", ConfigEdits.save, "edit"),
+    "/api/config/move"          : ("config_edits", ConfigEdits.move, "edit"),
+    "/api/config/link"          : ("config_edits", ConfigEdits.link, "edit"),
+    "/api/config/unlink"        : ("config_edits", ConfigEdits.unlink, "edit"),
+    "/api/config/group"         : ("config_edits", ConfigEdits.make_group, "edit"),
+    "/api/config/group/remove"  : ("config_edits", ConfigEdits.remove_group, "edit"),
+    "/api/config/check-many"    : ("config_edits", ConfigEdits.check_many, "edit"),
+    "/api/config/save-many"     : ("config_edits", ConfigEdits.save_many, "edit"),
+    "/api/preferences/panels"   : ("preferences", Preferences.set_panels, "person"),
+    "/api/preferences/accent"   : ("preferences", Preferences.set_accent, "person"),
+    "/api/preferences/options"  : ("preferences", Preferences.set_options, "person"),
+    "/api/runs/delete"          : ("history", RunHistory.delete, "edit"),
+    "/api/runs/clear"           : ("history", RunHistory.clear, "person"),
+    "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused, "edit"),
+    "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview, "person"),
+    "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel, "run"),
+    "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete, "edit"),
+    "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete, "server"),
+    "/api/tokens/create"        : ("token_routes", TokenRoutes.create, "view"),
+    "/api/webhooks/secret"      : ("webhooks", WebhookRoutes.make_secret, "edit"),
+    "/api/probes/release"       : ("probes", ProbeRoutes.release, "admin"),
+    "/api/tokens/revoke"        : ("token_routes", TokenRoutes.revoke, "person"),
+    "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide, "approver"),
+    "/api/library/install"      : ("library", LibraryRoutes.install, "admin"),
+    "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete, "edit"),
+    "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync, "run"),
+    "/api/environments/build"   : ("environments", EnvironmentRoutes.build, "admin"),
+    "/api/environments/check"   : ("environments", EnvironmentRoutes.check, "admin"),
+    "/api/environments/test"    : ("environments", EnvironmentRoutes.test, "admin"),
 }
 
 # Requests that read an organization's data: which routes answer each, the query values they
@@ -385,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_reply(Reply({"error": "Malformed request."}, HTTPStatus.BAD_REQUEST))
             return
         if path in CHANGES:
-            routes, change = CHANGES[path]
+            routes, change, _access = CHANGES[path]
             answering = getattr(self.server, routes)
             if answering is None:
                 raise NotFound
