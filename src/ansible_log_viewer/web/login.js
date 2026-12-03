@@ -4,6 +4,7 @@
 // Imports
 // =============================================================================
 
+import { drawBackdrops }      from "./backdrop.js";
 import { element, setText }  from "./dom.js";
 import { readSession, returnAddress, send } from "./session.js";
 
@@ -80,3 +81,5 @@ page["setup-form"].addEventListener("submit", (event) => {
     .finally(() => { page.code.value = ""; });
 });
 start();
+
+drawBackdrops();

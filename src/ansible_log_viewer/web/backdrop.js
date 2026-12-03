@@ -37,6 +37,26 @@ const COMPOSITIONS = {
     ["circle",  { cx: 48, cy: 62, r: 9 },                         "live"],
     ["line",    { x1: 10, y1: 30, x2: 120, y2: 96 },              "edge-line"],
   ],
+  // A whole page's worth, in a 400 by 300 box: a large ring with a disc set off center, a
+  // smaller ring touching it, arches and triangles standing on a baseline, two lines crossing
+  // everything, and a checker. Drawn in grays behind a page with little on it.
+  page: [
+    ["line",    { x1: 0, y1: 286, x2: 400, y2: 286 },             "edge-line"],
+    ["circle",  { cx: 278, cy: 112, r: 84 },                      "ring edge-ring wide"],
+    ["circle",  { cx: 300, cy: 96, r: 34 },                       "edge"],
+    ["circle",  { cx: 172, cy: 196, r: 30 },                      "ring edge-ring"],
+    ["circle",  { cx: 172, cy: 196, r: 9 },                       "text"],
+    ["circle",  { cx: 88, cy: 70, r: 16 },                        "edge"],
+    ["path",    { d: "M20 286a46 46 0 0 1 92 0" },                "ring edge-ring wide"],
+    ["path",    { d: "M44 286a22 22 0 0 1 44 0Z" },               "edge"],
+    ["polygon", { points: "214,286 244,150 274,286" },            "text"],
+    ["polygon", { points: "320,286 346,236 372,286" },            "edge"],
+    ["line",    { x1: 10, y1: 250, x2: 390, y2: 30 },             "edge-line"],
+    ["line",    { x1: 120, y1: 10, x2: 360, y2: 290 },            "edge-line"],
+    ["rect",    { x: 352, y: 168, width: 12, height: 12 },        "edge"],
+    ["rect",    { x: 364, y: 180, width: 12, height: 12 },        "edge"],
+    ["rect",    { x: 364, y: 168, width: 12, height: 12 },        "text"],
+  ],
   // Circles in a circle: a large ring holding discs of several sizes, crossed by two lines.
   summary: [
     ["circle",  { cx: 100, cy: 64, r: 54 },                       "ring edge-ring"],
@@ -68,8 +88,9 @@ export function drawBackdrops(root = document) {
     if (!parts || host.querySelector(":scope > .backdrop")) continue;
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", "backdrop");
-    svg.setAttribute("viewBox", "0 0 200 120");
-    svg.setAttribute("preserveAspectRatio", "xMidYMax meet");
+    const whole = host.dataset.backdrop === "page";
+    svg.setAttribute("viewBox", whole ? "0 0 400 300" : "0 0 200 120");
+    svg.setAttribute("preserveAspectRatio", whole ? "xMidYMid slice" : "xMidYMax meet");
     svg.setAttribute("aria-hidden", "true");
     svg.append(...parts.map(shape));
     host.prepend(svg);

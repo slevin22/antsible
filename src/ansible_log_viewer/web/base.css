@@ -339,3 +339,12 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .backdrop .ring.ignored { stroke: var(--ignored); }
 .backdrop .edge-ring    { stroke: var(--edge); stroke-width: 2; }
 .backdrop .edge-line    { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+
+/* A whole page of shapes behind a page with little on it, such as sign-in: large, in grays,
+   covering the window and staying put. */
+.page-backdrop      { position: fixed; inset: 0; z-index: -1; isolation: isolate; pointer-events: none; }
+.page-backdrop .backdrop { inset: 0; width: 100%; height: 100%; opacity: .16; }
+[data-theme="light"] .page-backdrop .backdrop { opacity: .22; }
+.page-backdrop .text  { fill: var(--muted); }
+.page-backdrop .edge  { fill: var(--edge); }
+.backdrop .wide     { stroke-width: 10; }
