@@ -4,6 +4,7 @@
 # Imports
 # =============================================================================
 
+import json
 import re
 import stat
 import subprocess
@@ -192,3 +193,21 @@ def test_interrupted_run_still_gets_a_log(tmp_path: Path) -> None:
     assert [event["outcome"] for event in ends] == ["interrupted"]
     assert "run interrupted" in log
     assert "unfinished: [web1]" in log or "ok: [web1]" in log
+
+
+def test_gathered_facts_are_kept_only_from_the_allowlist(tmp_path: Path) -> None:
+    prepare(tmp_path / "work")
+    (tmp_path / "work/facts.yml").write_text(
+        "- hosts: web1\n  gather_facts: true\n  environment: { CANARY_TOKEN: canary-env-value }\n"
+        "  tasks: [ { ansible.builtin.debug: { msg: hi } } ]\n", encoding="utf-8")
+    subprocess.run(["ansible-playbook", "-i", "inventory.ini", "facts.yml",
+                    "--vault-password-file", "vault-pass"],
+                   cwd=tmp_path / "work", env=settings(tmp_path / "runs"), check=True,
+                   capture_output=True)
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    facts = json.loads((run_dir / "facts.json").read_text(encoding="ascii"))
+    assert set(facts) == {"web1"}
+    assert {"distribution", "hostname", "python_version"} <= set(facts["web1"])
+    assert not {"env", "cmdline", "proc_cmdline", "mounts", "ssh_host_key_rsa_public"} \
+        & set(facts["web1"])
+    assert "canary-env-value" not in (run_dir / "facts.json").read_text(encoding="ascii")

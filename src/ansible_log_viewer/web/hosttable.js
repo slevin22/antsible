@@ -36,6 +36,20 @@ function choice(label, options, value) {
 const text = (value) => (value !== null && typeof value === "object" ? JSON.stringify(value) : String(value));
 
 // Whether a host matches a variable filter: "name" (set at all) or "name=value" (text match).
+function valueText(value) {
+  return value !== null && typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+export function varsList(vars) {
+  const entries = Object.entries(vars);
+  if (!entries.length) return element("p", "small muted", "No variables.");
+  const list = element("dl", "facts mono var-list");
+  for (const [name, value] of entries.sort(([a], [b]) => a.localeCompare(b))) {
+    list.append(element("dt", "", name), element("dd", value === "(hidden)" ? "muted" : "", valueText(value)));
+  }
+  return list;
+}
+
 export function matchesVariable(vars, wanted) {
   if (!wanted) return true;
   const [name, ...rest] = wanted.split("=");

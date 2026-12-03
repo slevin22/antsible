@@ -14,8 +14,9 @@ from collections import OrderedDict
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.events import EVENTS_FILE, RUN_ID, EventReader, process_start_time
-from ansible_log_viewer.model  import RUNNING, RunModel
+from ansible_log_viewer.events     import EVENTS_FILE, RUN_ID, EventReader, process_start_time
+from ansible_log_viewer.host_facts import FACTS_FILE
+from ansible_log_viewer.model      import RUNNING, RunModel
 
 
 # =============================================================================
@@ -91,6 +92,19 @@ def hosts_in_trouble(tail: list[dict[str, Any]]) -> int | None:
     totals = stats.get("totals", {})
     return sum(1 for counts in totals.values()
                if counts.get("failures", 0) or counts.get("unreachable", 0))
+
+
+def host_results(tail: list[dict[str, Any]]) -> dict[str, str]:
+    """Each host's result in a finished run, from its final totals: failed, unreachable, changed,
+    ok or skipped. Empty when the totals are not among the events read."""
+    stats = next((event for event in tail if event.get("type") == "stats"), None)
+    results: dict[str, str] = {}
+    for host, counts in (stats or {}).get("totals", {}).items():
+        results[host] = ("unreachable" if counts.get("unreachable") else
+                         "failed" if counts.get("failures") else
+                         "changed" if counts.get("changed") else
+                         "ok" if counts.get("ok") else "skipped")
+    return results
 
 
 def outcome_of(recorded: str, start: dict[str, Any], run_dir: Path | None = None) -> str:
@@ -174,6 +188,19 @@ class RunStore:
                 self._cache.popitem(last=False)
         return run
 
+    def facts_of(self, run_id: str) -> dict[str, Any]:
+        """The gathered facts a run kept, by host; empty when it kept none."""
+        if not RUN_ID.match(run_id):
+            return {}
+        path = self._root / run_id / FACTS_FILE
+        try:
+            handle = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            with os.fdopen(handle, encoding="ascii") as file:
+                facts = json.load(file)
+        except (OSError, ValueError):
+            return {}
+        return facts if isinstance(facts, dict) else {}
+
     def delete(self, run_id: str) -> bool:
         """Remove a finished run's folder. False for an unknown run or one still running."""
         if not RUN_ID.match(run_id):
@@ -204,6 +231,7 @@ class RunStore:
             "ended"       : ended,
             "outcome"     : outcome_of(recorded, first, path.parent),
             "trouble"     : hosts_in_trouble(tail),
+            "hosts"       : host_results(tail),
             "organization": first.get("organization") or None,
             "project"     : first.get("project") or None,
         }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Host</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#host-runs">Skip to the host's runs</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+    <main class="panel sheet">
+      <div class="sheet-inner">
+        <div class="sheet-head">
+          <a id="back" class="button" href="inventory.html" title="Back to the inventory">Back</a>
+          <h1 id="host-name" class="grow mono">Host</h1>
+        </div>
+        <p id="count" class="small muted" role="status">Reading…</p>
+        <section class="host-part">
+          <h2 class="section-title">Latest result per template</h2>
+          <div id="latest" class="action-list"></div>
+        </section>
+        <section class="host-part">
+          <h2 class="section-title">Runs that reached it</h2>
+          <div id="host-runs" class="action-list"></div>
+        </section>
+        <section class="host-part">
+          <h2 class="section-title">Gathered facts</h2>
+          <p id="facts-from" class="small muted"></p>
+          <dl id="facts" class="facts"></dl>
+        </section>
+        <section class="host-part">
+          <h2 class="section-title">Inventories</h2>
+          <div id="inventories"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="host.js" type="module"></script>
+</body>
+</html>

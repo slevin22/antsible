@@ -472,6 +472,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .host-panel          { width: var(--side-chosen, 22rem); overflow: auto; }
 .host-detail         { display: grid; gap: 16px; align-content: start; }
 .host-in             { display: grid; gap: 8px; }
+.host-part           { display: grid; gap: 8px; margin-top: 16px; }
 .host-in h3          { margin: 0; }
 .var-list            { font-size: 0.8125rem; }
 .var-list dd         { overflow-wrap: anywhere; }

@@ -13,7 +13,7 @@ import { drawBackdrops }                                     from "./backdrop.js
 import { element, setText, pageParts, linkTo, addFact }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
-import { drawHostTable }                                     from "./hosttable.js";
+import { drawHostTable, varsList }                           from "./hosttable.js";
 import { openInventoryForm }                                 from "./inventoryform.js";
 import { openHostsEditor }                                   from "./hostseditor.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -65,20 +65,6 @@ const inventoryLink = (slug) => {
   return link(found?.name ?? slug, `#${encodeURIComponent(`i:${slug}`)}`);
 };
 
-function valueText(value) {
-  return value !== null && typeof value === "object" ? JSON.stringify(value) : String(value);
-}
-
-function varsList(vars) {
-  const entries = Object.entries(vars);
-  if (!entries.length) return element("p", "small muted", "No variables.");
-  const list = element("dl", "facts mono var-list");
-  for (const [name, value] of entries.sort(([a], [b]) => a.localeCompare(b))) {
-    list.append(element("dt", "", name), element("dd", value === "(hidden)" ? "muted" : "", valueText(value)));
-  }
-  return list;
-}
-
 
 // =============================================================================
 // Drawing
@@ -117,7 +103,9 @@ function drawHost() {
     page["host-detail"].replaceChildren(element("p", "small muted", "This host is not in any inventory as last read."));
     return;
   }
-  const parts = [];
+  const parts = [element("p", "small")];
+  parts[0].append(linkTo("Open its page", `host.html${inOrganization("", organization)}#${encodeURIComponent(host)}`,
+                         "Its runs, latest results, gathered facts and inventories"));
   if (entry.in.length > 1) {
     parts.push(element("p", "note small", `In ${entry.in.length} inventories. Each gives it its own groups and variables.`));
   }

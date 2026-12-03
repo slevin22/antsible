@@ -38,6 +38,7 @@ from ansible_log_viewer.scheduler     import Scheduler
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
+from ansible_log_viewer.host_routes   import HostRoutes
 from ansible_log_viewer.key_routes    import KeyRoutes
 from ansible_log_viewer.artifact_routes import ArtifactRoutes
 from ansible_log_viewer.artifacts     import ArtifactProblem
@@ -165,6 +166,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/inventory"      : ("inventories", "inventory",       ("org", "slug"), "view"),
     "/api/inventory/files": ("inventories", "files",           ("org", "slug"), "edit"),
     "/api/hosts"          : ("inventories", "hosts",           ("org",), "view"),
+    "/api/host"           : ("hosts",       "host",            ("org", "name"), "view"),
     "/api/library"        : ("library",     "library_of",      ("org",), "view"),
     "/api/library/search" : ("library",     "search",          ("org", "q"), "view"),
     "/api/people"         : ("people",      "people_of",       ("org",), "view"),
@@ -601,6 +603,8 @@ class ViewerServer(ThreadingHTTPServer):
             self.keys.host_names = lambda organization: {
                 host["name"] for inventory in organization.inventories.values()
                 for host in listings.saved(organization.slug, inventory.slug).get("hosts", [])}
+        self.hosts        = (HostRoutes(orgs, self.inventories, store, runner)
+                             if self.inventories is not None else None)
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
                                           and runner.library is not None
                                           else Library(unused_state))

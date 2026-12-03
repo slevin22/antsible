@@ -26,6 +26,7 @@ from ansible.utils.display    import Display
 
 from ansible_log_viewer               import debug_capture
 from ansible_log_viewer.events        import RUN_ID, EventWriter, new_run_id
+from ansible_log_viewer.host_facts    import GATHERING, safe_facts
 from ansible_log_viewer.log_writer    import write_ordered_log
 from ansible_log_viewer.redaction     import Redactor
 from ansible_log_viewer.vault_secrets import VaultScanner
@@ -156,6 +157,8 @@ class CallbackModule(CallbackBase):
         self._known_tasks : set[str] = set()
         self._finished    = False
         self._reported    = False
+        # Each host's gathered facts, cut to the allowlist, saved when the run ends.
+        self._facts       : dict[str, dict[str, Any]] = {}
 
     def report_problem(self, where: str, error: Exception) -> None:
         """Warn on the terminal the first time recording fails."""
@@ -223,6 +226,11 @@ class CallbackModule(CallbackBase):
             return
         self._finished = True
         self._emit("run_end", outcome=outcome)
+        if self._facts:
+            try:
+                self._writer.write_facts(self._facts)
+            except OSError as error:
+                self.report_problem("saving facts", error)
         log_path = write_ordered_log(self._writer.run_dir)
         self._display.display(f"Ordered log: {log_path}")
 
@@ -286,6 +294,9 @@ class CallbackModule(CallbackBase):
     def _host_result(self, result: Any, status: str) -> None:
         self._describe_task(task_of(result))
         data      = data_of(result)
+        if status in ("ok", "changed") and str(task_of(result).action) in GATHERING:
+            gathered = safe_facts(data.get("ansible_facts"))
+            self._facts.setdefault(host_of(result), {}).update(gathered)
         delegated = (data.get("_ansible_delegated_vars") or {}).get("ansible_host")
         self._emit(
             "host_result",

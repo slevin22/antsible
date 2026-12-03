@@ -92,7 +92,10 @@ export function resultNodesFor(detail) {
   head.append(element("h2", "grow", task?.name ?? ""), close);
 
   const where = element("p", "where");
-  where.append(hostButton(detail.host), statusWords(status));
+  const page = element("a", "small", "Host page");
+  page.href  = `host.html${location.search}#${encodeURIComponent(detail.host)}`;
+  page.title = `${detail.host}: its runs, latest results, facts and inventories`;
+  where.append(hostButton(detail.host), statusWords(status), page);
   if (detail.delegated) where.append(element("span", "muted", `on ${detail.delegated}`));
 
   const code  = detail.result.rc === undefined ? "" : ` · rc ${detail.result.rc}`;

@@ -60,14 +60,15 @@ QUERIES = {
     "/api/library/search" : {"q": ""},
     "/api/workflow-run"   : {"run": "none"},
     "/api/launch-of"      : {"run": "none"},
+    "/api/host"           : {"name": "nowhere"},
     "/api/environments/log": {"env": "default"},
     # A name PyPI would never be asked for: refused or not, nothing leaves the test.
     "/api/pypi"           : {"name": "!"},
 }
 
-# Routes that answer "not found" for a thing that does not exist, whoever asks: a run, or a
-# version of a file no history holds.
-ABOUT_ONE_RUN = {"/api/workflow-run", "/api/launch-of", "/api/config/version"}
+# Routes that answer "not found" for a thing that does not exist, whoever asks: a run, a
+# version of a file no history holds, or a host no inventory or run knows.
+ABOUT_ONE_RUN = {"/api/workflow-run", "/api/launch-of", "/api/config/version", "/api/host"}
 
 REFUSED = {401, 403, 404}
 

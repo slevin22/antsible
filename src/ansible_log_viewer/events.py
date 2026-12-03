@@ -13,7 +13,8 @@ import time
 from pathlib import Path
 from typing  import Any
 
-from ansible_log_viewer.redaction import Redactor
+from ansible_log_viewer.host_facts import FACTS_FILE
+from ansible_log_viewer.redaction  import Redactor
 
 
 # =============================================================================
@@ -114,6 +115,20 @@ class EventWriter:
             pid          = pid,
             pid_started  = process_start_time(pid),
         )
+
+    def write_facts(self, facts: dict[str, dict[str, Any]]) -> None:
+        """Save the hosts' gathered facts (already cut to the allowlist), masked as events are,
+        once, beside the events."""
+        try:
+            safe = {self.redactor.host_name(host): shorten(self.redactor.redact(values))
+                    for host, values in facts.items()}
+        except Exception:  # A fact that cannot be masked is not kept at all.
+            return
+        handle = os.open(self.run_dir / FACTS_FILE,
+                         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW,
+                         PRIVATE_FILE)
+        with os.fdopen(handle, "w", encoding="ascii") as file:
+            json.dump(safe, file, ensure_ascii=True)
 
     def _hosts(self, key: str, value: Any) -> Any:
         """Host names in the structural fields, shown in full unless a whole name is a secret."""
