@@ -39,6 +39,7 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
         "project"     : project.slug, "project_name": project.name,
         "slug"        : workflow.slug, "name": workflow.name,
         "description" : workflow.description, "group": list(workflow.group),
+        "also_in"     : [list(group) for group in workflow.also_in],
         "survey"      : [question_view(question) for question in workflow.survey],
         "presets"     : [{"slug": preset.slug, "label": preset.label, "answers": preset.answers,
                           "values": {}} for preset in workflow.presets.values()],

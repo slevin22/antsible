@@ -261,7 +261,6 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
              cases   = tuple(step.get("cases", ())))
         for name, step in value.get("steps", {}).items())
     survey, presets = survey_and_presets(value)
-    group = tuple(part.strip() for part in value.get("group", "").split("/") if part.strip())
     return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
-                    group=group, steps=steps, survey=survey, presets=presets, file=relative,
+                    group=(), steps=steps, survey=survey, presets=presets, file=relative,
                     line=1)

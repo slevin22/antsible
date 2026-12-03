@@ -112,3 +112,30 @@ def test_keys_can_be_one_per_file(tmp_path: Path) -> None:
     write(root, "orgs/web/keys.d/deploy.yml", "kind: ssh\n")
     found = problems(load_config(root))
     assert any("also in keys.yml" in message for message in found["orgs/web/keys.d/deploy.yml"])
+
+
+def test_folders_are_groups_and_links_list_a_template_twice(tmp_path: Path) -> None:
+    root = setup(tmp_path)
+    write(root, "orgs/web/projects/site/templates/Deploys/Web/release.yml", BASE)
+    (root / "orgs/web/projects/site/templates/Favourites").mkdir()
+    (root / "orgs/web/projects/site/templates/Favourites/release.yml").symlink_to(
+        root / "orgs/web/projects/site/templates/Deploys/Web/release.yml")
+    config = load_config(root)
+    assert config.problems == []
+    release = config.organizations["web"].projects["site"].templates["release"]
+    assert release.group == ("Deploys", "Web")
+    assert release.also_in == (("Favourites",),)
+
+
+def test_names_are_unique_across_groups_and_group_lines_are_refused(tmp_path: Path) -> None:
+    root = setup(tmp_path)
+    write(root, "orgs/web/projects/site/templates/One/release.yml", BASE)
+    write(root, "orgs/web/projects/site/templates/Two/release.yml", BASE)
+    found = problems(load_config(root))
+    two   = found["orgs/web/projects/site/templates/Two/release.yml"]
+    assert any("also called" in message for message in two)
+    write(root, "orgs/web/projects/site/templates/Two/release.yml", BASE + "group: Two\n")
+    write(root, "orgs/web/projects/site/templates/Two/other.yml", BASE + "group: Two\n")
+    found = problems(load_config(root))
+    assert any("Groups are folders" in message
+               for message in found["orgs/web/projects/site/templates/Two/other.yml"])

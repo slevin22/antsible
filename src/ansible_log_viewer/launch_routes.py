@@ -159,6 +159,8 @@ class LaunchRoutes:
                     "project"     : project.slug,  "project_name": project.name,
                     "slug"        : template.slug, "name"        : template.name,
                     "description" : template.description, "group": list(template.group),
+                    "also_in"     : [list(group) for group in template.also_in],
+                    "file"        : template.file,
                     "playbook"    : template.playbook, "repository": template.repository,
                     "inventory"   : template.inventory, "keys": list(template.keys),
                     "ask"         : list(template.ask),

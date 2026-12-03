@@ -49,6 +49,8 @@ YAML_SUFFIXES     = frozenset({".yml", ".yaml"})
 MAX_FILES         = 5000
 NOT_USED_YET      = "not used yet"
 SHARED_PIECE      = "shared piece"
+MAX_GROUP_DEPTH   = 6
+GROUP_NAME        = re.compile(r"[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}")
 DEFAULT_INSTANCE  = Instance(name="Antsible", default_organization=None)
 
 
@@ -186,8 +188,6 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         allow_vars  = _as_list(value.get("allow_vars")),
         file        = relative,
         line        = 1,
-        group       = tuple(part.strip() for part in value.get("group", "").split("/")
-                            if part.strip()),
         survey      = questions_of(value.get("survey", {})),
         presets     = presets_of(value.get("presets", {})),
     )
@@ -279,36 +279,72 @@ class _OrgLoad:
                                           self._workflows(project_folder))
         return projects
 
+    def _entries(self, folder: Path, group: tuple[str, ...] = (),
+                 ) -> list[tuple[tuple[str, ...], str, Path, Path | None]]:
+        """Each thing below a folder: its group (the folders it sits in), name, file and, for a
+        ``.d`` folder, the folder. Other folders are groups, nested up to MAX_GROUP_DEPTH."""
+        found: list[tuple[tuple[str, ...], str, Path, Path | None]] = []
+        if not folder.is_dir() or not _inside(self.root, folder):
+            return found
+        for path in sorted(folder.iterdir()):
+            if path.name.startswith(".") or not _inside(self.root, path):
+                continue
+            if path.is_dir() and path.name.endswith(FOLDER_SUFFIX):
+                found.append((group, path.name.removesuffix(FOLDER_SUFFIX), path, path))
+            elif path.is_dir() and len(group) < MAX_GROUP_DEPTH and GROUP_NAME.fullmatch(path.name):
+                found += self._entries(path, (*group, path.name))
+            elif path.suffix in YAML_SUFFIXES and path.is_file():
+                found.append((group, path.stem, path, None))
+        return found
+
     def _pieces(self, folder: Path, kind: str, piece: str,
-                assembler: Any) -> dict[str, tuple[str, dict[str, Any]]]:
-        """Things written as one file each, or as ``<name>.d/`` folders of pieces, by name,
-        with the file that holds each and its checked values."""
-        found: dict[str, tuple[str, dict[str, Any]]] = {}
-        entries = sorted(folder.iterdir()) if folder.is_dir() else []
-        singles = {path.stem: path for path in entries
-                   if path.suffix in YAML_SUFFIXES and path.is_file() and _inside(self.root, path)}
-        folders = {path.name.removesuffix(FOLDER_SUFFIX): path for path in entries
-                   if path.name.endswith(FOLDER_SUFFIX) and path.is_dir()
-                   and _inside(self.root, path)}
-        for slug in sorted(singles.keys() | folders.keys()):
-            piece_folder = folders.get(slug)
-            base = singles.get(slug) if piece_folder is None else piece_folder / piece
-            if base is None or not base.is_file():
+                assembler: Any) -> dict[str, tuple[str, dict[str, Any], tuple[str, ...],
+                                                   tuple[tuple[str, ...], ...]]]:
+        """Things written as one file each, or as ``<name>.d/`` folders of pieces, by name, with
+        the file that holds each, its checked values, its group and other groups that link it.
+
+        A link in a second group folder to the same file lists the thing there too; two
+        different files with one name are refused.
+        """
+        found : dict[str, tuple[str, dict[str, Any], tuple[str, ...],
+                               tuple[tuple[str, ...], ...]]] = {}
+        homes : dict[str, Path] = {}
+        extras: dict[str, list[tuple[str, ...]]] = {}
+        entries = self._entries(folder)
+        linked  = [entry for entry in entries if entry[2].is_symlink()]
+        for group, slug, path, piece_folder in [entry for entry in entries if entry not in linked]:
+            base = path if piece_folder is None else piece_folder / piece
+            if not base.is_file():
                 continue
             value, reads = assembler(base, piece_folder, self._reader, self._inside)
-            for read_kind, path, read in reads:
-                self.reads[path] = (read_kind, read)
+            for read_kind, read_path, read in reads:
+                self.reads[read_path] = (read_kind, read)
             first = reads[0][2]
             if not re.fullmatch(SLUG, slug):
                 first.problems.append(FileProblem(first.relative, 1,
                     f"A {kind}'s name must be lowercase letters, digits and dashes."))
                 value = None
-            if slug in singles and piece_folder is not None:
+            if slug in homes:
                 first.problems.append(FileProblem(first.relative, 1,
-                    f"There is also {slug}.yml; keep the {kind} in one place."))
+                    f"Another {kind} is also called “{slug}” "
+                    f"({_relative(self.root, homes[slug])}); names are unique in a project."))
                 value = None
+            if value is not None and "group" in value:
+                first.problems.append(FileProblem(first.relative, 1,
+                    "Groups are folders now: move this file into a folder for each group, "
+                    "such as Deploys/Web/, and remove “group”."))
+                value = None
+            homes[slug] = path
             if value is not None:
-                found[slug] = (first.relative, value)
+                found[slug] = (first.relative, value, group, ())
+        for group, slug, path, _ in linked:
+            home = homes.get(slug)
+            if home is not None and path.resolve() == home.resolve():
+                extras.setdefault(slug, []).append(group)
+        for slug, groups in extras.items():
+            if slug in found:
+                relative, value, group, _ = found[slug]
+                found[slug] = (relative, value, group, tuple(groups))
         return found
 
     def _templates(self, project_folder: Path, repositories: dict[str, Any]) -> dict[str, Template]:
@@ -317,15 +353,16 @@ class _OrgLoad:
             return assemble_template(base, folder, TEMPLATE_FILE, reader, inside)
         found = self._pieces(project_folder / TEMPLATES_FOLDER, "template", TEMPLATE_PIECE,
                              assembler)
-        return {slug: _template(slug, relative, value, repositories)
-                for slug, (relative, value) in found.items()}
+        return {slug: replace(_template(slug, relative, value, repositories), group=group,
+                              also_in=also_in)
+                for slug, (relative, value, group, also_in) in found.items()}
 
     def _workflows(self, project_folder: Path) -> dict[str, Workflow]:
         """A project's workflows."""
         found = self._pieces(project_folder / WORKFLOWS_FOLDER, "workflow", WORKFLOW_PIECE,
                              assemble_workflow)
-        return {slug: workflow_of(slug, relative, value)
-                for slug, (relative, value) in found.items()}
+        return {slug: replace(workflow_of(slug, relative, value), group=group, also_in=also_in)
+                for slug, (relative, value, group, also_in) in found.items()}
 
 
 def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:

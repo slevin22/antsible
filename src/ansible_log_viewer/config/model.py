@@ -119,6 +119,7 @@ class Template:
     file       : str
     line       : int
     group      : tuple[str, ...]      = ()
+    also_in    : tuple[tuple[str, ...], ...] = ()
     survey     : tuple[Question, ...] = ()
     presets    : dict[str, Preset]    = field(default_factory=dict)
 
@@ -162,6 +163,7 @@ class Workflow:
     presets    : dict[str, Preset]
     file       : str
     line       : int
+    also_in    : tuple[tuple[str, ...], ...] = ()
 
     def step(self, name: str) -> Step | None:
         """The step called ``name``."""
