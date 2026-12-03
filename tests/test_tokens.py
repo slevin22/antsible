@@ -136,7 +136,7 @@ def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
     from antsible.vault.store    import Vault
     from antsible.vault.master   import create_key_file, load_master_key
     from test_config             import write
-    from test_org_routes         import FakeAuth
+    from test_routes_orgs         import FakeAuth
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
                                     "grants:\n  - { to: local:sam, can: admin, on: all }\n")

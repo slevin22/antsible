@@ -28,7 +28,7 @@ from antsible.workflow_engine  import readiness
 from antsible.routes.workflows import WorkflowRoutes
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

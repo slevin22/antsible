@@ -23,7 +23,7 @@ from antsible.routes.library import LibraryRoutes
 from antsible.routes.orgs    import OrgRoutes
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

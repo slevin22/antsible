@@ -15,7 +15,7 @@ from antsible.events        import EVENTS_FILE
 from antsible.org_removal   import OrgRemoval
 from antsible.runs          import RunStore
 
-from test_org_routes import routes
+from test_routes_orgs import routes
 
 
 # =============================================================================

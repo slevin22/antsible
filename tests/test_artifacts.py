@@ -127,7 +127,7 @@ def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:
     from antsible.routes.orgs      import OrgRoutes
 
     from test_config     import write
-    from test_org_routes import FakeAuth
+    from test_routes_orgs import FakeAuth
 
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:ed, pam:viv]\ngrants:\n"

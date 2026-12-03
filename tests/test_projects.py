@@ -24,7 +24,7 @@ from antsible.routes.projects import ProjectRoutes
 from antsible.projects        import IN_PLACE, ProjectFiles, plays_of
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

@@ -21,7 +21,7 @@ from antsible.config.edits   import ConfigEdits, fingerprint
 from antsible.routes.orgs    import OrgRoutes, note_config_changes
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 

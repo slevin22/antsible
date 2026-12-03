@@ -17,7 +17,7 @@ from antsible.config.edits   import ConfigEdits, fingerprint
 from antsible.routes.orgs    import OrgRoutes
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

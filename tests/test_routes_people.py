@@ -15,7 +15,7 @@ from antsible.routes.orgs    import OrgRoutes
 from antsible.routes.people  import PeopleRoutes
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

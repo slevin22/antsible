@@ -19,7 +19,7 @@ from antsible.runs           import RunStore
 
 from test_config     import write
 from test_home       import recorded
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 
 
 # =============================================================================

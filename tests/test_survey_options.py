@@ -24,7 +24,7 @@ from antsible.survey_options import SurveyOptions
 from antsible.vault.store    import Vault
 
 from test_config     import write
-from test_org_routes import FakeAuth
+from test_routes_orgs import FakeAuth
 from test_survey     import BODY, SAM, config_with
 
 

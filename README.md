@@ -217,6 +217,11 @@ podman run --rm -v "$PWD":/work:ro,z antsible-test:2.21 sh -c 'ruff check --no-c
 node --test tests/web/*.test.mjs
 ```
 
+Test files are named for what they test: `test_<module>.py` for one module, with its package
+path joined by underscores (`routes/keys.py` is tested in `test_routes_keys.py`), and
+`test_<feature>.py` for a feature that spans several (`test_real_ansible.py`,
+`test_route_access.py`). Web tests are `tests/web/<module>.test.mjs`.
+
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain
 files with no build step.
 
