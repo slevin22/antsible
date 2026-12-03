@@ -178,6 +178,10 @@ that receives decrypted secrets.
   through `ssh-add -` on standard input with a lifetime no longer than the run's time limit;
   the agent is killed when the run ends. ansible-core 2.19 and later can be pointed at it with
   `ANSIBLE_SSH_AGENT`; older versions with `SSH_AUTH_SOCK` (a path, not a secret).
+- **As built (audit, 2026-12-03):** vault passwords are a 0600 file in the run's folder for the
+  whole run, not the one-time socket below; the extra-variables file is kept until the run ends;
+  key types may hand secrets over in environment variables or files. All are in the run's 0700
+  folder and shredded at the end. The one-time socket and earlier deletion remain to do.
 - **Ansible Vault passwords:** `--vault-id label@<folder>/vault-client`, a small executable that
   reads the password from a one-time Unix socket in the run's folder and prints it. Nothing
   readable is left on disk.
@@ -251,6 +255,10 @@ own.
   function that searches across them, so code cannot leak by forgetting a filter. (**Done** for
   config, runs and activity.)
 - Names, search, links and errors never reveal that another organization or its objects exist.
+- **Known gap, critical (audit, 2026-12-03):** a playbook can read anything the service user
+  can, which includes a master key kept in a key file. Until runs are separated, keep the key in
+  systemd's credentials (`LoadCredential=`), which runs do not inherit, and never in a key file
+  on a server where people other than administrators write playbooks.
 - **Known gap (until the Podman runner or per-organization system users exist):** all local
   runs execute as the Antsible service user. A playbook in one organization can read files that
   user can read, including other organizations' project folders. **The vault is not exposed**
@@ -268,7 +276,10 @@ own.
 
 | Rule | Status |
 |---|---|
-| Sign-in through PAM, LDAP or OIDC; Antsible stores no passwords of its own | Done |
+| Sign-in through PAM, LDAP or OIDC | Done |
+| Local accounts: kept in the server's state (never config), scrypt N=2^17 r=8 p=1 with a salt each, NIST SP 800-63B rules (15+ characters, no composition rules, common and username-based refused) | Done |
+| Temporary passwords must be changed before anything else; reset links single-use, 30 minutes, stored as SHA-256, in the URL fragment; forgot-password replies and takes the same time either way | Done |
+| A stored secret (SMTP, LDAP, OIDC) is dropped when its server, URL or issuer changes | Done |
 | OIDC: authorization code with PKCE (S256), exact redirects, `state` and `nonce`, fixed algorithms | Done |
 | Session tokens 256 random bits, stored only as SHA-256 hashes, new one at each sign-in, ended on the server at sign-out | Done |
 | Sessions end after a fixed time (8 hours by default, set in Settings) | Done |
@@ -282,7 +293,8 @@ own.
 | A run or file someone may not see answers exactly like one that does not exist | Done |
 | Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done for the access check; route-level refusal tests due before the audit |
 | Signing in again before changing secrets, grants or sign-in settings | Milestone 2 |
-| A new session when a person's access changes | Milestone 2 |
+| A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
+| Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |
 
 ---
 
@@ -334,7 +346,7 @@ own.
 
 | Rule | Status |
 |---|---|
-| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done |
+| Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: pages with the code editor allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
 | `nosniff`, `no-referrer`, `no-store` on every response; HSTS when serving HTTPS | Done |
 | Page changes through `textContent` and DOM methods only; task output is untrusted text | Done |
 | Static files served from a list found at start; no request names a path | Done |
