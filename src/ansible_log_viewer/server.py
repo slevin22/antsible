@@ -11,6 +11,7 @@ person may see; a run is shown only to people who may view its organization or p
 import json
 import logging
 import secrets
+import shutil
 import ssl
 import time
 import urllib.parse
@@ -32,6 +33,8 @@ from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.key_routes    import KeyRoutes
+from ansible_log_viewer.artifact_routes import ArtifactRoutes
+from ansible_log_viewer.artifacts     import ArtifactProblem
 from ansible_log_viewer.inventory_routes import InventoryRoutes
 from ansible_log_viewer.inventory_store  import InventoryStore
 from ansible_log_viewer.library       import Library
@@ -115,6 +118,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
     "/api/library/install"      : ("library", LibraryRoutes.install),
+    "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync),
 }
 
@@ -122,6 +126,7 @@ DEFAULT_STATE   = "~/.local/state/antsible"
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
 MAX_BODY_BYTES  = 65536
+UPLOAD_PATH     = "/api/artifacts/upload"
 OWN_PAGE_HEADER = "X-Antsible"
 
 LOGGER = logging.getLogger(__name__)
@@ -175,7 +180,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         """Answer one request to sign in, sign out, or change settings."""
-        self._guarded(lambda: self._post(urllib.parse.urlsplit(self.path).path))
+        url = urllib.parse.urlsplit(self.path)
+        self._guarded(lambda: self._post(url.path, dict(urllib.parse.parse_qsl(url.query))))
 
     def _guarded(self, answer: Callable[[], None]) -> None:
         try:
@@ -228,12 +234,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     # -- changing -------------------------------------------------------------
 
-    def _post(self, path: str) -> None:
+    def _post(self, path: str, query: dict[str, str] | None = None) -> None:
         info = self._info()
         # A page on another site can neither set this header nor forge the Origin.
         from_here = info.same_origin(self.headers.get("Origin"))
         if not from_here or not self.headers.get(OWN_PAGE_HEADER):
             self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
+            return
+        if path == UPLOAD_PATH:
+            self._upload(info, query or {})
             return
 
         body = self._read_body()
@@ -253,6 +262,34 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if answer is None:
             raise NotFound
         self._send_reply(answer)
+
+    def _upload(self, info: RequestInfo, query: dict[str, str]) -> None:
+        """An artifact's bytes, streamed to disk rather than read whole."""
+        who    = self.server.auth.identify(info.session_token)
+        length = self.headers.get("Content-Length", "")
+        if self.server.artifacts is None or not self.server.auth.may_view(who):
+            raise NotFound
+        if not length.isdigit():
+            self._send_reply(Reply({"error": "Say how long the file is."},
+                                   HTTPStatus.LENGTH_REQUIRED))
+            return
+        self._send_reply(self.server.artifacts.upload(who, query, self.rfile, int(length)))
+
+    def _send_file(self, path: Path, name: str) -> None:
+        """A kept file, as a download, streamed."""
+        size = path.stat().st_size
+        quoted = urllib.parse.quote(name)
+        self.send_response(HTTPStatus.OK)
+        for header, value in SECURITY_HEADERS.items():
+            self.send_header(header, value)
+        if self.server.has_tls:
+            self.send_header("Strict-Transport-Security", f"max-age={HSTS_SECONDS}")
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quoted}")
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+        with path.open("rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
 
     def _read_body(self) -> dict[str, Any] | None:
         length = self.headers.get("Content-Length", "")
@@ -333,12 +370,21 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),
                                           time.time()))
+            case ["api", "artifacts"] if self.server.artifacts is not None:
+                self._send_reply(self.server.artifacts.artifacts_of(who, org))
+            case ["api", "artifacts", "file"] if self.server.artifacts is not None:
+                found = self.server.artifacts.file(who, org, query.get("project", ""),
+                                                   query.get("name", ""), query.get("version", ""))
+                if found is None:
+                    raise NotFound
+                self._send_file(*found)
             case ["api", "runs", run_id, *rest]:
-                self._send_run_data(self._run(run_id, who), rest, query)
+                self._send_run_data(self._run(run_id, who), rest, query, run_id)
             case _:
                 raise NotFound
 
-    def _send_run_data(self, run: Run, parts: list[str], query: dict[str, str]) -> None:
+    def _send_run_data(self, run: Run, parts: list[str], query: dict[str, str],
+                       run_id: str = "") -> None:
         match parts:
             case ["state"]:
                 self._send_state(run, query)
@@ -350,6 +396,24 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_lines(run, query)
             case ["log"]:
                 self._send_log(run, query.get("order", PLAYBOOK_ORDER))
+            case ["artifacts"] if self.server.artifacts is not None:
+                with run.lock:
+                    organization = run.model.start.get("organization") or ""
+                try:
+                    self._send_json(self.server.artifacts.store.run_files(organization, run_id))
+                except ArtifactProblem:
+                    self._send_json({"files": [], "skipped": []})
+            case ["artifact"] if self.server.artifacts is not None:
+                with run.lock:
+                    organization = run.model.start.get("organization") or ""
+                try:
+                    path = self.server.artifacts.store.run_file(organization, run_id,
+                                                                query.get("name", ""))
+                except ArtifactProblem:
+                    path = None
+                if path is None:
+                    raise NotFound
+                self._send_file(path, path.name)
             case _:
                 raise NotFound
 
@@ -467,6 +531,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
         self.people       = PeopleRoutes(orgs)
+        self.artifacts    = (ArtifactRoutes(orgs, runner.artifacts)
+                             if runner is not None and runner.artifacts is not None else None)
         self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner))
                              if runner is not None else None)
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None

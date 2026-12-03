@@ -47,6 +47,7 @@ ACTIONS = {
     "library.install"  : "edit",
     "inventory.view"   : "view",
     "inventory.sync"   : "run",
+    "artifact.upload"  : "edit",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.

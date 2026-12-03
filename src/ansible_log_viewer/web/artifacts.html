@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Artifacts</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="artifacts-page">
+  <a class="skip-link" href="#artifact-panel">Skip to the artifacts</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="projects-panel" class="panel side-list" aria-label="Projects" data-backdrop="summary">
+      <h1>Artifacts</h1>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="projects" class="home-list"></div>
+      <p class="small muted">Files kept for a project's runs. A playbook reads one with
+        <code>lookup('antsible_artifact', 'name', version='1.0')</code>, or the newest without a version.
+        Files runs leave are on each run's page.</p>
+    </section>
+
+    <main id="artifact-panel" class="panel detail-panel" aria-label="Artifacts" data-backdrop="map">
+      <div class="file-head">
+        <h2 id="project-name" class="grow">Choose a project</h2>
+        <button id="upload-open" class="button" type="button" hidden>Upload a version</button>
+      </div>
+      <form id="upload-form" class="upload-form" hidden>
+        <div class="builder-head">
+          <label class="form-field"><span class="name">Name</span><input id="upload-name" class="field" list="artifact-names" placeholder="installer" spellcheck="false" required><span class="help">Letters, digits, dots, dashes and _</span></label>
+          <label class="form-field"><span class="name">Version</span><input id="upload-version" class="field" placeholder="1.2.0" spellcheck="false" required><span class="help">A version is kept once and never replaced</span></label>
+          <label class="form-field"><span class="name">File</span><input id="upload-file" class="field" type="file" required><span class="help">Up to 1 GiB</span></label>
+          <label class="form-field"><span class="name">Note</span><input id="upload-note" class="field" placeholder="What changed"><span class="help"></span></label>
+        </div>
+        <datalist id="artifact-names"></datalist>
+        <progress id="upload-progress" max="1" value="0" hidden></progress>
+        <p id="upload-said" class="small" role="status"></p>
+        <div class="form-actions">
+          <button class="button-primary">Upload</button>
+          <button id="upload-close" class="button" type="button">Cancel</button>
+        </div>
+      </form>
+      <div id="artifacts" class="artifact-list"></div>
+    </main>
+  </div>
+  <script src="artifacts.js" type="module"></script>
+</body>
+</html>

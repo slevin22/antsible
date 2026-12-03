@@ -500,3 +500,8 @@ body[data-full] #log-pane         { display: flex; }
 .follow-workflow input { accent-color: var(--live); }
 .step-workflow-graph { max-height: 18rem; }
 .step-workflow-graph .wf-graph { width: 100%; height: auto; max-width: var(--graph-width); }
+
+/* Files a run left in ANTSIBLE_ARTIFACTS. */
+.artifact-files      { display: grid; gap: 6px; }
+.artifact-file       { display: grid; gap: 2px; }
+.artifact-file a     { overflow-wrap: anywhere; }

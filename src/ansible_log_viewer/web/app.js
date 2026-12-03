@@ -64,6 +64,8 @@ let replay = null;
 
 // The run page's parts for a run Antsible started.
 const launchParts = { section: page["asked-section"], body: page.asked, cancel: page["cancel-run"],
+                      artifacts: { section: document.getElementById("artifacts-section"),
+                                   body: document.getElementById("artifacts") },
                       again: page["run-again"],
                       workflow: { section: document.getElementById("workflow-section"),
                                   title: document.getElementById("workflow-title"),

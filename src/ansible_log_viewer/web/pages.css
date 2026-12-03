@@ -535,3 +535,9 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .email-test          { display: grid; gap: 6px; margin-top: 8px; }
 @media (max-width: 48em) { .account-row { grid-template-columns: 1fr; } }
 .account-state:empty { display: none; }
+.artifact-list       { display: grid; gap: 16px; align-content: start; overflow: auto; min-height: 0; }
+.artifact-block      { display: grid; gap: 6px; }
+.artifact-block h3   { margin: 0; }
+.artifact-table td   { vertical-align: middle; }
+.upload-form         { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: calc(8px * var(--smooth)); }
+.upload-form progress { width: 100%; }

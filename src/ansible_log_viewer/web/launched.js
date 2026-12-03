@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { element, setText }  from "./dom.js";
+import { sizeText }          from "./format.js";
 import { inOrganization }    from "./orgs.js";
 import { send }              from "./session.js";
 import { watchWorkflow }     from "./stepworkflow.js";
@@ -77,6 +78,24 @@ function draw(parts) {
   if (launch) parts.body.replaceChildren(facts(launch, shown.organization));
 }
 
+// The files a run left in its ANTSIBLE_ARTIFACTS folder, each to download, with its checksum.
+async function drawArtifacts(parts, organization, runId) {
+  if (!parts) return;
+  const response = await fetch(inOrganization(`api/runs/${encodeURIComponent(runId)}/artifacts`, organization));
+  const found = response.ok ? await response.json() : { files: [], skipped: [] };
+  parts.section.hidden = !found.files.length && !found.skipped.length;
+  parts.body.replaceChildren(...found.files.map((file) => {
+    const row  = element("div", "artifact-file");
+    const link = element("a", "mono", file.name);
+    link.href  = inOrganization(`api/runs/${encodeURIComponent(runId)}/artifact?name=${encodeURIComponent(file.name)}`, organization);
+    link.setAttribute("download", file.name.split("/").pop());
+    const sum = element("span", "small muted mono", `${sizeText(file.size)} · sha256 ${file.sha256.slice(0, 12)}…`);
+    sum.title = file.sha256;
+    row.append(link, sum);
+    return row;
+  }), ...(found.skipped.length ? [element("p", "small muted", `Not kept: ${found.skipped.join(", ")}`)] : []));
+}
+
 async function read(organization, runId) {
   const response = await fetch(inOrganization(`api/launch-of?run=${encodeURIComponent(runId)}`, organization));
   return response.ok ? response.json() : null;
@@ -93,6 +112,7 @@ export async function showLaunch(parts, organization, runId, outcome) {
   const launch = runId ? await read(organization, runId) : null;
   shown = { runId, organization, launch, state: outcome };
   draw(parts);
+  if (outcome !== "running") drawArtifacts(parts.artifacts, organization, runId).catch(() => {});
   if (launch?.workflow_run && parts.workflow) watchWorkflow(parts.workflow, organization, launch.workflow_run, runId);
 }
 

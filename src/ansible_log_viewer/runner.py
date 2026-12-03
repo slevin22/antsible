@@ -27,6 +27,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
+from ansible_log_viewer.artifacts    import ArtifactProblem, ArtifactStore
 from ansible_log_viewer.config.kinds import CONNECTION_VARIABLE
 from ansible_log_viewer.config.model import KEY_KINDS, Key, Organization, Project, Template
 from ansible_log_viewer.events       import new_run_id
@@ -43,6 +44,8 @@ from ansible_log_viewer.vault.store  import Vault, VaultClosed
 
 PACKAGE_ROOT      = Path(__file__).resolve().parents[1]
 PLUGIN_DIR        = Path(__file__).resolve().parent / "callback_plugins"
+LOOKUP_DIR        = Path(__file__).resolve().parent / "lookup_plugins"
+ARTIFACTS_FOLDER  = "artifacts"
 ORGS_FOLDER       = "orgs"
 LAUNCH_FOLDER     = "launches"
 PRIVATE_FOLDER    = "private"
@@ -170,7 +173,8 @@ def command_for(launch: Launch, playbook_root: Path, handoff: Handoff,
 
 def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
                     roots: dict[str, Path], handoff: Handoff,
-                    library: Path | None = None) -> dict[str, str]:
+                    library: Path | None = None,
+                    artifact_library: Path | None = None) -> dict[str, str]:
     """A small environment: what Ansible and the callback plugin need, and nothing else. The
     project's own collections come before the library's, so they win."""
     paths = [str(root / "roles") for root in roots.values()]
@@ -186,6 +190,9 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         "PYTHONPATH"                : str(PACKAGE_ROOT),
         "ANSIBLE_CALLBACK_PLUGINS"  : str(PLUGIN_DIR),
         "ANSIBLE_CALLBACKS_ENABLED" : "log_viewer",
+        "ANSIBLE_LOOKUP_PLUGINS"    : str(LOOKUP_DIR),
+        "ANTSIBLE_ARTIFACTS"        : str(private / ARTIFACTS_FOLDER),
+        "ANTSIBLE_ARTIFACT_LIBRARY" : str(artifact_library or ""),
         "ANSIBLE_LOG_VIEWER_DIR"    : str(run_dir),
         "ANSIBLE_INJECT_INVOCATION" : "True",
         "ANSIBLE_RETRY_FILES_ENABLED": "False",
@@ -235,7 +242,8 @@ class Runner:
     def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
                  keys_of: Any, max_parallel: int = MAX_PARALLEL,
                  library: Library | None = None, library_of: Any = None,
-                 organization_of: Any = None, config_root: Path | None = None) -> None:
+                 organization_of: Any = None, config_root: Path | None = None,
+                 artifacts: ArtifactStore | None = None) -> None:
         self.run_dir   = run_dir
         self.state_dir = state_dir
         self.files     = files
@@ -246,6 +254,7 @@ class Runner:
         self.library   = library
         self._library_of: Any = library_of or (lambda _organization: {})
         self._organization_of: Any = organization_of or (lambda _organization: None)
+        self.artifacts = artifacts
         self._inventory_paths = InventoryPaths(config_root, files) if config_root else None
         self._slots    = threading.BoundedSemaphore(max_parallel)
         self._lock     = threading.Lock()
@@ -345,6 +354,12 @@ class Runner:
                                           if name not in launch.template.keys)]
         return [keys[name] for name in names if name in keys]
 
+    def _artifact_library(self, launch: Launch) -> Path | None:
+        """The project's versioned files, which its runs may read."""
+        if self.artifacts is None:
+            return None
+        return self.artifacts.library_folder(launch.organization, launch.project.slug)
+
     def _inventories(self, launch: Launch, private: Path, env: dict[str, str],
                      ) -> list[str] | None:
         """The paths of the template's named inventories, or None when it names a path."""
@@ -359,6 +374,7 @@ class Runner:
         private = self._private_base(launch.organization) / record.run_id
         private.mkdir(mode=0o700, parents=True)
         (private / "tmp").mkdir(mode=0o700)
+        (private / ARTIFACTS_FOLDER).mkdir(mode=0o700)
         roots   = self._files.roots(launch.organization, launch.project)
         first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}  # built-ins
         handoff = hand_over(private, self._vault.of(launch.organization), self._keys(launch),
@@ -367,7 +383,8 @@ class Runner:
         try:
             root    = roots[launch.template.repository]
             env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
-                                      self._collections(launch, private))
+                                      self._collections(launch, private),
+                                      self._artifact_library(launch))
             command = command_for(launch, root, handoff, self._inventories(launch, private, env))
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
@@ -382,6 +399,13 @@ class Runner:
             with self._lock:
                 self._running.pop(record.run_id, None)
             take_back(handoff)
+            if self.artifacts is not None:
+                try:
+                    self.artifacts.keep_run(launch.organization, record.run_id,
+                                            private / ARTIFACTS_FOLDER)
+                except (OSError, ArtifactProblem) as error:
+                    LOGGER.warning("Run %s: its artifacts could not be kept: %s",
+                                   record.run_id, error)
             shutil.rmtree(private, ignore_errors=True)
         cancelled = record.run_id in self._cancels
         state     = CANCELLED if cancelled else FINISHED if code == 0 else FAILED
@@ -518,6 +542,8 @@ class Runner:
             return
         for suffix in (".json", ".out"):
             (self._launches(organization) / f"{run_id}{suffix}").unlink(missing_ok=True)
+        if self.artifacts is not None:
+            self.artifacts.forget_run(organization, run_id)
 
     # -- cancelling -----------------------------------------------------------
 

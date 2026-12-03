@@ -1,0 +1,148 @@
+"""The artifact store: files left by runs, versioned uploads, and the lookup runs use."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import hashlib
+import io
+import os
+import shutil
+import subprocess
+
+from pathlib import Path
+
+import pytest
+
+from ansible_log_viewer.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
+                                          version_key)
+from ansible_log_viewer.runner    import LOOKUP_DIR
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_a_run_keeps_plain_files_with_checksums(tmp_path: Path) -> None:
+    left = tmp_path / "left"
+    (left / "reports").mkdir(parents=True)
+    (left / "reports" / "disk.txt").write_text("sda 40%\n")
+    (left / "secret-link").symlink_to("/etc/passwd")
+    (left / ".hidden").write_text("x")
+    store = ArtifactStore(tmp_path / "state")
+    kept = store.keep_run("web", "run-1", left)
+    assert [item["name"] for item in kept] == ["reports/disk.txt"]
+    assert kept[0]["sha256"] == hashlib.sha256(b"sda 40%\n").hexdigest()
+    listed = store.run_files("web", "run-1")
+    assert any("secret-link" in item for item in listed["skipped"])
+    assert store.run_file("web", "run-1", "reports/disk.txt").read_text() == "sda 40%\n"
+    assert store.run_file("web", "run-1", "../../etc/passwd") is None
+    store.forget_run("web", "run-1")
+    assert store.run_files("web", "run-1")["files"] == []
+
+
+def test_a_run_keeps_no_more_than_its_limit(tmp_path: Path) -> None:
+    left = tmp_path / "left"
+    left.mkdir()
+    for number in range(RUN_FILES + 5):
+        (left / f"file-{number:03d}.txt").write_text("x")
+    kept = ArtifactStore(tmp_path / "state").keep_run("web", "run-2", left)
+    assert len(kept) == RUN_FILES
+
+
+def test_uploads_are_versioned_and_never_overwritten(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path / "state")
+    for version in ("1.9.0", "1.10.0", "1.2.0"):
+        data = f"installer {version}".encode()
+        store.save("web", "site", "installer", version, "setup.sh", io.BytesIO(data), len(data),
+                   "pam:sam")
+    with pytest.raises(ArtifactProblem, match="already kept"):
+        store.save("web", "site", "installer", "1.2.0", "setup.sh", io.BytesIO(b"x"), 1, "pam:sam")
+    listed = store.library("web", "site")
+    assert [item["version"] for item in listed[0]["versions"]] == ["1.10.0", "1.9.0", "1.2.0"]
+    path, meta = store.file_of("web", "site", "installer", "1.9.0")
+    assert path.read_bytes() == b"installer 1.9.0" and meta["file"] == "setup.sh"
+    assert store.delete("web", "site", "installer", "1.9.0")
+    assert store.file_of("web", "site", "installer", "1.9.0") is None
+
+
+@pytest.mark.parametrize(("name", "version", "message"), [
+    ("../escape", "1.0", "A name is"), ("ok", "1.0/../x", "A version is"), ("ok", "", "A version"),
+])
+def test_bad_names_are_refused(tmp_path: Path, name: str, version: str, message: str) -> None:
+    with pytest.raises(ArtifactProblem, match=message):
+        ArtifactStore(tmp_path).save("web", "site", name, version, "f", io.BytesIO(b"x"), 1, "x")
+
+
+def test_a_short_upload_leaves_nothing(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path / "state")
+    with pytest.raises(ArtifactProblem, match="stopped"):
+        store.save("web", "site", "big", "1.0", "big.bin", io.BytesIO(b"abc"), 10, "pam:sam")
+    assert store.library("web", "site") == []
+
+
+def test_versions_sort_as_people_expect() -> None:
+    assert sorted(["1.10", "1.9", "1.2.1", "2.0-rc1"], key=version_key) == \
+        ["1.2.1", "1.9", "1.10", "2.0-rc1"]
+
+
+def test_a_playbook_finds_artifacts_by_name_and_version(tmp_path: Path) -> None:
+    program = shutil.which("ansible-playbook")
+    if program is None:
+        pytest.skip("ansible-playbook is not installed")
+    store = ArtifactStore(tmp_path / "state")
+    for version in ("1.0", "1.1"):
+        data = f"v{version}".encode()
+        store.save("web", "site", "bundle", version, "bundle.txt", io.BytesIO(data), len(data), "x")
+    playbook = tmp_path / "play.yml"
+    playbook.write_text("""\
+- hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.copy:
+        content: "{{ newest }} {{ older }}"
+        dest: "{{ lookup('env', 'OUT') }}"
+      vars:
+        newest: "{{ lookup('file', lookup('antsible_artifact', 'bundle')) }}"
+        older: "{{ lookup('file', lookup('antsible_artifact', 'bundle', version='1.0')) }}"
+""")
+    out = tmp_path / "out.txt"
+    env = {**os.environ, "ANSIBLE_LOOKUP_PLUGINS": str(LOOKUP_DIR), "OUT": str(out),
+           "ANTSIBLE_ARTIFACT_LIBRARY": str(store.library_folder("web", "site")),
+           "ANSIBLE_LOCALHOST_WARNING": "False", "HOME": str(tmp_path),
+           "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp")}
+    done = subprocess.run([program, "-i", "localhost,", "-c", "local", str(playbook)], env=env,
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert out.read_text() == "v1.1 v1.0"
+
+
+def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:
+    from typing import Any
+
+    from ansible_log_viewer.activity       import ActivityLog
+    from ansible_log_viewer.artifact_routes import ArtifactRoutes
+    from ansible_log_viewer.auth.identity  import Identity
+    from ansible_log_viewer.config.watcher import ConfigWatcher
+    from ansible_log_viewer.org_routes     import OrgRoutes
+
+    from test_config     import write
+    from test_org_routes import FakeAuth
+
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:ed, pam:viv]\ngrants:\n"
+          "  - { to: pam:ed, can: edit, on: all }\n  - { to: pam:viv, can: view, on: all }\n")
+    write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
+    auth: Any = FakeAuth()
+    orgs = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    routes = ArtifactRoutes(orgs, ArtifactStore(tmp_path / "state"))
+    query = {"org": "web", "project": "site", "name": "tool", "version": "1.0", "file": "tool.sh"}
+    refused = routes.upload(Identity("pam", "viv"), query, io.BytesIO(b"x"), 1)
+    assert refused.status == 404
+    kept = routes.upload(Identity("pam", "ed"), query, io.BytesIO(b"echo\n"), 5)
+    assert kept.status == 201 and kept.body["sha256"] == hashlib.sha256(b"echo\n").hexdigest()
+    found = routes.file(Identity("pam", "viv"), "web", "site", "tool", "1.0")
+    assert found is not None and found[0].read_bytes() == b"echo\n"
+    assert routes.file(Identity("pam", "stranger"), "web", "site", "tool", "1.0") is None
+    listed = routes.artifacts_of(Identity("pam", "viv"), "web").body["projects"]
+    assert listed[0]["artifacts"][0]["name"] == "tool" and not listed[0]["can_upload"]
