@@ -788,6 +788,13 @@ Each ends with something usable.
 
 A **security audit** comes before the first version is called final (`docs/SECURITY.md`).
 
+**Retention.** Settings for how long to keep run output and how long to keep the audit
+(activity) log, separately: by age (keep 90 days), by count (keep the last 1,000 runs per
+project), or forever, with per-project overrides for runs. A daily sweep applies them and
+records what it removed in the activity log; the audit log's own retention never goes below a
+floor an administrator sets, so it cannot be quietly emptied. Both are settings in files, as
+everything else.
+
 **Later, for the look:** custom accent colours in every scheme, not only Professional. A person
 picks any colour; the scheme then derives its related colours from it by colour theory (tints and
 shades in OKLCH, a complementary or split-complementary partner for the second accent, status
