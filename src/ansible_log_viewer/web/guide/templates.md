@@ -38,11 +38,30 @@ Choose a template, fill in what it asks, and press **Run**. The **selection chec
 hosts the run would touch, and the tags the playbook has (click a tag to run only it; click
 again to skip it). Before anything starts, a confirmation lists the hosts and the values you gave.
 
-> Answers and launch values are never treated as templates by Ansible: `{{ ... }}` in an answer
-> stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at
+> Answers typed at launch are never treated as templates, by Antsible or Ansible: `{{ ... }}` in
+> an answer stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at
 > launch unless the template allows it by name in `allow_vars`.
 
-## Presets
+## Filling in with {{ }}
+
+A template's **limit** and **tags** may read the survey and the time, filled in by Antsible at
+launch, so one template serves every region or every day:
+
+```yaml
+limit: "{{ survey.region }}_web"
+```
+
+| Name | Is |
+|---|---|
+| `survey.name` | the answer to that question (never passwords) |
+| `now.date`, `now.time`, `now.weekday`, `now.iso` | the server's time at launch |
+| `template.name`, `project.name`, `who` | what runs, and who started it |
+
+Fields that take `{{ }}` show what it becomes underneath as you type, and a **{ }** button lists
+the names you can use there. A name that does not exist (a typo) is refused rather than left
+empty, and a limit that fills in to nothing is refused rather than reaching every host. What
+`{{ }}` gives is checked again as a typed value would be. It can only read, never run anything.
+
 
 **Save as preset** on the Launch page turns what the form holds now into a preset (never
 passwords). Presets live in the template's file, or one per file in `presets.d/`.

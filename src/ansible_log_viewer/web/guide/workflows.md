@@ -11,11 +11,16 @@ outcomes.
 |---|---|
 | `run: deploy-web` | runs a template (`project/template` for another project's) |
 | `sync: project` | syncs the workflow's project |
-| `switch: "{{ answers.size }}"` with `cases:` | chooses a branch by value |
+| `switch: "{{ workflow.size }}"` with `cases:` | chooses a branch by value |
 
 `after:` says what a step waits for: `after: check` (succeeded), or
 `after: { check: failed }`, or several. With several, `join: all` (the default) waits for every
 one, `join: any` for the first. `when:` skips a step when its condition is false.
+
+A run step's values and answers may read the workflow's answers: `answers: { release: "{{
+workflow.release }}" }` passes the answer on as it is (a list stays a list, and a password
+answer may be passed to a password question). The template's own `{{ survey.* }}` limit is then
+filled in from the step's answers, as at launch.
 
 ## The builder
 

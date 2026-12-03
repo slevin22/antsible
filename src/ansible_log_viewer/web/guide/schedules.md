@@ -25,6 +25,11 @@ if_running: skip
 Or `cron: "0 2 * * 1-5"` for five cron fields. Times skipped by a clock change are not run twice
 or lost. The form previews the next five times as you type.
 
+A schedule's answers may hold `{{ }}`, filled in as it fires: `{{ now.date }}`, `now.time`,
+`now.weekday`, `now.iso`, `{{ schedule.name }}` and `{{ project.name }}`. So a nightly run can
+answer *Change ticket* with `nightly-{{ now.date }}`. The answers are checked after filling, as
+typed ones are, and a schedule whose answer cannot be filled in is refused and says why.
+
 `if_running` says what happens when the last run is still going: `skip`, `queue`, or `run anyway`.
 **Pause** keeps a schedule but stops it running.
 
