@@ -28,10 +28,17 @@ LOGGER = logging.getLogger(__name__)
 # Helpers
 # =============================================================================
 
+# Folders below the config root that hold no config: people's own preferences change often and
+# never need the config reloaded.
+NOT_CONFIG = frozenset({"preferences"})
+
+
 def fingerprint(root: Path) -> tuple[tuple[str, int, int], ...]:
-    """Name, size and change time of every file below ``root``: cheap to compare."""
+    """Name, size and change time of every config file below ``root``: cheap to compare."""
     found = []
-    for folder, _, names in os.walk(root):
+    for folder, folders, names in os.walk(root):
+        if Path(folder) == root:
+            folders[:] = [name for name in folders if name not in NOT_CONFIG]
         for name in names:
             path = Path(folder) / name
             try:

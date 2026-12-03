@@ -22,6 +22,7 @@ from typing      import Any
 
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
+from ansible_log_viewer.preferences   import Preferences
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
@@ -88,6 +89,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/config/check"         : ("config_edits", ConfigEdits.check),
     "/api/config/save"          : ("config_edits", ConfigEdits.save),
     "/api/config/move"          : ("config_edits", ConfigEdits.move),
+    "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
@@ -261,6 +263,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
             case ["api", "templates"] if self.server.launches is not None:
                 self._send_reply(self.server.launches.templates_of(who, org))
+            case ["api", "preferences"]:
+                self._send_reply(self.server.preferences.of(who))
             case ["api", "workflows"] if self.server.workflows is not None:
                 self._send_reply(self.server.workflows.workflows_of(who, org))
             case ["api", "workflow-runs"] if self.server.workflows is not None:
@@ -402,6 +406,7 @@ class ViewerServer(ThreadingHTTPServer):
                                                                      runner.state_dir))
                             if runner is not None else None)
         self.config_edits = ConfigEdits(orgs)
+        self.preferences  = Preferences(orgs.watcher.root)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         self.has_tls     = tls is not None
