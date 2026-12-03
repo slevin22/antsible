@@ -235,3 +235,26 @@ def test_a_link_cannot_be_made_to_reach_outside_its_folder(edits: ConfigEdits) -
     reply = edits.link(EDITOR, 0, {"from": PLACE, "to": "orgs/web/projects/site/templates/x/g"})
     assert reply.status == HTTPStatus.NOT_FOUND
     assert not (kind / "g" / "deploy.yml").exists()
+
+
+def test_a_new_group_stays_while_empty_and_goes_only_when_empty(edits: ConfigEdits) -> None:
+    group = "orgs/web/projects/site/templates/Nightly/Checks"
+    assert edits.make_group(VIEWER, 0, {"path": group}).status == HTTPStatus.NOT_FOUND
+    assert edits.make_group(EDITOR, 0, {"path": "orgs/web/projects/site/templates/x.d"}) \
+        .status == HTTPStatus.NOT_FOUND
+    assert edits.make_group(EDITOR, 0, {"path": "orgs/web/projects/site/templates/../x"}) \
+        .status == HTTPStatus.NOT_FOUND
+    assert edits.make_group(EDITOR, 0, {"path": group}).status == HTTPStatus.OK
+    assert (edits.root / group / ".keep").is_file()
+    assert edits.make_group(EDITOR, 0, {"path": group}).status == HTTPStatus.CONFLICT
+    edits.orgs.watcher.check()
+    assert edits.orgs.watcher.config.problems == []
+    # Moving something in and out leaves the group where it was.
+    assert edits.move(EDITOR, 0, {"from": PLACE, "to": group}).status == HTTPStatus.OK
+    assert edits.remove_group(EDITOR, 0, {"path": group}).status == HTTPStatus.CONFLICT
+    moved_back = edits.move(EDITOR, 0, {"from": f"{group}/deploy.yml",
+                                        "to": "orgs/web/projects/site/templates"})
+    assert moved_back.status == HTTPStatus.OK
+    assert (edits.root / group).is_dir()
+    assert edits.remove_group(EDITOR, 0, {"path": group}).status == HTTPStatus.OK
+    assert not (edits.root / "orgs/web/projects/site/templates/Nightly").exists()

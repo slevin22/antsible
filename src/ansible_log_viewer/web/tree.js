@@ -71,8 +71,9 @@ export function countIn(folder) {
 
 // Draw ``root``'s folders and things as nodes. ``row(item)`` draws a thing. Options: ``storage``
 // (where folding is remembered), ``searching``, ``emptyText`` for a folder with nothing in it,
-// ``drag`` ({start(item, event), end(), accepts(folder), drop(folder, event)}) to move things.
-export function drawTree(root, row, { storage = "", searching = false, emptyText = "Nothing here yet.", drag = null } = {}) {
+// ``drag`` ({start(item, event), end(), accepts(folder), drop(folder, event)}) to move things,
+// and ``empty(folder)`` for more than the text in a folder with nothing in it.
+export function drawTree(root, row, { storage = "", searching = false, emptyText = "Nothing here yet.", drag = null, empty = null } = {}) {
   const closed = storage ? readClosed(storage) : new Set();
 
   function dropTarget(node, folder) {
@@ -103,7 +104,12 @@ export function drawTree(root, row, { storage = "", searching = false, emptyText
       summary.append(element("span", "tree-name", name), element("span", "small muted", String(count)));
       const body = element("div", "tree-body");
       body.append(...draw(inner));
-      if (!body.childElementCount) body.append(element("p", "small muted tree-empty", emptyText));
+      if (!body.childElementCount) {
+        const note = element("p", "small muted tree-empty", emptyText);
+        const more = empty?.(inner);
+        if (more) note.append(" ", more);
+        body.append(note);
+      }
       details.append(summary, body);
       details.addEventListener("toggle", () => {
         if (searching || !storage) return;

@@ -7,8 +7,9 @@ it changes what runs.
 # Imports
 # =============================================================================
 
-from http   import HTTPStatus
-from typing import Any
+from http    import HTTPStatus
+from pathlib import Path
+from typing  import Any
 
 from ansible_log_viewer.access        import Thing
 from ansible_log_viewer.activity      import who
@@ -23,6 +24,8 @@ from ansible_log_viewer.projects      import ProjectFiles, status_view
 # Constants
 # =============================================================================
 
+MAX_GROUP_DEPTH = 7
+
 MAX_SHOWN_BYTES = 256 * 1024
 
 
@@ -34,6 +37,19 @@ def _source_view(source: dict[str, Any]) -> dict[str, Any]:
     if "path" in source:
         return {"kind": "path", "path": source["path"]}
     return {"kind": "git", "address": source["git"], "branch": source.get("branch")}
+
+
+def _group_folders(base: Path, depth: int) -> list[Path]:
+    """Folders under ``base`` that are groups: real folders, not links, not hidden, not a split
+    item's ``.d`` folder, at most ``depth`` deep."""
+    found: list[Path] = []
+    if depth == 0:
+        return found
+    for path in base.iterdir():
+        if (path.is_dir() and not path.is_symlink() and not path.name.startswith(".")
+                and not path.name.endswith(".d")):
+            found += [path, *_group_folders(path, depth - 1)]
+    return found
 
 
 # =============================================================================
@@ -56,6 +72,26 @@ class ProjectRoutes:
                  if (project_slug is None or project.slug == project_slug)
                  and self.orgs.allows(organization, person, action, Thing("project", project.name))]
         return organization, shown
+
+    def groups_of(self, person: Identity | None, slug: str) -> Reply:
+        """Every group folder of the projects a person may see, empty ones too: each project's
+        templates/ and workflows/ folders, by path. Links and split items' .d folders are not
+        groups."""
+        found = self._found(person, slug, "project.view")
+        if found is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, projects = found
+        root   = self.orgs.watcher.root
+        listed = []
+        for project in projects:
+            for kind in ("templates", "workflows"):
+                base = root / "orgs" / organization.slug / "projects" / project.slug / kind
+                if not base.is_dir() or base.is_symlink():
+                    continue
+                for folder in sorted(_group_folders(base, MAX_GROUP_DEPTH)):
+                    listed.append({"project": project.slug, "project_name": project.name,
+                                   "kind": kind, "groups": list(folder.relative_to(base).parts)})
+        return Reply({"groups": listed})
 
     def _view(self, organization: Organization, person: Identity | None,
               project: Project) -> dict[str, Any]:

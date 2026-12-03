@@ -86,7 +86,7 @@ export function groupsByProject(templates, madeGroups) {
 }
 
 // The tree's nodes for ``found``. ``problem(text)`` says why a move failed.
-export function templateTree(found, { organization, madeGroups, searching, problem }) {
+export function templateTree(found, { organization, madeGroups, searching, problem, removeGroup = null }) {
   const projectOf = new Map(found.map((item) => [item.project_name, item.project]));
   for (const extra of madeGroups) projectOf.set(extra.project_name, extra.project);
   const root = treeOf(found, (template) => [
@@ -106,8 +106,16 @@ export function templateTree(found, { organization, madeGroups, searching, probl
     if (reply.ok) location.reload();
     else problem(reply.body.error ?? `It could not be ${action === "link" ? "linked" : "moved"}.`);
   }
+  const removing = (folder) => {
+    if (!removeGroup || !folder.groups.length) return null;
+    const button = element("button", "link-button-plain", "Remove this group");
+    button.type  = "button";
+    button.title = `Remove the empty ${folder.groups.join(" / ")} group (its folder)`;
+    button.addEventListener("click", () => removeGroup(folder));
+    return button;
+  };
   return drawTree(root, (template) => templateRow(template, searching), {
-    storage: CLOSED_STORAGE, searching, emptyText: "Drag templates or workflows here.",
+    storage: CLOSED_STORAGE, searching, emptyText: "Drag templates or workflows here.", empty: removing,
     drag: {
       start: (item) => { dragged = item; },
       end: () => { dragged = null; },

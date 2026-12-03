@@ -48,6 +48,8 @@ MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.
 GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
                      r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
+KEEP_FILE = ".keep"
+KEEP_TEXT = "# Keeps this group folder while nothing is in it yet. Antsible ignores this file.\n"
 WORKFLOW_PATH = re.compile(
     r"^orgs/[^/]+/projects/([^/]+)/workflows/([a-z0-9][a-z0-9-]*)(?:\.d/|\.ya?ml$)")
 
@@ -250,6 +252,55 @@ class ConfigEdits:
         self._record(place.group(1), who(person), "config.unlink", thing=f"file:{body['path']}")
         self.orgs.watcher.check()
         return Reply({"unlinked": body["path"]})
+
+    def _group_place(self, person: Identity | None, body: dict[str, Any]) -> re.Match[str] | None:
+        """A group folder named in a request, when the person may edit its project."""
+        path  = body.get("path")
+        if not isinstance(path, str):
+            return None
+        place = GROUPED.match(path)
+        if (place is None or place.group(4) == "" or ".." in path.split("/")
+                or any(part.endswith(".d") for part in place.group(4).split("/"))
+                or not self._may_edit(person, place.group(1), f"projects/{place.group(2)}/")):
+            return None
+        return place
+
+    def make_group(self, person: Identity | None, _age: float | None,
+                   body: dict[str, Any]) -> Reply:
+        """Make a group: a folder in a project's templates or workflows folder, holding a .keep
+        file (which the loader ignores) so that it stays while nothing is in it yet."""
+        place = self._group_place(person, body)
+        if place is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        folder = self.root / body["path"]
+        kind_root = self.root / "/".join(body["path"].split("/")[:5])
+        if link_in(self.root, folder) or (kind_root.exists() and kind_root.is_symlink()):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if folder.exists():
+            return problem("That group is already there.", HTTPStatus.CONFLICT)
+        folder.mkdir(parents=True)
+        (folder / KEEP_FILE).write_text(KEEP_TEXT, encoding="utf-8")
+        self._record(place.group(1), who(person), "config.group", thing=f"file:{body['path']}",
+                     detail="made")
+        return Reply({"made": body["path"]})
+
+    def remove_group(self, person: Identity | None, _age: float | None,
+                     body: dict[str, Any]) -> Reply:
+        """Remove a group that holds nothing but its .keep file."""
+        place = self._group_place(person, body)
+        if place is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        folder = self.root / body["path"]
+        if link_in(self.root, folder) or not folder.is_dir() or folder.is_symlink():
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if any(path.name != KEEP_FILE for path in folder.iterdir()):
+            return problem("Only an empty group can be removed; move what is in it out first.",
+                           HTTPStatus.CONFLICT)
+        (folder / KEEP_FILE).unlink(missing_ok=True)
+        self._remove_emptied(folder, body["path"])
+        self._record(place.group(1), who(person), "config.group", thing=f"file:{body['path']}",
+                     detail="removed")
+        return Reply({"removed": body["path"]})
 
     def _remove_emptied(self, folder: Path, path: str) -> None:
         """Remove group folders left empty, up to the templates or workflows folder."""

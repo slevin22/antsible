@@ -41,8 +41,9 @@ let templates    = [];
 let survey       = null;
 let preset       = "";
 let selection    = null;
-// Groups made on this page that hold nothing yet: folders appear on disk when something moves in.
-const madeGroups = [];
+// Every group folder, empty ones too, from the server: groups are folders, kept by a .keep file
+// while nothing is in them.
+let madeGroups   = [];
 // A run to fill the form from (Edit and relaunch), with the template it ran; used once.
 let refill       = null;
 
@@ -86,7 +87,7 @@ function drawList() {
     return;
   }
   page.templates.replaceChildren(...(found.length
-    ? templateTree(found, { organization, madeGroups, searching: Boolean(text), problem: showProblem })
+    ? templateTree(found, { organization, madeGroups, searching: Boolean(text), problem: showProblem, removeGroup })
     : [element("p", "empty", "No templates match.")]));
   markChosen();
 }
@@ -270,7 +271,15 @@ function saveAsPreset() {
   editTemplate(template, { start: 4, extra: { slug: "", label: "", answers, values } });
 }
 
-function makeGroup(event) {
+async function readGroups() {
+  const reply = await fetchJson(inOrganization("api/groups", organization)).catch(() => ({ groups: [] }));
+  const seen  = new Map(reply.groups.map((item) => [`${item.project}/${item.groups.join("/")}`, item]));
+  madeGroups  = [...seen.values()];
+}
+
+// A new group is a folder made at once, under the project's templates; a workflow moved in
+// later makes its own beside it.
+async function makeGroup(event) {
   event.preventDefault();
   const groups = page["group-name"].value.split("/").map((part) => part.trim()).filter(Boolean);
   if (!groups.length || groups.some((part) => !/^[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}$/.test(part) || part.endsWith(".d"))) {
@@ -278,10 +287,31 @@ function makeGroup(event) {
     return;
   }
   const project = page["group-project"].value;
-  madeGroups.push({ project, project_name: templates.find((item) => item.project === project)?.project_name ?? project, groups });
+  const path = [`orgs/${organization}/projects/${project}/templates`, ...groups].join("/");
+  const reply = await send("api/config/group", { org: organization, path });
+  if (!reply.ok) {
+    setText(page.count, reply.body.error ?? "The group could not be made.");
+    return;
+  }
   page["group-name"].value = "";
   page["group-form"].hidden = true;
+  await readGroups();
   drawList();
+}
+
+// Remove an empty group's folder, in templates and workflows alike.
+async function removeGroup(folder) {
+  let removed = false;
+  for (const kind of ["templates", "workflows"]) {
+    const path  = [`orgs/${organization}/projects/${folder.project}/${kind}`, ...folder.groups].join("/");
+    const reply = await send("api/config/group/remove", { org: organization, path });
+    removed ||= reply.ok;
+    if (!reply.ok && reply.status !== 404) setText(page.count, reply.body.error ?? "The group could not be removed.");
+  }
+  if (removed) {
+    await readGroups();
+    drawList();
+  }
 }
 
 
@@ -364,6 +394,7 @@ async function start() {
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
   ]);
   templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
+  await readGroups();
   const from = new URLSearchParams(location.search).get("from");
   if (from) {
     const run = await fetchJson(inOrganization(`api/launch-of?run=${encodeURIComponent(from)}`, organization)).catch(() => null);
