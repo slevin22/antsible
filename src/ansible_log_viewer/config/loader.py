@@ -16,12 +16,13 @@ from dataclasses import dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, ORGANIZATION_FILE, PROJECT_FILE,
-                                                  SLUG)
+from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGANIZATION_FILE,
+                                                  PROJECT_FILE, SLUG)
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  Organization, Project, stand_in_organization)
-from ansible_log_viewer.config.schema     import Record
+                                                  Key, Organization, Project,
+                                                  stand_in_organization)
 from ansible_log_viewer.config.references import check_references
+from ansible_log_viewer.config.schema     import Record
 from ansible_log_viewer.config.yaml_lines import Located, YamlProblem, read_yaml
 
 
@@ -32,6 +33,7 @@ from ansible_log_viewer.config.yaml_lines import Located, YamlProblem, read_yaml
 INSTANCE_NAME     = "instance.yml"
 ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
+KEYS_NAME         = "keys.yml"
 PROJECTS_FOLDER   = "projects"
 PROJECT_NAME      = "project.yml"
 YAML_SUFFIXES     = frozenset({".yml", ".yaml"})
@@ -114,12 +116,20 @@ def _as_list(value: Any) -> tuple[str, ...]:
 
 
 def _organization(slug: str, relative: str, located: Located,
-                  projects: dict[str, Project]) -> Organization:
+                  projects: dict[str, Project], keys: dict[str, Key]) -> Organization:
     value = located.value
     teams = {name: _as_list(rules) for name, rules in value.get("teams", {}).items()}
     return Organization(slug=slug, name=value["name"], description=value.get("description", ""),
                         members=_as_list(value.get("members")), teams=teams,
-                        grants=_grants(relative, located), projects=projects, file=relative)
+                        grants=_grants(relative, located), projects=projects, keys=keys,
+                        file=relative)
+
+
+def _keys(relative: str, located: Located) -> dict[str, Key]:
+    return {name: Key(name=name, kind=spec["kind"], description=spec.get("description", ""),
+                      stored=spec.get("stored", "vault"), file=relative,
+                      line=located.line_of(("keys", name)))
+            for name, spec in located.value.get("keys", {}).items()}
 
 
 def _project(slug: str, relative: str, located: Located) -> Project:
@@ -148,11 +158,12 @@ class _OrgLoad:
         org_read = _read(self.root, org_path, ORGANIZATION_FILE)
         self.reads[org_path] = ("organization", org_read)
         projects = self._projects()
+        keys     = self._keys()
 
         organization = None
         located      = org_read.clean()
         if located is not None:
-            organization = _organization(self.slug, org_read.relative, located, projects)
+            organization = _organization(self.slug, org_read.relative, located, projects, keys)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
                     if read.relative == problem.file:
@@ -165,6 +176,15 @@ class _OrgLoad:
                   if path not in self.reads and _inside(self.root, path)]
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
+
+    def _keys(self) -> dict[str, Key]:
+        path = self.folder / KEYS_NAME
+        if not path.is_file() or not _inside(self.root, path):
+            return {}
+        read = _read(self.root, path, KEYS_FILE)
+        self.reads[path] = ("keys", read)
+        located = read.clean()
+        return _keys(read.relative, located) if located is not None else {}
 
     def _projects(self) -> dict[str, Project]:
         projects: dict[str, Project] = {}

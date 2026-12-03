@@ -19,7 +19,9 @@ from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
-from ansible_log_viewer.vault.master    import DEFAULT_KEY_FILE, create_key_file
+from ansible_log_viewer.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,
+                                                load_master_key)
+from ansible_log_viewer.vault.store     import Vault
 
 
 # =============================================================================
@@ -53,7 +55,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--config-dir", type=Path, default=Path(DEFAULT_CONFIG),
                        help=f"folder for settings, with organizations in {CONFIG_FOLDER}/")
     serve.add_argument("--state-dir", type=Path, default=Path(DEFAULT_STATE),
-                       help="folder for the activity log and other state")
+                       help="folder for the activity log, the vault and other state")
+    serve.add_argument("--master-key", type=Path, default=None,
+                       help=f"the vault's master key file (default: the systemd credential, "
+                            f"then {DEFAULT_KEY_FILE})")
 
     log = commands.add_parser("log", help="rewrite a run's ordered log")
     log.add_argument("run_id")
@@ -70,7 +75,22 @@ def build_parser() -> argparse.ArgumentParser:
 # Core Logic
 # =============================================================================
 
-def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path) -> int:
+def open_vault(state_dir: Path, key_file: Path | None) -> Vault | None:
+    """The vault, closed when there is no master key; ``None`` when a key exists but is unusable."""
+    try:
+        master = load_master_key(key_file)
+    except (MasterKeyProblem, OSError) as error:
+        logging.error("Not starting: the vault's master key cannot be used: %s", error)
+        return None
+    if master is None:
+        logging.warning("The vault is closed: no master key (see make-master-key)")
+    else:
+        logging.info("Vault opened with master key %s from %s", master.id, master.source)
+    return Vault(state_dir, master)
+
+
+def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path,
+          key_file: Path | None) -> int:
     """Serve runs until interrupted."""
     try:
         auth    = AuthService(config_dir, loopback_only=host in LOOPBACK)
@@ -81,6 +101,10 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
         logging.error("Not starting: fix or remove the settings in %s", config_dir)
         return 1
 
+    vault = open_vault(state_dir, key_file)
+    if vault is None:
+        return 1
+
     activity = ActivityLog(state_dir)
     watcher  = ConfigWatcher(config_dir / CONFIG_FOLDER, note_config_changes(activity))
     for found in watcher.config.problems:
@@ -88,7 +112,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     watcher.start()
 
     orgs   = OrgRoutes(watcher, activity, auth)
-    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context)
+    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault)
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:
@@ -136,7 +160,8 @@ def main() -> int:
 
     if arguments.command == "serve":
         return serve(run_dir, arguments.host, arguments.port,
-                     arguments.config_dir.expanduser(), arguments.state_dir.expanduser())
+                     arguments.config_dir.expanduser(), arguments.state_dir.expanduser(),
+                     arguments.master_key)
     if arguments.command == "log":
         return rewrite_log(run_dir, arguments.run_id)
     if arguments.command == "make-master-key":

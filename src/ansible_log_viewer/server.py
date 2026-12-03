@@ -24,10 +24,12 @@ from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
+from ansible_log_viewer.key_routes    import KeyRoutes
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.runs         import Run, RunStore
+from ansible_log_viewer.vault.store  import Vault
 from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
 
 
@@ -62,6 +64,12 @@ SECURITY_HEADERS = {
 
 # Pages that show run data. The others hold nothing private until they call the API.
 PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.html"})
+
+# Requests that change a key's secret, each answered by the key routes.
+KEY_CHANGES = {
+    "/api/keys/set"   : KeyRoutes.set_secret,
+    "/api/keys/remove": KeyRoutes.remove_secret,
+}
 
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
@@ -182,11 +190,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if body is None:
             self._send_reply(Reply({"error": "Malformed request."}, HTTPStatus.BAD_REQUEST))
             return
-        who   = self.server.auth.identify(info.session_token)
-        reply = self.server.auth_routes.post(path, body, info, who)
-        if reply is None:
+        who = self.server.auth.identify(info.session_token)
+        if path in KEY_CHANGES:
+            age = self.server.auth.signed_in_for(info.session_token)
+            self._send_reply(KEY_CHANGES[path](self.server.keys, who, age, body))
+            return
+        answer = self.server.auth_routes.post(path, body, info, who)
+        if answer is None:
             raise NotFound
-        self._send_reply(reply)
+        self._send_reply(answer)
 
     def _read_body(self) -> dict[str, Any] | None:
         length = self.headers.get("Content-Length", "")
@@ -216,6 +228,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(orgs.config_file(who, org, query.get("path", "")))
             case ["api", "activity"]:
                 self._send_reply(orgs.activity_of(who, org))
+            case ["api", "keys"]:
+                self._send_reply(self.server.keys.keys_of(who, org))
             case ["api", "runs"]:
                 self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
             case ["api", "home"]:
@@ -329,12 +343,14 @@ class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
-                 orgs: OrgRoutes, tls: ssl.SSLContext | None = None) -> None:
+                 orgs: OrgRoutes, tls: ssl.SSLContext | None = None,
+                 vault: Vault | None = None) -> None:
         super().__init__(address, ViewerHandler)
         self.store       = store
         self.auth        = auth
         self.auth_routes = AuthRoutes(auth)
         self.orgs        = orgs
+        self.keys        = KeyRoutes(orgs, vault or Vault(Path(), None))
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

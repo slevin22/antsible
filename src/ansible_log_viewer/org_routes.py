@@ -96,6 +96,19 @@ class OrgRoutes:
              thing: Thing) -> bool:
         return self._is_open(person) or can(organization, person, level, thing)
 
+    def allows(self, organization: Organization, person: Identity | None, level: str,
+               thing: Thing) -> bool:
+        """Whether a person holds ``level`` on a thing; with sign-in off, the one user does."""
+        return self._can(organization, person, level, thing)
+
+    def organizations_for(self, person: Identity | None) -> list[Organization]:
+        """The organizations a person may enter."""
+        return self._organizations_for(person)
+
+    def requires_sign_in(self, person: Identity | None) -> bool:
+        """Whether this person's actions are checked against a sign-in (not the single user)."""
+        return not self._is_open(person)
+
     def _is_admin(self, person: Identity | None) -> bool:
         return self._is_open(person) or self.auth.is_admin(person)
 

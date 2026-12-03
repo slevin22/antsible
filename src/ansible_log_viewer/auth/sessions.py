@@ -45,6 +45,7 @@ class Session:
 
     identity: Identity
     expires : float
+    started : float
 
 
 class SessionStore:
@@ -58,7 +59,8 @@ class SessionStore:
         """Start a session and return its token."""
         token = secrets.token_urlsafe(TOKEN_BYTES)
         with self._lock:
-            self._sessions[digest(token)] = Session(identity, time.monotonic() + seconds)
+            now = time.monotonic()
+            self._sessions[digest(token)] = Session(identity, now + seconds, now)
             while len(self._sessions) > MAX_SESSIONS:
                 self._sessions.popitem(last=False)
         return token
@@ -73,6 +75,14 @@ class SessionStore:
                 del self._sessions[digest(token)]
                 return None
             return session.identity
+
+    def age(self, token: str) -> float | None:
+        """Seconds since a live session's sign-in, or ``None`` when there is no such session."""
+        if self.find(token) is None:
+            return None
+        with self._lock:
+            session = self._sessions.get(digest(token))
+            return time.monotonic() - session.started if session is not None else None
 
     def end(self, token: str) -> None:
         """End a session."""

@@ -98,6 +98,10 @@ class AuthService:
         """Return who a session token belongs to."""
         return self._sessions.find(token) if token else None
 
+    def signed_in_for(self, token: str | None) -> float | None:
+        """Seconds since this session signed in, or ``None`` without a live session."""
+        return self._sessions.age(token) if token else None
+
     def _method_on(self, identity: Identity) -> bool:
         return identity.method in self.enabled_methods()
 

@@ -19,6 +19,15 @@ from typing      import Any
 # Access levels rise in this order, and each includes the ones before it.
 LEVELS = ("view", "use", "run", "edit", "admin")
 
+# What each kind of key holds: the fields it needs, then those it may have.
+KEY_KINDS = {
+    "ssh"     : (("private_key",), ("passphrase", "username")),
+    "password": (("password",),    ("username",)),
+    "become"  : (("password",),    ()),
+    "vault"   : (("password",),    ()),
+    "token"   : (("token",),       ()),
+}
+
 # Members of the stand-in organization used when no organizations are configured.
 EVERYONE = "everyone"
 
@@ -62,6 +71,21 @@ class Project:
 
 
 @dataclass(frozen=True)
+class Key:
+    """A credential: what kind it is and where its secret lives. Never the secret itself.
+
+    ``stored`` is ``vault`` (Antsible's own vault), ``file:/path`` or ``env:NAME`` on the server.
+    """
+
+    name       : str
+    kind       : str
+    description: str
+    stored     : str
+    file       : str
+    line       : int
+
+
+@dataclass(frozen=True)
 class Organization:
     """A separate corner of the instance: its people, access and projects."""
 
@@ -72,6 +96,7 @@ class Organization:
     teams      : dict[str, tuple[str, ...]]
     grants     : tuple[Grant, ...]
     projects   : dict[str, Project] = field(default_factory=dict)
+    keys       : dict[str, Key]     = field(default_factory=dict)
     file       : str | None         = None
 
     @property

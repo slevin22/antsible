@@ -1,0 +1,148 @@
+"""Key routes: secrets go in, never come out, and only from people allowed to change them."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+
+from http    import HTTPStatus
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer.activity       import ActivityLog
+from ansible_log_viewer.auth.identity  import Identity
+from ansible_log_viewer.config.watcher import ConfigWatcher
+from ansible_log_viewer.key_routes     import KeyRoutes
+from ansible_log_viewer.org_routes     import OrgRoutes
+from ansible_log_viewer.vault.master   import create_key_file, load_master_key
+from ansible_log_viewer.vault.store    import Vault
+
+from test_config     import write
+from test_org_routes import FakeAuth
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+ORG = """\
+name: Web team
+members: [pam:sam, pam:viewer]
+grants:
+  - to: pam:sam
+    can: edit
+    on: keys
+  - to: pam:viewer
+    can: view
+    on: keys
+"""
+
+KEYS = """\
+keys:
+  deploy:
+    kind: ssh
+    description: Deploy user
+  db:
+    kind: password
+    stored: env:DB_PASSWORD
+"""
+
+SAM     = Identity("pam", "sam")
+VIEWER  = Identity("pam", "viewer")
+SECRET  = "-----BEGIN OPENSSH PRIVATE KEY-----canary"
+FRESH   = 60.0
+STALE   = 3600.0
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def routes(tmp_path: Path, has_key: bool = True) -> tuple[KeyRoutes, Vault]:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web-team/org.yml", ORG)
+    write(root, "orgs/web-team/keys.yml", KEYS)
+    auth: Any = FakeAuth()
+    master    = None
+    if has_key:
+        create_key_file(tmp_path / "master.key")
+        master = load_master_key(tmp_path / "master.key")
+    vault = Vault(tmp_path / "state", master)
+    orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    return KeyRoutes(orgs, vault), vault
+
+
+def ssh_key(values: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"org": "web-team", "name": "deploy", "values": values or {"private_key": SECRET}}
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_keys_are_listed_with_what_they_need_and_never_a_value(tmp_path: Path) -> None:
+    keys, _ = routes(tmp_path)
+    assert keys.set_secret(SAM, FRESH, ssh_key()).status == HTTPStatus.OK
+
+    listed = keys.keys_of(SAM, "web-team").body
+    assert SECRET not in json.dumps(listed)
+    deploy, = (key for key in listed["keys"] if key["name"] == "deploy")
+    assert deploy["needs"] == ["private_key"]
+    assert deploy["set"]["fields"] == ["private_key"]
+    assert deploy["can_change"]
+    assert not next(key for key in listed["keys"] if key["name"] == "db")["can_change"]
+
+
+def test_only_people_who_may_edit_a_key_change_it_and_refusals_are_recorded(tmp_path: Path) -> None:
+    keys, vault = routes(tmp_path)
+    assert keys.set_secret(VIEWER, FRESH, ssh_key()).status == HTTPStatus.NOT_FOUND
+    assert not keys.keys_of(VIEWER, "web-team").body["keys"][0]["can_change"]
+    assert vault.of("web-team").list() == []
+    assert ActivityLog(tmp_path / "state").latest("web-team")[0]["action"] == "refused"
+
+
+def test_changing_a_secret_needs_a_recent_sign_in(tmp_path: Path) -> None:
+    keys, _ = routes(tmp_path)
+    for age in (STALE, None):
+        reply = keys.set_secret(SAM, age, ssh_key())
+        assert reply.status == HTTPStatus.FORBIDDEN
+        assert reply.body["sign_in_again"]
+
+
+@pytest.mark.parametrize(("values", "words"), [
+    ({"passphrase": "x"},                         "needs private_key"),
+    ({"private_key": SECRET, "password": "x"},    "no field password"),
+    ({"private_key": 5},                          "must be text"),
+])
+def test_values_must_fit_the_kind_of_key(tmp_path: Path, values: dict[str, Any],
+                                         words: str) -> None:
+    keys, _ = routes(tmp_path)
+    reply = keys.set_secret(SAM, FRESH, ssh_key(values))
+    assert reply.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert words in reply.body["error"]
+
+
+def test_keys_stored_elsewhere_and_a_closed_vault_take_no_secrets(tmp_path: Path) -> None:
+    keys, _ = routes(tmp_path)
+    elsewhere = {"org": "web-team", "name": "db", "values": {"password": "x"}}
+    reply     = keys.set_secret(SAM, FRESH, elsewhere)
+    assert reply.status == HTTPStatus.CONFLICT
+
+    closed, _ = routes(tmp_path / "closed", has_key=False)
+    assert closed.set_secret(SAM, FRESH, ssh_key()).status == HTTPStatus.CONFLICT
+    assert not closed.keys_of(SAM, "web-team").body["vault"]["open"]
+
+
+def test_the_activity_log_records_changes_without_values(tmp_path: Path) -> None:
+    keys, vault = routes(tmp_path)
+    keys.set_secret(SAM, FRESH, ssh_key())
+    removed = keys.remove_secret(SAM, FRESH, {"org": "web-team", "name": "deploy"})
+    assert removed.body == {"removed": True}
+    actions = [entry["action"] for entry in ActivityLog(tmp_path / "state").latest("web-team")]
+    assert actions[:2] == ["key.removed", "key.set"]
+    log = (tmp_path / "state" / "orgs" / "web-team" / "activity.jsonl").read_text()
+    assert SECRET not in log
+    assert vault.of("web-team").list() == []

@@ -7,7 +7,7 @@
 from typing import Any
 
 from ansible_log_viewer.auth.identity  import METHODS
-from ansible_log_viewer.config.model   import EVERYONE, LEVELS
+from ansible_log_viewer.config.model   import EVERYONE, KEY_KINDS, LEVELS
 from ansible_log_viewer.config.schema  import (Choice, ListOf, MapOf, OneOf, Problem, Record,
                                                Text)
 from ansible_log_viewer.config.yaml_lines import Path
@@ -100,6 +100,20 @@ REPOSITORY = Record(
     },
     checks = (one_repository,),
 )
+
+KEY_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a key name: letters, digits, dots, dashes")
+
+KEY = Record(
+    fields   = {
+        "kind"       : Choice(tuple(KEY_KINDS)),
+        "description": DESCRIPTION,
+        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*",
+                            "vault, file:/path/on/the/server, or env:NAME"),
+    },
+    required = frozenset({"kind"}),
+)
+
+KEYS_FILE = Record(fields={"keys": MapOf(KEY_NAME, KEY)})
 
 PROJECT_FILE = Record(
     fields   = {

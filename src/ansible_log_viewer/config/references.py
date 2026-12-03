@@ -31,9 +31,15 @@ def _team_problem(organization: Organization, principal: str, file: str, line: i
 
 def _target_problem(organization: Organization, target: str, file: str, line: int,
                     ) -> FileProblem | None:
-    """Projects must exist. Objects inside projects are checked once Antsible reads them."""
+    """Projects and keys must exist. Inventories and objects inside projects are checked once
+    Antsible reads them."""
     kind, _, name = target.partition(":")
-    if not name or kind in ("inventory", "key"):
+    if kind == "key":
+        if name in organization.keys:
+            return None
+        return FileProblem(file, line, f"There is no key “{name}” in this organization."
+                                       f"{_suggest(name, list(organization.keys))}")
+    if not name or kind == "inventory":
         return None
     project_name = name if kind == "project" else name.split("/", 1)[0]
     names = [project.name for project in organization.projects.values()]
