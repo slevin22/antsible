@@ -82,7 +82,8 @@ def question_view(question: Question) -> dict[str, Any]:
             "required_when": question.required_when, "min": question.minimum,
             "max": question.maximum, "pattern": question.pattern,
             "options": list(question.options) if question.options is not None else None,
-            "worked_out": question.source is not None, "depends_on": references_in(question)}
+            "worked_out": question.source is not None, "source": question.source,
+            "depends_on": references_in(question)}
 
 
 def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
@@ -170,6 +171,10 @@ class LaunchRoutes:
                                       "answers": preset.answers, "values": preset.values}
                                      for preset in template.presets.values()],
                     "can_launch"  : allows(organization, person, "template.launch", thing),
+                    "can_edit"    : self.orgs.is_admin(person) or allows(
+                                        organization, person, "config.edit", thing),
+                    "forks"       : template.forks, "become": template.become,
+                    "allow_vars"  : list(template.allow_vars),
                 })
         return Reply(listed)
 

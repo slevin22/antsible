@@ -1,0 +1,101 @@
+// Reviewing changes to several config files at once: each file's difference, checked together
+// against the whole config, then saved together. Used for things split into .d folders.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element }                 from "./dom.js";
+import { colourLines, lineDiff }   from "./editor.js";
+import { inOrganization }          from "./orgs.js";
+import { send }                    from "./session.js";
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+export async function readFile(organization, path) {
+  const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
+  return response.ok ? response.json() : null;
+}
+
+// The files directly inside ``folder``/``part``/ in the config listing.
+export async function piecesIn(organization, folder, part) {
+  const listing = await fetch(inOrganization("api/config", organization)).then((reply) => reply.json());
+  return listing.files.map((item) => item.path)
+    .filter((path) => path.startsWith(`${folder}${part}/`) && !path.slice(folder.length + part.length + 1).includes("/"));
+}
+
+export const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "").replace(/^\d+[-_ ]/, "");
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Show the changes from ``wanted`` (path → new text) and ``removed`` (paths) in ``container``.
+// ``back()`` returns to the form; ``done(true)`` follows a save. ``textAddress`` opens the files.
+export async function reviewFiles(container, organization, { wanted, removed = [], focus, back, done, textAddress }) {
+  const files = [], remove = [], shown = [];
+  for (const [path, text] of wanted) {
+    const current = await readFile(organization, path);
+    if (current?.text === text) continue;
+    files.push({ path, text, base: current?.base ?? "" });
+    shown.push({ path, before: current?.text ?? "", after: text });
+  }
+  for (const path of removed) {
+    const current = await readFile(organization, path);
+    remove.push({ path, base: current?.base ?? "" });
+    shown.push({ path, before: current?.text ?? "", after: "" });
+  }
+  const status = element("p", "small muted", "Checking…");
+  const list   = element("div", "split-review");
+  for (const item of shown) {
+    const block = element("section", "split-file");
+    const kind  = item.after ? (item.before ? "changes" : "new") : "removed";
+    const head  = element("h3");
+    head.append(element("span", `tag ${kind}`, { changes: "Changes", new: "New", removed: "Removed" }[kind]),
+                element("span", "", item.path.replace(/^orgs\/[^/]+\/projects\//, "")));
+    head.title = item.path;
+    const lines = lineDiff(item.before, item.after).filter((line) => line.text !== "" || line.kind !== "same");
+    block.append(head, ...lines.map((line) => {
+      const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
+      row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
+      return row;
+    }));
+    list.append(block);
+  }
+  const confirm = element("button", "button-primary", "Save these changes");
+  const backButton = element("button", "button", "Back to the form");
+  const text    = element("a", "button", "Edit the files as text");
+  text.href     = textAddress;
+  const actions = element("div", "form-actions");
+  actions.append(confirm, backButton, text);
+  const problems = element("div", "editor-problems");
+  container.replaceChildren(status, list, problems, actions);
+  backButton.addEventListener("click", back);
+  if (!files.length && !remove.length) {
+    status.textContent = "Nothing has changed.";
+    confirm.disabled = true;
+    return;
+  }
+  const checked = await send("api/config/check-many", { org: organization, files, remove, focus });
+  const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
+  status.textContent = found.length ? `${found.length} problem${found.length === 1 ? "" : "s"}; it would not be saved.`
+                                    : `${shown.length} file${shown.length === 1 ? "" : "s"} change. Antsible would load this.`;
+  status.className = `small ${found.length ? "failed" : "muted"}`;
+  problems.replaceChildren(...found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`)));
+  confirm.disabled = Boolean(found.length);
+  confirm.addEventListener("click", async () => {
+    confirm.disabled = true;
+    const saved = await send("api/config/save-many", { org: organization, files, remove });
+    if (saved.ok) {
+      done(true);
+      return;
+    }
+    confirm.disabled = false;
+    status.textContent = saved.body.error ?? `The server said ${saved.status}.`;
+    status.className = "small failed";
+  });
+}

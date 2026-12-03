@@ -13,6 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { drawGraph }                                         from "./graph.js";
+import { openTemplateForm }                                  from "./templateform.js";
 import { openBuilder }                                       from "./builder.js";
 import { drawSurvey }                                        from "./survey.js";
 import { startPanels }                                       from "./panels.js";
@@ -32,7 +33,7 @@ const page = Object.fromEntries(
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-workflow", "edit-workflow", "builder", "new-group", "group-form", "group-project", "group-name"]
+   "new-workflow", "edit-workflow", "new-template", "edit-template", "builder", "new-group", "group-form", "group-project", "group-name"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -350,6 +351,7 @@ function drawTemplate() {
   const template = chosen();
   closeBuilder();
   page["edit-workflow"].hidden = !isWorkflow(template);
+  page["edit-template"].hidden = !template || isWorkflow(template) || !template.can_edit;
   page["edit-workflow"].title  = template?.split ? "Edits the workflow's own file and its steps' files together" : "";
   markChosen();
   preset = "";
@@ -407,12 +409,50 @@ function build(workflow) {
   page["workflow-graph"].hidden = true;
   page.builder.hidden = false;
   page["edit-workflow"].hidden = true;
+  page["edit-template"].hidden = true;
   if (!workflow) {
     setText(page["template-name"], "New workflow");
     setText(page["template-project"], "");
   }
   const projects = [...new Map(templates.map((item) => [item.project, { slug: item.project, name: item.project_name }])).values()];
   openBuilder(page.builder, organization, workflow, templates, projects, (saved) => {
+    if (saved) location.reload();
+    else drawTemplate();
+  });
+}
+
+// Each project's groups, from where its templates and workflows sit and the groups made here.
+function groupsByProject() {
+  const found = new Map();
+  const note = (project, groups) => {
+    for (let depth = 1; depth <= groups.length; depth += 1) {
+      const list = found.get(project) ?? found.set(project, []).get(project);
+      const path = groups.slice(0, depth);
+      if (!list.some((item) => item.join("/") === path.join("/"))) list.push(path);
+    }
+  };
+  for (const item of templates) {
+    note(item.project, item.group ?? []);
+    for (const also of item.also_in ?? []) note(item.project, also);
+  }
+  for (const extra of madeGroups) note(extra.project, extra.groups);
+  for (const list of found.values()) list.sort((a, b) => a.join("/").localeCompare(b.join("/")));
+  return found;
+}
+
+function editTemplate(template) {
+  for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.add("away");
+  page["workflow-graph"].hidden = true;
+  page.builder.hidden = false;
+  page["edit-workflow"].hidden = true;
+  page["edit-template"].hidden = true;
+  if (!template) {
+    setText(page["template-name"], "New template");
+    setText(page["template-project"], "");
+  }
+  const projects = [...new Map(templates.map((item) => [item.project, { slug: item.project, name: item.project_name }])).values()];
+  openTemplateForm(page.builder, organization, template, projects, groupsByProject(), (saved, key) => {
+    if (saved && key) history.replaceState(history.state, "", `#${key.split("/").map(encodeURIComponent).join("/")}`);
     if (saved) location.reload();
     else drawTemplate();
   });
@@ -655,6 +695,8 @@ async function start() {
   if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", checkSoon);
   page["new-workflow"].addEventListener("click", () => build(null));
+  page["new-template"].addEventListener("click", () => editTemplate(null));
+  page["edit-template"].addEventListener("click", () => editTemplate(chosen()));
   page["new-group"].addEventListener("click", () => {
     page["group-form"].hidden = !page["group-form"].hidden;
     page["group-project"].replaceChildren(...[...new Map(templates.map((item) => [item.project, item.project_name]))]

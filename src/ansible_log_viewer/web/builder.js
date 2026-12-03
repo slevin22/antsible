@@ -7,10 +7,11 @@
 // =============================================================================
 
 import { element, setText }     from "./dom.js";
-import { colourLines, lineDiff, openEditor } from "./editor.js";
+import { openEditor }           from "./editor.js";
+import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
-import { send }                 from "./session.js";
+import { questionYaml }         from "./surveyeditor.js";
 import { toYaml }               from "./yamlout.js";
 
 
@@ -54,15 +55,6 @@ function choice(options, value) {
   return box;
 }
 
-function questionYaml(question) {
-  const out = { label: question.label !== question.name ? question.label : "", help: question.help,
-                type: question.type, options: question.options ?? undefined, default: question.default ?? undefined,
-                required: question.required || undefined, required_when: question.required_when,
-                min: question.min ?? undefined, max: question.max ?? undefined,
-                pattern: question.pattern };
-  return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined && value !== ""));
-}
-
 function stepYaml(step) {
   const out = {};
   if (step.action === "run") out.run = step.target;
@@ -101,7 +93,6 @@ function firstOutcome(from) {
 }
 
 // A piece's name, as the server reads it: the file name less any leading order number.
-const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "").replace(/^\d+[-_ ]/, "");
 
 // The workflow as the text of its file.
 export function workflowYaml(workflow) {
@@ -452,91 +443,23 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   // A workflow split into a .d folder is saved piece by piece: its own file, one file per
   // step (new steps get new files, removed steps' files go), all checked and saved together.
-  async function readFile(path) {
-    const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
-    return response.ok ? response.json() : null;
-  }
-
-  async function splitChanges() {
+  async function reviewSplit() {
+    note.hidden = true;
     const folder = draft.file.replace(/workflow\.ya?ml$/, "");
-    const listing = await fetch(inOrganization("api/config", organization)).then((reply) => reply.json());
-    const inside = (part) => listing.files.map((item) => item.path)
-      .filter((path) => path.startsWith(`${folder}${part}/`) && !path.slice(folder.length + part.length + 1).includes("/"));
-    const steps  = new Map(inside("steps.d").map((path) => [pieceName(path), path]));
-    const pieces = { survey: new Set(inside("survey.d").map(pieceName)), presets: new Set(inside("presets.d").map(pieceName)) };
+    const steps  = new Map((await piecesIn(organization, folder, "steps.d")).map((path) => [pieceName(path), path]));
+    const pieces = { survey: new Set((await piecesIn(organization, folder, "survey.d")).map(pieceName)),
+                     presets: new Set((await piecesIn(organization, folder, "presets.d")).map(pieceName)) };
     // The workflow's own file is rewritten only when something in it changed.
     const own = (item) => JSON.stringify([item.name, item.description, item.layout ?? {}, item.notes ?? []]);
     const wanted = new Map(own(draft) === own(workflow) ? [] : [[draft.file, headYaml(draft, pieces)]]);
     for (const step of draft.steps) {
       wanted.set(steps.get(step.name) ?? `${folder}steps.d/${step.name}.yml`, `${toYaml(stepYaml(step))}\n`);
     }
-    const files = [], remove = [], shown = [];
-    for (const [path, text] of wanted) {
-      const current = await readFile(path);
-      if (current?.text === text) continue;
-      files.push({ path, text, base: current?.base ?? "" });
-      shown.push({ path, before: current?.text ?? "", after: text });
-    }
-    for (const [name, path] of steps) {
-      if (draft.steps.some((step) => step.name === name)) continue;
-      const current = await readFile(path);
-      remove.push({ path, base: current?.base ?? "" });
-      shown.push({ path, before: current?.text ?? "", after: "" });
-    }
-    return { files, remove, shown };
-  }
-
-  async function reviewSplit() {
-    note.hidden = true;
-    const { files, remove, shown } = await splitChanges();
-    const status = element("p", "small muted", "Checking…");
-    const list   = element("div", "split-review");
-    for (const item of shown) {
-      const block = element("section", "split-file");
-      const kind  = item.after ? (item.before ? "changes" : "new") : "removed";
-      const head  = element("h3");
-      head.append(element("span", `tag ${kind}`, { changes: "Changes", new: "New", removed: "Removed" }[kind]),
-                  element("span", "", item.path.replace(/^orgs\/[^/]+\/projects\//, "")));
-      head.title = item.path;
-      const lines = lineDiff(item.before, item.after).filter((line) => line.text !== "" || line.kind !== "same");
-      block.append(head, ...lines.map((line) => {
-        const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
-        row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
-        return row;
-      }));
-      list.append(block);
-    }
-    const confirm = element("button", "button-primary", "Save these changes");
-    const back    = element("button", "button", "Back to the builder");
-    const text    = element("a", "button", "Edit the files as text");
-    text.href     = `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`;
-    const actions = element("div", "form-actions");
-    actions.append(confirm, back, text);
-    const problems = element("div", "editor-problems");
-    container.replaceChildren(status, list, problems, actions);
-    back.addEventListener("click", () => openBuilder(container, organization, draft, templates, projects, done));
-    if (!files.length && !remove.length) {
-      status.textContent = "Nothing has changed.";
-      confirm.disabled = true;
-      return;
-    }
-    const checked = await send("api/config/check-many", { org: organization, files, remove, focus: draft.file });
-    const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
-    status.textContent = found.length ? `${found.length} problem${found.length === 1 ? "" : "s"}; it would not be saved.`
-                                      : `${shown.length} file${shown.length === 1 ? "" : "s"} change. Antsible would load this.`;
-    status.className = `small ${found.length ? "failed" : "muted"}`;
-    problems.replaceChildren(...found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`)));
-    confirm.disabled = Boolean(found.length);
-    confirm.addEventListener("click", async () => {
-      confirm.disabled = true;
-      const saved = await send("api/config/save-many", { org: organization, files, remove });
-      if (saved.ok) {
-        done(true);
-        return;
-      }
-      confirm.disabled = false;
-      status.textContent = saved.body.error ?? `The server said ${saved.status}.`;
-      status.className = "small failed";
+    const removed = [...steps].filter(([name]) => !draft.steps.some((step) => step.name === name)).map(([, path]) => path);
+    await reviewFiles(container, organization, {
+      wanted, removed, focus: draft.file, done,
+      back: () => openBuilder(container, organization, draft, templates, projects, done),
+      textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`,
     });
   }
 

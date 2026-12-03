@@ -410,3 +410,23 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
                        background: var(--sunken, var(--panel)); border-radius: calc(6px * var(--smooth)); }
 .collection-ticks    { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 4px 16px; }
 .project-collections { display: grid; gap: 4px; margin: 12px 0; }
+
+
+/* =============================================================================
+   Template wizard and survey builder
+   ============================================================================= */
+
+.wizard-steps        { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+.wizard-step         { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px;
+                       background: transparent; color: var(--muted); cursor: pointer; }
+.wizard-step[aria-current="true"] { border-color: var(--brand); color: var(--text); font-weight: 600;
+                       background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.wizard-body         { display: grid; gap: 12px; align-content: start; }
+.survey-cards        { display: grid; gap: 12px; margin-bottom: 12px; }
+.survey-card         { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.survey-fields       { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+                       grid-auto-rows: auto; gap: 8px 16px; align-items: start; }
+.survey-moves        { display: flex; gap: 8px; justify-content: end; }
+.var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
+.wizard-body > .button { justify-self: start; }

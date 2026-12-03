@@ -1,0 +1,373 @@
+// Making or changing a template in the GUI, a step at a time as in AWX: what it runs, its
+// defaults, its keys, what may be changed at launch, and its survey. The form only writes the
+// template's file (or, for a template split into a .d folder, its pieces): "Review and save"
+// shows the change, checked against the whole config, before anything is saved.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText }                       from "./dom.js";
+import { openEditor }                             from "./editor.js";
+import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
+import { inOrganization }                         from "./orgs.js";
+import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
+import { toYaml }                                 from "./yamlout.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
+               ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
+const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Keys and launch"],
+               ["survey", "Survey"]];
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+function labelled(text, control, help = "") {
+  const label = element("label", "form-field");
+  label.append(element("span", "name", text), control, element("span", "help", help));
+  return label;
+}
+
+function input(value, placeholder = "") {
+  const box = element("input", "field");
+  box.value = value ?? "";
+  box.placeholder = placeholder;
+  box.spellcheck = false;
+  return box;
+}
+
+function choice(options, value) {
+  const box = element("select", "field");
+  box.append(...options.map(([key, text]) => {
+    const option = element("option", "", text);
+    option.value = key;
+    return option;
+  }));
+  box.value = value;
+  return box;
+}
+
+function tick(text, checked, change, help = "") {
+  const box = element("input");
+  box.type = "checkbox";
+  box.checked = Boolean(checked);
+  box.addEventListener("change", () => change(box.checked));
+  const label = element("label", "form-field bool");
+  label.append(box, element("span", "name", text), element("span", "help", help));
+  return label;
+}
+
+const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
+
+// A variable's value as typed: true, false, numbers and JSON lists or mappings are read as
+// such; anything else is text.
+export function readValue(text) {
+  const trimmed = text.trim();
+  if (trimmed === "true" || trimmed === "false") return trimmed === "true";
+  if (trimmed !== "" && !Number.isNaN(Number(trimmed))) return Number(trimmed);
+  if (/^[[{]/.test(trimmed)) {
+    try { return JSON.parse(trimmed); } catch { /* text */ }
+  }
+  return text;
+}
+
+export function showValue(value) {
+  return value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+}
+
+function presetYaml(preset) {
+  return { label: preset.label, ...preset.values, answers: preset.answers };
+}
+
+// The template as the text of its file. ``pieces`` names survey questions and presets kept in
+// files of their own, which the file leaves out.
+export function templateYaml(template, pieces = { survey: new Set(), presets: new Set() }) {
+  const defaults = template.defaults;
+  return `${toYaml({
+    name: template.name, description: template.description,
+    playbook: template.playbook,
+    repository: template.repository && template.repository !== "main" ? template.repository : undefined,
+    inventory: template.inventory,
+    limit: defaults.limit || undefined,
+    tags: defaults.tags.length ? defaults.tags : undefined,
+    skip_tags: defaults.skip_tags.length ? defaults.skip_tags : undefined,
+    check: defaults.check || undefined, diff: defaults.diff || undefined,
+    verbosity: defaults.verbosity || undefined,
+    forks: template.forks !== 5 ? template.forks : undefined,
+    become: template.become || undefined,
+    keys: template.keys.length ? template.keys : undefined,
+    ask: template.ask.length ? template.ask : undefined,
+    allow_vars: template.allow_vars.length ? template.allow_vars : undefined,
+    vars: Object.keys(defaults.vars).length ? defaults.vars : undefined,
+    survey: Object.fromEntries(template.survey.filter((question) => !pieces.survey.has(question.name))
+      .map((question) => [question.name, questionYaml(question)])),
+    presets: Object.fromEntries(template.presets.filter((preset) => !pieces.presets.has(preset.slug))
+      .map((preset) => [preset.slug, presetYaml(preset)])),
+  })}\n`;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Open the form in ``container`` for ``template`` (its view from the server), or a new one when
+// it is null. ``projects`` are those it may go in; ``groups`` the groups each project has.
+// ``done(saved, key)`` closes it.
+export function openTemplateForm(container, organization, template, projects, groups, done) {
+  const draft = structuredClone(template ?? {
+    project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
+    playbook: "", repository: "", inventory: "", forks: 5, become: false, keys: [], ask: [],
+    allow_vars: [], survey: [], presets: [], file: "",
+    defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
+  });
+  draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
+  const split = /\/template\.ya?ml$/.test(draft.file);
+  let step = 0;
+  let project = null;
+  let keys = [];
+
+  const steps = element("ol", "wizard-steps");
+  const body  = element("div", "wizard-body");
+  const note  = element("p", "small failed");
+  note.hidden = true;
+  const back  = element("button", "button", "Back");
+  const next  = element("button", "button-primary", "Next");
+  const save  = element("button", "button", "Review and save");
+  const text  = element("button", "button", split ? "Edit the files as text" : "Edit the file as text");
+  text.hidden = !template;
+  const quit  = element("button", "button", "Cancel");
+  for (const button of [back, next, save, text, quit]) button.type = "button";
+  const actions = element("div", "form-actions");
+  actions.append(back, next, save, text, quit);
+  container.replaceChildren(steps, body, note, actions);
+
+  async function readProject() {
+    const [found, held] = await Promise.all([
+      fetch(inOrganization(`api/project?slug=${encodeURIComponent(draft.project)}`, organization))
+        .then((reply) => (reply.ok ? reply.json() : null)).catch(() => null),
+      keys.length ? null : fetch(inOrganization("api/keys", organization))
+        .then((reply) => (reply.ok ? reply.json() : { keys: [] })).catch(() => ({ keys: [] })),
+    ]);
+    project = found;
+    if (held) keys = held.keys.map((key) => key.name);
+  }
+
+  function drawSteps() {
+    steps.replaceChildren(...STEPS.map(([, title], index) => {
+      const item = element("li", "", "");
+      const button = element("button", "wizard-step", `${index + 1}. ${title}`);
+      button.type = "button";
+      button.setAttribute("aria-current", String(index === step));
+      button.addEventListener("click", () => { step = index; draw(); });
+      item.append(button);
+      return item;
+    }));
+    back.disabled = step === 0;
+    next.hidden = step === STEPS.length - 1;
+    save.className = step === STEPS.length - 1 ? "button-primary" : "button";
+  }
+
+  function drawRuns() {
+    const name = input(draft.name, "Deploy web");
+    name.addEventListener("input", () => { draft.name = name.value; });
+    const about = input(draft.description, "What it does, in a sentence");
+    about.addEventListener("input", () => { draft.description = about.value; });
+    const head = element("div", "builder-head");
+    head.append(labelled("Name", name), labelled("Description", about));
+    if (!template) {
+      const where = choice(projects.map((item) => [item.slug, item.name]), draft.project);
+      where.addEventListener("change", async () => {
+        draft.project = where.value;
+        draft.group = [];
+        draft.playbook = "";
+        draft.repository = "";
+        await readProject();
+        draw();
+      });
+      const file = input(draft.slug, "deploy-web");
+      file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      const known = groups.get(draft.project) ?? [];
+      const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));
+      group.addEventListener("change", () => { draft.group = group.value ? group.value.split("/") : []; });
+      head.append(labelled("Project", where), labelled("File name", file, "Lowercase letters, digits and dashes"),
+                  labelled("Group", group, "Groups are folders; make one with New group"));
+    }
+    const runs = element("div", "builder-head");
+    const repositories = project?.repositories ?? [];
+    if (repositories.length > 1) {
+      if (!draft.repository) draft.repository = repositories[0].name;
+      const repository = choice(repositories.map((item) => [item.name, item.name]), draft.repository);
+      repository.addEventListener("change", () => { draft.repository = repository.value; draft.playbook = ""; draw(); });
+      runs.append(labelled("Repository", repository));
+    }
+    const books = (project?.playbooks ?? []).filter((book) => repositories.length < 2 || book.repository === draft.repository);
+    let playbook;
+    if (books.length) {
+      if (!draft.playbook) draft.playbook = books[0].path;
+      const listed = books.some((book) => book.path === draft.playbook) ? [] : [[draft.playbook, draft.playbook]];
+      playbook = choice([...listed, ...books.map((book) => [book.path, book.path])], draft.playbook);
+      playbook.addEventListener("change", () => { draft.playbook = playbook.value; });
+    } else {
+      playbook = input(draft.playbook, "site.yml");
+      playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
+    }
+    const inventory = input(draft.inventory, "inventory/production.ini");
+    inventory.addEventListener("input", () => { draft.inventory = inventory.value.trim(); });
+    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list"),
+                labelled("Inventory", inventory, "A path in the repository, or on the server"));
+    body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs);
+  }
+
+  function drawDefaults() {
+    const values = draft.defaults;
+    const grid = element("div", "builder-head");
+    const limit = input(values.limit, "Every host");
+    limit.addEventListener("input", () => { values.limit = limit.value.trim(); });
+    const tags = input(values.tags.join(", "), "All tasks");
+    tags.addEventListener("input", () => { values.tags = words(tags.value); });
+    const skip = input(values.skip_tags.join(", "), "None");
+    skip.addEventListener("input", () => { values.skip_tags = words(skip.value); });
+    const forks = input(draft.forks, "5");
+    forks.inputMode = "numeric";
+    forks.addEventListener("input", () => { draft.forks = Number.parseInt(forks.value, 10) || 5; });
+    const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
+    verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
+    grid.append(labelled("Limit", limit), labelled("Tags", tags, "Separated by commas"),
+                labelled("Skipped tags", skip, "Separated by commas"), labelled("Forks", forks, "Hosts worked on at once"),
+                labelled("Verbosity", verbosity));
+    const flags = element("div", "builder-head");
+    flags.append(tick("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),
+                 tick("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"),
+                 tick("Become", draft.become, (on) => { draft.become = on; }, "Runs tasks with sudo or similar"));
+    const vars = element("div", "repo-rows");
+    const add = element("button", "button", "Add a variable");
+    add.type = "button";
+    const rows = Object.entries(values.vars).map(([name, value]) => ({ name, value: showValue(value) }));
+    const sync = () => { values.vars = Object.fromEntries(rows.filter((row) => row.name).map((row) => [row.name, readValue(row.value)])); };
+    function drawVars() {
+      vars.replaceChildren(...rows.map((row, index) => {
+        const line = element("div", "repo-row var-row");
+        const name = input(row.name, "http_port");
+        name.addEventListener("input", () => { row.name = name.value.trim(); sync(); });
+        const value = input(row.value, "8080");
+        value.addEventListener("input", () => { row.value = value.value; sync(); });
+        const remove = element("button", "button", "Remove");
+        remove.type = "button";
+        remove.addEventListener("click", () => { rows.splice(index, 1); sync(); drawVars(); });
+        line.append(labelled("Variable", name), labelled("Value", value, "true, false, numbers and JSON are read as such"), remove);
+        return line;
+      }));
+    }
+    add.addEventListener("click", () => { rows.push({ name: "", value: "" }); drawVars(); });
+    drawVars();
+    body.replaceChildren(grid, flags, element("h3", "section-title", "Variables"), vars, add);
+  }
+
+  function drawAccess() {
+    const owned = element("div", "collection-ticks");
+    const names = [...new Set([...keys, ...draft.keys])].sort();
+    owned.append(...(names.length ? names.map((name) => tick(name, draft.keys.includes(name), (on) => {
+      draft.keys = on ? [...draft.keys, name] : draft.keys.filter((item) => item !== name);
+    }, keys.includes(name) ? "" : "Not a key in this organization"))
+      : [element("p", "small muted", "This organization has no keys yet.")]));
+    const asks = element("div", "collection-ticks");
+    asks.append(...ASK.map(([name, label]) => tick(label, draft.ask.includes(name), (on) => {
+      draft.ask = on ? [...draft.ask, name] : draft.ask.filter((item) => item !== name);
+      drawAccess();
+    })));
+    const parts = [element("h3", "section-title", "Keys it uses"), owned,
+                   element("h3", "section-title", "May be changed at launch"), asks];
+    if (draft.ask.includes("vars")) {
+      const allowed = input(draft.allow_vars.join(", "), "Any variable");
+      allowed.addEventListener("input", () => { draft.allow_vars = words(allowed.value); });
+      parts.push(labelled("Variables that may be set", allowed, "Separated by commas; empty allows any"));
+    }
+    body.replaceChildren(...parts);
+  }
+
+  function drawSurvey() {
+    const holder = element("div");
+    drawSurveyEditor(holder, draft.survey);
+    body.replaceChildren(element("p", "small muted", "Questions asked at launch. Each answer becomes a variable."), holder);
+  }
+
+  function draw() {
+    note.hidden = true;
+    drawSteps();
+    [drawRuns, drawDefaults, drawAccess, drawSurvey][step]();
+  }
+
+  function problem() {
+    if (!draft.name.trim()) return [0, "Give the template a name."];
+    if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits and dashes."];
+    if (!draft.playbook) return [0, "Choose the playbook it runs."];
+    if (!draft.inventory) return [0, "Say which inventory it runs on."];
+    const wrong = surveyProblem(draft.survey);
+    return wrong ? [3, wrong] : null;
+  }
+
+  const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
+  const path = () => (draft.file ? draft.file
+    : ["orgs", organization, "projects", draft.project, "templates", ...draft.group, `${draft.slug}.yml`].join("/"));
+  const reopen = () => openTemplateForm(container, organization, draft, projects, groups, done);
+  const closed = (saved) => done(saved, template ? null : `${draft.project}/${draft.slug}`);
+
+  async function review(fromForm) {
+    const found = fromForm ? problem() : null;
+    if (found) {
+      step = found[0];
+      draw();
+      note.hidden = false;
+      setText(note, found[1]);
+      return;
+    }
+    if (split) {
+      if (!fromForm) {
+        location.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`;
+        return;
+      }
+      await reviewSplit();
+      return;
+    }
+    const place = path();
+    const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
+    const file = response.ok ? await response.json() : { text: "", base: "" };
+    openEditor(container, organization, { ...file, path: place }, closed,
+               fromForm ? templateYaml(finished()) : null);
+  }
+
+  // A template split into a .d folder: its own file, and one file per survey question kept in
+  // survey.d. New questions go in its own file; removed questions' files go.
+  async function reviewSplit() {
+    const folder  = draft.file.replace(/template\.ya?ml$/, "");
+    const asked   = new Map((await piecesIn(organization, folder, "survey.d")).map((item) => [pieceName(item), item]));
+    const presets = new Set((await piecesIn(organization, folder, "presets.d")).map(pieceName));
+    const whole   = finished();
+    const wanted  = new Map([[draft.file, templateYaml(whole, { survey: new Set(asked.keys()), presets })]]);
+    for (const question of whole.survey) {
+      if (asked.has(question.name)) wanted.set(asked.get(question.name), `${toYaml(questionYaml(question))}\n`);
+    }
+    const removed = [...asked].filter(([name]) => !whole.survey.some((question) => question.name === name)).map(([, item]) => item);
+    await reviewFiles(container, organization, {
+      wanted, removed, focus: draft.file, done: closed, back: reopen,
+      textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`,
+    });
+  }
+
+  back.addEventListener("click", () => { step -= 1; draw(); });
+  next.addEventListener("click", () => { step += 1; draw(); });
+  save.addEventListener("click", () => review(true));
+  text.addEventListener("click", () => review(false));
+  quit.addEventListener("click", () => done(false));
+
+  readProject().then(draw, draw);
+}
