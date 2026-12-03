@@ -104,6 +104,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/runs/delete"          : ("history", RunHistory.delete),
     "/api/runs/clear"           : ("history", RunHistory.clear),
     "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
+    "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 

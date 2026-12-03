@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <title>Antsible Schedules</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="schedules-page">
+  <a class="skip-link" href="#schedule-panel">Skip to the schedule</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="schedules-panel" class="panel side-list" aria-label="Schedules" data-backdrop="summary">
+      <h1>Schedules</h1>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div class="form-actions">
+        <button id="new-schedule" class="button" type="button">New schedule</button>
+      </div>
+      <div id="schedules" class="home-list"></div>
+    </section>
+
+    <main id="schedule-panel" class="panel detail-panel" aria-label="Schedule" data-backdrop="map">
+      <section class="agenda" aria-labelledby="agenda-title">
+        <h2 id="agenda-title" class="section-title">The next seven days, in your time</h2>
+        <div id="agenda" class="agenda-days"></div>
+      </section>
+      <div class="file-head">
+        <h2 id="schedule-name">Choose a schedule</h2>
+        <span id="schedule-project" class="small muted grow"></span>
+        <button id="pause" class="button" type="button" hidden>Pause</button>
+        <button id="edit-schedule" class="button" type="button" hidden>Edit schedule</button>
+      </div>
+      <p id="schedule-problem" class="failed small" role="alert" hidden></p>
+      <div id="schedule-detail"></div>
+      <div id="schedule-form" class="builder" hidden></div>
+    </main>
+  </div>
+  <script src="schedules.js" type="module"></script>
+</body>
+</html>

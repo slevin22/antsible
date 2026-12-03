@@ -20,7 +20,8 @@ from ansible_log_viewer.auth.identity   import Identity
 from ansible_log_viewer.auth_routes     import Reply, problem
 from ansible_log_viewer.config_edits    import ConfigEdits
 from ansible_log_viewer.org_routes      import NOT_FOUND
-from ansible_log_viewer.schedule_rules  import RuleProblem, describe, next_times, zone
+from ansible_log_viewer.schedule_rules  import (RuleProblem, describe, next_times, parse_cron,
+                                                parse_every, zone)
 from ansible_log_viewer.scheduler       import Scheduler, key_of, timing_of
 
 
@@ -84,6 +85,21 @@ class ScheduleRoutes:
                                 or self.orgs.allows(organization, person, "config.edit", thing),
                 })
         return Reply(listed)
+
+    def preview(self, _person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """A rule in plain words and its next times, or why it cannot be read, for the form."""
+        rule, timezone = body.get("rule"), body.get("timezone") or "UTC"
+        if not isinstance(rule, str) or not isinstance(timezone, str) or len(rule) > 200:
+            return problem("Give a rule.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        try:
+            timing = parse_cron(rule) if body.get("cron") else parse_every(rule)
+            place  = zone(timezone)
+        except RuleProblem as wrong:
+            return Reply({"error": str(wrong), "words": "", "next": []})
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return Reply({"error": "", "words": describe(timing, timezone),
+                      "next": [moment.isoformat() for moment in next_times(timing, place, now,
+                                                                           SHOWN_NEXT)]})
 
     def set_paused(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
         """Pause or resume a schedule by writing ``paused:`` in its file."""

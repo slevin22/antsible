@@ -326,3 +326,31 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .file-row.linked .home-run-name::after { content: " · linked"; font-weight: 400; color: var(--muted); }
 .file-row[draggable="true"] { cursor: grab; }
 @media (max-width: 56.19em) { .builder-body { flex-direction: column; } }
+
+
+/* =============================================================================
+   Schedules: the agenda, rule previews and next times
+   ============================================================================= */
+
+.agenda              { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.agenda-days         { display: grid; gap: 2px; }
+.agenda-day          { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; align-items: center;
+                       min-height: 22px; }
+.agenda-bar          { position: relative; height: 18px; border-radius: 4px;
+                       background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 4)),
+                                   var(--raised); }
+.agenda-hours .agenda-bar { background: none; height: 16px; }
+.agenda-tick         { position: absolute; top: 0; transform: translateX(-2px); }
+.agenda-mark         { position: absolute; top: 3px; width: 6px; height: 12px; margin-left: -3px;
+                       border-radius: 2px; opacity: 0.85; }
+.agenda-mark:hover, .agenda-mark:focus-visible { opacity: 1; outline: 2px solid var(--text); outline-offset: 1px; }
+.rule-preview        { display: grid; gap: 4px; padding: 10px 12px; border-radius: calc(8px * var(--smooth));
+                       background: var(--raised); }
+.rule-times          { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rule-times .chip    { padding: 0 10px; font-family: var(--mono); }
+.agenda-legend       { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-left: calc(7.5rem + 12px); }
+.agenda-key          { display: inline-flex; gap: 6px; align-items: center; color: var(--text); text-decoration: none; }
+.agenda-swatch       { width: 10px; height: 10px; border-radius: 2px; }
+#schedule-panel      { gap: 12px; }
+.schedules-page #schedules .section-title { margin-top: 8px; }
+@media (max-width: 56.19em) { .schedules-page .frame { overflow: auto; } }
