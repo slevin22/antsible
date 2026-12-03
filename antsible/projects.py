@@ -116,6 +116,15 @@ def _play_name(keys: dict[str, yaml.Node]) -> str:
     return f"(imports {_scalar(imported)})" if imported is not None else ""
 
 
+
+def within(root: Path, path: Path) -> bool:
+    """Whether ``path``, links followed, is still inside the repository at ``root``. A link
+    that leaves it (into another organization's checkout, or anywhere on the server) is not."""
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError):
+        return False
+
 # =============================================================================
 # Core Logic
 # =============================================================================
@@ -220,7 +229,7 @@ class ProjectFiles:
             mapped = project.repositories.get(name, {}).get("layout", {}).get("playbooks", [])
             for folder in dict.fromkeys([*PLAYBOOK_FOLDERS, *mapped]):
                 place = root / folder
-                if place.is_dir():
+                if place.is_dir() and within(root, place):
                     found += self._playbooks_in(name, root, place, MAX_PLAYBOOKS - len(found))
         return found
 
@@ -230,7 +239,7 @@ class ProjectFiles:
         for path in sorted(place.iterdir()):
             if len(found) >= room:
                 break
-            if path.suffix not in YAML_SUFFIXES or not path.is_file():
+            if path.suffix not in YAML_SUFFIXES or not path.is_file() or not within(root, path):
                 continue
             if path.stat().st_size > MAX_PLAYBOOK:
                 continue

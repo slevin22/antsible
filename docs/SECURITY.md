@@ -348,6 +348,11 @@ own.
   are validated by pattern and passed after `--`. Git runs with `GIT_TERMINAL_PROMPT=0`, a time
   limit, and no hooks (`-c core.hooksPath=/dev/null`). Semaphore UI's CVE-2026-73294 was an
   `--upload-pack` option injected through a repository address.
+- **Links in repositories stay inside them.** Checkouts are made with `core.symlinks=false`, so a
+  committed link is a plain file naming its target. For folders on the server, whose links are
+  real, a playbook, playbook folder, layout path or `ansible.cfg` reached through a link that
+  leaves the repository is not listed, read or used; layout paths with `..` are ignored. So a
+  repository cannot read another organization's checkout or any file the server can.
 - **Server-side request forgery:** an address a person supplies (survey option URLs, Galaxy
   servers) is resolved, every resolved address must be globally routable (so no private,
   shared 100.64.0.0/10, loopback, link-local or cloud-metadata address), the connection is made

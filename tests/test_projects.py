@@ -117,6 +117,41 @@ def test_a_playbook_can_be_read_but_no_other_file(tmp_path: Path) -> None:
     assert other.status == HTTPStatus.NOT_FOUND
 
 
+def test_links_in_a_repository_cannot_reach_outside_it(tmp_path: Path) -> None:
+    """A repository's author could commit links into another organization's checkout, or to
+    any file the server can read: nothing found through a link that leaves the repository is
+    listed, read or used, and an ansible.cfg that is such a link is not read."""
+    elsewhere = tmp_path / "other-org-checkout"
+    write(elsewhere, "playbooks/secret.yml", "- name: Theirs\n  hosts: all\n")
+    write(elsewhere, "theirs.yml", "- name: Theirs too\n  hosts: all\n")
+    write(elsewhere, "ansible.cfg", "[defaults]\ninventory = ./hosts\n")
+    folder = tmp_path / "site"
+    write(folder, "site.yml", PLAYBOOK)
+    (folder / "playbooks").symlink_to(elsewhere / "playbooks", target_is_directory=True)
+    (folder / "linked.yml").symlink_to(elsewhere / "theirs.yml")
+    (folder / "ansible.cfg").symlink_to(elsewhere / "ansible.cfg")
+    found = routes(tmp_path, folder)
+    reply = found.project(SAM, "web-team", "local")
+    assert [book["path"] for book in reply.body["playbooks"]] == ["site.yml"]
+    for path in ("linked.yml", "playbooks/secret.yml"):
+        assert found.playbook(SAM, "web-team", "local", "main", path).status \
+            == HTTPStatus.NOT_FOUND
+
+    from antsible.layouts             import scan
+    from antsible.running.ansible_cfg import read_project_config
+    assert scan(folder)["ansible_cfg"] == {}
+    assert read_project_config(folder).ignored == ["ansible.cfg (it links outside the repository)"]
+    (folder / "ansible.cfg").unlink()
+    write(folder, "ansible.cfg", "[defaults]\nroles_path = ../other-org-checkout:roles\n")
+    (elsewhere / "roles").mkdir()
+    assert "../other-org-checkout" not in str(scan(folder))
+
+
+def test_checkouts_keep_links_as_plain_files() -> None:
+    from antsible.git_sync import SAFE_SETTINGS
+    assert "core.symlinks=false" in SAFE_SETTINGS
+
+
 def test_a_project_can_have_several_repositories(tmp_path: Path) -> None:
     write(tmp_path / "app", "site.yml", PLAYBOOK)
     write(tmp_path / "roles", "check.yml", "- hosts: all\n")

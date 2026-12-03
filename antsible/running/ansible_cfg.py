@@ -180,6 +180,10 @@ def read_project_config(root: Path, allowed_here: tuple[str, ...] = ()) -> Proje
     found = ProjectConfig()
     path  = root / CONFIG_NAME
     try:
+        if path.is_symlink() and not path.resolve().is_relative_to(root.resolve()):
+            # A link out of the repository could read any INI file the server can.
+            found.ignored.append(f"{CONFIG_NAME} (it links outside the repository)")
+            return found
         if not path.is_file() or path.stat().st_size > MAX_BYTES:
             return found
         text = path.read_text(encoding="utf-8", errors="replace")

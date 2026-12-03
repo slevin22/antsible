@@ -18,7 +18,7 @@ from antsible.auth_routes   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
 from antsible.org_routes    import NOT_FOUND, OrgRoutes
-from antsible.projects      import ProjectFiles, status_view
+from antsible.projects      import ProjectFiles, status_view, within
 
 
 # =============================================================================
@@ -180,7 +180,10 @@ class ProjectRoutes:
                      if item.repository == repository and item.path == path), None)
         if book is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        file = self.files.files_of(organization.slug, project, repository) / path
+        root = self.files.files_of(organization.slug, project, repository)
+        file = root / path
+        if not within(root, file):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         try:
             with file.open("rb") as handle:
                 data = handle.read(MAX_SHOWN_BYTES + 1)

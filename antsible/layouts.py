@@ -18,7 +18,7 @@ import shlex
 from pathlib import Path
 from typing  import Any
 
-from antsible.projects import plays_of
+from antsible.projects import plays_of, within
 
 
 # =============================================================================
@@ -63,6 +63,8 @@ def _cfg(root: Path) -> dict[str, list[str]]:
     """Where the repository's ansible.cfg says inventories, roles and collections are, inside
     the repository."""
     parser = configparser.ConfigParser(interpolation=None, strict=False)
+    if not within(root, root / "ansible.cfg"):
+        return {}
     try:
         parser.read_string((root / "ansible.cfg").read_text(encoding="utf-8", errors="replace"))
     except (OSError, configparser.Error):
@@ -73,7 +75,8 @@ def _cfg(root: Path) -> dict[str, list[str]]:
                          ("collections_paths", "collections")):
         value = parser.get("defaults", option, fallback="")
         inside = [item.strip().removeprefix("./") for item in value.replace(",", ":").split(":")
-                  if item.strip() and not item.strip().startswith(("/", "~", "$"))]
+                  if item.strip() and not item.strip().startswith(("/", "~", "$"))
+                  and ".." not in Path(item.strip()).parts]
         if inside:
             said.setdefault(name, []).extend(inside)
     return said
@@ -117,7 +120,7 @@ def scan(root: Path) -> dict[str, Any]:
     lists = {"roles": roles, "collections": collections, "inventories": inventories}
     for name, existing in lists.items():
         for item in cfg.get(name, []):
-            if (root / item).exists() and item not in existing:
+            if (root / item).exists() and within(root, root / item) and item not in existing:
                 existing.append(item)
     found_playbooks = sorted(playbooks)
     mapping = {

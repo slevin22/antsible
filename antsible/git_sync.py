@@ -32,6 +32,9 @@ SAFE_SETTINGS = [
     "-c", "protocol.https.allow=always",
     "-c", "protocol.ssh.allow=always",
     "-c", "core.hooksPath=/dev/null",
+    # A link in a repository is checked out as a plain file holding its target's name, so a
+    # repository cannot reach another organization's checkout or the server's files.
+    "-c", "core.symlinks=false",
     "-c", "credential.helper=",
     "-c", "http.followRedirects=false",
     "-c", "advice.detachedHead=false",
