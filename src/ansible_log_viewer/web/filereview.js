@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { element, setText }        from "./dom.js";
+import { diffFold, opensDiff, summaryList } from "./changesummary.js";
 import { colourLines, lineDiff }   from "./editor.js";
 import { inOrganization }          from "./orgs.js";
 import { send }                    from "./session.js";
@@ -62,11 +63,13 @@ export async function reviewFiles(container, organization, { wanted, removed = [
                 element("span", "", item.path.replace(/^orgs\/[^/]+\/projects\//, "")));
     head.title = item.path;
     const lines = lineDiff(item.before, item.after).filter((line) => line.text !== "" || line.kind !== "same");
-    block.append(head, ...lines.map((line) => {
+    const rows = lines.map((line) => {
       const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
       row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
       return row;
-    }));
+    });
+    block.dataset.path = item.path;
+    block.append(head, ...rows);
     list.append(block);
   }
   const confirm = element("button", "button-primary", saveText || "Save these changes");
@@ -96,6 +99,14 @@ export async function reviewFiles(container, organization, { wanted, removed = [
     block.append(head, names);
     list.append(block);
     shown.push(...checked.body.removing);
+  }
+  // Each file's change in words first, its lines folded under it.
+  const open = await opensDiff();
+  for (const block of list.querySelectorAll(".split-file[data-path]")) {
+    const words = summaryList(checked.ok ? checked.body.summaries?.[block.dataset.path] : null);
+    if (!words) continue;
+    const rows = [...block.querySelectorAll(":scope > .diff-line")];
+    block.append(words, diffFold(rows, open));
   }
   const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
   status.textContent = intro

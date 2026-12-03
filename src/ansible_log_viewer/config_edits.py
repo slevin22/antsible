@@ -27,6 +27,7 @@ from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity          import who
 from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.auth_routes       import Reply, problem
+from ansible_log_viewer.change_summary    import describe
 from ansible_log_viewer.config.loader     import load_config
 from ansible_log_viewer.config.model      import Config, Organization
 from ansible_log_viewer.config.yaml_lines import MAX_FILE_BYTES
@@ -466,6 +467,11 @@ class ConfigEdits:
         trial = self._trial_all(slug, changes, folders)
         focus = body.get("focus", "")
         return Reply({"problems": self._checked(person, slug, trial, changes),
+                      "summaries": {os.path.relpath(path, self.root): describe(
+                                        path.read_text(encoding="utf-8", errors="replace")
+                                        if path.is_file() else None, text)
+                                    for path, text in changes.items()
+                                    if not any(path.is_relative_to(folder) for folder in folders)},
                       "removing": sorted(os.path.relpath(path, self.root)
                                          for folder in folders for path in changes
                                          if path.is_relative_to(folder)),
@@ -550,7 +556,9 @@ class ConfigEdits:
             return target
         slug, path = target
         trial = self._trial(slug, path, body["text"])
+        before = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
         return Reply({"problems": self._checked(person, slug, trial, {path: body["text"]}),
+                      "summary": describe(before, body["text"]),
                       "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), body["path"])})
 

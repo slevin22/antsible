@@ -8,6 +8,7 @@
 
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText } from "./dom.js";
+import { diffFold, opensDiff, summaryList } from "./changesummary.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
 import { statusShape }      from "./shapes.js";
@@ -135,6 +136,7 @@ export async function openEditor(container, organization, file, done, draft = nu
   let timer   = null;
   let asked   = 0;
   let clean   = false;
+  let summary = [];
 
   async function check() {
     const mine  = ++asked;
@@ -147,6 +149,7 @@ export async function openEditor(container, organization, file, done, draft = nu
       return;
     }
     const problems = reply.body.problems;
+    summary = reply.body.summary ?? [];
     clean = !problems.length;
     setText(status, clean ? "No problems. Antsible would load this." : `${plural(problems.length, "problem")}; it would not be saved.`);
     status.className = `small ${clean ? "muted" : "failed"} editor-status`;
@@ -173,12 +176,15 @@ export async function openEditor(container, organization, file, done, draft = nu
     if (review.hidden) {
       const lines = lineDiff(file.text, editor.text());
       const changed = lines.filter((line) => line.kind !== "same").length;
-      review.replaceChildren(element("p", "small", changed ? `${plural(changed, "line")} change:` : "Nothing has changed."),
-        ...lines.map((line) => {
-          const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
-          row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
-          return row;
-        }));
+      const rows = lines.map((line) => {
+        const row = element("div", `diff-line ${line.kind}`, { added: "+ ", removed: "- ", same: "  ", note: "" }[line.kind]);
+        row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
+        return row;
+      });
+      // What it does in words first; the lines themselves folded, unless chosen open.
+      const words = summaryList(summary);
+      review.replaceChildren(element("p", "small", changed ? `${plural(changed, "line")} change${words ? ". It:" : ":"}` : "Nothing has changed."),
+        ...(words ? [words, diffFold(rows, await opensDiff())] : rows));
       review.hidden = false;
       save.textContent = "Save these changes";
       save.disabled = !changed || !clean;

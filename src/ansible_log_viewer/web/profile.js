@@ -23,7 +23,7 @@ import { drawTokens }                                from "./tokenpanel.js";
 
 const page = pageParts(["tokens", "you", "sign-out", "password-part", "password-form", "current-password",
                         "new-password", "new-password-again", "password-said", "accents",
-                        "vim-keys", "reset-panels", "panels-said", "subscriptions-part",
+                        "vim-keys", "show-diff", "reset-panels", "panels-said", "subscriptions-part",
                         "subscriptions"]);
 
 const WHEN = { failure: "When it fails", fixed: "When it works again", always: "After every run" };
@@ -138,6 +138,9 @@ async function start() {
     keepVimHere(on);
     await send("api/preferences/options", { options: { vim_keys: on || null } });
   });
+
+  page["show-diff"].checked = Boolean(preferences.options?.show_diff);
+  page["show-diff"].addEventListener("change", () => send("api/preferences/options", { options: { show_diff: page["show-diff"].checked || null } }));
 
   page["reset-panels"].addEventListener("click", async () => {
     const result = await resetPanels();
