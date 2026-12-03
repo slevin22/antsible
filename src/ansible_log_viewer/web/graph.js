@@ -165,10 +165,10 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       badge.textContent = route ? `→ ${route}` : STATE_TEXT[state] ?? state;
       group.append(badge);
     }
-    if (step.join === "any" && Object.keys(step.after).length > 1) {
-      const any = svg("text", { x: String(BOX_W - 12), y: "40", class: "wf-what", "text-anchor": "end" });
-      any.textContent = "any";
-      group.append(any);
+    if (Object.keys(step.after).length > 1) {
+      const join = svg("text", { x: String(BOX_W - 12), y: "40", class: "wf-what", "text-anchor": "end" });
+      join.textContent = step.join === "any" ? "any" : "all";
+      group.append(join);
     }
     if (choose) {
       // In the builder a press is a click unless it drags; see draggable().

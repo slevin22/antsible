@@ -296,11 +296,12 @@ export function openBuilder(container, organization, workflow, templates, projec
       });
       waits.append(pick);
     }
-    parts.push(labelled("Starts when", waits, Object.keys(step.after).length ? "" : "Nothing: it starts at once"));
+    parts.push(labelled("Starts when", waits, Object.keys(step.after).length
+      ? "Add more inputs with Wait for…; then choose the convergence" : "Nothing: it starts at once"));
     if (Object.keys(step.after).length > 1) {
-      const join = choice([["all", "All of these happen"], ["any", "Any one of these happens"]], step.join);
+      const join = choice([["all", "All: wait for every input"], ["any", "Any: start on the first input"]], step.join);
       join.addEventListener("change", () => { step.join = join.value; drawSteps(); });
-      parts.push(labelled("Join", join));
+      parts.push(labelled("Convergence", join, "How a step with several inputs starts, as in AWX"));
     }
     const when = input(step.when, "workflow.environment == 'production'");
     when.addEventListener("change", () => { step.when = when.value.trim(); drawSteps(); });

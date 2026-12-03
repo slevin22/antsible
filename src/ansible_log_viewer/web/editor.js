@@ -8,6 +8,7 @@
 
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText } from "./dom.js";
+import { createCodeEditor } from "./codeeditor.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
 import { statusShape }      from "./shapes.js";
@@ -18,7 +19,6 @@ import { statusShape }      from "./shapes.js";
 // =============================================================================
 
 const CHECK_DELAY_MS = 700;
-const INDENT         = "  ";
 const MAX_DIFF_LINES = 4000;
 
 
@@ -65,11 +65,17 @@ function colourLines(text) {
   ]);
 }
 
-function problemList(problems, path) {
+// Problems listed under the editor; one in this file jumps to its line when chosen.
+function problemList(problems, path, jump) {
   const list = element("div", "editor-problems");
   for (const found of problems) {
-    const row = element("div", "code-problem");
-    const where = found.file === path ? `Line ${found.line}` : `${found.file}, line ${found.line}`;
+    const here = found.file === path;
+    const row  = element(here ? "button" : "div", "code-problem");
+    if (here) {
+      row.type = "button";
+      row.addEventListener("click", () => jump(found.line));
+    }
+    const where = here ? `Line ${found.line}` : `${found.file}, line ${found.line}`;
     row.append(statusShape("failed"), element("span", "", `${where}: ${found.message}`));
     list.append(row);
   }
@@ -85,25 +91,8 @@ function problemList(problems, path) {
 // given (a builder's output) or the file's own text. ``done(saved)`` is called when it closes.
 // ``visual(workflow)``, when given, offers a way back to the builder with what the text says.
 export function openEditor(container, organization, file, done, draft = null, visual = null) {
-  const area    = element("textarea", "field editor-text");
-  area.value    = draft ?? file.text;
-  area.spellcheck = false;
-  area.wrap     = "off";
-  // The text box's own text is see-through; the coloured copy under it is what shows.
-  const colour  = element("pre", "editor-colour");
-  colour.setAttribute("aria-hidden", "true");
   const code    = element("div", "editor-code");
-  code.append(colour, area);
-  const paint   = () => {
-    colour.replaceChildren(...colourLines(area.value), "\n");
-    colour.scrollTop  = area.scrollTop;
-    colour.scrollLeft = area.scrollLeft;
-  };
-  area.addEventListener("scroll", () => {
-    colour.scrollTop  = area.scrollTop;
-    colour.scrollLeft = area.scrollLeft;
-  });
-  area.setAttribute("aria-label", `Text of ${file.path}`);
+  let editor    = null;
   const status  = element("p", "small muted editor-status", "Checking…");
   status.setAttribute("role", "status");
   const found   = element("div");
@@ -113,15 +102,25 @@ export function openEditor(container, organization, file, done, draft = null, vi
   review.hidden = true;
   const save    = element("button", "button-primary", "Review and save");
   const cancel  = element("button", "button", "Cancel");
+  const wrap    = element("button", "button", "Wrap lines");
+  wrap.setAttribute("aria-pressed", "false");
   const back    = element("button", "button", "Visual editor");
   back.hidden   = true;
   const actions = element("div", "form-actions");
-  actions.append(save, back, cancel);
+  actions.append(save, back, wrap, cancel);
   let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(code, graph);
   container.replaceChildren(status, body, found, review, actions);
-  area.focus();
+  editor = createCodeEditor(code, draft ?? file.text, {
+    label: `Text of ${file.path}`, onChange: () => checkSoon(), onSave: () => save.click(),
+  });
+  editor.focus();
+  wrap.setAttribute("aria-pressed", String(editor.wrapped()));
+  wrap.addEventListener("click", () => {
+    editor.setWrap(!editor.wrapped());
+    wrap.setAttribute("aria-pressed", String(editor.wrapped()));
+  });
 
   let timer   = null;
   let asked   = 0;
@@ -129,7 +128,7 @@ export function openEditor(container, organization, file, done, draft = null, vi
 
   async function check() {
     const mine  = ++asked;
-    const reply = await send("api/config/check", { org: organization, path: file.path, text: area.value });
+    const reply = await send("api/config/check", { org: organization, path: file.path, text: editor.text() });
     if (mine !== asked) return;
     if (!reply.ok) {
       clean = false;
@@ -141,7 +140,8 @@ export function openEditor(container, organization, file, done, draft = null, vi
     clean = !problems.length;
     setText(status, clean ? "No problems. Antsible would load this." : `${problems.length} problem${problems.length === 1 ? "" : "s"}; it would not be saved.`);
     status.className = `small ${clean ? "muted" : "failed"} editor-status`;
-    found.replaceChildren(problemList(problems, file.path));
+    found.replaceChildren(problemList(problems, file.path, (line) => editor.jumpTo(line)));
+    editor.showProblems(problems.filter((item) => item.file === file.path));
     parsed       = reply.body.workflow;
     graph.hidden = !parsed;
     back.hidden  = !visual || !parsed || !clean;
@@ -156,23 +156,12 @@ export function openEditor(container, organization, file, done, draft = null, vi
     timer = setTimeout(() => check().catch(() => {}), CHECK_DELAY_MS);
   }
 
-  area.addEventListener("input", () => {
-    paint();
-    checkSoon();
-  });
-  area.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || event.shiftKey) return;
-    event.preventDefault();
-    area.setRangeText(INDENT, area.selectionStart, area.selectionEnd, "end");
-    paint();
-    checkSoon();
-  });
   cancel.addEventListener("click", () => done(false));
-  back.addEventListener("click", () => visual(parsed, area.value));
+  back.addEventListener("click", () => visual(parsed, editor.text()));
 
   save.addEventListener("click", async () => {
     if (review.hidden) {
-      const lines = lineDiff(file.text, area.value);
+      const lines = lineDiff(file.text, editor.text());
       const changed = lines.filter((line) => line.kind !== "same").length;
       review.replaceChildren(element("p", "small", changed ? `${changed} line${changed === 1 ? "" : "s"} change:` : "Nothing has changed."),
         ...lines.map((line) => {
@@ -186,7 +175,7 @@ export function openEditor(container, organization, file, done, draft = null, vi
       return;
     }
     save.disabled = true;
-    const reply = await send("api/config/save", { org: organization, path: file.path, text: area.value, base: file.base });
+    const reply = await send("api/config/save", { org: organization, path: file.path, text: editor.text(), base: file.base });
     if (reply.ok) {
       done(true);
       return;
@@ -197,6 +186,5 @@ export function openEditor(container, organization, file, done, draft = null, vi
     if (reply.body.problems) found.replaceChildren(problemList(reply.body.problems, file.path));
   });
 
-  paint();
   check().catch(() => {});
 }
