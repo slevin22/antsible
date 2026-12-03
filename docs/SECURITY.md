@@ -349,9 +349,10 @@ own.
   limit, and no hooks (`-c core.hooksPath=/dev/null`). Semaphore UI's CVE-2026-73294 was an
   `--upload-pack` option injected through a repository address.
 - **Server-side request forgery:** an address a person supplies (survey option URLs, Galaxy
-  servers) is resolved, every resolved address is checked against private, loopback,
-  link-local and cloud-metadata ranges, the connection is made to the checked address, and
-  redirects are not followed. An administrator may allow named internal hosts.
+  servers) is resolved, every resolved address must be globally routable (so no private,
+  shared 100.64.0.0/10, loopback, link-local or cloud-metadata address), the connection is made
+  to the checked address, and redirects are not followed. An administrator may allow named
+  internal hosts.
 - **Certificates are always verified.** There is no setting to turn verification off.
 - **Galaxy:** each install records the exact version of everything it put in place, and a
   reinstall installs exactly that set with `--no-deps`. Whether Galaxy has a signature for a

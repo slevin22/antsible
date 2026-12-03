@@ -17,7 +17,9 @@ def lookup(answers: dict[str, list[str]]):
 
 
 @pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "192.168.0.10", "169.254.169.254",
-                                     "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1"])
+                                     "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1",
+                                     # Carrier-grade NAT: Tailscale, and a cloud's metadata.
+                                     "100.64.0.1", "100.100.100.200", "198.18.0.1"])
 def test_internal_addresses_are_refused(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
     monkeypatch.setattr(fetcher.socket, "getaddrinfo", lookup({"evil.example": [address]}))
     with pytest.raises(FetchRefused, match="internal address"):

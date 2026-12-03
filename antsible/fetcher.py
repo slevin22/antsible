@@ -1,8 +1,9 @@
 """Every request Antsible makes to an address someone wrote (a workflow's webhook, a survey's
 option list), checked against server-side request forgery (docs/SECURITY.md, section 8).
 
-The host is resolved once, every address it resolves to is checked (no private, loopback,
-link-local, multicast, reserved or cloud-metadata address, unless the organization allows that
+The host is resolved once, every address it resolves to is checked (only globally routable
+addresses: no private, shared (100.64.0.0/10), loopback, link-local, multicast, reserved or
+cloud-metadata address, unless the organization allows that
 host by name), and the connection is made to the checked address, so a second lookup cannot
 point it elsewhere. HTTPS is verified against the system's certificates; plain HTTP is only for
 hosts the organization allows. Redirects are not followed; answers are capped in size and time.
@@ -68,8 +69,10 @@ def _public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         return False
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         return _public(address.ipv4_mapped)
-    return not (address.is_private or address.is_loopback or address.is_link_local
-                or address.is_multicast or address.is_reserved or address.is_unspecified)
+    # Only globally routable addresses: is_global also leaves out shared address space
+    # (100.64.0.0/10: carrier-grade NAT, Tailscale, some clouds' metadata), which is_private
+    # does not.
+    return address.is_global and not (address.is_multicast or address.is_reserved)
 
 
 def resolve(host: str, port: int, allowed: frozenset[str]) -> str:
