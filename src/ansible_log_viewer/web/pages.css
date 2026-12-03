@@ -220,6 +220,11 @@ a.file-row          { color: var(--text); text-decoration: none; }
 
 .selection           { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--edge); }
 .host-chips          { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-picker          { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-chip            { padding: 0 10px; font-family: var(--mono); }
+.tag-chip.only       { color: var(--ok); border-color: var(--ok); background: color-mix(in oklab, var(--ok) 12%, transparent); }
+.tag-chip.skip       { color: var(--failed); border-color: var(--failed); text-decoration: line-through;
+                       background: color-mix(in oklab, var(--failed) 10%, transparent); }
 .host-chips .chip    { padding: 0 8px; font-family: var(--mono); }
 @media (max-width: 56.19em) {
   .launch-page .frame { overflow: auto; }

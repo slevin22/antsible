@@ -50,6 +50,7 @@ let templates    = [];
 let checking     = null;
 let selected     = { hosts: [], ok: false };
 let survey       = null;
+const seenTags   = new Map();
 let preset       = "";
 let closed       = readClosed();
 // Groups made on this page that hold nothing yet: folders appear on disk when something moves in.
@@ -504,6 +505,52 @@ async function launchWorkflow(workflow) {
 // Selection check
 // =============================================================================
 
+// The playbook's tags as chips: a click ticks a tag (only these run), another crosses it out
+// (skip it), a third clears it. They fill the Only tags and Skip tags fields, which stay
+// editable by hand.
+function drawTagPicker(template, tags) {
+  const holder = page["selection-tags"];
+  const only = page["launch-form"].querySelector('[name="tags"]');
+  const skip = page["launch-form"].querySelector('[name="skip_tags"]');
+  if (!tags.length || (!only && !skip)) {
+    holder.replaceChildren(...(tags.length ? [element("span", "small muted", `Tags in this playbook: ${tags.join(", ")}`)] : []));
+    return;
+  }
+  const read  = (box) => new Set(box ? words(box.value) : []);
+  const write = (box, set) => {
+    if (!box) return;
+    box.value = [...set].join(", ");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const draw = () => {
+    const ticked = read(only), crossed = read(skip);
+    holder.replaceChildren(element("span", "small muted", "Tags in this playbook:"), ...tags.map((tag) => {
+      const state = ticked.has(tag) ? "only" : crossed.has(tag) ? "skip" : "";
+      const chip  = element("button", `chip tag-chip ${state}`, `${state === "only" ? "✓ " : state === "skip" ? "✕ " : ""}${tag}`);
+      chip.type   = "button";
+      chip.title  = { only: "Runs only tagged tasks; click to skip it instead", skip: "Skipped; click to clear",
+                      "": "Click to run only this tag" }[state];
+      chip.setAttribute("aria-label", `${tag}: ${state === "only" ? "only this" : state === "skip" ? "skipped" : "not chosen"}`);
+      chip.addEventListener("click", () => {
+        const nextOnly = read(only), nextSkip = read(skip);
+        if (state === "" && only) nextOnly.add(tag);
+        else if ((state === "only" || (state === "" && !only)) && skip) {
+          nextOnly.delete(tag);
+          nextSkip.add(tag);
+        } else {
+          nextOnly.delete(tag);
+          nextSkip.delete(tag);
+        }
+        write(only, nextOnly);
+        write(skip, nextSkip);
+        draw();
+      });
+      return chip;
+    }));
+  };
+  draw();
+}
+
 function drawSelection(template, result) {
   selected = { hosts: result.hosts, ok: !result.error };
   setText(page["selection-state"], result.error ? "Could not list the hosts"
@@ -512,7 +559,11 @@ function drawSelection(template, result) {
   if (result.hosts.length > SHOWN_HOSTS) {
     page["selection-hosts"].append(element("span", "small muted", `and ${result.hosts.length - SHOWN_HOSTS} more`));
   }
-  setText(page["selection-tags"], result.tags.length ? `Tags in this playbook: ${result.tags.join(", ")}` : "");
+  // Ansible lists only the chosen tags once some are chosen, so remember every tag seen.
+  const seen = seenTags.get(keyOf(template)) ?? new Set();
+  for (const tag of result.tags) seen.add(tag);
+  seenTags.set(keyOf(template), seen);
+  drawTagPicker(template, [...seen].sort());
   page["selection-error"].hidden = !result.error;
   setText(page["selection-error"], result.error);
   page.run.textContent = runLabel(template);
