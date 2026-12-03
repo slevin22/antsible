@@ -9,14 +9,28 @@ export async function readSession() {
   return response.json();
 }
 
-// Send a change. The extra header proves the request came from one of these pages.
+// Send a change. The extra header proves the request came from one of these pages. It never
+// throws: a server out of reach, or a reply that is not JSON, comes back as a refusal with a
+// message the page can show.
 export async function send(path, body) {
-  const response = await fetch(path, {
-    method : "POST",
-    headers: { "Content-Type": "application/json", "X-Antsible": "1" },
-    body   : JSON.stringify(body),
-  });
-  return { ok: response.ok, status: response.status, body: await response.json() };
+  let response;
+  try {
+    response = await fetch(path, {
+      method : "POST",
+      headers: { "Content-Type": "application/json", "X-Antsible": "1" },
+      body   : JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, status: 0, body: { error: "The server could not be reached. Check the connection and try again." } };
+  }
+  let reply;
+  try {
+    reply = await response.json();
+  } catch {
+    reply = response.ok ? {} : { error: `The server said ${response.status}.` };
+  }
+  if (!response.ok && typeof reply?.error !== "string") reply = { ...reply, error: `The server said ${response.status}.` };
+  return { ok: response.ok, status: response.status, body: reply };
 }
 
 // After signing in, the sign-in page returns to ``next``: one of Antsible's own pages only.
