@@ -1,7 +1,20 @@
 # Antsible
 
-Watch `ansible-playbook` runs in a web page. Results are grouped under their task even in
-free mode, and each run ends with a log in playbook order. Works with plain ansible-core.
+Run Ansible playbooks for a team, in the spirit of AWX, and watch every run in a web page.
+Organizations, projects, templates with surveys and presets, workflows, schedules, inventories,
+keys (with your own key types and 1Password), a Galaxy library, artifacts, and people with
+grants. Everything is set in plain text files, and every page only writes those files, showing
+the change first. Works with plain ansible-core. It can also simply watch runs you start
+yourself: results are grouped under their task even in free mode, and each run ends with a log
+in playbook order.
+
+The **Guide** in the page bar explains every part, with diagrams; its pages are Markdown files
+in `src/ansible_log_viewer/web/guide/`.
+
+> **Before you share a server:** runs are not yet separated from the server itself. Every
+> playbook runs as Antsible's service user and can read what that user can. Keep the vault's
+> master key in systemd's credentials, not a key file, and let only people you trust with the
+> server write playbooks. See `docs/SECURITY.md`, section 5.
 
 ## How it works
 
@@ -101,8 +114,13 @@ grants:
   day with hosts in trouble or interrupted, and config problems), and recently finished runs.
 - **Runs**: every run in the organization, found by playbook, project and state. A run opens
   on its own page (`run.html#<run>`), and its full log from there.
-- **Config**, **Settings** and **Guide** as described below. The page bar also lists the pages
-  still to come, dimmed, with when each arrives.
+- **Launch**: templates and workflows in their groups (folders), to run, make and edit; the
+  template wizard, the workflow builder, surveys and presets.
+- **Projects**, **Inventory** (every host, filtered and combined inventories, a hosts editor),
+  **Library** (Galaxy), **Artifacts**, **Keys** (key types, linked fields), **Schedules**,
+  **People** (who can do what, and why).
+- **Config**, **Settings** (sign-in, local accounts, email, HTTPS, the instance and retention)
+  and the **Guide**. The page bar lists the pages still to come, dimmed.
 
 ## Reading the page
 
