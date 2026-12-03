@@ -5,6 +5,7 @@ fail the run, steps that can never start are not needed, and runs can be cancell
 # Imports
 # =============================================================================
 
+import json
 import time
 
 from http    import HTTPStatus
@@ -153,6 +154,18 @@ survey:
 steps:
   write:
     email: { to: [ops@example.com], subject: "Release {{ workflow.release }}" }
+""",
+    "spells": """\
+name: Spells
+survey:
+  pw: { type: password }
+steps:
+  guess:
+    switch: workflow.pw[0]
+    cases: [h, x]
+  echo:
+    run: step
+    when: "{{ [1] | map(workflow.pw) | list }}"
 """,
     "slow": """\
 name: Slow
@@ -353,3 +366,11 @@ def test_an_email_step_never_sees_the_workflows_passwords(routes: WorkflowRoutes
     assert body["steps"]["write"]["message"] == "email sent"
     assert seen[0]["workflow"] == {"release": "v7"}
     assert "hunter22-secret" not in str(seen)
+
+
+def test_conditions_and_switches_never_read_the_workflows_passwords(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "spells", {"pw": "hunter22-secret"})
+    body   = ended(routes, run_id)
+    # The switch cannot read the password at all, so it chooses no letter of it.
+    assert body["steps"]["guess"]["route"] != "h"
+    assert "hunter22-secret" not in json.dumps(body)

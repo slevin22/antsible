@@ -309,7 +309,10 @@ class WorkflowEngine:
                answers: dict[str, Any]) -> None:
         state = record.steps[step.name]
         state.started = _now()
-        context = {"workflow": answers,
+        # Conditions and switches never read the workflow's passwords: a switch with a case
+        # per letter, or an error naming a value, would spell one out on the page.
+        context = {"workflow": {name: value for name, value in answers.items()
+                                if name not in record.secret_names},
                    "steps": {name: {"state": item.state, "route": item.route}
                              for name, item in record.steps.items()}}
         try:
@@ -329,9 +332,7 @@ class WorkflowEngine:
         if step.action in ("email", "webhook"):
             # What {{ }} may read: the workflow's answers but never its passwords, and the
             # steps' states.
-            readable = {"workflow": {name: value for name, value in answers.items()
-                                     if name not in record.secret_names},
-                        "steps": context["steps"]}
+            readable = context
             if self.call_out is None:
                 ok, said = False, "This server cannot send emails or webhooks."
             else:

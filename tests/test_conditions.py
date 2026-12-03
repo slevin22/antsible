@@ -71,3 +71,9 @@ def test_ordinary_arithmetic_and_text_still_work() -> None:
 def test_a_long_expression_is_refused_when_worked_out_too() -> None:
     with pytest.raises(ConditionFailed, match="longer than"):
         evaluate("1 + " * 200 + "1", {})
+
+
+def test_a_failure_never_quotes_the_values_it_read() -> None:
+    with pytest.raises(ConditionFailed) as failure:
+        evaluate("[1] | map(workflow.pw) | list", {"workflow": {"pw": "hunter22-secret"}})
+    assert "hunter22-secret" not in str(failure.value)

@@ -19,7 +19,7 @@ import re
 from collections.abc import Callable, Sized
 from typing          import Any
 
-from jinja2         import TemplateError
+from jinja2         import TemplateError, TemplateSyntaxError
 from jinja2.sandbox import ImmutableSandboxedEnvironment, SecurityError
 from jinja2.utils   import _PassArg
 
@@ -158,9 +158,19 @@ def evaluate(expression: str, context: dict[str, Any]) -> Any:
         raise ConditionFailed(f"This expression is longer than {MAX_EXPRESSION} characters.")
     try:
         compiled = _ENVIRONMENT.compile_expression(_bare(expression), undefined_to_none=True)
+    except TemplateSyntaxError as error:
+        # About the expression as written, never about the values it reads.
+        raise ConditionFailed(f"“{expression}” cannot be read: {error.message or error}.") \
+            from error
+    try:
         return compiled(**context)
+    except SecurityError as error:
+        raise ConditionFailed(f"“{expression}” could not be worked out: {error}.") from error
     except (TemplateError, TypeError, ValueError, ArithmeticError) as error:
-        raise ConditionFailed(f"“{expression}” could not be worked out: {error}") from error
+        # Jinja's own words can quote the values the expression read (a filter named after
+        # one, say), so only the kind of trouble is said.
+        raise ConditionFailed(f"“{expression}” could not be worked out "
+                              f"({type(error).__name__}).") from error
 
 
 def is_true(expression: str, context: dict[str, Any]) -> bool:
