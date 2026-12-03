@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="home-page">
+  <a class="skip-link" href="#running">Skip to what is running</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="overview" class="panel" aria-label="Overview" data-backdrop="summary">
+      <span class="brand"><span class="ant" aria-hidden="true"></span>Antsible</span>
+      <p id="organization" class="small muted"></p>
+      <h1 id="headline" role="status">Reading…</h1>
+      <p id="freshness" class="small muted"></p>
+    </section>
+
+    <div class="home-grid">
+      <section id="running-panel" class="panel" aria-labelledby="running-title" data-backdrop="log">
+        <h2 id="running-title" class="section-title">Running now</h2>
+        <div id="running" class="home-list"></div>
+      </section>
+
+      <section id="needs-panel" class="panel" aria-labelledby="needs-title">
+        <h2 id="needs-title" class="section-title">Needs you</h2>
+        <div id="needs" class="home-list"></div>
+      </section>
+
+      <section id="finished-panel" class="panel" aria-labelledby="finished-title" data-backdrop="map">
+        <div class="panel-head">
+          <h2 id="finished-title" class="section-title grow">Recently finished</h2>
+          <a id="all-runs" class="chip" href="runs.html">All runs</a>
+        </div>
+        <div id="finished" class="home-list"></div>
+      </section>
+
+      <section id="coming-panel" class="panel" aria-labelledby="coming-title" data-backdrop="summary">
+        <h2 id="coming-title" class="section-title">Coming up</h2>
+        <p class="empty">Nothing scheduled. Schedules arrive with milestone 4.</p>
+      </section>
+    </div>
+  </div>
+  <script src="home.js" type="module"></script>
+</body>
+</html>

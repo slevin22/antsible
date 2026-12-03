@@ -443,34 +443,12 @@ button.host:hover   { text-decoration: underline; }
 
 
 /* =============================================================================
-   Shapes in the open space (backdrop.js)
+   Shapes in the open space: where they sit on this page (base.css draws them)
    ============================================================================= */
 
-/* Each panel is its own stacking context, so the shapes sit above its background and below
-   everything in it. Lines, rows and sections have a light veil, so content over the shapes
-   dims them a little further without hiding them. */
-[data-backdrop]     { position: relative; isolation: isolate;
-                      --veil: color-mix(in oklab, var(--panel) 35%, transparent); }
-[data-backdrop]     { --backdrop-strength: .14; }
-[data-theme="light"] [data-backdrop] { --backdrop-strength: .2; }
-.backdrop           { position: absolute; z-index: -1; left: 16px; width: calc(100% - 32px);
-                      height: min(38%, 170px); bottom: var(--backdrop-bottom, 16px);
-                      pointer-events: none; opacity: var(--backdrop-strength); }
-/* Behind the veil the shapes show at 65%, so a copy carried by a sliding line is drawn so. */
-.backdrop-copy      { bottom: auto; opacity: calc(var(--backdrop-strength) * .65); }
 #log-pane           { --backdrop-bottom: 52px; }
 #summary            { --backdrop-bottom: 34%; }
 #summary-body > *   { background: color-mix(in oklab, var(--raised) 35%, transparent); }
-.backdrop .live     { fill: var(--live); }
-.backdrop .brand    { fill: var(--brand); }
-.backdrop .ignored  { fill: var(--ignored); }
-.backdrop .text     { fill: var(--text); }
-.backdrop .edge     { fill: var(--edge); }
-.backdrop .ring     { fill: none; stroke-width: 5; }
-.backdrop .ring.live    { stroke: var(--live); }
-.backdrop .ring.ignored { stroke: var(--ignored); }
-.backdrop .edge-ring    { stroke: var(--edge); stroke-width: 2; }
-.backdrop .edge-line    { fill: none; stroke: var(--edge); stroke-width: 1.5; }
 [data-folded~="summary"] #summary > .backdrop,
 [data-folded~="map"]     #map > .backdrop { display: none; }
 

@@ -17,8 +17,19 @@ import { statusShape, svg }         from "./shapes.js";
 // =============================================================================
 
 const ICONS = {
-  run     : "M5 6h14M5 12h14M5 18h9",
-  log     : "M7 3h7l4 4v14H7zM10 12h5M10 16h5",
+  home     : "M4 11l8-7 8 7v9H4zM10 20v-5h4v5",
+  runs     : "M5 6h14M5 12h14M5 18h9",
+  launch   : "M8 5l11 7-11 7z",
+  approvals: "M5 12.5l4 4L19 7",
+  projects : "M3 6h7l2 2h9v11H3z",
+  inventory: "M4 5h16v5H4zM4 14h16v5H4zM7.5 7.5h.01M7.5 16.5h.01",
+  library  : "M4 4h4v16H4zM10 4h4v16h-4zM15.5 5.4l3.4-.9 3.6 14.6-3.4.9z",
+  keys     : "M8 20a4 4 0 1 1 3.6-5.7L19 7M16 10l2 2M18.5 7.5l1.5 1.5",
+  schedules: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3",
+  people   : "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.3a3 3 0 0 1 0 5.4M18 14.5a6 6 0 0 1 3 5.5",
+  alerts   : "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  runners  : "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  activity : "M3 12h4l3-8 4 16 3-8h4",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   guide   : "M6 4h12v16H6zM9 9h6M9 13h4",
   config  : "M7 4h10v16H7zM10 8h4M10 12h4M10 16h2",
@@ -28,8 +39,20 @@ const ICONS = {
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
 
-const PAGES = [["run", "Run", "./"], ["log", "Log", "log.html"], ["config", "Config", "config.html"],
-               ["settings", "Settings", "settings.html"], ["guide", "Guide", "help.html"]];
+// The bar's groups, in plan order: work, things, and looking after the place. An entry with no
+// address is not built yet; it is shown dimmed, with when it arrives.
+const GROUPS = [
+  [["home", "Home", "./"], ["runs", "Runs", "runs.html"],
+   ["launch", "Launch", null, "milestone 2"], ["approvals", "Approvals", null, "a later milestone"]],
+  [["projects", "Projects", null, "milestone 2"], ["inventory", "Inventory", null, "a later milestone"],
+   ["library", "Library", null, "milestone 2"], ["keys", "Keys", null, "milestone 2"],
+   ["schedules", "Schedules", null, "milestone 4"]],
+  [["people", "People", null, "milestone 5"], ["alerts", "Alerts", null, "a later milestone"],
+   ["runners", "Runners", null, "a later milestone"], ["config", "Config", "config.html"],
+   ["activity", "Activity", null, "a later milestone"], ["settings", "Settings", "settings.html"]],
+];
+const GUIDE = ["guide", "Guide", "help.html"];
+const PAGES = [...GROUPS.flat(), GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.
 const SCHEMES = [
@@ -138,18 +161,32 @@ function colorMenu() {
 // =============================================================================
 
 function entry(tag, icon, text) {
-  const node = element(tag);
+  const node = element(tag, "bar-entry");
+  node.title = text;
   node.append(svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[icon] })),
               element("span", "", text));
   return node;
 }
 
-function pageLink([id, text, address], current) {
+function pageLink([id, text, address, arrives], current) {
+  if (!address) {
+    const later = entry("span", id, text);
+    later.classList.add("later");
+    later.setAttribute("aria-disabled", "true");
+    later.title = `${text} arrives with ${arrives}.`;
+    return later;
+  }
   const link = entry("a", id, text);
   link.id    = `nav-${id}`;
   link.href  = address;
   if (id === current) link.setAttribute("aria-current", "page");
   return link;
+}
+
+function groupOf(pages, current) {
+  const group = element("div", "bar-group");
+  group.append(...pages.map((page) => pageLink(page, current)));
+  return group;
 }
 
 // A bar button that opens a menu beside the bar; Escape or a click elsewhere closes it.
@@ -207,7 +244,7 @@ async function organizationEntry(bar) {
   if (!hasOrganizations(organizations)) return;
 
   const current = organizations.find((organization) => organization.slug === chosen);
-  const button  = element("button", "org-entry");
+  const button  = element("button", "bar-entry org-entry");
   button.title  = `Organization: ${current.name}`;
   button.append(element("span", "org-badge", initials(current.name)),
                 element("span", "org-name", current.name));
@@ -249,16 +286,12 @@ export function drawNavbar(current) {
   const menu   = colorMenu();
   const spring = element("span", "spring");
   spring.setAttribute("aria-hidden", "true");
-  bar.append(...PAGES.map((page) => pageLink(page, current)), spring, colorButton(menu), hideButton(bar));
+  bar.append(...GROUPS.map((pages) => groupOf(pages, current)), spring,
+             pageLink(GUIDE, current), colorButton(menu), hideButton(bar));
   document.body.append(menu);
   applyFolding();
   accountEntry(bar).catch(() => {});
   organizationEntry(bar).catch(() => {});
 }
 
-// Keep the Run and Log links on the run being looked at, in the same organization.
-export function linkRun(runId) {
-  const hash = `#${encodeURIComponent(runId)}`;
-  document.getElementById("nav-run").href = `./${location.search}${hash}`;
-  document.getElementById("nav-log").href = `log.html${location.search}${hash}`;
-}
+

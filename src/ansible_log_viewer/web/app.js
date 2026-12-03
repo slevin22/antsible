@@ -12,7 +12,7 @@ import { renderLatest }                       from "./latest.js";
 import { STATUSES, antPlaces, countStatuses } from "./logic.js";
 import { countHits, describeLog, emptyText, readLog, renderLog } from "./logpane.js";
 import { notePlaces, onResize, onScrollUp, scrollBehavior, scrollToEnd, slideFrom } from "./motion.js";
-import { drawNavbar, linkRun }                from "./navbar.js";
+import { drawNavbar }                         from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { applyFolding, rememberTasksFolded, tasksFoldedLast, toggleArea } from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
@@ -254,8 +254,7 @@ async function renderResult() {
 // =============================================================================
 
 function updateLinks() {
-  linkRun(state.runId);
-  page["full-page"].href = `log.html#${encodeURIComponent(state.runId)}`;
+  page["full-page"].href = `log.html${location.search}#${encodeURIComponent(state.runId)}`;
   page.download.href     = runPath(`log?order=${state.log.order}`);
   page.download.download = `${state.runId}${state.log.order === "arrival" ? "-as-it-happened" : ""}.log`;
 }
@@ -569,7 +568,7 @@ function connectControls() {
 // =============================================================================
 
 async function start() {
-  drawNavbar("run");
+  drawNavbar("runs");
   drawBackdrops();
   applyFolding();
   state.prefersFolded = tasksFoldedLast();

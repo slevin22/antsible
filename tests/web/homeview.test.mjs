@@ -1,0 +1,49 @@
+// Tests for the Home page's decisions.
+
+import assert from "node:assert/strict";
+import test   from "node:test";
+
+import { ago, filterRuns, finishedOrder, homeHeadline, outcomeOf, progressText }
+  from "../../src/ansible_log_viewer/web/homeview.js";
+
+const HOME = { running: [], needs_you: [], finished: [], config_problems: 0 };
+
+test("the headline says what matters most, in one line", () => {
+  assert.equal(homeHeadline(HOME), "No runs yet");
+  assert.equal(homeHeadline({ ...HOME, finished: [{}] }), "All quiet");
+  assert.equal(homeHeadline({ ...HOME, running: [{}] }), "1 run going, all well so far");
+  assert.equal(homeHeadline({ ...HOME, needs_you: [{}], config_problems: 2 }), "2 things to look at");
+  assert.equal(homeHeadline({ ...HOME, running: [{}, {}], needs_you: [{}] }),
+               "2 runs going, 1 thing to look at");
+});
+
+test("times read in the largest whole unit", () => {
+  assert.equal(ago(20), "just now");
+  assert.equal(ago(300), "5 min ago");
+  assert.equal(ago(7300), "2 h ago");
+  assert.equal(ago(86400 * 3), "3 days ago");
+});
+
+test("runs are described by outcome and progress", () => {
+  assert.deepEqual(outcomeOf({ outcome: "finished", trouble: 2 }), { status: "failed", text: "2 hosts in trouble" });
+  assert.deepEqual(outcomeOf({ outcome: "interrupted", trouble: null }), { status: "interrupted", text: "Interrupted" });
+  assert.equal(progressText({ busy: 3, hosts: 4, trouble: 1 }), "3 of 4 hosts busy · 1 in trouble");
+});
+
+test("runs in trouble come first among the finished", () => {
+  const runs = [{ id: "a", trouble: 0 }, { id: "b", trouble: 1 }, { id: "c", outcome: "interrupted" }];
+  assert.deepEqual(finishedOrder(runs).map((run) => run.id), ["b", "c", "a"]);
+});
+
+test("runs filter by state, project and playbook name together", () => {
+  const runs = [
+    { id: "a", outcome: "running",  trouble: null, project: "web", playbook: "site.yml" },
+    { id: "b", outcome: "finished", trouble: 2,    project: "web", playbook: "patch.yml" },
+    { id: "c", outcome: "finished", trouble: 0,    project: "db",  playbook: "site.yml" },
+  ];
+  const ids = (found) => found.map((run) => run.id);
+  assert.deepEqual(ids(filterRuns(runs, "all", "", "")), ["a", "b", "c"]);
+  assert.deepEqual(ids(filterRuns(runs, "trouble", "", "")), ["b"]);
+  assert.deepEqual(ids(filterRuns(runs, "finished", "", "SITE")), ["c"]);
+  assert.deepEqual(ids(filterRuns(runs, "all", "web", "site")), ["a"]);
+});

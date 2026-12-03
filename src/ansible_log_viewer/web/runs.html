@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Runs</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="runs-page">
+  <a class="skip-link" href="#runs">Skip to the runs</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+    <main id="runs-panel" class="panel" aria-label="Runs" data-backdrop="log">
+      <div class="panel-head runs-head">
+        <h1 class="grow">Runs</h1>
+        <input id="search" class="field" type="search" placeholder="Playbook" aria-label="Find runs by playbook">
+        <select id="project" class="field" aria-label="Project"></select>
+        <div id="states" class="group toggles" role="group" aria-label="Show runs that are"></div>
+      </div>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="runs" class="home-list runs-list"></div>
+    </main>
+  </div>
+  <script src="runs.js" type="module"></script>
+</body>
+</html>

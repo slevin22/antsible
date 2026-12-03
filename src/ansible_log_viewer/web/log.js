@@ -6,7 +6,7 @@
 
 import { element, setText, syncChildren }       from "./dom.js";
 import { createLine, fitNumbers, plainHeading, updateLine } from "./loglines.js";
-import { drawNavbar, linkRun }                  from "./navbar.js";
+import { drawNavbar }                           from "./navbar.js";
 import { goToLogin }                            from "./session.js";
 
 
@@ -19,7 +19,7 @@ const BOTTOM_MARGIN = 40;
 const FILE_SUFFIX   = { playbook: "", arrival: "-as-it-happened" };
 
 const runId = decodeURIComponent(location.hash.slice(1));
-const page  = Object.fromEntries(["run-name", "find", "found", "download", "note", "log", "message"]
+const page  = Object.fromEntries(["run-name", "back", "find", "found", "download", "note", "log", "message"]
   .map((id) => [id, document.getElementById(id)]));
 
 let log = { order: "playbook", version: 0, sequence: [], groups: new Map() };
@@ -121,9 +121,9 @@ function findFirst() {
 // Entry Point
 // =============================================================================
 
-drawNavbar("log");
+drawNavbar("runs");
 if (runId) {
-  linkRun(runId);
+  page.back.href = `run.html${location.search}#${encodeURIComponent(runId)}`;
   setText(page["run-name"], runId);
   for (const button of document.querySelectorAll("[data-order]")) {
     button.addEventListener("click", () => chooseOrder(button.dataset.order));

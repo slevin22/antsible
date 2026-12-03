@@ -201,6 +201,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--gap); }
 .panel         { min-width: 0; border-radius: calc(12px * var(--smooth)); background: var(--panel); padding: 16px; }
 .slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 60px;
+                 overflow: visible;
                  padding: 8px 6px 28px; border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth));
                  --wash: 12%;
                  background: color-mix(in oklab, var(--brand) var(--wash), var(--raised)); }
@@ -208,15 +209,28 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    better in every scheme (12% in dark forms, 18% in light). The current page wears the full
    accent, labelled in the surface with the most contrast against it (5.3:1 or better). */
 [data-theme="light"] .slim-bar { --wash: 18%; }
-.slim-bar > *  { display: flex; flex-direction: column; align-items: center; justify-content: center;
-                 gap: 0; width: 100%; height: 44px; border-radius: calc(8px * var(--smooth)); color: var(--text);
-                 font-size: 0.75rem; text-align: center; text-decoration: none; }
-.slim-bar > :hover           { background: var(--panel); }
-.slim-bar > [aria-current]   { background: var(--brand); color: var(--on-brand); }
+/* Groups of entries are set apart by space alone: work, things, and looking after the place. */
+.bar-group     { display: grid; gap: 2px; padding-bottom: 8px; }
+.bar-entry     { display: flex; flex-direction: column; align-items: center; justify-content: center;
+                 flex: none; gap: 0; width: 100%; height: 40px; border-radius: calc(8px * var(--smooth));
+                 color: var(--text); font-size: 0.75rem; text-align: center; text-decoration: none; }
+.bar-entry:hover             { background: var(--panel); }
+.bar-entry[aria-current]     { background: var(--brand); color: var(--on-brand); }
+/* A label may run a little past its tile, into the bar's own padding. When the window is too
+   short for every entry, the bar shows icons alone, with each label as a tooltip. */
+@media (min-width: 56.2em) and (max-height: 58rem) {
+  .bar-entry               { height: 30px; }
+  .bar-entry > span:not(.org-badge) { display: none; }
+  .bar-entry.org-entry     { min-height: 36px; }
+}
+/* Pages not built yet keep their place in the bar, dimmed and not clickable. */
+.bar-entry.later             { opacity: .38; cursor: default; }
+.bar-entry.later:hover       { background: none; }
 .slim-bar .spring            { height: auto; flex: 1; pointer-events: none; }
 @media (min-width: 56.2em) {
   [data-folded~="bar"] .slim-bar             { width: 24px; padding: 8px 0; }
   [data-folded~="bar"] .slim-bar > :not(.hide-bar):not(.spring) { display: none; }
+  [data-folded~="bar"] .slim-bar          { overflow: hidden; }
   [data-folded~="bar"] .hide-bar span        { display: none; }
   [data-folded~="bar"] .hide-bar svg         { transform: scaleX(-1); }
 }
@@ -238,7 +252,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 
 /* The organization being worked in: a badge of its initials at the top of the bar, opening a
    menu of the others. The menu opens from the top, as Colors opens from the bottom. */
-.slim-bar > .org-entry { height: auto; min-height: 56px; gap: 4px; padding: 6px 0; }
+.bar-entry.org-entry { height: auto; min-height: 56px; gap: 4px; padding: 6px 0; }
 .org-badge     { display: grid; place-items: center; flex: none; width: 28px; height: 28px;
                  border-radius: calc(8px * var(--smooth)); background: var(--brand); color: var(--on-brand);
                  font-size: 0.75rem; font-weight: 600; line-height: 1; }
@@ -259,11 +273,14 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
   .group       { flex-wrap: wrap; }
   .slim-bar    { flex-direction: row; width: auto; min-height: 56px; padding: 4px; gap: 3px;
                  border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth)); }
-  .slim-bar > *{ height: 48px; border-radius: calc(4px * var(--smooth)); }
+  .slim-bar    { overflow-x: auto; overflow-y: hidden; }
+  .bar-group   { display: contents; }
+  .bar-entry   { flex: 1 0 48px; height: 48px; border-radius: calc(4px * var(--smooth)); }
+  .bar-entry.later { display: none; }
   .slim-bar .spring { display: none; }
   .color-menu  { left: 8px; right: 8px; bottom: 76px; width: auto; }
   .org-menu    { left: 8px; right: 8px; top: auto; bottom: 76px; width: auto; }
-  .slim-bar > .org-entry { min-height: 48px; padding: 2px 0; }
+  .bar-entry.org-entry { min-height: 48px; padding: 2px 0; }
   .org-entry .org-name { display: none; }
   .field, .button, .button-primary, .chip, .group > * { min-height: 44px; font-size: 0.875rem; }
 }
@@ -287,3 +304,31 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .walking .ant    { animation: walk .5s steps(2, jump-none) infinite alternate; }
 .flash           { animation: flash .45s ease-out; }
 @media (prefers-reduced-motion: reduce) { .walking .ant, .flash { animation: none; } }
+
+
+/* =============================================================================
+   Shapes in the open space (backdrop.js)
+   ============================================================================= */
+
+/* Each panel is its own stacking context, so the shapes sit above its background and below
+   everything in it. Lines, rows and sections have a light veil, so content over the shapes
+   dims them a little further without hiding them. */
+[data-backdrop]     { position: relative; isolation: isolate;
+                      --veil: color-mix(in oklab, var(--panel) 35%, transparent); }
+[data-backdrop]     { --backdrop-strength: .14; }
+[data-theme="light"] [data-backdrop] { --backdrop-strength: .2; }
+.backdrop           { position: absolute; z-index: -1; left: 16px; width: calc(100% - 32px);
+                      height: min(38%, 170px); bottom: var(--backdrop-bottom, 16px);
+                      pointer-events: none; opacity: var(--backdrop-strength); }
+/* Behind the veil the shapes show at 65%, so a copy carried by a sliding line is drawn so. */
+.backdrop-copy      { bottom: auto; opacity: calc(var(--backdrop-strength) * .65); }
+.backdrop .live     { fill: var(--live); }
+.backdrop .brand    { fill: var(--brand); }
+.backdrop .ignored  { fill: var(--ignored); }
+.backdrop .text     { fill: var(--text); }
+.backdrop .edge     { fill: var(--edge); }
+.backdrop .ring     { fill: none; stroke-width: 5; }
+.backdrop .ring.live    { stroke: var(--live); }
+.backdrop .ring.ignored { stroke: var(--ignored); }
+.backdrop .edge-ring    { stroke: var(--edge); stroke-width: 2; }
+.backdrop .edge-line    { fill: none; stroke: var(--edge); stroke-width: 1.5; }
