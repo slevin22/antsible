@@ -7,8 +7,9 @@
 // =============================================================================
 
 import { accentRow, syncAccent }                     from "./accent.js";
+import { actionRow, rowButton }                      from "./actionrow.js";
 import { drawBackdrops }                             from "./backdrop.js";
-import { addFact, pageParts, say }                   from "./dom.js";
+import { addFact, element, pageParts, say }          from "./dom.js";
 import { drawNavbar }                                from "./navbar.js";
 import { chosenOrganization, hasOrganizations, readOrganizations } from "./orgs.js";
 import { resetPanels }                               from "./panels.js";
@@ -21,7 +22,10 @@ import { fetchJson, readSession, send, signOut }     from "./session.js";
 
 const page = pageParts(["you", "sign-out", "password-part", "password-form", "current-password",
                         "new-password", "new-password-again", "password-said", "accents",
-                        "vim-keys", "reset-panels", "panels-said"]);
+                        "vim-keys", "reset-panels", "panels-said", "subscriptions-part",
+                        "subscriptions"]);
+
+const WHEN = { failure: "When it fails", fixed: "When it works again", always: "After every run" };
 
 const METHODS     = { pam: "System account", ldap: "Directory account", oidc: "Single sign-on",
                       local: "Local account", setup: "Setup code" };
@@ -92,6 +96,21 @@ async function drawAccents(organizations) {
 }
 
 
+function drawSubscriptions(kept) {
+  page.subscriptions.replaceChildren(...(kept.length ? kept.map((item) => {
+    const remove = rowButton("Stop", "Stop emailing you about it");
+    remove.addEventListener("click", async () => {
+      const left = kept.filter((entry) => entry !== item);
+      const result = await send("api/preferences/options", { options: { subscriptions: left.length ? left : null } });
+      if (result.ok) drawSubscriptions(result.body.options.subscriptions ?? []);
+    });
+    const [kind, place] = item.thing.split(":");
+    return actionRow({ actions: [remove], label: place, body: [element("span", "home-run-name mono", place),
+      element("span", "small muted", `${kind === "workflow" ? "Workflow" : "Template"} · ${WHEN[item.when ?? "failure"]}`)] });
+  }) : [element("p", "empty", "None yet.")]));
+}
+
+
 // =============================================================================
 // Loading
 // =============================================================================
@@ -104,6 +123,8 @@ async function start() {
   drawYou(session, organizations);
   page["sign-out"].addEventListener("click", signOut);
   page["password-part"].hidden = session.method !== "local";
+  page["subscriptions-part"].hidden = session.method !== "local";
+  drawSubscriptions(preferences.options?.subscriptions ?? []);
   wirePassword();
   await drawAccents(organizations);
 

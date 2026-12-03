@@ -126,6 +126,13 @@ ORGANIZATION_FILE = Record(
         # Whether people may approve workflow runs they started themselves (administrators
         # always may).
         "self_approval": Flag(),
+        # Where the organization's workflows and notifications may reach: email addresses or
+        # @domains they may write to, and internal hosts webhooks and survey lists may call.
+        "outbound"   : Record(fields={
+            "email": ListOf(Text(r"@[A-Za-z0-9.-]{1,253}|[^\s@]{1,64}@[A-Za-z0-9.-]{1,253}",
+                                 "an address, or @domain for every address there")),
+            "hosts": ListOf(Text(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", "a host name")),
+        }),
     },
     required = frozenset({"name"}),
 )
@@ -233,6 +240,15 @@ CONNECTION_VARIABLE = re.compile(r"^ansible_")
 ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
 
 # A collection's full name, namespace.name, as Galaxy writes it.
+# Who a notification or a workflow's email goes to: a person, group or team (their accounts'
+# addresses), or an address the organization allows in org.yml (outbound: email).
+RECIPIENT = Text(rf"{PERSON}|{TEAM}|[^\s@]{{1,64}}@[A-Za-z0-9.-]{{1,253}}",
+                 "a person, group or team such as team:web-ops, or an email address")
+NOTIFY    = Record(
+    fields   = {"when": Choice(("failure", "fixed", "always")), "to": ListOf(RECIPIENT)},
+    required = frozenset({"to"}),
+)
+
 ANSIBLE_SETTING = Text(r"[a-z0-9_]{1,40}\.[a-z0-9_]{1,60}",
                        "a setting as section.key, such as defaults.log_path")
 COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "

@@ -23,7 +23,7 @@ import { toYaml }               from "./yamlout.js";
 // =============================================================================
 
 const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["switch", "Choose a branch"],
-                  ["approve", "Wait for approval"]];
+                  ["approve", "Wait for approval"], ["email", "Send an email"], ["webhook", "Call a webhook"]];
 const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
 const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const SLUG     = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -40,6 +40,14 @@ function stepYaml(step) {
   if (step.action === "switch") {
     out.switch = step.target;
     out.cases  = step.cases;
+  }
+  if (step.action === "email") {
+    out.email = { to: step.call?.to?.length ? step.call.to : ["team:"], subject: step.call?.subject || "Workflow update",
+                  ...(step.call?.text ? { text: step.call.text } : {}) };
+  }
+  if (step.action === "webhook") {
+    out.webhook = { url: step.call?.url || "https://", ...(step.call?.method && step.call.method !== "POST" ? { method: step.call.method } : {}),
+                    ...(step.call?.key ? { key: step.call.key } : {}), ...(step.call?.body !== undefined ? { body: step.call.body } : {}) };
   }
   if (step.action === "approve") {
     out.approve = step.approvers?.length ? step.approvers : ["team:"];
@@ -68,6 +76,7 @@ function headYaml(workflow, pieces) {
     layout: Object.fromEntries(Object.entries(workflow.layout ?? {})
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
     notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
+    notify: workflow.notify?.to?.length ? workflow.notify : undefined,
   })}\n`;
 }
 
@@ -88,6 +97,7 @@ export function workflowYaml(workflow) {
     layout: Object.fromEntries(Object.entries(workflow.layout ?? {})
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
     notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
+    notify: workflow.notify?.to?.length ? workflow.notify : undefined,
   })}\n`;
 }
 
@@ -311,6 +321,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       step.target = does.value === "run" ? targets()[0]?.[0] ?? "" : does.value === "switch" ? "workflow." : "";
       step.cases  = does.value === "switch" ? ["a", "b"] : [];
       if (does.value === "approve") step.approvers ??= [];
+      if (does.value === "email" || does.value === "webhook") step.call = {};
       drawSteps();
     });
     parts.push(labelled("Does", does));
@@ -348,6 +359,33 @@ export function openBuilder(container, organization, workflow, templates, projec
                  labelled("Cases", cases, "Separated by commas; default is always one too"));
     }
 
+    if (step.action === "email") {
+      step.call ??= {};
+      const to = input((step.call.to ?? []).join(", "), "team:web-ops, ops@example.com");
+      to.addEventListener("change", () => { step.call.to = to.value.split(",").map((item) => item.trim()).filter(Boolean); });
+      const subject = input(step.call.subject ?? "", "Release {{ workflow.release }} is out");
+      subject.addEventListener("input", () => { step.call.subject = subject.value; });
+      const text = element("textarea", "field");
+      text.rows = 4;
+      text.value = step.call.text ?? "";
+      text.placeholder = "The check said {{ steps.check.state }}.";
+      text.addEventListener("input", () => { step.call.text = text.value; });
+      parts.push(labelled("To", to, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
+                 labelled("Subject", subject, "May hold {{ workflow.name }} and {{ steps.name.state }}"),
+                 labelled("Text", text, "Never passwords: the workflow's password answers cannot be read here"));
+    }
+    if (step.action === "webhook") {
+      step.call ??= {};
+      const url = input(step.call.url ?? "", "https://hooks.example.com/release");
+      url.addEventListener("input", () => { step.call.url = url.value.trim(); });
+      const method = choice([["POST", "POST"], ["PUT", "PUT"], ["PATCH", "PATCH"], ["GET", "GET"]], step.call.method ?? "POST");
+      method.addEventListener("change", () => { step.call.method = method.value; });
+      const key = input(step.call.key ?? "", "None");
+      key.addEventListener("input", () => { step.call.key = key.value.trim() || undefined; });
+      parts.push(labelled("Address", url, "https://; an internal host must be allowed in org.yml (outbound: hosts)"),
+                 labelled("Method", method),
+                 labelled("Token key", key, "A token key sent as the bearer authorization; the body is edited as text"));
+    }
     if (step.action === "approve") {
       const who = input((step.approvers ?? []).join(", "), "team:release-leads, pam:sam");
       who.addEventListener("change", () => {

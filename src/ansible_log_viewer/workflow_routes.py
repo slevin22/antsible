@@ -48,7 +48,9 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
                           "cases": list(step.cases), "values": step.values,
                           "answers": step.answers, "approvers": list(step.approvers),
                           "message": step.message, "wait": step.wait,
-                          "when_late": step.when_late} for step in workflow.steps],
+                          "when_late": step.when_late, "call": step.call}
+                         for step in workflow.steps],
+        "notify"      : workflow.notify,
         "file"        : workflow.file,
         "layout"      : {name: list(point) for name, point in workflow.layout.items()},
         "notes"       : [{"name": note.name, "text": note.text,

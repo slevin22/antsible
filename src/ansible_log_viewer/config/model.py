@@ -147,6 +147,8 @@ class Template:
     inventories: tuple[str, ...]      = ()
     # Minutes a run may take before it is stopped; None for no limit.
     time_limit : int | None           = None
+    # Who hears how its runs went: {when, to}.
+    notify     : dict[str, Any]       = field(default_factory=dict)
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""
@@ -179,6 +181,8 @@ class Step:
     message  : str             = ""
     wait     : int | None      = None
     when_late: str             = "deny"
+    # An email or webhook step's settings, as written.
+    call     : dict[str, Any]  = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -206,6 +210,8 @@ class Workflow:
     also_in    : tuple[tuple[str, ...], ...] = ()
     layout     : dict[str, tuple[int, int]]  = field(default_factory=dict)
     notes      : tuple[Note, ...]            = ()
+    # Who hears how its runs went: {when, to}.
+    notify     : dict[str, Any] = field(default_factory=dict)
 
     def step(self, name: str) -> Step | None:
         """The step called ``name``."""
@@ -400,6 +406,10 @@ class Organization:
     inventories: dict[str, Inventory] = field(default_factory=dict)
     accent     : str = ""
     self_approval: bool = False
+    # Email addresses (or @domains) the organization's workflows and notifications may write
+    # to, and internal hosts its webhooks and survey lists may reach.
+    outbound_email: tuple[str, ...] = ()
+    outbound_hosts: tuple[str, ...] = ()
 
     @property
     def is_stand_in(self) -> bool:

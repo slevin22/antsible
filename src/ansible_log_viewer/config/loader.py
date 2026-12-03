@@ -178,7 +178,10 @@ def _organization(slug: str, relative: str, located: Located,
                         members=_as_list(value.get("members")), teams=teams,
                         grants=_grants(relative, located), projects=projects, keys=keys,
                         file=relative, accent=value.get("accent", "").lower(),
-                        self_approval=value.get("self_approval") is True)
+                        self_approval=value.get("self_approval") is True,
+                        outbound_email=_as_list(value.get("outbound", {}).get("email")),
+                        outbound_hosts=tuple(host.lower() for host in
+                                             _as_list(value.get("outbound", {}).get("hosts"))))
 
 
 def _key(name: str, spec: dict[str, Any], relative: str, line: int) -> Key:
@@ -231,6 +234,7 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         verbosity   = value.get("verbosity", 0),
         forks       = value.get("forks", DEFAULT_FORKS),
         time_limit  = value.get("time_limit"),
+        notify      = dict(value.get("notify", {})),
         become      = value.get("become", False),
         keys        = _as_list(value.get("keys")),
         vars        = dict(value.get("vars", {})),

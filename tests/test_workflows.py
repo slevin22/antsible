@@ -142,6 +142,15 @@ steps:
     run: step
     after: ask
 """,
+    "tells": """\
+name: Tells
+survey:
+  pw: { type: password }
+  release: { type: text }
+steps:
+  write:
+    email: { to: [ops@example.com], subject: "Release {{ workflow.release }}" }
+""",
     "slow": """\
 name: Slow
 steps:
@@ -314,3 +323,14 @@ def test_an_unanswered_approval_is_denied_when_its_time_runs_out(routes: Workflo
     live.steps["ask"].approval["asked_at"] -= 61 * 60
     body = ended(routes, run_id)
     assert body["steps"]["ask"]["message"].startswith("Denied by antsible: Nobody answered")
+
+
+def test_an_email_step_never_sees_the_workflows_passwords(routes: WorkflowRoutes) -> None:
+    seen: list[dict[str, Any]] = []
+    routes.engine.call_out = lambda _record, step, readable: (seen.append(readable) or True,
+                                                              f"{step.action} sent")
+    run_id = launch(routes, "tells", {"pw": "hunter22-secret", "release": "v7"})
+    body = ended(routes, run_id)
+    assert body["steps"]["write"]["message"] == "email sent"
+    assert seen[0]["workflow"] == {"release": "v7"}
+    assert "hunter22-secret" not in str(seen)

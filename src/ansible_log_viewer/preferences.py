@@ -82,6 +82,20 @@ def _columns(value: Any) -> str | None:
     return None
 
 
+SUBSCRIBED  = re.compile(r"^(?:template|workflow):[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$")
+MAX_SUBSCRIPTIONS = 100
+
+
+def _subscriptions(value: Any) -> str | None:
+    if not (isinstance(value, list) and len(value) <= MAX_SUBSCRIPTIONS and all(
+            isinstance(item, dict) and set(item) <= {"thing", "when"}
+            and isinstance(item.get("thing"), str) and SUBSCRIBED.match(item["thing"])
+            and item.get("when", "failure") in ("failure", "fixed", "always") for item in value)):
+        return (f"Up to {MAX_SUBSCRIPTIONS} subscriptions, each a template or workflow and "
+                f"when: failure, fixed or always.")
+    return None
+
+
 # The options a person may set, each with what makes a value acceptable. Anything else in a
 # preferences file is left as it is and never sent to pages.
 OPTIONS: dict[str, Callable[[Any], str | None]] = {
@@ -89,6 +103,7 @@ OPTIONS: dict[str, Callable[[Any], str | None]] = {
     "show_diff"    : _flag,      # Reviews open with the file change shown, not only the summary.
     "own_accents"  : _colors,    # Colors a person added to their accent row.
     "host_columns" : _columns,   # Variables the host tables show as columns.
+    "subscriptions": _subscriptions,  # Templates and workflows the person hears about.
 }
 
 

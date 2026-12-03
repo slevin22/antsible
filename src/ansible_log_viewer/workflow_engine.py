@@ -167,6 +167,11 @@ class WorkflowEngine:
         self._cancel : dict[str, str] = {}
         # Workflow runs in progress, by id, so approvals can be answered.
         self._live   : dict[str, WorkflowRecord] = {}
+        # An email or webhook step's call (given the record, the step and what {{ }} may read,
+        # it returns whether it worked and a note), and who hears when a run ends; set by the
+        # server.
+        self.call_out: Any = None
+        self.on_end  : Any = None
         self._sweep()
 
     # -- records --------------------------------------------------------------
@@ -281,6 +286,12 @@ class WorkflowEngine:
             if all(state in ENDED for state in states.values()):
                 record.state, record.ended_at = outcome_of(workflow, states), _now()
                 self._save(record)
+                if self.on_end is not None:
+                    try:
+                        self.on_end(record, workflow)
+                    except Exception:  # Telling people never breaks a run's ending.
+                        LOGGER.exception("Workflow run %s: its notifications failed",
+                                         record.run_id)
                 return
             time.sleep(LOOK_EVERY_S)
 
@@ -304,6 +315,18 @@ class WorkflowEngine:
                 return
         except ConditionFailed as unreadable:
             state.state, state.message, state.ended = FAILED, str(unreadable), _now()
+            return
+        if step.action in ("email", "webhook"):
+            # What {{ }} may read: the workflow's answers but never its passwords, and the
+            # steps' states.
+            readable = {"workflow": {name: value for name, value in answers.items()
+                                     if name not in record.secret_names},
+                        "steps": context["steps"]}
+            if self.call_out is None:
+                ok, said = False, "This server cannot send emails or webhooks."
+            else:
+                ok, said = self.call_out(record, step, readable)
+            state.state, state.message, state.ended = (SUCCEEDED if ok else FAILED, said, _now())
             return
         if step.action == "approve":
             state.state = ASKING

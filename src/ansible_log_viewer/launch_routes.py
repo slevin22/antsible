@@ -195,6 +195,7 @@ class LaunchRoutes:
                                         organization, person, "config.edit", thing),
                     "forks"       : template.forks, "become": template.become,
                     "time_limit"  : template.time_limit,
+                    "notify"      : template.notify,
                     "ansible_cfg" : self._cached_config(configs, organization.slug, project,
                                                         template.repository),
                     "allow_vars"  : list(template.allow_vars),

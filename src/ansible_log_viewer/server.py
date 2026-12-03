@@ -28,6 +28,7 @@ from typing      import Any
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
 from ansible_log_viewer.environment_routes import EnvironmentRoutes
+from ansible_log_viewer.notifications import wire
 from ansible_log_viewer.people_routes import PeopleRoutes
 from ansible_log_viewer.preferences   import Preferences
 from ansible_log_viewer.problems      import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
@@ -607,6 +608,9 @@ class ViewerServer(ThreadingHTTPServer):
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
+        if runner is not None and getattr(runner, "notifier", None) is not None \
+                and self.workflows is not None:
+            wire(runner.notifier, runner, self.workflows.engine, orgs)
         # Built here, started by serve(), so that tests making a server start no thread.
         self.scheduler   = (Scheduler(self.launches, self.workflows, runner.state_dir)
                             if self.launches is not None and self.workflows is not None

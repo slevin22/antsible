@@ -53,3 +53,16 @@ passwords). Presets live in the template's file, or one per file in `presets.d/`
 would, and marks it *timed out*. Its SSH keys stay loaded in the run's agent only that long, and
 five minutes more. Without one, a run may take as long as it needs, and its keys stay loaded for
 up to 12 hours.
+
+## Telling people
+
+```yaml
+notify:
+  when: failure      # or fixed (works again after failing), or always
+  to: [team:web-ops, ops@example.com]
+```
+
+When a run ends as the rule asks, Antsible emails its result, the hosts in trouble and a link to
+the run, never secrets or log text. Workflows take the same `notify`. Each person may also choose
+**Email me** on the Launch page (local accounts, at their account's address); Profile lists
+those choices.

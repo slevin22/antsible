@@ -25,6 +25,7 @@ from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.retention       import Retention
 from ansible_log_viewer.config.history   import ConfigHistory
 from ansible_log_viewer.environments     import Environments
+from ansible_log_viewer.notifications    import Notifier
 from ansible_log_viewer.running          import Runner
 from ansible_log_viewer.running.containers import podman
 from ansible_log_viewer.runs            import RunStore
@@ -148,6 +149,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
                     image_of=lambda slug, project: environments.image_for(
                         watcher.config.organizations.get(slug), watcher.config.instance, project))
     runner.environments = environments
+    runner.notifier = Notifier(state_dir, auth, watcher.root, run_dir)
     if podman() is None:
         logging.warning("Podman is not installed, so runs are not separated from this server: "
                         "each runs as a plain process (see docs/SECURITY.md, section 5).")

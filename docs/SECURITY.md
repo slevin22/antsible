@@ -339,7 +339,8 @@ own.
 
 ## 8. Fetching from the network
 
-**Milestone 2** (Git), **Milestone 5** (Galaxy), **Later** (survey URLs).
+**Milestone 2** (Git), **Milestone 5** (Galaxy), **Done 2026-12-03** (webhooks, through
+`fetcher.py`), survey URLs next.
 
 - One module makes all outgoing requests and starts all `git` commands.
 - **Git:** only `https://` and `ssh://` (or `git@host:`) addresses; never `file://`, `ext::` or

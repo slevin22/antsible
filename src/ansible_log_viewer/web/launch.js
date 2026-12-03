@@ -20,7 +20,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { fetchJson, send }                                   from "./session.js";
+import { fetchJson, readSession, send }                      from "./session.js";
 import { drawSurvey }                                        from "./survey.js";
 import { openTemplateForm }                                  from "./templateform.js";
 import { plural }                                            from "./format.js";
@@ -46,6 +46,10 @@ let selection    = null;
 let madeGroups   = [];
 // A run to fill the form from (Edit and relaunch), with the template it ran; used once.
 let refill       = null;
+// The person's subscriptions (templates and workflows they get email about), and whether they
+// can get email at all (a local account).
+let subscriptions = [];
+let canSubscribe  = false;
 
 
 // =============================================================================
@@ -187,6 +191,23 @@ function drawFacts(template) {
   }
 }
 
+// "Email me": this person's subscription to the template or workflow shown.
+function subscribeChoice(item) {
+  const thing = `${isWorkflow(item) ? "workflow" : "template"}:${item.project}/${item.slug}`;
+  const current = subscriptions.find((entry) => entry.thing === thing)?.when ?? "";
+  const box = element("select", "field small-field");
+  fillOptions(box, [["", "No"], ["failure", "When it fails"], ["fixed", "When it works again"], ["always", "After every run"]]);
+  box.value = current;
+  box.title = "Email you about its runs, at your account's address";
+  box.addEventListener("change", async () => {
+    const kept = subscriptions.filter((entry) => entry.thing !== thing);
+    if (box.value) kept.push({ thing, when: box.value });
+    const result = await send("api/preferences/options", { options: { subscriptions: kept.length ? kept : null } });
+    if (result.ok) subscriptions = result.body.options.subscriptions ?? [];
+  });
+  return box;
+}
+
 function drawTemplate() {
   const template = chosen();
   closeBuilder();
@@ -213,6 +234,7 @@ function drawTemplate() {
   page["workflow-graph"].hidden = !isWorkflow(template);
   page.selection.hidden         = isWorkflow(template);
   groupsFact(page["template-facts"], template, organization, showProblem);
+  if (canSubscribe) fact(page["template-facts"], "Email me", subscribeChoice(template));
   if (isWorkflow(template)) {
     drawWorkflow(template);
     return;
@@ -403,6 +425,9 @@ async function start() {
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
   ]);
   templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
+  const [session, preferences] = await Promise.all([readSession(), fetchJson("api/preferences").catch(() => ({ options: {} }))]);
+  canSubscribe  = session.method === "local";
+  subscriptions = preferences.options?.subscriptions ?? [];
   await readGroups();
   const from = new URLSearchParams(location.search).get("from");
   if (from) {

@@ -15,7 +15,8 @@ import re
 from typing import Any
 
 from ansible_log_viewer.conditions        import expression_problem
-from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, PRINCIPAL, TAG, VARIABLE
+from ansible_log_viewer.config.kinds      import (DESCRIPTION, NAME, NOTIFY, PRINCIPAL, RECIPIENT,
+                                                  TAG, VARIABLE)
 from ansible_log_viewer.config.model      import Note, Preset, Question, Step, Workflow
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
                                                   Record, Spec, Text, Whole)
@@ -30,7 +31,7 @@ from ansible_log_viewer.config.yaml_lines import Path
 
 STEP_NAME   = r"[a-z0-9][a-z0-9_-]{0,40}"
 OUTCOMES    = ("succeeded", "failed", "finished")
-ACTIONS     = ("run", "sync", "switch", "approve")
+ACTIONS     = ("run", "sync", "switch", "approve", "email", "webhook")
 # What an approval that nobody answers in time does.
 WHEN_LATE   = ("deny", "wait")
 DEFAULT_CASE = "default"
@@ -83,8 +84,8 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
     actions = [name for name in ACTIONS if name in value]
     if len(actions) != 1:
         return [Problem(path, "Give a step one of “run” (a template), “sync: project”, "
-                              "“switch” (an expression with “cases”) or “approve” (who may "
-                              "approve it).")]
+                              "“switch” (an expression with “cases”), “approve” (who may "
+                              "approve it), “email” or “webhook”.")]
     if actions != ["run"] and any(name in value for name in (*STEP_VALUES, "answers")):
         return [Problem(path, "Only a step that runs a template takes launch values or answers.")]
     if (actions == ["switch"]) != ("cases" in value):
@@ -235,6 +236,18 @@ STEP = Record(
         # An approval: who may answer it (people, groups or teams), what they are asked, and
         # how long it waits.
         "approve"  : ListOf(PRINCIPAL),
+        # An email: who to, its subject and text, each may hold {{ workflow.name }} and
+        # {{ steps.name.state }}. Addresses must be ones the organization allows.
+        "email"    : Record(fields={"to": ListOf(RECIPIENT), "subject": Text(max_length=200),
+                                    "text": Text(max_length=20000)},
+                            required=frozenset({"to", "subject"})),
+        # A webhook: a request to an address, with an optional JSON body whose text may hold
+        # {{ }}, and a key (a token) sent as its bearer authorization.
+        "webhook"  : Record(fields={"url": Text(r"https?://\S{1,2000}", "an https:// address"),
+                                    "method": Choice(("POST", "PUT", "PATCH", "GET")),
+                                    "body": Plain(), "key": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                                                                  "a key's name")},
+                            required=frozenset({"url"})),
         "message"  : Text(max_length=1000),
         "wait"     : Whole(1, 43200),
         "when_late": Choice(WHEN_LATE),
@@ -262,6 +275,7 @@ WORKFLOW_FILE = Record(
         "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name"), PRESET),
         "layout"     : MapOf(Text(STEP_NAME, "a step's name"), POINT),
         "notes"      : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,40}", "a note's name"), NOTE),
+        "notify"     : NOTIFY,
     },
     required = frozenset({"name"}),
 )
@@ -292,7 +306,8 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
                                else ([step["approve"]] if "approve" in step else [])),
              message   = step.get("message", ""),
              wait      = step.get("wait"),
-             when_late = step.get("when_late", "deny"))
+             when_late = step.get("when_late", "deny"),
+             call      = dict(step.get("email") or step.get("webhook") or {}))
         for name, step in value.get("steps", {}).items())
     survey, presets = survey_and_presets(value)
     layout = {name: (point[0], point[1]) for name, point in value.get("layout", {}).items()}
@@ -300,4 +315,4 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
                    for name, note in value.get("notes", {}).items())
     return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
                     group=(), layout=layout, notes=notes, steps=steps, survey=survey,
-                    presets=presets, file=relative, line=1)
+                    presets=presets, file=relative, line=1, notify=dict(value.get("notify", {})))

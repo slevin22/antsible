@@ -32,7 +32,8 @@ from ansible_log_viewer.config.model        import Organization
 from ansible_log_viewer.events              import new_run_id, process_start_time
 from ansible_log_viewer.runs                import HOST_PROCESS
 from ansible_log_viewer.handoff             import (HandoffFailed, forget_variables, hand_over,
-                                                    take_back)
+                                                    secret_of, take_back)
+from ansible_log_viewer.vault.sealing       import wipe
 from ansible_log_viewer.library             import Library
 from ansible_log_viewer.projects            import ProjectFiles
 from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
@@ -96,6 +97,10 @@ class Runner:
         # The organizations' environments, when the server builds them (set by whoever starts
         # the server; routes use it to list and build them).
         self.environments: Any = None
+        # Told of each launch's final record (notifications), when the server sets it; the
+        # notifier itself, for the server to wire to workflows.
+        self.on_end: Any = None
+        self.notifier: Any = None
 
     # -- records --------------------------------------------------------------
 
@@ -162,7 +167,9 @@ class Runner:
                     message = f"The run could not start: {error.strerror}."
                 else:
                     message = str(error)
-                self.records.save(replace(record, state=FAILED, ended_at=now(), message=message))
+                failed = replace(record, state=FAILED, ended_at=now(), message=message)
+                self.records.save(failed)
+                self._tell(launch, failed)
         finally:
             if started:
                 self.queue.done()
@@ -227,9 +234,10 @@ class Runner:
         latest    = self.record(launch.organization, record.run_id) or record
         message   = (f"Stopped after its time limit of {limit} minute{'s' if limit != 1 else ''}."
                      if timed_out else latest.message)
-        self.records.save(replace(latest, state=state, ended_at=now(), exit_code=code,
-                                  message=message))
+        final = replace(latest, state=state, ended_at=now(), exit_code=code, message=message)
+        self.records.save(final)
         self._timed_out.discard(record.run_id)
+        self._tell(launch, final)
 
     def _wait(self, process: subprocess.Popen[bytes], run_id: str, limit: int | None) -> int:
         """Wait for a run to end; past its time limit, stop it as a cancel would."""
@@ -257,6 +265,30 @@ class Runner:
             except OSError:
                 pass
             time.sleep(STARTED_POLL_S)
+
+    def _tell(self, launch: Launch, record: LaunchRecord) -> None:
+        if self.on_end is None:
+            return
+        try:
+            self.on_end(launch, record)
+        except Exception:  # Telling people never breaks a run's ending.
+            LOGGER.exception("Run %s: its notifications failed", record.run_id)
+
+    def token_of(self, organization: str, name: str) -> str | None:
+        """A token key's secret, for a workflow's webhook step; None when there is no such
+        token key or no secret for it."""
+        key = self._prep.keys_of(organization).get(name)
+        if key is None or key.kind != "token":
+            return None
+        try:
+            secret = secret_of(self._prep.vault.of(organization), key, "token")
+        except (HandoffFailed, VaultClosed):
+            return None
+        try:
+            return bytes(secret.get("token", b"")).decode("utf-8") or None
+        finally:
+            for value in secret.values():
+                wipe(value)
 
     def _keep_artifacts(self, launch: Launch, record: LaunchRecord, private: Path) -> None:
         if self.artifacts is None:

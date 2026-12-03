@@ -47,3 +47,25 @@ Those named may **Approve** or **Deny**, with a reason kept in the activity log;
 approval fails its step, so the steps after it do not run. Nobody approves a run they started,
 unless they are an administrator (logged as *approved own run*) or the organization sets
 `self_approval: true` in its `org.yml`. In the builder it is **Wait for approval**.
+
+## Emails and webhooks
+
+```yaml
+tell:
+  email:
+    to: [team:web-ops, ops@example.com]
+    subject: "Release {{ workflow.release }} is out"
+    text: "The check said {{ steps.check.state }}."
+  after: deploy
+hook:
+  webhook: { url: "https://hooks.example.com/release", key: hook-token,
+             body: { release: "{{ workflow.release }}" } }
+  after: deploy
+```
+
+An **email** step writes to people, groups or teams (their accounts' addresses) and to addresses
+the organization allows in `org.yml` (`outbound: email`, such as `"@example.com"`). A
+**webhook** step sends a request through Antsible's checked fetcher: https only, no internal
+address unless `org.yml` allows that host (`outbound: hosts`), no redirects; `key` names a token
+key sent as the bearer authorization. `{{ }}` reads the workflow's answers (never its passwords)
+and its steps' states. In the builder: **Send an email** and **Call a webhook**.

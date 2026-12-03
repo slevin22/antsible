@@ -68,6 +68,8 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     verbosity: defaults.verbosity || undefined,
     forks: template.forks !== 5 ? template.forks : undefined,
     time_limit: template.time_limit || undefined,
+    notify: template.notify?.to?.length ? { when: template.notify.when && template.notify.when !== "failure" ? template.notify.when : undefined,
+                                            to: template.notify.to } : undefined,
     become: template.become || undefined,
     keys: template.keys.length ? template.keys : undefined,
     ask: template.ask.length ? template.ask : undefined,
@@ -279,7 +281,17 @@ export function openTemplateForm(container, organization, template, projects, gr
     }
     add.addEventListener("click", () => { rows.push({ name: "", value: "" }); drawVars(); });
     drawVars();
-    body.replaceChildren(grid, flags, element("h3", "section-title", "Variables"), vars, add);
+    // Who hears how its runs went.
+    draft.notify ??= {};
+    const tell = element("div", "builder-head");
+    const tellTo = input((draft.notify.to ?? []).join(", "), "Nobody");
+    tellTo.addEventListener("input", () => { draft.notify.to = tellTo.value.split(",").map((item) => item.trim()).filter(Boolean); });
+    const tellWhen = choice([["failure", "When a run fails"], ["fixed", "When it works again"], ["always", "After every run"]], draft.notify.when ?? "failure");
+    tellWhen.addEventListener("change", () => { draft.notify.when = tellWhen.value; });
+    tell.append(labelled("Email", tellTo, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
+                labelled("When", tellWhen));
+    body.replaceChildren(grid, flags, element("h3", "section-title", "Variables"), vars, add,
+                         element("h3", "section-title", "Tell people"), tell);
   }
 
   function drawAccess() {
