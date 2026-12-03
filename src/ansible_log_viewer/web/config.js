@@ -18,6 +18,7 @@ import { statusShape }                                    from "./shapes.js";
 import { startPanels }                                    from "./panels.js";
 import { openEditor }                                     from "./editor.js";
 import { plural, dateText }                               from "./format.js";
+import { dataTable }                                        from "./datatable.js";
 
 
 // =============================================================================
@@ -131,20 +132,29 @@ function thingAddress(thing) {
   return null;
 }
 
+// The organization's activity in the table engine: who did what, to what, how it went.
 function drawActivity(entries) {
-  page.activity.replaceChildren(...entries.slice(0, 50).map((entry) => {
-    const row = element("div", "activity-row");
-    row.title = when(entry.time);
-    const what = element("span", "", `${entry.who} · ${entry.action}`);
-    if (entry.thing) {
-      const address = thingAddress(entry.thing);
-      const thing = element(address ? "a" : "span", "", entry.thing);
-      if (address) thing.href = address;
-      what.append(" · ", thing);
-    }
-    row.append(element("span", "small muted", when(entry.time)), what, element("span", "small muted", entry.detail));
-    return row;
-  }));
+  const select = (key, label) => ({ key, label, options: (rows) => [...new Set(rows.map((entry) => entry[key]).filter(Boolean))].sort()
+    .map((value) => [value, value]), match: (entry, value) => entry[key] === value });
+  dataTable(page.activity, entries, {
+    id: "activity", search: "Find in the activity", noun: "entry", nouns: "entries", sort: "time", down: true,
+    rowKey: (entry) => `${entry.time}-${entry.who}-${entry.action}-${entry.thing}`,
+    columns: [
+      { key: "time", label: "When", value: (entry) => entry.time, render: (entry) => element("span", "small muted", when(entry.time)), searched: false },
+      { key: "who", label: "Who", value: (entry) => entry.who, className: "mono small" },
+      { key: "action", label: "What", value: (entry) => entry.action, className: "small" },
+      { key: "thing", label: "To", value: (entry) => entry.thing ?? "", render: (entry) => {
+        const address = entry.thing ? thingAddress(entry.thing) : null;
+        const thing = element(address ? "a" : "span", "small", entry.thing ?? "");
+        if (address) thing.href = address;
+        return thing;
+      } },
+      { key: "outcome", label: "Outcome", value: (entry) => entry.outcome ?? "", className: "small", shown: false },
+      { key: "detail", label: "Detail", value: (entry) => entry.detail ?? "", className: "small muted" },
+    ],
+    filters: [select("who", "Person"), select("action", "Action"), select("outcome", "Outcome")],
+    empty: "Nothing has happened here yet.", noMatch: "Nothing matches.",
+  });
 }
 
 

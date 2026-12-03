@@ -18,9 +18,9 @@ import { fetchJson, send }                                   from "./session.js"
 import { statusShape }                                       from "./shapes.js";
 import { drawEnvironmentList, newEnvironment, showEnvironment } from "./envtab.js";
 import { drawPackageList, lookUp }                           from "./pythontab.js";
-import { drawTree, treeOf }                                  from "./tree.js";
 import { toYaml }                                            from "./yamlout.js";
 import { plural }                                            from "./format.js";
+import { dataTable }                                        from "./datatable.js";
 
 
 // =============================================================================
@@ -69,56 +69,72 @@ function projectLink(project) {
 // Drawing
 // =============================================================================
 
-function collectionRow(item) {
-  const said = item.status.state === "installed" ? `Installed ${item.version}`
+// Whether Galaxy signed the installed version, and whether that was checked, in a word.
+function signatureOf(item) {
+  if (item.status.signed === false) return "Unsigned";
+  if (item.status.verified) return "Signature checked";
+  if (item.status.signed) return "Signed";
+  return "";
+}
+
+const SIGNATURE_SAYS = {
+  "Unsigned": "Galaxy has no signature for this version, so nobody vouches that it is what its author published.",
+  "Signature checked": "Galaxy's signature was checked against this server's keyring when it was installed.",
+  "Signed": "Galaxy has a signature for this version; set galaxy_keyring in instance.yml to check it when installing.",
+};
+
+function stateText(item) {
+  return item.status.state === "installed" ? `Installed ${item.version}`
     : item.status.state === "failed" ? `Install of ${item.version} failed`
     : item.status.state === "installing" ? `Installing ${item.version}…` : `${item.version}, not installed yet`;
-  const body = [element("span", "home-run-name mono", item.name), element("span", "small muted", said)];
-  // Whether Galaxy signed this version, whether that was checked, and the exact set it put in place.
-  const marks = element("div", "chips");
-  if (item.status.signed === false) {
-    const chip = element("span", "chip warn-chip", "Unsigned");
-    chip.title = "Galaxy has no signature for this version, so nobody vouches that it is what its author published.";
-    marks.append(chip);
-  } else if (item.status.verified) {
-    const chip = element("span", "chip", "Signature checked");
-    chip.title = "Galaxy's signature was checked against this server's keyring when it was installed.";
-    marks.append(chip);
-  } else if (item.status.signed) {
-    const chip = element("span", "chip", "Signed");
-    chip.title = "Galaxy has a signature for this version; set galaxy_keyring in instance.yml to check it when installing.";
-    marks.append(chip);
-  }
-  if (marks.childElementCount) body.push(marks);
-  const others = Object.entries(item.status.contents ?? {}).filter(([name]) => name !== item.name);
-  if (others.length) {
-    const pulled = element("span", "small muted", `With ${others.map(([name, version]) => `${name} ${version}`).join(", ")}`);
-    pulled.title = "What it needed, at these exact versions; installing it again installs exactly these.";
-    body.push(pulled);
-  }
-  if (item.projects.length) {
-    const used = element("div", "chips");
-    used.append(...item.projects.map(projectLink));
-    body.push(used);
-  } else body.push(element("span", "small muted", "No project ticks it yet."));
+}
+
+function stateCell(item) {
+  const cell = element("span", "run-status");
+  cell.append(statusShape(STATE_SHAPE[item.status.state] ?? "skipped"), element("span", "small", stateText(item)));
   if (item.status.state === "failed" && item.status.message) {
     const details = element("details", "small");
     details.append(element("summary", "", "What ansible-galaxy said"), element("pre", "mono library-output", item.status.message));
-    body.push(details);
+    cell.append(details);
   }
-  const actions = [];
-  if (library.can_edit) {
-    const install = rowButton(item.status.state === "installed" ? "Reinstall" : "Install",
-                              `Install ${item.name} ${item.version} from Galaxy into the library`);
-    install.disabled = item.status.state === "installing";
-    install.addEventListener("click", () => startInstall(item.name, install));
-    const remove = rowButton("Remove", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
-    remove.disabled = item.projects.length > 0;
-    remove.addEventListener("click", () => openText({ [item.name]: null }));
-    actions.push(install, remove);
-  }
-  return actionRow({ mark: statusShape(STATE_SHAPE[item.status.state] ?? "skipped"), body, actions, label: item.name });
+  return cell;
 }
+
+function collectionActions(item) {
+  if (!library.can_edit) return [];
+  const install = rowButton(item.status.state === "installed" ? "Reinstall" : "Install",
+                            `Install ${item.name} ${item.version} from Galaxy into the library`);
+  install.disabled = item.status.state === "installing";
+  install.addEventListener("click", () => startInstall(item.name, install));
+  const remove = rowButton("Remove", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
+  remove.disabled = item.projects.length > 0;
+  remove.addEventListener("click", () => openText({ [item.name]: null }));
+  return [install, remove];
+}
+
+const COLLECTION_COLUMNS = [
+  { key: "name", label: "Collection", fixed: true, value: (item) => item.name, className: "mono" },
+  { key: "namespace", label: "Namespace", shown: false, value: (item) => item.name.split(".")[0], className: "mono small" },
+  { key: "state", label: "State", value: stateText, render: stateCell },
+  { key: "signature", label: "Signature", value: signatureOf, render: (item) => {
+    const said = signatureOf(item);
+    if (!said) return "";
+    const chip = element("span", `chip${said === "Unsigned" ? " warn-chip" : ""}`, said);
+    chip.title = SIGNATURE_SAYS[said];
+    return chip;
+  } },
+  { key: "projects", label: "Used by", value: (item) => item.projects.map((project) => project.name), render: (item) => {
+    if (!item.projects.length) return element("span", "small muted", "No project ticks it yet");
+    const used = element("div", "chips");
+    used.append(...item.projects.map(projectLink));
+    return used;
+  } },
+  { key: "contents", label: "Brought with it", shown: false,
+    value: (item) => Object.entries(item.status.contents ?? {}).filter(([name]) => name !== item.name).map(([name, version]) => `${name} ${version}`),
+    className: "small muted" },
+];
+
+let collectionsTable = null;
 
 function drawLibrary() {
   const busy = library.collections.some((item) => item.status.state === "installing");
@@ -128,10 +144,24 @@ function drawLibrary() {
   const count = library.collections.length;
   setText(page.count, `${plural(count, "collection")}`);
   page["edit-library"].hidden = !library.can_edit;
-  // Collections by namespace, as folders that fold.
-  page.collections.replaceChildren(...(count
-    ? drawTree(treeOf(library.collections, (item) => [item.name.split(".")[0]]), collectionRow, { storage: "antsible-library-closed" })
-    : [element("p", "empty", "Nothing in the library yet. Find collections on Galaxy and add them.")]));
+  // The collections in the table engine.
+  if (collectionsTable && page.collections.contains(page.collections.querySelector(".data-table, .empty"))) {
+    collectionsTable.draw(library.collections);
+    return;
+  }
+  collectionsTable = dataTable(page.collections, library.collections, {
+    id: "collections", columns: COLLECTION_COLUMNS, search: "Find collections", noun: "collection", sort: "name",
+    rowKey: (item) => item.name, actions: collectionActions,
+    filters: [
+      { key: "state", label: "State", all: "Every state", options: () => [["installed", "Installed"], ["installing", "Installing"], ["failed", "Failed"], ["missing", "Not installed"]],
+        match: (item, value) => (value === "missing" ? !["installed", "installing", "failed"].includes(item.status.state) : item.status.state === value) },
+      { key: "signature", label: "Signature", all: "Any signature", options: () => [["Signature checked", "Checked"], ["Signed", "Signed"], ["Unsigned", "Unsigned"]],
+        match: (item, value) => signatureOf(item) === value },
+      { key: "namespace", label: "Namespace", options: (rows) => [...new Set(rows.map((item) => item.name.split(".")[0]))].sort().map((name) => [name, name]),
+        match: (item, value) => item.name.startsWith(`${value}.`) },
+    ],
+    empty: "Nothing in the library yet. Find collections on Galaxy and add them.", noMatch: "No collection matches.",
+  });
 }
 
 function resultRow(result) {
