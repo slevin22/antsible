@@ -229,15 +229,13 @@ button.host:hover   { text-decoration: underline; }
 /* At rest, lines are mostly see-through, so the shapes behind the panel show faintly through
    them. While sliding they are opaque and in front, so a line sliding over a new one uncovers
    it instead of showing through it. */
-.log-group, .log-line, .lane-row, .latest-line { background: var(--veil, var(--panel));
-                      transition: background-color .4s ease-out; }
-/* Opaque at once when a slide starts, fading back to the veil after it ends; hovering stays
-   immediate. */
-[data-carried]      { position: relative; z-index: 1; background: var(--panel); transition: none; }
-:is(.log-line, .lane-row):hover { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .log-group, .log-line, .lane-row, .latest-line { transition: none; }
-}
+.log-group, .log-line, .lane-row, .latest-line { background: var(--veil, var(--panel)); }
+/* A sliding line is opaque, so it hides what it passes over, but carries a still copy of the
+   panel's shapes (motion.js), so it looks as see-through as the rest. Lines inside a sliding
+   block leave the look to the block. */
+[data-carried]      { position: relative; z-index: 1; isolation: isolate; clip-path: inset(0);
+                      background: var(--panel); }
+[data-carried] .log-line:not([data-carried]) { background: transparent; }
 /* Fixed columns, so that lines of different sizes still line up. The number column fits the
    highest number at the largest digit size the log uses. */
 .log-line           { --numbers: calc(var(--digits, 4) * .49rem);
@@ -453,10 +451,13 @@ button.host:hover   { text-decoration: underline; }
    dims them a little further without hiding them. */
 [data-backdrop]     { position: relative; isolation: isolate;
                       --veil: color-mix(in oklab, var(--panel) 35%, transparent); }
+[data-backdrop]     { --backdrop-strength: .14; }
+[data-theme="light"] [data-backdrop] { --backdrop-strength: .2; }
 .backdrop           { position: absolute; z-index: -1; left: 16px; width: calc(100% - 32px);
                       height: min(38%, 170px); bottom: var(--backdrop-bottom, 16px);
-                      pointer-events: none; opacity: .14; }
-[data-theme="light"] .backdrop { opacity: .2; }
+                      pointer-events: none; opacity: var(--backdrop-strength); }
+/* Behind the veil the shapes show at 65%, so a copy carried by a sliding line is drawn so. */
+.backdrop-copy      { bottom: auto; opacity: calc(var(--backdrop-strength) * .65); }
 #log-pane           { --backdrop-bottom: 52px; }
 #summary            { --backdrop-bottom: 34%; }
 #summary-body > *   { background: color-mix(in oklab, var(--raised) 35%, transparent); }
