@@ -28,7 +28,7 @@ from antsible.conditions       import ConditionFailed, evaluate, is_true
 from antsible.config.model     import Project, Step, Workflow
 from antsible.config.workflows import DEFAULT_CASE
 from antsible.projects         import ProjectFiles
-from antsible.running           import CANCELLED, FINISHED, LaunchRefused, Runner
+from antsible.running          import CANCELLED, FINISHED, LaunchRefused, Runner
 
 
 # =============================================================================

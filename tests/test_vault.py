@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from antsible.vault.master  import (CREDENTIAL_NAME, MasterKeyProblem, create_key_file,
-                                              load_master_key)
+                                    load_master_key)
 from antsible.vault.sealing import SealBroken, new_key, seal, unseal
 from antsible.vault.store   import Vault, VaultClosed
 

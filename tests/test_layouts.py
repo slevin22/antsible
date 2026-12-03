@@ -54,7 +54,7 @@ def test_links_out_of_the_repository_are_not_followed(tmp_path: Path) -> None:
 
 def test_a_mapped_folder_is_searched_for_playbooks(tmp_path: Path) -> None:
     from antsible.config.loader import load_config
-    from antsible.projects       import ProjectFiles
+    from antsible.projects      import ProjectFiles
     repo = tmp_path / "repo"
     write(repo, "ansible/site.yml", PLAY)
     root = tmp_path / "antsible.d"

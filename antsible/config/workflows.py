@@ -16,12 +16,12 @@ from typing import Any
 
 from antsible.conditions        import expression_problem
 from antsible.config.kinds      import (DESCRIPTION, NAME, NOTIFY, PRINCIPAL, RECIPIENT,
-                                                  TAG, VARIABLE, WEBHOOK)
+                                        TAG, VARIABLE, WEBHOOK)
 from antsible.config.model      import Note, Preset, Question, Step, Workflow
 from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
-                                                  Record, Spec, Text, Whole)
+                                        Record, Spec, Text, Whole)
 from antsible.config.survey     import (PRESET, QUESTION, presets_of, questions_of,
-                                                  survey_fits)
+                                        survey_fits)
 from antsible.config.yaml_lines import Path
 
 

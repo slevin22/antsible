@@ -16,7 +16,7 @@ from typing      import Any
 
 from antsible.events     import EVENTS_FILE, RUN_ID, EventReader, process_start_time
 from antsible.host_facts import FACTS_FILE
-from antsible.model      import RUNNING, RunModel
+from antsible.run_model  import RUNNING, RunModel
 
 
 # =============================================================================

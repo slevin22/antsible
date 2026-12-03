@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 from antsible.log_writer import ARRIVAL_ORDER, LogGroup, log_groups
-from antsible.model      import Cell, Play, RunModel, TaskGroup, summarize
+from antsible.run_model  import Cell, Play, RunModel, TaskGroup, summarize
 from antsible.runs       import Run
 
 

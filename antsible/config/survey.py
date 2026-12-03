@@ -16,11 +16,11 @@ import re
 from typing import Any
 
 from antsible.config.kinds      import (ASKABLE, CONNECTION_VARIABLE, DESCRIPTION,
-                                                  KEY_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
-                                                  NOTIFY, SERVER_PATH, TAG, VARIABLE, WEBHOOK)
+                                        KEY_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
+                                        NOTIFY, SERVER_PATH, TAG, VARIABLE, WEBHOOK)
 from antsible.config.model      import Preset, Question
 from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Number, Plain,
-                                                  Problem, Record, Spec, Text, Whole)
+                                        Problem, Record, Spec, Text, Whole)
 from antsible.config.yaml_lines import Path
 
 

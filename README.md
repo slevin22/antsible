@@ -185,15 +185,15 @@ capture_debug         = True
 | Module | Purpose |
 |--------|---------|
 | `callback_plugins/antsible.py` | Ansible callbacks to events |
-| `redaction.py`, `vault_secrets.py` | Find and mask secrets |
+| `redaction.py`, `ansible_vault_values.py` | Find and mask secrets |
 | `debug_capture.py` | Record -vvv messages without a verbose terminal |
 | `events.py`, `runs.py` | Event files and the folder of runs |
-| `model.py`, `ordering.py` | Events to grouped tasks in playbook order |
+| `run_model.py`, `ordering.py` | Events to grouped tasks in playbook order |
 | `log_writer.py` | Ordered text log |
-| `views.py`, `server.py`   | Web server and its data |
-| `request_info.py`, `auth_routes.py` | Which requests to trust; sign-in and settings routes |
+| `routes/runs.py`, `server.py`   | Web server and its data |
+| `request_info.py`, `routes/auth.py` | Which requests to trust; sign-in and settings routes |
 | `config/`                 | Reading and checking `antsible.d/`, and watching it for changes |
-| `access.py`, `org_routes.py` | The one access check; organization, config and activity routes |
+| `access.py`, `routes/orgs.py` | The one access check; organization, config and activity routes |
 | `activity.py`             | Each organization's activity log |
 | `auth/`                   | Settings, sessions, access rules, PAM, LDAP, OIDC |
 | `web/logic.js`, `presets.js` | What a run's state means; filled-in settings (tested) |
@@ -206,7 +206,7 @@ capture_debug         = True
 | `web/fonts/`              | Inter and JetBrains Mono (Latin subsets, no ligatures), with their license |
 | `web/*.js`                | Drawing the page |
 
-`model.py` knows nothing about the web, so a terminal front end can read it directly.
+`run_model.py` knows nothing about the web, so a terminal front end can read it directly.
 
 ## Test
 

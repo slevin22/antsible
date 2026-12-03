@@ -7,8 +7,8 @@
 import difflib
 
 from antsible.config.model     import (DEFAULT_ENVIRONMENT, KEY_KINDS, FileProblem,
-                                                 Inventory, Organization,
-                                                 Project, Template, Workflow)
+                                       Inventory, Organization,
+                                       Project, Template, Workflow)
 from antsible.config.injection import template_problem
 from antsible.config.survey    import answer_problem
 from antsible.config.workflows import is_workflow_reference, references_to_workflow

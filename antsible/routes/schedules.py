@@ -15,14 +15,14 @@ import re
 from http   import HTTPStatus
 from typing import Any
 
-from antsible.access          import WHOLE_ORGANIZATION, Thing
-from antsible.auth.identity   import Identity
-from antsible.auth_routes     import Reply, problem
-from antsible.config_edits    import ConfigEdits
-from antsible.org_routes      import NOT_FOUND
-from antsible.schedule_rules  import (RuleProblem, describe, next_times, parse_cron,
-                                                parse_every, zone)
-from antsible.scheduler       import OWN, Scheduler, timing_of
+from antsible.access         import WHOLE_ORGANIZATION, Thing
+from antsible.auth.identity  import Identity
+from antsible.routes.auth    import Reply, problem
+from antsible.config.edits   import ConfigEdits
+from antsible.routes.orgs    import NOT_FOUND
+from antsible.schedule_rules import (RuleProblem, describe, next_times, parse_cron,
+                                     parse_every, zone)
+from antsible.scheduler      import OWN, Scheduler, timing_of
 
 
 # =============================================================================

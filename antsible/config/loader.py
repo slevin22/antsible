@@ -19,23 +19,23 @@ from typing      import Any
 import yaml
 
 from antsible.config.kinds      import (ENVIRONMENT_FILE, INSTANCE_FILE, INVENTORY_FILE,
-                                                  KEY_TYPE_FILE, KEYS_FILE,
-                                                  LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
-                                                  SLUG)
+                                        KEY_TYPE_FILE, KEYS_FILE,
+                                        LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
+                                        SLUG)
 from antsible.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from antsible.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  DEFAULT_ANSIBLE, DEFAULT_BASE,
-                                                  DEFAULT_ENVIRONMENT, KEY_KINDS, MAIN_REPOSITORY,
-                                                  Environment, Inventory, Key, KeyField,
-                                                  KeyType, Organization, Project,
-                                                  Schedule, Template, Workflow,
-                                                  stand_in_organization)
+                                        DEFAULT_ANSIBLE, DEFAULT_BASE,
+                                        DEFAULT_ENVIRONMENT, KEY_KINDS, MAIN_REPOSITORY,
+                                        Environment, Inventory, Key, KeyField,
+                                        KeyType, Organization, Project,
+                                        Schedule, Template, Workflow,
+                                        stand_in_organization)
 from antsible.config.schedules  import schedule_of
 from antsible.config.workflows  import workflow_of
 from antsible.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
-                                                  WORKFLOW_PIECE, Read, assemble_schedule,
-                                                  assemble_template, assemble_workflow,
-                                                  gather_keys)
+                                        WORKFLOW_PIECE, Read, assemble_schedule,
+                                        assemble_template, assemble_workflow,
+                                        gather_keys)
 from antsible.config.references import check_references
 from antsible.config.schema     import Record
 from antsible.config.yaml_lines import Located, YamlProblem, read_yaml

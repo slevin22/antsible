@@ -19,8 +19,8 @@ from antsible.auth.identity   import Identity
 from antsible.config.model    import Project
 from antsible.config.watcher  import ConfigWatcher
 from antsible.git_sync        import GitFailed, fetch
-from antsible.org_routes      import OrgRoutes
-from antsible.project_routes  import ProjectRoutes
+from antsible.routes.orgs     import OrgRoutes
+from antsible.routes.projects import ProjectRoutes
 from antsible.projects        import IN_PLACE, ProjectFiles, plays_of
 
 from test_config     import write

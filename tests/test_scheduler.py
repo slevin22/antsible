@@ -13,16 +13,16 @@ from typing  import Any
 
 import pytest
 
-from antsible.activity        import ActivityLog
-from antsible.config.watcher  import ConfigWatcher
-from antsible.launch_routes   import LaunchRoutes
-from antsible.org_routes      import OrgRoutes
-from antsible.projects        import ProjectFiles
+from antsible.activity         import ActivityLog
+from antsible.config.watcher   import ConfigWatcher
+from antsible.routes.launch    import LaunchRoutes
+from antsible.routes.orgs      import OrgRoutes
+from antsible.projects         import ProjectFiles
 from antsible.running          import Runner
-from antsible.scheduler       import Scheduler
-from antsible.survey_options  import SurveyOptions
-from antsible.vault.store     import Vault
-from antsible.workflow_routes import WorkflowRoutes
+from antsible.scheduler        import Scheduler
+from antsible.survey_options   import SurveyOptions
+from antsible.vault.store      import Vault
+from antsible.routes.workflows import WorkflowRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth
@@ -174,8 +174,8 @@ def test_a_schedule_still_running_is_skipped_and_missed_times_fire_once(setup: A
 
 
 def test_the_page_lists_schedules_and_pausing_writes_the_file(setup: Any) -> None:
-    from antsible.config_edits    import ConfigEdits
-    from antsible.schedule_routes import ScheduleRoutes
+    from antsible.config.edits     import ConfigEdits
+    from antsible.routes.schedules import ScheduleRoutes
 
     scheduler, clock = setup
     routes = ScheduleRoutes(scheduler, ConfigEdits(scheduler.orgs))

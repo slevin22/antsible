@@ -13,8 +13,8 @@ import pytest
 from antsible.activity       import ActivityLog
 from antsible.auth.identity  import Identity
 from antsible.config.watcher import ConfigWatcher
-from antsible.config_edits   import ConfigEdits, fingerprint
-from antsible.org_routes     import OrgRoutes
+from antsible.config.edits   import ConfigEdits, fingerprint
+from antsible.routes.orgs    import OrgRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth

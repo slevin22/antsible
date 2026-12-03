@@ -20,10 +20,10 @@ import antsible.server as server_module
 from conftest import org_routes
 
 from antsible.auth.service import AuthService
-from antsible.events    import EventWriter
-from antsible.redaction import Redactor
-from antsible.runs      import RunStore
-from antsible.server    import AntsibleServer
+from antsible.events       import EventWriter
+from antsible.redaction    import Redactor
+from antsible.runs         import RunStore
+from antsible.server       import AntsibleServer
 
 
 # =============================================================================

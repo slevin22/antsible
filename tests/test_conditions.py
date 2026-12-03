@@ -7,7 +7,7 @@
 import pytest
 
 from antsible.conditions import (ConditionFailed, evaluate, expression_problem,
-                                           is_true)
+                                 is_true)
 
 
 # =============================================================================

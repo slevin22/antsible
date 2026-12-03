@@ -13,8 +13,8 @@ from dataclasses import dataclass, replace
 from pathlib     import Path
 from typing      import Any
 
-from antsible.events import LOG_FILE, PRIVATE_FILE, EventReader
-from antsible.model  import RUNNING, Cell, Play, RunModel, TaskGroup, output_line
+from antsible.events    import LOG_FILE, PRIVATE_FILE, EventReader
+from antsible.run_model import RUNNING, Cell, Play, RunModel, TaskGroup, output_line
 
 
 # =============================================================================

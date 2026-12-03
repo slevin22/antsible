@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from antsible.config.loader  import load_config
-from antsible.config.model   import Organization
-from antsible.projects       import ProjectFiles
-from antsible.running        import Launch, LaunchRecord, LaunchRefused, Runner
-from antsible.vault.master   import create_key_file, load_master_key
-from antsible.vault.store    import Vault
+from antsible.config.loader import load_config
+from antsible.config.model  import Organization
+from antsible.projects      import ProjectFiles
+from antsible.running       import Launch, LaunchRecord, LaunchRefused, Runner
+from antsible.vault.master  import create_key_file, load_master_key
+from antsible.vault.store   import Vault
 
 from test_config import write
 

@@ -25,14 +25,14 @@ from typing  import Any
 
 import yaml
 
-from antsible.access          import is_named
-from antsible.atomic          import write_private
-from antsible.auth            import mail
-from antsible.auth.identity   import Identity
-from antsible.config.model    import Organization
-from antsible.fetcher         import FetchRefused, fetch
-from antsible.runs            import read_ends
-from antsible.templating      import ConditionFailed, render, render_value
+from antsible.access        import is_named
+from antsible.atomic        import write_private
+from antsible.auth          import mail
+from antsible.auth.identity import Identity
+from antsible.config.model  import Organization
+from antsible.fetcher       import FetchRefused, fetch
+from antsible.runs          import read_ends
+from antsible.templating    import ConditionFailed, render, render_value
 
 
 # =============================================================================

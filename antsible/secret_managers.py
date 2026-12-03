@@ -23,7 +23,7 @@ import threading
 import time
 
 from antsible.vault.sealing import wipe
-from antsible.processes import run_bounded
+from antsible.processes     import run_bounded
 
 
 # =============================================================================

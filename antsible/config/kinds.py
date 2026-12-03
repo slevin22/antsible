@@ -8,10 +8,10 @@ import re
 
 from typing import Any
 
-from antsible.auth.identity  import METHODS
-from antsible.config.model   import EVERYONE, LEVELS
-from antsible.config.schema  import (Choice, Flag, ListOf, MapOf, OneOf, Problem, Record,
-                                              Text, Whole)
+from antsible.auth.identity     import METHODS
+from antsible.config.model      import EVERYONE, LEVELS
+from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, OneOf, Problem, Record,
+                                        Text, Whole)
 from antsible.config.yaml_lines import Path
 
 

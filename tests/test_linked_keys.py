@@ -10,9 +10,9 @@ import pytest
 
 from antsible.config.loader import load_config
 from antsible.config.model  import Config
-from antsible.handoff        import HandoffFailed, linked_secret
-from antsible.vault.master   import create_key_file, load_master_key
-from antsible.vault.store    import Vault
+from antsible.handoff       import HandoffFailed, linked_secret
+from antsible.vault.master  import create_key_file, load_master_key
+from antsible.vault.store   import Vault
 
 from test_config import write
 

@@ -27,7 +27,7 @@ from antsible.config.model      import Project, Question, Template
 from antsible.config.survey     import fill_references
 from antsible.config.yaml_lines import YamlProblem, read_yaml
 from antsible.projects          import ProjectFiles
-from antsible.running            import Launch, Runner
+from antsible.running           import Launch, Runner
 
 
 # =============================================================================

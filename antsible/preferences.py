@@ -21,7 +21,7 @@ from typing          import Any
 import yaml
 
 from antsible.auth.identity     import Identity
-from antsible.auth_routes       import Reply, problem
+from antsible.routes.auth       import Reply, problem
 from antsible.config.schema     import Plain
 from antsible.config.yaml_lines import YamlProblem, read_yaml
 

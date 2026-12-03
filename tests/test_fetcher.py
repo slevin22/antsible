@@ -5,7 +5,7 @@ import socket
 
 import pytest
 
-from antsible import fetcher
+from antsible         import fetcher
 from antsible.fetcher import FetchRefused, fetch, resolve
 
 

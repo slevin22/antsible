@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from antsible.access        import (WHOLE_ORGANIZATION, Thing, can, is_member,
-                                              organizations_for)
+                                    organizations_for)
 from antsible.activity      import ActivityLog
 from antsible.auth.identity import Identity
 from antsible.config.loader import load_config

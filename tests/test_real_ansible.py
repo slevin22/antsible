@@ -17,7 +17,7 @@ import pytest
 from conftest import PlaybookRun, prepare, settings
 
 from antsible.events    import EventReader
-from antsible.model     import RunModel
+from antsible.run_model import RunModel
 from antsible.redaction import MASK
 
 

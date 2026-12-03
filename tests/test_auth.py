@@ -20,14 +20,14 @@ import pytest
 
 from conftest import org_routes
 
-from antsible.auth           import service as service_module
-from antsible.auth.identity  import Identity, SignInFailed, rule_matches
-from antsible.auth.service   import AuthService, TooManyAttempts
-from antsible.auth.sessions  import MAX_FAILURES, SessionStore
-from antsible.auth.settings  import InvalidSettings, defaults, merged, validate
-from antsible.request_info   import describe
-from antsible.runs           import RunStore
-from antsible.server         import AntsibleServer
+from antsible.auth          import service as service_module
+from antsible.auth.identity import Identity, SignInFailed, rule_matches
+from antsible.auth.service  import AuthService, TooManyAttempts
+from antsible.auth.sessions import MAX_FAILURES, SessionStore
+from antsible.auth.settings import InvalidSettings, defaults, merged, validate
+from antsible.request_info  import describe
+from antsible.runs          import RunStore
+from antsible.server        import AntsibleServer
 
 
 # =============================================================================

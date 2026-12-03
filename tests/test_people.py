@@ -11,8 +11,8 @@ from typing  import Any
 from antsible.activity       import ActivityLog
 from antsible.auth.identity  import Identity
 from antsible.config.watcher import ConfigWatcher
-from antsible.org_routes     import OrgRoutes
-from antsible.people_routes  import PeopleRoutes
+from antsible.routes.orgs    import OrgRoutes
+from antsible.routes.people  import PeopleRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth

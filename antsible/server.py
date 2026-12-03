@@ -8,10 +8,10 @@ person may see; a run is shown only to people who may view its organization or p
 # Imports
 # =============================================================================
 
-import json
-import logging
 import functools
 import ipaddress
+import json
+import logging
 import secrets
 import shutil
 import socket
@@ -20,50 +20,50 @@ import time
 import urllib.parse
 
 from collections.abc import Callable
-from http        import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib     import Path
-from typing      import Any
+from http            import HTTPStatus
+from http.server     import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib         import Path
+from typing          import Any
 
-from antsible.auth.service  import AuthService
-from antsible.config_edits  import ConfigEdits
-from antsible.environment_routes import EnvironmentRoutes
-from antsible.notifications import wire
-from antsible.people_routes import PeopleRoutes
-from antsible.preferences   import Preferences
-from antsible.problems      import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
-from antsible.run_history   import RunHistory
-from antsible.schedule_routes import ScheduleRoutes
-from antsible.scheduler     import Scheduler
-from antsible.auth_routes   import AuthRoutes, Reply
-from antsible.auth.identity import Identity
-from antsible.auth.tokens   import TokenStore
-from antsible.home          import home_view
-from antsible.host_routes   import HostRoutes
-from antsible.key_routes    import KeyRoutes
-from antsible.artifact_routes import ArtifactRoutes
-from antsible.artifacts     import ArtifactProblem
-from antsible.inventory_routes import InventoryRoutes
-from antsible.inventory_store  import InventoryStore
-from antsible.library       import Library
-from antsible.library_routes import LibraryRoutes
-from antsible.launch_routes import LaunchRoutes
-from antsible.project_routes import ProjectRoutes
-from antsible.projects      import ProjectFiles
-from antsible.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
-from antsible.org_removal   import OrgRemoval
-from antsible.probe_routes  import ProbeRoutes
-from antsible.probes        import ProbeGuard
-from antsible.token_routes  import TokenRoutes
-from antsible.webhook_routes import MAX_BODY as HOOK_BODY, WebhookRoutes
-from antsible.org_routes   import OrgRoutes
-from antsible.request_info import RequestInfo, describe
-from antsible.running       import Runner
-from antsible.survey_options import SurveyOptions
-from antsible.workflow_routes import WorkflowRoutes
-from antsible.runs         import Run, RunStore
-from antsible.vault.store  import Vault
-from antsible.views        import detail_view, log_view, search_view, state_view
+from antsible.artifacts           import ArtifactProblem
+from antsible.auth.identity       import Identity
+from antsible.auth.service        import AuthService
+from antsible.auth.tokens         import TokenStore
+from antsible.config.edits        import ConfigEdits
+from antsible.home                import home_view
+from antsible.inventory_store     import InventoryStore
+from antsible.library             import Library
+from antsible.log_writer          import LOG_ORDERS, PLAYBOOK_ORDER, render
+from antsible.notifications       import wire
+from antsible.org_removal         import OrgRemoval
+from antsible.preferences         import Preferences
+from antsible.probes              import ProbeGuard
+from antsible.problems            import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
+from antsible.projects            import ProjectFiles
+from antsible.request_info        import RequestInfo, describe
+from antsible.routes.artifacts    import ArtifactRoutes
+from antsible.routes.auth         import AuthRoutes, Reply
+from antsible.routes.environments import EnvironmentRoutes
+from antsible.routes.hosts        import HostRoutes
+from antsible.routes.inventories  import InventoryRoutes
+from antsible.routes.keys         import KeyRoutes
+from antsible.routes.launch       import LaunchRoutes
+from antsible.routes.library      import LibraryRoutes
+from antsible.routes.orgs         import OrgRoutes
+from antsible.routes.people       import PeopleRoutes
+from antsible.routes.probes       import ProbeRoutes
+from antsible.routes.projects     import ProjectRoutes
+from antsible.routes.runs         import detail_view, log_view, search_view, state_view
+from antsible.routes.schedules    import ScheduleRoutes
+from antsible.routes.tokens       import TokenRoutes
+from antsible.routes.webhooks     import MAX_BODY as HOOK_BODY, WebhookRoutes
+from antsible.routes.workflows    import WorkflowRoutes
+from antsible.run_history         import RunHistory
+from antsible.running             import Runner
+from antsible.runs                import Run, RunStore
+from antsible.scheduler           import Scheduler
+from antsible.survey_options      import SurveyOptions
+from antsible.vault.store         import Vault
 
 
 # =============================================================================

@@ -11,15 +11,15 @@ import re
 from http   import HTTPStatus
 from typing import Any
 
-from antsible.access          import highest_level
-from antsible.activity        import who
-from antsible.auth.identity   import Identity
-from antsible.auth.tokens     import MAX_DAYS, TokenStore
-from antsible.auth_routes     import Reply, problem
-from antsible.config.model    import LEVELS
-from antsible.key_routes      import RECENT_SIGN_IN_SECONDS
-from antsible.launch_routes   import thing_of
-from antsible.org_routes      import NOT_FOUND, OrgRoutes
+from antsible.access        import highest_level
+from antsible.activity      import who
+from antsible.auth.identity import Identity
+from antsible.auth.tokens   import MAX_DAYS, TokenStore
+from antsible.routes.auth   import Reply, problem
+from antsible.config.model  import LEVELS
+from antsible.routes.keys   import RECENT_SIGN_IN_SECONDS
+from antsible.routes.launch import thing_of
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
 # =============================================================================

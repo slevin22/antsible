@@ -16,15 +16,15 @@ import pytest
 
 from conftest import org_routes
 
-from antsible.auth           import local as local_module
-from antsible.auth           import mail as mail_module
-from antsible.auth.identity  import Identity, MethodUnavailable, SignInFailed
-from antsible.auth.local     import (AccountProblem, hash_password, password_matches,
-                                               password_problem)
-from antsible.auth.service   import AuthService
-from antsible.auth.settings  import InvalidSettings
-from antsible.runs           import RunStore
-from antsible.server         import AntsibleServer
+from antsible.auth          import local as local_module
+from antsible.auth          import mail as mail_module
+from antsible.auth.identity import Identity, MethodUnavailable, SignInFailed
+from antsible.auth.local    import (AccountProblem, hash_password, password_matches,
+                                    password_problem)
+from antsible.auth.service  import AuthService
+from antsible.auth.settings import InvalidSettings
+from antsible.runs          import RunStore
+from antsible.server        import AntsibleServer
 
 from test_auth import request
 

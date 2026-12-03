@@ -13,17 +13,17 @@ from typing import Any
 from antsible.access            import WHOLE_ORGANIZATION, Thing, is_named
 from antsible.activity          import who
 from antsible.auth.identity     import Identity
-from antsible.auth_routes       import Reply, problem
+from antsible.routes.auth       import Reply, problem
 from antsible.config.model      import Organization, Project, Workflow
 from antsible.config.references import find_template
 from antsible.inventories       import keys_for
 from antsible.config.survey     import answers_problem, with_defaults
 from antsible.config.workflows  import fill_workflow
-from antsible.launch_routes     import LaunchRoutes, fill_values, launch_values, \
+from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values, \
                                                  question_view
-from antsible.org_routes        import NOT_FOUND
-from antsible.running            import Launch, LaunchRefused
-from antsible.workflow_engine   import WorkflowEngine, WorkflowRecord, record_view
+from antsible.routes.orgs     import NOT_FOUND
+from antsible.running         import Launch, LaunchRefused
+from antsible.workflow_engine import WorkflowEngine, WorkflowRecord, record_view
 
 
 # =============================================================================

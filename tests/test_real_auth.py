@@ -23,12 +23,12 @@ import pytest
 
 from conftest import org_routes
 
-from antsible.auth           import ldap_login, oidc, pam
-from antsible.auth.identity  import Identity, MethodUnavailable, SignInFailed
-from antsible.auth.service   import AuthService
-from antsible.auth.settings  import defaults, tls_context
-from antsible.runs           import RunStore
-from antsible.server         import AntsibleServer
+from antsible.auth          import ldap_login, oidc, pam
+from antsible.auth.identity import Identity, MethodUnavailable, SignInFailed
+from antsible.auth.service  import AuthService
+from antsible.auth.settings import defaults, tls_context
+from antsible.runs          import RunStore
+from antsible.server        import AntsibleServer
 
 
 # =============================================================================

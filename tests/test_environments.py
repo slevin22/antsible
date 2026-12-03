@@ -10,13 +10,13 @@ from typing  import Any
 
 import pytest
 
-from antsible                     import environments as environments_module
-from antsible.config.loader       import load_config
-from antsible.environments        import (Environments, clashes_of,
-                                                    collection_requirements, conflicts_of,
-                                                    environment_of)
-from antsible.library             import Library
-from antsible.running.containers  import EnvironmentNotReady, Sandbox, wrap
+from antsible                    import environments as environments_module
+from antsible.config.loader      import load_config
+from antsible.environments       import (Environments, clashes_of,
+                                         collection_requirements, conflicts_of,
+                                         environment_of)
+from antsible.library            import Library
+from antsible.running.containers import EnvironmentNotReady, Sandbox, wrap
 
 from test_config import write
 

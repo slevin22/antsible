@@ -9,7 +9,7 @@ import datetime
 import pytest
 
 from antsible.schedule_rules import (RuleProblem, describe, next_times, parse_cron,
-                                               parse_every, zone)
+                                     parse_every, zone)
 
 
 # =============================================================================

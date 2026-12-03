@@ -16,7 +16,7 @@ import os
 
 from dataclasses import dataclass
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions                     import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 

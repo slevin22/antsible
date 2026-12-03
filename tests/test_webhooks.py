@@ -18,12 +18,12 @@ import pytest
 from antsible.activity        import ActivityLog
 from antsible.auth.identity   import Identity
 from antsible.config.watcher  import ConfigWatcher
-from antsible.launch_routes   import LaunchRoutes
-from antsible.org_routes      import OrgRoutes
+from antsible.routes.launch   import LaunchRoutes
+from antsible.routes.orgs     import OrgRoutes
 from antsible.projects        import ProjectFiles
-from antsible.running          import Runner
+from antsible.running         import Runner
 from antsible.vault.store     import Vault
-from antsible.webhook_routes  import WebhookRoutes, branch_of, signed
+from antsible.routes.webhooks import WebhookRoutes, branch_of, signed
 
 from test_config     import write
 from test_org_routes import FakeAuth

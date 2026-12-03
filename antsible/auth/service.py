@@ -14,23 +14,23 @@ from typing      import Any
 
 from antsible.auth          import ldap_login, mail, oidc, pam
 from antsible.auth.local    import (METHOD, AccountProblem, LocalAccounts,
-                                              temporary_password)
+                                    temporary_password)
 from antsible.auth.identity import (
-    METHODS,
-    SETUP_METHOD,
-    Identity,
-    MethodUnavailable,
-    SignInFailed,
-    any_rule_matches,
-)
+                                    METHODS,
+                                    SETUP_METHOD,
+                                    Identity,
+                                    MethodUnavailable,
+                                    SignInFailed,
+                                    any_rule_matches,
+                                    )
 from antsible.auth.sessions import AttemptLimiter, SessionStore
 from antsible.auth.settings import (
-    NEEDS_RESTART,
-    Settings,
-    SettingsFile,
-    merged,
-    validate,
-)
+                                    NEEDS_RESTART,
+                                    Settings,
+                                    SettingsFile,
+                                    merged,
+                                    validate,
+                                    )
 
 
 # =============================================================================

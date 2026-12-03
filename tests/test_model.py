@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from antsible.log_writer import ARRIVAL_ORDER, log_groups, render
-from antsible.model      import RunModel, output_line
+from antsible.run_model  import RunModel, output_line
 
 
 # =============================================================================

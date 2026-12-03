@@ -15,7 +15,7 @@ from typing import Any
 from antsible.config.kinds      import DESCRIPTION, NAME, TAG, VARIABLE
 from antsible.config.model      import Schedule
 from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
-                                                  Record, Text, Whole)
+                                        Record, Text, Whole)
 from antsible.config.yaml_lines import Path
 from antsible.schedule_rules    import RuleProblem, parse_cron, parse_every, zone
 

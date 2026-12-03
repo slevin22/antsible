@@ -21,7 +21,7 @@ from typing import Any
 from antsible.activity     import ActivityLog
 from antsible.config.kinds import ACTIVITY_FLOOR_DAYS
 from antsible.config.model import Config
-from antsible.org_routes   import run_place
+from antsible.routes.orgs  import run_place
 from antsible.runs         import RunStore
 
 

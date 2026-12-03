@@ -19,7 +19,7 @@ import pytest
 from antsible.activity       import ActivityLog
 from antsible.auth.service   import AuthService
 from antsible.config.watcher import ConfigWatcher
-from antsible.org_routes     import OrgRoutes
+from antsible.routes.orgs    import OrgRoutes
 
 
 # =============================================================================

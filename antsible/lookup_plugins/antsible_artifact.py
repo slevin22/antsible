@@ -17,8 +17,8 @@ import json
 import os
 import re
 
-from ansible.errors          import AnsibleLookupError
-from ansible.plugins.lookup  import LookupBase
+from ansible.errors         import AnsibleLookupError
+from ansible.plugins.lookup import LookupBase
 
 
 DOCUMENTATION = """

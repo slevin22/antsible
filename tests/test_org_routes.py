@@ -10,10 +10,10 @@ from typing  import Any
 
 import pytest
 
-from antsible.activity        import ActivityLog
-from antsible.auth.identity   import Identity, any_rule_matches
-from antsible.config.watcher  import ConfigWatcher
-from antsible.org_routes      import OrgRoutes
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity, any_rule_matches
+from antsible.config.watcher import ConfigWatcher
+from antsible.routes.orgs    import OrgRoutes
 
 from test_config import ORG, PROJECT, write
 

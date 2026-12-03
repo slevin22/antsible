@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from antsible.config.loader  import load_config
-from antsible.config.model   import Config
-from antsible.handoff        import HandoffFailed, outside_reader, secret_of
-from antsible.vault.master   import create_key_file, load_master_key
-from antsible.vault.store    import Vault
+from antsible.config.loader import load_config
+from antsible.config.model  import Config
+from antsible.handoff       import HandoffFailed, outside_reader, secret_of
+from antsible.vault.master  import create_key_file, load_master_key
+from antsible.vault.store   import Vault
 
 from test_config import write
 

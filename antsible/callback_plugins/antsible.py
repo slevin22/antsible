@@ -19,18 +19,19 @@ from typing  import Any
 # being installed into Ansible's own Python environment.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from ansible                 import context
+from ansible                  import context
 from ansible.plugins.callback import CallbackBase
 from ansible.playbook.handler import Handler
 from ansible.release          import __version__ as ansible_version
 from ansible.utils.display    import Display
 
-from antsible               import debug_capture
-from antsible.events        import RUN_ID, EventWriter, new_run_id
-from antsible.host_facts    import GATHERING, safe_facts
-from antsible.log_writer    import write_ordered_log
-from antsible.redaction     import MIN_KNOWN_LENGTH, MIN_LEARNED_LENGTH, Redactor, leaf_values
-from antsible.vault_secrets import VaultScanner
+from antsible                      import debug_capture
+from antsible.events               import RUN_ID, EventWriter, new_run_id
+from antsible.host_facts           import GATHERING, safe_facts
+from antsible.log_writer           import write_ordered_log
+from antsible.redaction            import (MIN_KNOWN_LENGTH, MIN_LEARNED_LENGTH, Redactor,
+                                           leaf_values)
+from antsible.ansible_vault_values import VaultScanner
 
 
 # =============================================================================

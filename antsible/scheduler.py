@@ -30,12 +30,12 @@ from antsible.config.model      import Organization, Project, Schedule
 from antsible.config.references import find_template, find_workflow
 from antsible.config.survey     import answers_problem, with_defaults
 from antsible.inventory_store   import InventoryStore
-from antsible.launch_routes     import LaunchRoutes, fill_values, launch_values
-from antsible.running            import Launch, LaunchRefused
+from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values
+from antsible.running           import Launch, LaunchRefused
 from antsible.schedule_rules    import RuleProblem, Timing, next_times, parse_cron, \
                                                  parse_every, zone
-from antsible.templating      import ConditionFailed, fill_answers, now_facts
-from antsible.workflow_routes   import WorkflowRoutes
+from antsible.templating       import ConditionFailed, fill_answers, now_facts
+from antsible.routes.workflows import WorkflowRoutes
 
 
 # =============================================================================

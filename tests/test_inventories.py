@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from antsible.config.loader import load_config
-from antsible.config.model  import Config
-from antsible.inventories   import InventoryFailed, InventoryPaths, keys_for
+from antsible.config.loader   import load_config
+from antsible.config.model    import Config
+from antsible.inventories     import InventoryFailed, InventoryPaths, keys_for
 from antsible.inventory_store import HIDDEN, hosts_of, shown_vars
-from antsible.projects      import ProjectFiles
+from antsible.projects        import ProjectFiles
 
 from test_config import write
 

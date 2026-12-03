@@ -107,10 +107,10 @@ def test_a_revoked_token_stops_working(address: str) -> None:
 
 
 def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
-    from antsible.access         import Thing, may
-    from antsible.auth.identity  import TokenScope
-    from antsible.config.loader  import load_config
-    from test_config import write
+    from antsible.access        import Thing, may
+    from antsible.auth.identity import TokenScope
+    from antsible.config.loader import load_config
+    from test_config            import write
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
                                     "grants:\n  - { to: local:sam, can: edit, on: all }\n")
@@ -128,15 +128,15 @@ def test_a_token_naming_templates_only_views_the_rest(tmp_path: Path) -> None:
 
 
 def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
-    from antsible.activity        import ActivityLog
-    from antsible.auth.identity   import TokenScope
-    from antsible.config.watcher  import ConfigWatcher
-    from antsible.key_routes      import KeyRoutes
-    from antsible.org_routes      import OrgRoutes
-    from antsible.vault.store     import Vault
-    from antsible.vault.master    import create_key_file, load_master_key
-    from test_config     import write
-    from test_org_routes import FakeAuth
+    from antsible.activity       import ActivityLog
+    from antsible.auth.identity  import TokenScope
+    from antsible.config.watcher import ConfigWatcher
+    from antsible.routes.keys    import KeyRoutes
+    from antsible.routes.orgs    import OrgRoutes
+    from antsible.vault.store    import Vault
+    from antsible.vault.master   import create_key_file, load_master_key
+    from test_config             import write
+    from test_org_routes         import FakeAuth
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:sam]\n"
                                     "grants:\n  - { to: local:sam, can: admin, on: all }\n")

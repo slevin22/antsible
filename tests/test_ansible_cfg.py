@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from antsible.running.ansible_cfg import (ALLOWED, REFUSED, read_project_config,
-                                                    write_config)
+                                          write_config)
 
 
 # =============================================================================

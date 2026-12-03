@@ -13,9 +13,9 @@ from typing import Any
 
 from antsible.access        import WHOLE_ORGANIZATION, Thing, explain
 from antsible.auth.identity import Identity
-from antsible.auth_routes   import Reply, problem
+from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import EVERYONE, Grant
-from antsible.org_routes    import NOT_FOUND, OrgRoutes
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
 # =============================================================================

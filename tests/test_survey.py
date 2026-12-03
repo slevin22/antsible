@@ -14,17 +14,17 @@ from typing  import Any
 
 import pytest
 
-from antsible.activity        import ActivityLog
-from antsible.auth.identity   import Identity
-from antsible.config.loader   import load_config
-from antsible.config.survey   import answers_problem, fill_references, with_defaults
-from antsible.config.watcher  import ConfigWatcher
-from antsible.launch_routes   import LaunchRoutes
-from antsible.org_routes      import OrgRoutes
-from antsible.projects        import ProjectFiles
-from antsible.running          import Runner
-from antsible.survey_options  import SurveyOptions
-from antsible.vault.store     import Vault
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.loader  import load_config
+from antsible.config.survey  import answers_problem, fill_references, with_defaults
+from antsible.config.watcher import ConfigWatcher
+from antsible.routes.launch  import LaunchRoutes
+from antsible.routes.orgs    import OrgRoutes
+from antsible.projects       import ProjectFiles
+from antsible.running        import Runner
+from antsible.survey_options import SurveyOptions
+from antsible.vault.store    import Vault
 
 from test_config     import write
 from test_org_routes import FakeAuth

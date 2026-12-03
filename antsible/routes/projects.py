@@ -14,10 +14,10 @@ from typing  import Any
 from antsible.access        import Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
-from antsible.auth_routes   import Reply, problem
+from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
-from antsible.org_routes    import NOT_FOUND, OrgRoutes
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.projects      import ProjectFiles, status_view, within
 
 

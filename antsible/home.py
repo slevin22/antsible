@@ -11,8 +11,8 @@ whose models are kept up to date anyway, so it stays cheap however many runs are
 
 from typing import Any
 
-from antsible.model import RUNNING, RunModel
-from antsible.runs  import INTERRUPTED, RunStore
+from antsible.run_model import RUNNING, RunModel
+from antsible.runs      import INTERRUPTED, RunStore
 
 
 # =============================================================================

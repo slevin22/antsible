@@ -9,12 +9,12 @@ the person may see: inventories they may view and runs they may view."""
 from http   import HTTPStatus
 from typing import Any
 
-from antsible.auth.identity   import Identity
-from antsible.auth_routes     import Reply, problem
-from antsible.inventory_routes import InventoryRoutes
-from antsible.org_routes      import NOT_FOUND, OrgRoutes
-from antsible.running         import Runner
-from antsible.runs            import RunStore
+from antsible.auth.identity      import Identity
+from antsible.routes.auth        import Reply, problem
+from antsible.routes.inventories import InventoryRoutes
+from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
+from antsible.running            import Runner
+from antsible.runs               import RunStore
 
 
 # =============================================================================

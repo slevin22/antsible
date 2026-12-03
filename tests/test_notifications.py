@@ -12,13 +12,13 @@ from typing  import Any
 
 import pytest
 
-from antsible                 import notifications as module
-from antsible.auth            import local as local_module
-from antsible.auth.identity   import Identity
-from antsible.auth.service    import AuthService
-from antsible.config.loader   import load_config
-from antsible.fetcher         import Answer
-from antsible.notifications   import Notifier, allowed_address, should_tell
+from antsible               import notifications as module
+from antsible.auth          import local as local_module
+from antsible.auth.identity import Identity
+from antsible.auth.service  import AuthService
+from antsible.config.loader import load_config
+from antsible.fetcher       import Answer
+from antsible.notifications import Notifier, allowed_address, should_tell
 
 from test_config import write
 

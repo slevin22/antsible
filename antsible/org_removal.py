@@ -20,15 +20,15 @@ from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-from antsible.activity          import who
-from antsible.auth.identity     import Identity
-from antsible.auth_routes       import Reply, problem
-from antsible.environments      import IMAGE_PREFIX, STATUS_FILE, podman
-from antsible.key_routes        import RECENT_SIGN_IN_SECONDS
-from antsible.org_routes        import NOT_FOUND, OrgRoutes
-from antsible.processes         import run_bounded
-from antsible.running           import Runner
-from antsible.runs              import RunStore
+from antsible.activity      import who
+from antsible.auth.identity import Identity
+from antsible.routes.auth   import Reply, problem
+from antsible.environments  import IMAGE_PREFIX, STATUS_FILE, podman
+from antsible.routes.keys   import RECENT_SIGN_IN_SECONDS
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
+from antsible.processes     import run_bounded
+from antsible.running       import Runner
+from antsible.runs          import RunStore
 
 
 # =============================================================================

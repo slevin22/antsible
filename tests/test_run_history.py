@@ -13,7 +13,7 @@ import pytest
 from antsible.activity       import ActivityLog
 from antsible.auth.identity  import Identity
 from antsible.config.watcher import ConfigWatcher
-from antsible.org_routes     import OrgRoutes
+from antsible.routes.orgs    import OrgRoutes
 from antsible.run_history    import RunHistory
 from antsible.runs           import RunStore
 

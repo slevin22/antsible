@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from antsible.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
-                                          version_key)
-from antsible.running    import LOOKUP_DIR
+                                version_key)
+from antsible.running   import LOOKUP_DIR
 
 
 # =============================================================================
@@ -120,11 +120,11 @@ def test_a_playbook_finds_artifacts_by_name_and_version(tmp_path: Path) -> None:
 def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:
     from typing import Any
 
-    from antsible.activity       import ActivityLog
-    from antsible.artifact_routes import ArtifactRoutes
-    from antsible.auth.identity  import Identity
-    from antsible.config.watcher import ConfigWatcher
-    from antsible.org_routes     import OrgRoutes
+    from antsible.activity         import ActivityLog
+    from antsible.routes.artifacts import ArtifactRoutes
+    from antsible.auth.identity    import Identity
+    from antsible.config.watcher   import ConfigWatcher
+    from antsible.routes.orgs      import OrgRoutes
 
     from test_config     import write
     from test_org_routes import FakeAuth

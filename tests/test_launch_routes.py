@@ -12,14 +12,14 @@ from typing  import Any
 
 import pytest
 
-from antsible.activity        import ActivityLog
-from antsible.auth.identity   import Identity
-from antsible.config.watcher  import ConfigWatcher
-from antsible.launch_routes   import LaunchRoutes, launch_values
-from antsible.org_routes      import OrgRoutes
-from antsible.projects        import ProjectFiles
-from antsible.running          import Runner, parse_listing
-from antsible.vault.store     import Vault
+from antsible.activity       import ActivityLog
+from antsible.auth.identity  import Identity
+from antsible.config.watcher import ConfigWatcher
+from antsible.routes.launch  import LaunchRoutes, launch_values
+from antsible.routes.orgs    import OrgRoutes
+from antsible.projects       import ProjectFiles
+from antsible.running        import Runner, parse_listing
+from antsible.vault.store    import Vault
 
 from test_config     import write
 from test_org_routes import FakeAuth
@@ -174,7 +174,7 @@ def test_only_running_launches_the_person_may_cancel_are_offered(routes: LaunchR
 
 
 def test_limits_cannot_read_files_or_look_like_options() -> None:
-    from antsible.launch_routes import _value_problem
+    from antsible.routes.launch import _value_problem
 
     assert "may not start" in (_value_problem("limit", "@/etc/hosts") or "")
     assert "may not start" in (_value_problem("limit", "-x") or "")
@@ -195,8 +195,8 @@ def test_every_ansible_variable_needs_allowing() -> None:
 def test_a_limit_may_be_filled_from_the_survey_and_is_checked_again() -> None:
     from dataclasses import replace
 
-    from antsible.config.model import Project
-    from antsible.launch_routes import fill_values
+    from antsible.config.model  import Project
+    from antsible.routes.launch import fill_values
     project = Project("site", "Site", "", None, {}, "")
     base    = _template_for_filling()
 
@@ -215,7 +215,7 @@ def test_a_limit_may_be_filled_from_the_survey_and_is_checked_again() -> None:
 
 def _template_for_filling() -> Any:
     from antsible.config.loader import load_config
-    from pathlib import Path as PathType
+    from pathlib                import Path as PathType
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         root = PathType(folder)

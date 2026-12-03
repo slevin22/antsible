@@ -17,9 +17,9 @@ from antsible.access        import Thing
 from antsible.activity      import who
 from antsible.artifacts     import ArtifactProblem, ArtifactStore, Readable
 from antsible.auth.identity import Identity
-from antsible.auth_routes   import Reply, problem
+from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
-from antsible.org_routes    import NOT_FOUND, OrgRoutes
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
 # =============================================================================

@@ -15,9 +15,9 @@ from typing import Any
 
 from antsible.activity      import who
 from antsible.auth.identity import Identity
-from antsible.auth_routes   import Reply, problem
-from antsible.org_routes    import NOT_FOUND, OrgRoutes, run_place
-from antsible.running        import Runner
+from antsible.routes.auth   import Reply, problem
+from antsible.routes.orgs   import NOT_FOUND, OrgRoutes, run_place
+from antsible.running       import Runner
 from antsible.runs          import RUNNING, RunStore
 
 

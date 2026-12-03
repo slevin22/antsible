@@ -15,8 +15,8 @@ import pytest
 from antsible.activity       import ActivityLog
 from antsible.auth.identity  import Identity
 from antsible.config.watcher import ConfigWatcher
-from antsible.key_routes     import KeyRoutes
-from antsible.org_routes     import OrgRoutes
+from antsible.routes.keys    import KeyRoutes
+from antsible.routes.orgs    import OrgRoutes
 from antsible.vault.master   import create_key_file, load_master_key
 from antsible.vault.store    import Vault
 

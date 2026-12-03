@@ -19,8 +19,8 @@ from antsible.config.loader  import load_config
 from antsible.config.watcher import ConfigWatcher
 from antsible                import library as library_module
 from antsible.library        import INSTALLED, NEVER, InstallRules, Library, _result_view
-from antsible.library_routes import LibraryRoutes
-from antsible.org_routes     import OrgRoutes
+from antsible.routes.library import LibraryRoutes
+from antsible.routes.orgs    import OrgRoutes
 
 from test_config     import write
 from test_org_routes import FakeAuth
