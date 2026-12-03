@@ -639,6 +639,20 @@ Rules that keep this safe and predictable:
 - **Large lists** are searchable, and show how many options there are.
 - **Answers are recorded with the run** (passwords excepted) and shown on the run page under
   "What was asked", with where each value came from.
+- **Presets:** each template can name sets of survey answers (and other launch values), such
+  as "Staging hotfix" or "Production, all hosts". Picking one on the launch panel fills the
+  form; anything can still be changed before running. Presets live in the template's file
+  beside the survey, are checked against the survey's rules at load time (a preset can never
+  hold an answer the survey would refuse, and never a password), and the run records which
+  preset it started from.
+
+```yaml
+presets:
+  staging-hotfix:
+    label: Staging hotfix
+    answers: { environment: staging, release: latest }
+    limit: web1
+```
 
 ### 6.6 Schedule format
 
