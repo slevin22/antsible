@@ -430,3 +430,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .survey-moves        { display: flex; gap: 8px; justify-content: end; }
 .var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
 .wizard-body > .button { justify-self: start; }
+.link-table          { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(10rem, 20rem) minmax(8rem, 12rem);
+                       gap: 8px 16px; align-items: center; }
+.link-table .field   { height: 34px; }
+.link-field          { display: flex; align-items: center; height: 34px; }

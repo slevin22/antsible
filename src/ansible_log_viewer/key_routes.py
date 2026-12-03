@@ -9,7 +9,7 @@ setting or removing a secret. Secrets go in and never come out (docs/SECURITY.md
 from http   import HTTPStatus
 from typing import Any
 
-from ansible_log_viewer.access        import Thing
+from ansible_log_viewer.access        import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
@@ -102,11 +102,24 @@ class KeyRoutes:
                 "may_have"   : [field for field in optional if field not in key.links],
                 "linked"     : {own: f"{name}.{field}" for own, (name, field) in key.links.items()},
                 "set"        : _stored_view(stored.get(key.name)),
+                "file"       : key.file, "line": key.line, "manages": key.manages,
+                "links"      : {own: name if field == own else f"{name}.{field}"
+                                for own, (name, field) in key.links.items()},
+                "can_edit"   : self._can_edit(organization, person, thing),
                 "can_change" : (key.stored == IN_VAULT and self.vault.is_open
                                 and self.orgs.allows(organization, person, "key.set", thing)),
             })
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
-                      "keys": keys})
+                      "keys": keys,
+                      "kinds": {kind: {"needs": list(needed), "may_have": list(optional)}
+                                for kind, (needed, optional) in KEY_KINDS.items()},
+                      "folder": f"orgs/{organization.slug}",
+                      "can_create": self._can_edit(organization, person, WHOLE_ORGANIZATION)})
+
+    def _can_edit(self, organization: Organization, person: Identity | None,
+                  thing: Thing) -> bool:
+        return self.orgs.is_admin(person) or self.orgs.allows(organization, person,
+                                                              "config.edit", thing)
 
     def _changeable(self, person: Identity | None, signed_in_for: float | None,
                     body: dict[str, Any], action: str) -> tuple[Organization, Key] | Reply:

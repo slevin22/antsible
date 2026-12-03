@@ -1,0 +1,45 @@
+// Writing a key's definition, and changing one entry of keys.yml in place.
+
+import assert from "node:assert/strict";
+import test   from "node:test";
+
+import { keyDefinition, spliceEntry } from "../../src/ansible_log_viewer/web/keyform.js";
+
+const FILE = [
+  "# The web team's keys.",
+  "keys:",
+  "  web-ssh:",
+  "    kind: ssh",
+  "    description: Old words",
+  "",
+  "  web-become: { kind: become }",
+  "onepassword:",
+  "  token: op-token",
+  ""].join("\n");
+
+test("one entry is replaced and the rest of the file kept", () => {
+  const changed = spliceEntry(FILE, 3, "web-ssh", keyDefinition({ kind: "ssh", description: "New words", stored: "vault", links: {} }));
+  assert.match(changed, /^# The web team's keys\./);
+  assert.match(changed, /description: New words/);
+  assert.doesNotMatch(changed, /Old words/);
+  assert.match(changed, /\n\n {2}web-become: \{ kind: become \}/);
+  assert.match(changed, /onepassword:\n {2}token: op-token/);
+});
+
+test("a one-line entry is replaced on its own line", () => {
+  const changed = spliceEntry(FILE, 7, "web-become", keyDefinition({ kind: "become", description: "", stored: "env:BECOME", links: { password: "web-ssh.passphrase" } }));
+  assert.match(changed, /web-become:/);
+  assert.match(changed, /env:BECOME/);
+  assert.match(changed, /web-ssh\.passphrase/);
+  assert.match(changed, /\nonepassword:/);
+});
+
+test("defaults are left out of a definition", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(keyDefinition({ kind: "token", description: "", stored: "vault", links: {} }))), { kind: "token" });
+});
+
+test("a line pointing at the entry's first field still finds the entry", () => {
+  const changed = spliceEntry(FILE, 4, "web-ssh", keyDefinition({ kind: "ssh", description: "", stored: "vault", links: {} }));
+  assert.equal(changed.match(/web-ssh:/g).length, 1);
+  assert.doesNotMatch(changed, /Old words/);
+});

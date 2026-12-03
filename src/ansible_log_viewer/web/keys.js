@@ -8,6 +8,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { openKeyForm }                                       from "./keyform.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
@@ -22,7 +23,7 @@ import { startPanels }                                       from "./panels.js";
 const page = Object.fromEntries(
   ["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no"].map((id) => [id, document.getElementById(id)]));
+   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form"].map((id) => [id, document.getElementById(id)]));
 
 const KIND_NAMES = { ssh: "SSH key", password: "Username and password", become: "Become password",
                      vault: "Ansible Vault password", token: "API token" };
@@ -38,6 +39,7 @@ const FIELDS = {
 
 let organization = "";
 let keys         = [];
+let view         = null;
 
 
 // =============================================================================
@@ -108,6 +110,10 @@ function drawKey() {
     row.setAttribute("aria-current", String(row.dataset.name === key?.name));
   }
   page["confirm-remove"].hidden = true;
+  page["key-form"].hidden = true;
+  page["key-form"].replaceChildren();
+  for (const id of ["key-about", "key-state"]) page[id].hidden = false;
+  page["edit-key"].hidden = !key?.can_edit;
   showProblem(null);
   if (!key) {
     setText(page["key-name"], keys.length ? "Choose a key" : "No keys yet");
@@ -128,12 +134,14 @@ function drawKey() {
 
 function drawKeys(reply) {
   const { vault } = reply;
+  view = reply;
   keys = reply.keys;
+  page["new-key"].hidden = !reply.can_create;
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
   page.keys.replaceChildren(...(keys.length ? keys.map(keyRow)
-    : [element("p", "empty", "No keys yet. Keys are listed in the organization's keys.yml.")]));
+    : [element("p", "empty", "No keys yet. Make one with New key, or list them in the organization's keys.yml.")]));
   drawKey();
 }
 
@@ -196,6 +204,22 @@ async function remove() {
 // Loading
 // =============================================================================
 
+function openForm(key) {
+  page["secret-form"].hidden = true;
+  page["confirm-remove"].hidden = true;
+  page["edit-key"].hidden = true;
+  for (const id of ["key-about", "key-state"]) page[id].hidden = true;
+  if (!key) {
+    setText(page["key-name"], "New key");
+    setText(page["key-kind"], "");
+  }
+  page["key-form"].hidden = false;
+  openKeyForm(page["key-form"], organization, key, view, async (saved, name) => {
+    if (saved && !key && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
+    await load();
+  });
+}
+
 async function load() {
   const response = await fetch(inOrganization("api/keys", organization));
   if (response.status === 401) goToLogin(`keys.html${location.search}`);
@@ -211,6 +235,8 @@ async function start() {
   organization = chosenOrganization(organizations);
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
+  page["new-key"].addEventListener("click", () => openForm(null));
+  page["edit-key"].addEventListener("click", () => openForm(chosenKey()));
   page["confirm-yes"].addEventListener("click", remove);
   page["confirm-no"].addEventListener("click", () => { page["confirm-remove"].hidden = true; });
   addEventListener("hashchange", drawKey);

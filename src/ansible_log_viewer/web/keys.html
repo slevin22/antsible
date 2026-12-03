@@ -16,7 +16,10 @@
     <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
 
     <section id="keys-panel" class="panel" aria-label="Keys" data-backdrop="summary">
-      <h1>Keys</h1>
+      <div class="file-head">
+        <h1 class="grow">Keys</h1>
+        <button id="new-key" class="button" type="button" hidden>New key</button>
+      </div>
       <p id="vault-status" class="small muted" role="status">Reading…</p>
       <div id="vault-closed" class="note" hidden>
         The vault has no master key, so secrets cannot be stored here yet. On the server, run
@@ -29,8 +32,10 @@
     <main id="key-panel" class="panel" aria-label="Key">
       <div class="file-head">
         <h2 id="key-name">Choose a key</h2>
-        <span id="key-kind" class="small muted"></span>
+        <span id="key-kind" class="small muted grow"></span>
+        <button id="edit-key" class="button" type="button" hidden>Edit key</button>
       </div>
+      <div id="key-form" class="builder" hidden></div>
       <p id="key-about" class="small muted"></p>
       <p id="key-state" class="small" role="status"></p>
 
