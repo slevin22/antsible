@@ -310,7 +310,7 @@ own.
 | OIDC: authorization code with PKCE (S256), exact redirects, `state` and `nonce`, fixed algorithms | Done |
 | Session tokens 256 random bits, stored only as SHA-256 hashes, new one at each sign-in, ended on the server at sign-out | Done |
 | Sessions end after a fixed time (8 hours by default, set in Settings) | Done |
-| Sessions also end after a period without use | Later: not built yet; sessions end after their fixed time |
+| Sessions also end after a period without use | Done: 2 hours by default (`idle_minutes`, 0 for none); an open page that refreshes itself counts as use |
 | Session cookie `HttpOnly`, `SameSite=Lax`, `Path=/`; `__Host-` prefix and `Secure` over HTTPS | Done |
 | Same reply whether or not an account exists; attempts limited per account and per address (10 in 5 minutes) | Done |
 | Same timing whether or not an account exists | Done: local accounts hash a stand-in for unknown names; LDAP sign-ins are padded to at least one second, whatever their outcome |
@@ -319,7 +319,7 @@ own.
 | One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
 | A run or file someone may not see answers exactly like one that does not exist | Done |
 | Tests prove refusals: signed out, not a member, too low a level, another organization's object | Done: every route is listed with the level it needs (`READS` and `CHANGES` in `server.py`), and `tests/test_route_access.py` walks each against a running server signed out, as a non-member, and as a viewer, runner, editor and organization administrator; reads about one run, workflow run, host or config version are asked about real ones, and an address that is not a webhook is answered before its body is read |
-| Signing in again before changing secrets, grants or sign-in settings | Partly: a sign-in within 15 minutes is needed to set or remove a key's secret, make an API token, make a webhook secret or delete an organization; not yet for grants (`org.yml`) or sign-in settings |
+| Signing in again before changing secrets, grants or sign-in settings | Done: a sign-in within 15 minutes is needed to set or remove a key's secret, make an API token or a webhook secret, change an organization's `org.yml` (members and grants), change sign-in settings or local accounts, or delete an organization; a token never counts as a recent sign-in |
 | A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
 | Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |
 | API tokens: hashed, scoped to one organization and a level no higher than their person's, never acting through a group; refused while the person no longer passes the access rules or their local account is off or gone; removed when they are signed out everywhere or their password is reset; a token that does not work gets 401 | Done |

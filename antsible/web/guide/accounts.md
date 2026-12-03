@@ -9,6 +9,18 @@ accounts**. Step-by-step setup for each identity provider is in the [sign-in set
 **Server settings, Access** has two lists of rules: who may view, and who may change settings (instance
 administrators). A rule is `method:name`, `method:@group`, or `method:*`.
 
+## How long a sign-in lasts
+
+A sign-in lasts 8 hours, and ends sooner when the browser goes unused for 2 hours (an open page
+that refreshes itself counts as use); both are set under **Server settings, Access**. Some
+changes need a sign-in from the last 15 minutes: a key's secret, an API token, a webhook secret,
+an organization's members and grants (`org.yml`), sign-in settings, local accounts, and
+deleting an organization. Otherwise Antsible asks you to **Sign in again**, in a new tab so
+your change stays.
+
+One person may launch at most 30 runs, and change secrets at most 20 times, in any ten minutes
+in one organization.
+
 ## Local accounts
 
 Switch them on under Sign-in methods, then make accounts under **People, Accounts** (server administrators only). Add
