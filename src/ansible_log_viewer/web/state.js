@@ -32,6 +32,9 @@ export const state = {
 
   // How the first tasks of a run start, from the last Collapse all or Expand all.
   prefersFolded: false,
+
+  // While a finished run is replaying, how many times faster than real time; otherwise 0.
+  replaySpeed: 0,
   result   : false,
 };
 
@@ -128,7 +131,8 @@ export function skippedTaskCount() {
 export function resetRun(runId) {
   const { plays, tasks, cells, cellsByTask, cellsByHost, shut } = state;
   for (const collection of [plays, tasks, cells, cellsByTask, cellsByHost, shut]) collection.clear();
-  Object.assign(state, { runId, run: {}, version: 0, selected: null, soloHost: null, result: false });
+  Object.assign(state, { runId, run: {}, version: 0, selected: null, soloHost: null, result: false,
+                         replaySpeed: 0 });
   Object.assign(state.filters, { matches: null, text: "" });
   resetLog(state.log.order);
 }

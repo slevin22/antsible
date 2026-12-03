@@ -115,6 +115,8 @@
 #state-line b       { font-weight: 600; }
 #headline           { font-size: 1.5rem; }
 #reason             { margin: 4px 0 8px; color: var(--muted); overflow-wrap: anywhere; }
+.run-actions        { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.run-actions:not(:has(> :not([hidden]))) { display: none; }
 .summary-list       { display: grid; }
 .summary-list > *   { border-top: 1px solid var(--line); }
 

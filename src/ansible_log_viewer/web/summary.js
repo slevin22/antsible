@@ -68,7 +68,8 @@ function attentionLines(items) {
 function renderHeadline(page, attention, hosts) {
   const { outcome, ansible } = state.run;
   const found = headline(state.run, attention, hosts.length);
-  setText(page["run-state"], `${OUTCOME_TEXT[outcome] ?? ""} ${elapsed(state.run)}`);
+  const said = state.replaySpeed ? `Replaying ${Math.round(state.replaySpeed)}×` : OUTCOME_TEXT[outcome] ?? "";
+  setText(page["run-state"], `${said} ${elapsed(state.run)}`);
   setClass(page["run-state"], outcome ?? "");
   setText(page["run-version"], ansible ? ` · ansible-core ${ansible}` : "");
   setText(page.headline, state.runId ? found.text : "No runs yet");

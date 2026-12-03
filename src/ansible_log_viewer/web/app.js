@@ -18,6 +18,7 @@ import { goToLogin, readSession }             from "./session.js";
 import { statusShape }                        from "./shapes.js";
 import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
          skippedTaskCount, state } from "./state.js";
+import { replayFrame, replaySpeed }           from "./replay.js";
 import { renderSummary }                      from "./summary.js";
 
 
@@ -31,6 +32,7 @@ const GLIDE_MS        = 900;
 const READING_LINE    = 0.3;
 const SUMMARY_WIDTH   = 312;
 const TABS            = ["log", "latest"];
+const REPLAY_STEP_MS  = 100;
 const FILTER_STATUSES = STATUSES.filter((status) => status !== "interrupted");
 
 const page = Object.fromEntries(
@@ -38,7 +40,7 @@ const page = Object.fromEntries(
    "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
-   "time-content", "message"].map((id) => [id, document.getElementById(id)]));
+   "time-content", "message", "replay"].map((id) => [id, document.getElementById(id)]));
 
 const unseen        = new Set();
 let runListKey      = "";
@@ -48,6 +50,9 @@ let liveRefresh     = 800;
 
 // While a jump is gliding to its target, redrawing must not put the old place back.
 let glidingUntil = 0;
+
+// The finished run being replayed, and when the replay began; ``null`` when not replaying.
+let replay = null;
 
 
 // =============================================================================
@@ -203,6 +208,8 @@ function renderMapPane() {
 function render() {
   const walking = state.run.outcome === "running" ? "brand walking" : "brand";
   setClass(page.brand, walking);
+  page.replay.hidden = !state.runId || (state.run.outcome === "running" && !replay);
+  setText(page.replay, replay ? "Stop replay" : "Replay");
   renderTabs();
   renderFilters();
   renderSummary(page);
@@ -312,8 +319,9 @@ async function runSearch() {
 async function poll() {
   try {
     await refreshRunList();
-    if (state.runId) await refreshRun();
-    else             render();
+    // A replay draws its own frames, and the run it shows has finished, so nothing is fetched.
+    if (state.runId && !replay) await refreshRun();
+    else if (!state.runId)      render();
     showMessage(null);
   } catch (error) {
     showMessage(`Cannot reach the viewer: ${error.message}. Trying again.`);
@@ -428,6 +436,52 @@ async function showOrder(order) {
   render();
 }
 
+// Replay a finished run from its recording: the page is sent frames shaped like live updates,
+// so everything moves as it did during the run, only faster.
+async function startReplay() {
+  const runId   = state.runId;
+  const full    = await fetchJson(runPath("state?since=0"));
+  const fullLog = await fetchJson(runPath(`lines?order=${state.log.order}&since=0`));
+  if (runId !== state.runId || full.run.outcome === "running") return;
+
+  const order = state.log.order;
+  resetRun(runId);
+  resetLog(order);
+  unseen.clear();
+  page.log.replaceChildren();
+  page.lanes.replaceChildren();
+  setFollow(true);
+  replay            = { runId, full, fullLog, began: performance.now(), frame: 0 };
+  state.replaySpeed = replaySpeed(full.run);
+  stepReplay();
+}
+
+function stepReplay() {
+  if (!replay || replay.runId !== state.runId) {
+    replay = null;
+    return;
+  }
+  const { full, fullLog } = replay;
+  const at       = full.run.started + (performance.now() - replay.began) / 1000 * state.replaySpeed;
+  const finished = at >= full.run.ended;
+  replay.frame  += 1;
+  const frame    = finished ? { update: full, log: fullLog } : replayFrame(full, fullLog, at, replay.frame);
+  applyUpdate(frame.update);
+  applyLog(frame.log);
+  if (finished) {
+    replay            = null;
+    state.replaySpeed = 0;
+  }
+  render();
+  if (replay) replay.timer = setTimeout(stepReplay, REPLAY_STEP_MS);
+}
+
+function stopReplay() {
+  replay.began = -Infinity;
+  clearTimeout(replay.timer);
+  stepReplay();
+}
+
 const ACTIONS = {
   box       : (id) => showCell(id, state.result),
   line      : (id) => showCell(id, true),
@@ -488,6 +542,7 @@ function connectControls() {
   document.body.addEventListener("click", report(handleClick));
   page["toggle-all"].addEventListener("click", foldAll);
   page["all-hosts"].addEventListener("click", showAllHosts);
+  page.replay.addEventListener("click", report(() => (replay ? stopReplay() : startReplay())));
   page.follow.addEventListener("click", () => { setFollow(!follow); render(); });
   page["new-below"].addEventListener("click", () => { const [id] = unseen; bringIntoView(groupNode(id)); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && state.result) closeResult(); });

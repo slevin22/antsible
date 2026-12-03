@@ -178,7 +178,9 @@ Each item links to its page. Empty areas say why ("Nothing running. Next run: Pa
   - **What was asked:** launch values, limit, tags, survey answers, check mode, with where each
     came from.
   - **Actions:** cancel, relaunch, relaunch on failed hosts only, relaunch with changes. Relaunch
-    is offered only for runs Antsible started.
+    is offered only for runs Antsible started, as **Run again**.
+  - **Replay** (built): plays a finished run back from its recording, in 20 seconds at most, so
+    it can be watched happening again without running anything.
   - **Workflow runs** show the graph of steps, each step linking to its own run page.
   - **Compare with a previous run** of the same template: which hosts and tasks changed outcome.
 - **Full log page:** as today.
