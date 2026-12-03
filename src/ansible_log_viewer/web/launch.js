@@ -199,10 +199,55 @@ async function moveInto(key, folder) {
 
 let dragged = null;
 
+// Also show a thing in another group: a link to it in that group's folder.
+async function linkInto(key, folder) {
+  const item = templates.find((entry) => keyOf(entry) === key.replace(/\|linked$/, ""));
+  if (!item || item.project !== folder.project) return;
+  const kind = item.kind === "workflow" ? "workflows" : "templates";
+  const from = item.file.replace(/\/(template|workflow)\.yml$/, "");
+  const to   = [`orgs/${organization}/projects/${folder.project}/${kind}`, ...folder.groups].join("/");
+  const reply = await send("api/config/link", { org: organization, from, to });
+  if (!reply.ok) {
+    setText(page.count, reply.body.error ?? "It could not be linked.");
+    return;
+  }
+  location.reload();
+}
+
+// The groups a thing is in, its own first; those it is linked into can be left.
+function groupsFact(facts, item) {
+  const others = item.also_in ?? [];
+  if (!others.length) return;
+  const holder = element("dd", "chips");
+  holder.append(element("span", "chip", item.group.length ? item.group.join(" / ") : "No group"));
+  for (const groups of others) {
+    const chip = element("span", "chip");
+    chip.append(groups.join(" / "));
+    if (item.can_edit !== false) {
+      const leave = element("button", "chip-remove", "×");
+      leave.type = "button";
+      leave.title = `Take it out of ${groups.join(" / ")}; it stays in its other groups`;
+      leave.setAttribute("aria-label", leave.title);
+      leave.addEventListener("click", async () => {
+        const kind = item.kind === "workflow" ? "workflows" : "templates";
+        const name = item.file.replace(/\/(template|workflow)\.yml$/, "").split("/").pop();
+        const path = [`orgs/${organization}/projects/${item.project}/${kind}`, ...groups, name].join("/");
+        const reply = await send("api/config/unlink", { org: organization, path });
+        if (reply.ok) location.reload();
+        else setText(page.count, reply.body.error ?? "It could not be taken out.");
+      });
+      chip.append(leave);
+    }
+    holder.append(chip);
+  }
+  facts.append(element("dt", "", "Groups"), holder);
+}
+
 function dropTarget(node, folder) {
   node.addEventListener("dragover", (event) => {
     if (!dragged || dragged.project !== folder.project) return;
     event.preventDefault();
+    event.dataTransfer.dropEffect = event.ctrlKey || event.altKey ? "link" : "move";
     node.classList.add("drop-here");
   });
   node.addEventListener("dragleave", () => node.classList.remove("drop-here"));
@@ -210,7 +255,8 @@ function dropTarget(node, folder) {
     event.preventDefault();
     event.stopPropagation();
     node.classList.remove("drop-here");
-    if (dragged) moveInto(dragged.key, folder);
+    if (dragged && (event.ctrlKey || event.altKey)) linkInto(dragged.key, folder);
+    else if (dragged) moveInto(dragged.key, folder);
   });
 }
 
@@ -246,7 +292,7 @@ function drawFolder(folder, path, searching) {
     row.addEventListener("dragstart", (event) => {
       dragged = { key: `${keyOf(template)}${template.linkedIn ? "|linked" : ""}`, project: template.project,
                   place: placeOf(template) };
-      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.effectAllowed = "linkMove";
       event.dataTransfer.setData("text/plain", template.name);
     });
     row.addEventListener("dragend", () => { dragged = null; });
@@ -372,6 +418,7 @@ function drawTemplate() {
   facts.replaceChildren();
   page["workflow-graph"].hidden = !isWorkflow(template);
   page.selection.hidden         = isWorkflow(template);
+  groupsFact(facts, template);
   if (isWorkflow(template)) {
     drawWorkflow(template);
     return;

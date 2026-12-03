@@ -440,3 +440,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .instance-form       { display: grid; gap: 12px; justify-items: start; }
 .instance-form > .builder-head, .instance-form > .builder { justify-self: stretch; }
 .instance-form > .section-title:not(:first-child) { margin-top: 12px; }
+.chip-remove         { margin-left: 6px; padding: 0 4px; border: 0; background: transparent; color: var(--muted);
+                       cursor: pointer; border-radius: 999px; line-height: 1; }
+.chip-remove:hover, .chip-remove:focus-visible { color: var(--text); background: color-mix(in oklab, var(--text) 10%, transparent); }
+.tree-hint           { margin-top: 8px; }

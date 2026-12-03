@@ -190,3 +190,17 @@ def test_an_administrator_can_start_a_new_organization(edits: ConfigEdits) -> No
     assert edits.save(EDITOR, 0, body).status == HTTPStatus.NOT_FOUND
     assert edits.save(ROOT, 0, body).status == HTTPStatus.OK
     assert "ops" in edits.orgs.watcher.config.organizations
+
+
+def test_an_item_can_be_linked_into_another_group_and_taken_out(edits: ConfigEdits) -> None:
+    group = "orgs/web/projects/site/templates/Nightly"
+    reply = edits.link(EDITOR, 0, {"from": PLACE, "to": group})
+    assert reply.status == HTTPStatus.OK, reply.body
+    template = edits.orgs.watcher.config.organizations["web"].projects["site"].templates["deploy"]
+    assert template.also_in == (("Nightly",),)
+    assert edits.link(EDITOR, 0, {"from": PLACE, "to": group}).status == HTTPStatus.CONFLICT
+    assert edits.link(VIEWER, 0, {"from": PLACE, "to": group}).status == HTTPStatus.NOT_FOUND
+    assert edits.unlink(EDITOR, 0, {"path": PLACE}).status == HTTPStatus.NOT_FOUND
+    assert edits.unlink(EDITOR, 0, {"path": f"{group}/deploy.yml"}).status == HTTPStatus.OK
+    assert not (edits.root / group).exists()
+    assert (edits.root / PLACE).is_file()

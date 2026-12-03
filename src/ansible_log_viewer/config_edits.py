@@ -176,6 +176,65 @@ class ConfigEdits:
         self.orgs.watcher.check()
         return Reply({"moved": os.path.relpath(landing, self.root)})
 
+    def link(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Also show a template or workflow in another group of its project: a relative link
+        to it in that group's folder. Undone at once if the config would not load with it."""
+        source = GROUPED.match(body.get("from", "")) if isinstance(body.get("from"), str) else None
+        target = GROUPED.match(body.get("to", "")) if isinstance(body.get("to"), str) else None
+        if (source is None or target is None or source.group(4) == ""
+                or source.groups()[:3] != target.groups()[:3]
+                or ".." in body["from"].split("/") + body["to"].split("/")
+                or not self._may_edit(person, source.group(1), f"projects/{source.group(2)}/")):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        slug, item = source.group(1), self.root / body["from"]
+        if item.is_symlink() or not item.exists() or _link_in(self.root, item):
+            return problem("Only the item itself can be linked, not a link to it.",
+                           HTTPStatus.NOT_FOUND)
+        folder  = self.root / body["to"]
+        landing = folder / item.name
+        if folder == item.parent or landing.exists() or landing.is_symlink():
+            return problem("It is already in that group, or something there has its name.",
+                           HTTPStatus.CONFLICT)
+        before = {problem["message"] for problem in self._problems(self.orgs.watcher.config, slug)}
+        folder.mkdir(parents=True, exist_ok=True)
+        landing.symlink_to(os.path.relpath(item, folder), target_is_directory=item.is_dir())
+        self.orgs.watcher.check()
+        added = [problem for problem in self._problems(self.orgs.watcher.config, slug)
+                 if problem["message"] not in before]
+        if added:
+            landing.unlink()
+            self._remove_emptied(folder, body["to"])
+            self.orgs.watcher.check()
+            return Reply({"error": "Linking it would leave problems in the config.",
+                          "problems": added}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        self._record(slug, who(person), "config.link", thing=f"file:{body['from']}",
+                     detail=f"also in {body['to']}")
+        return Reply({"linked": os.path.relpath(landing, self.root)})
+
+    def unlink(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Take a template or workflow out of a group it is only linked into. The item itself,
+        and any other group it is in, stay as they are."""
+        place = GROUPED.match(body.get("path", "")) if isinstance(body.get("path"), str) else None
+        if (place is None or place.group(4) == "" or ".." in body["path"].split("/")
+                or not self._may_edit(person, place.group(1), f"projects/{place.group(2)}/")):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        link = self.root / body["path"]
+        if not link.is_symlink() or _link_in(self.root, link.parent):
+            return problem("Only a link can be taken out of a group this way.",
+                           HTTPStatus.NOT_FOUND)
+        link.unlink()
+        self._remove_emptied(link.parent, body["path"])
+        self._record(place.group(1), who(person), "config.unlink", thing=f"file:{body['path']}")
+        self.orgs.watcher.check()
+        return Reply({"unlinked": body["path"]})
+
+    def _remove_emptied(self, folder: Path, path: str) -> None:
+        """Remove group folders left empty, up to the templates or workflows folder."""
+        kind_root = self.root / "/".join(path.split("/")[:5])
+        while folder != kind_root and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+
     def _trial_move(self, slug: str, moving: Path, landing: Path) -> Config:
         """The config as it would load after a move, from a private copy."""
         with tempfile.TemporaryDirectory(prefix="antsible-check-") as folder:

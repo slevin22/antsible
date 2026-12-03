@@ -101,6 +101,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/config/check"         : ("config_edits", ConfigEdits.check),
     "/api/config/save"          : ("config_edits", ConfigEdits.save),
     "/api/config/move"          : ("config_edits", ConfigEdits.move),
+    "/api/config/link"          : ("config_edits", ConfigEdits.link),
+    "/api/config/unlink"        : ("config_edits", ConfigEdits.unlink),
     "/api/config/check-many"    : ("config_edits", ConfigEdits.check_many),
     "/api/config/save-many"     : ("config_edits", ConfigEdits.save_many),
     "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
