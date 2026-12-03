@@ -346,7 +346,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if not by_token and (not from_here or not self.headers.get(OWN_PAGE_HEADER)):
             self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
             return
-        if by_token and path not in CHANGES:
+        if by_token and path not in CHANGES and path != UPLOAD_PATH:
             # Signing in, passwords and settings are for people, not tokens.
             self._send_reply(Reply({"error": "API tokens cannot do this."}, HTTPStatus.FORBIDDEN))
             return

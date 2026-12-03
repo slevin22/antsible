@@ -107,8 +107,12 @@ export async function drawTokens(holder, organizations) {
     const code = element("code", "mono", result.body.secret);
     const copy = rowButton("Copy", "Copy the token");
     copy.addEventListener("click", () => navigator.clipboard?.writeText(result.body.secret).then(() => { copy.textContent = "Copied"; }));
+    const guide = element("a", "", "The API guide");
+    guide.href  = "guide.html#api";
+    const how   = element("p", "small muted");
+    how.append(guide, " has every route, with examples.");
     box.append(element("p", "small", "Your token, shown only now. Keep it where your script can read it; send it as Authorization: Bearer <token>."),
-               code, copy);
+               code, copy, how);
     shown.replaceChildren(box);
     name.value = "";
     await refreshList();

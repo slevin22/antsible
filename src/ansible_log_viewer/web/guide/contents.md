@@ -17,4 +17,5 @@
   - [Security](security.md)
 - Reference
   - [Config files](config-files.md)
+  - [The API](api.md)
   - [Keyboard and editor](editor.md)
