@@ -5,12 +5,12 @@
 // =============================================================================
 
 import { accentRow, syncAccent }    from "./accent.js";
-import { element }                  from "./dom.js";
+import { closeOnOutside, element }  from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
 import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
          switchOrganization }       from "./orgs.js";
 import { installKeys }              from "./palette.js";
-import { readSession, signOut }     from "./session.js";
+import { readSession, send, signOut } from "./session.js";
 import { statusShape, svg }         from "./shapes.js";
 import { startTooltips }            from "./tooltips.js";
 
@@ -173,7 +173,8 @@ function colorMenu() {
     node.append(...schemes.map((scheme) => schemeChoice(menu, scheme)));
     return node;
   };
-  menu.append(element("p", "label", "Brightness"), themes,
+  menu.append(element("p", "label", "Page bar"), layoutChooser(),
+              element("p", "label", "Brightness"), themes,
               element("p", "label", "Colors"), list(SCHEMES),
               element("p", "label", "After terminal themes"), list(TERMINAL_SCHEMES));
   menu.hidden = true;
@@ -223,6 +224,69 @@ function openGroups() {
 // The named groups on the bar, so that opening one folds the others: only one is open at a time.
 const namedGroups = [];
 
+// The bar's layouts: slim (icons with short labels, the default), a side bar with room for its
+// labels, or across the top with each group a menu. Kept in the person's preferences, and in
+// this browser so a page opens with it at once.
+const NAV_STORAGE = "antsible-nav";
+const NAV_LAYOUTS = [["", "Slim", "Icons with short labels down the side"],
+                     ["side", "Side bar", "A wider bar down the side, with room for its labels"],
+                     ["top", "Top bar", "Across the top of the page; each group opens as a menu"]];
+const navLayout = () => document.documentElement.dataset.nav ?? "";
+const choosers = new Set();
+
+function showLayout(layout) {
+  if (layout) document.documentElement.dataset.nav = layout;
+  else delete document.documentElement.dataset.nav;
+  try {
+    if (layout) localStorage.setItem(NAV_STORAGE, layout);
+    else localStorage.removeItem(NAV_STORAGE);
+  } catch {
+    // This page still shows it.
+  }
+  for (const chooser of choosers) {
+    for (const button of chooser.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
+    }
+  }
+  // Across the top, groups are menus: all closed. Down the side, the page's own group opens.
+  const first = layout === "top" ? null : namedGroups.find((group) => group.here)
+    ?? namedGroups.find((group) => group.left);
+  for (const group of namedGroups) group.show(group === first);
+}
+
+// Slim | Side bar | Top bar: for the Colors menu and Profile. A choice is saved for the person.
+export function layoutChooser() {
+  const chooser = element("div", "group toggles");
+  chooser.setAttribute("role", "group");
+  chooser.setAttribute("aria-label", "Page bar");
+  chooser.append(...NAV_LAYOUTS.map(([layout, text, title]) => {
+    const button = element("button", "", text);
+    button.type  = "button";
+    button.title = title;
+    button.dataset.layout = layout;
+    button.setAttribute("aria-pressed", String(layout === navLayout()));
+    button.addEventListener("click", () => {
+      showLayout(layout);
+      send("api/preferences/options", { options: { nav: layout || null } }).catch(() => {});
+    });
+    return button;
+  }));
+  choosers.add(chooser);
+  return chooser;
+}
+
+// The layout kept in the person's preferences wins over this browser's, once it is read.
+async function readLayout() {
+  try {
+    const reply = await fetch("api/preferences");
+    if (!reply.ok) return;
+    const nav = (await reply.json()).options?.nav ?? "";
+    if (nav !== navLayout()) showLayout(nav);
+  } catch {
+    // This browser's choice stands.
+  }
+}
+
 function rememberOpen(label) {
   try {
     localStorage.setItem(FOLDS, JSON.stringify(label ? { [label]: true } : {}));
@@ -256,12 +320,15 @@ function groupOf(pages, current, label = "", icon = "") {
   };
   const here = pages.some(([id]) => id === current);
   namedGroups.push({ label, show, here, left: Boolean(openGroups()[label]) });
-  toggle.addEventListener("click", () => {
+  toggle.addEventListener("click", (event) => {
+    event.stopPropagation();
     const open = inner.hidden;
     for (const other of namedGroups) if (other.show !== show) other.show(false);
     show(open);
-    rememberOpen(open ? label : "");
+    if (navLayout() !== "top") rememberOpen(open ? label : "");
   });
+  // Across the top a group is a menu: a click elsewhere or Escape closes it.
+  closeOnOutside(group, () => { if (navLayout() === "top") show(false); });
   group.append(toggle, inner);
   return group;
 }
@@ -336,8 +403,8 @@ async function organizationEntry(bar) {
 
   const button  = element("button", "bar-entry org-entry");
   button.title  = `Organization: ${current.name}`;
-  button.append(element("span", "org-badge", initials(current.name)),
-                element("span", "org-name", current.name));
+  button.setAttribute("aria-label", button.title);
+  button.append(element("span", "org-badge", initials(current.name)));
   const menu = organizationMenu(organizations, chosen);
   menu.hidden = true;
   document.body.append(menu);
@@ -387,9 +454,10 @@ export function drawNavbar(current) {
   groups.splice(3, 0, groupOf(OVERSIGHT, current, "Oversight", "oversight"));
   bar.append(...groups, spring, admin, settings,
              pageLink(GUIDE, current), hideButton(bar));
-  // One group open to start: the one holding this page, or else the one left open.
-  const first = namedGroups.find((group) => group.here) ?? namedGroups.find((group) => group.left);
-  for (const group of namedGroups) group.show(group === first);
+  // One group open to start (none across the top): the one holding this page, or else the one
+  // left open.
+  showLayout(navLayout());
+  readLayout();
   document.body.append(menu);
   applyFolding();
   accountEntry(bar).catch(() => {});

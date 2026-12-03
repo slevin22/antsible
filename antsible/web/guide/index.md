@@ -18,6 +18,12 @@ always showing the change before saving it. A hand edit appears in the pages wit
 - To store a password or SSH key: [Keys and key types](keys.md).
 - To set up signing in: [Signing in and accounts](accounts.md).
 
+## The page bar
+
+The bar of pages can be slim (icons with short labels, down the side), a wider side bar with
+room for its labels, or a bar across the top where each group opens as a menu: choose under
+**Colors** in the bar, or on **Profile**. Only one group is open at a time.
+
 ## On a phone
 
 On a narrow screen each page shows one panel at a time, with a tab for each at the top

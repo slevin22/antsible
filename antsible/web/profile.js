@@ -10,7 +10,7 @@ import { accentRow, syncAccent }                     from "./accent.js";
 import { actionRow, rowButton }                      from "./actionrow.js";
 import { drawBackdrops }                             from "./backdrop.js";
 import { addFact, element, pageParts, say }          from "./dom.js";
-import { drawNavbar }                                from "./navbar.js";
+import { drawNavbar, layoutChooser }                 from "./navbar.js";
 import { chosenOrganization, hasOrganizations, readOrganizations } from "./orgs.js";
 import { resetPanels }                               from "./panels.js";
 import { fetchJson, readSession, send, signOut }     from "./session.js";
@@ -23,7 +23,7 @@ import { drawTokens }                                from "./tokenpanel.js";
 
 const page = pageParts(["tokens", "you", "sign-out", "password-part", "password-form", "current-password",
                         "new-password", "new-password-again", "password-said", "accents",
-                        "vim-keys", "show-diff", "reset-panels", "panels-said", "subscriptions-part",
+                        "vim-keys", "show-diff", "reset-panels", "panels-said", "subscriptions-part", "bar-layout",
                         "subscriptions"]);
 
 const WHEN = { failure: "When it fails", fixed: "When it works again", always: "After every run" };
@@ -142,6 +142,7 @@ async function start() {
   page["show-diff"].checked = Boolean(preferences.options?.show_diff);
   page["show-diff"].addEventListener("change", () => send("api/preferences/options", { options: { show_diff: page["show-diff"].checked || null } }));
 
+  page["bar-layout"].replaceChildren(layoutChooser());
   page["reset-panels"].addEventListener("click", async () => {
     const result = await resetPanels();
     say(page["panels-said"], result.ok ? "Done. Each page opens with its usual layout from now on." : "They could not be reset.");

@@ -295,11 +295,10 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 
 /* The organization being worked in: a badge of its initials at the top of the bar, opening a
    menu of the others. The menu opens from the top, as Colors opens from the bottom. */
-.bar-entry.org-entry { height: auto; min-height: 56px; gap: 4px; padding: 6px 0; }
+.bar-entry.org-entry { height: auto; min-height: 44px; gap: 4px; padding: 6px 0; }
 .org-badge     { display: grid; place-items: center; flex: none; min-width: 28px; height: 28px; padding: 0 4px;
                  border-radius: calc(8px * var(--smooth)); background: var(--brand); color: var(--on-brand);
                  font-size: 0.75rem; font-weight: 600; line-height: 1; }
-.org-name      { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .org-menu      { position: absolute; left: 92px; top: 16px; z-index: 12; width: 260px;
                  max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 4px; padding: 12px 16px;
                  border-radius: calc(4px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth));
@@ -328,7 +327,6 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
   .color-menu  { left: 8px; right: 8px; bottom: 76px; width: auto; }
   .org-menu    { left: 8px; right: 8px; top: auto; bottom: 76px; width: auto; }
   .bar-entry.org-entry { min-height: 48px; padding: 2px 0; }
-  .org-entry .org-name { display: none; }
   .field, .button, .button-primary, .chip, .group > * { min-height: 44px; font-size: 0.875rem; }
 }
 
@@ -533,3 +531,54 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
   .phone-tabbed .resize-handle, .phone-tabbed .panel-grip { display: none !important; }
 }
 .help.warn-text      { color: var(--changed); }
+
+
+/* =============================================================================
+   The page bar's other layouts (navbar.js): a side bar with room for its labels, or across
+   the top with each group a menu. Phones keep the bar at the foot whatever is chosen.
+   ============================================================================= */
+
+@media (min-width: 56.2em) {
+  /* Side bar: entries are rows, icon then label; a group's pages sit indented under it. */
+  [data-nav="side"] .slim-bar      { width: 208px; padding: 8px 8px 28px; }
+  [data-nav="side"] .bar-entry     { flex-direction: row; justify-content: flex-start; gap: 10px;
+                                     height: 34px; padding: 0 10px; font-size: 0.875rem; text-align: left; }
+  [data-nav="side"] .bar-entry > span:not(.org-badge) { display: inline; }
+  [data-nav="side"] .bar-sub .bar-entry { padding-left: 20px; }
+  [data-nav="side"] .bar-entry.org-entry { justify-content: flex-start; padding: 6px 8px; }
+  [data-nav="side"] .color-menu,
+  [data-nav="side"] .org-menu      { left: 232px; }
+  [data-nav="side"][data-folded~="bar"] .slim-bar { width: 24px; padding: 8px 0; }
+
+  /* Top bar: one row across the page above the panels; a group opens as a menu below it. */
+  [data-nav="top"] .frame          { padding-top: calc(var(--gap) * 2 + 52px); }
+  [data-nav="top"] .slim-bar       { position: absolute; top: var(--gap); left: var(--gap); right: var(--gap);
+                                     z-index: 11; width: auto; height: 52px; flex-direction: row;
+                                     align-items: center; gap: 2px; padding: 6px 10px; overflow: visible;
+                                     border-radius: calc(12px * var(--smooth)); }
+  [data-nav="top"] .bar-group      { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 0;
+                                     position: relative; }
+  [data-nav="top"] .bar-entry      { flex-direction: row; gap: 6px; width: auto; height: 40px; padding: 0 10px;
+                                     font-size: 0.8125rem; }
+  [data-nav="top"] .bar-entry > span:not(.org-badge) { display: inline; }
+  [data-nav="top"] .bar-entry.org-entry { min-height: 40px; padding: 0 6px; margin-right: 6px; }
+  [data-nav="top"] .slim-bar .spring { flex: 1; height: auto; }
+  [data-nav="top"] .bar-sub        { position: absolute; top: 46px; left: 0; z-index: 12; min-width: 190px;
+                                     padding: 4px; border: 1px solid var(--edge); background: var(--panel);
+                                     box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
+  [data-nav="top"] .bar-group:last-of-type .bar-sub,
+  [data-nav="top"] .spring ~ .bar-group .bar-sub { left: auto; right: 0; }
+  [data-nav="top"] .bar-sub .bar-entry { justify-content: flex-start; width: 100%; }
+  [data-nav="top"] .hide-bar       { display: none; }
+  [data-nav="top"] .color-menu     { left: auto; right: 16px; top: 72px; bottom: auto; }
+  [data-nav="top"] .org-menu       { left: 16px; top: 72px; }
+}
+/* Across the top on a narrower screen, entries show icons alone, each label its tooltip. */
+@media (min-width: 56.2em) and (max-width: 87.5em) {
+  [data-nav="top"] .bar-entry > span:not(.org-badge) { display: none; }
+  [data-nav="top"] .bar-sub .bar-entry > span:not(.org-badge) { display: inline; }
+}
+/* Across the top, a closed group that holds the page shown is marked, as the page is. */
+@media (min-width: 56.2em) {
+  [data-nav="top"] .bar-group.named:has([aria-current]) > .bar-toggle { box-shadow: inset 0 -3px 0 var(--brand); }
+}

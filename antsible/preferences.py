@@ -126,7 +126,12 @@ def _subscriptions(value: Any) -> str | None:
 
 # The options a person may set, each with what makes a value acceptable. Anything else in a
 # preferences file is left as it is and never sent to pages.
+def _nav(value: Any) -> str | None:
+    return None if value in ("side", "top") else "The bar is side or top; leave it out for slim."
+
+
 OPTIONS: dict[str, Callable[[Any], str | None]] = {
+    "nav"          : _nav,       # The page bar as a side bar or across the top (slim if unset).
     "vim_keys"     : _flag,      # The code editor starts with Vim keys.
     "show_diff"    : _flag,      # Reviews open with the file change shown, not only the summary.
     "own_accents"  : _colors,    # Colors a person added to their accent row.

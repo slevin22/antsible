@@ -18,6 +18,13 @@
   } catch {
     root.dataset.theme = "dark";
   }
+  // The page bar's layout (navbar.js): slim, a side bar, or across the top.
+  try {
+    const nav = localStorage.getItem("antsible-nav");
+    if (nav === "side" || nav === "top") root.dataset.nav = nav;
+  } catch {
+    // Slim, as it is by default.
+  }
 
   const SURFACES = ["--page", "--panel", "--raised"];
   // The colors that turn with the accent: everything but the status colors.
