@@ -221,10 +221,10 @@ Each item links to its page. Empty areas say why ("Nothing running. Next run: Pa
 - **Search and filter:** a search box above the list matches names, descriptions, projects and
   playbooks as you type, with filters by project and kind (template or workflow). With vim keys
   on, `/` focuses it.
-- **Groups:** templates and workflows can be put in nestable groups with one line in their
-  file, `group: Deploys / Web`, each part a level. The list shows groups as folders that fold
-  open and closed (remembered per person), with counts; anything without a group sits under
-  its project. Searching shows matches inside folded groups with their group path.
+- **Groups:** templates and workflows are grouped by the folders they sit in
+  (`templates/Deploys/Web/deploy.yml` is in Deploys › Web), so the file system and the GUI say
+  the same thing. Dragging an item to another group moves its file; New group adds a folder to
+  drop into. A link in a second group folder also lists the item there, marked as linked.
 - **Template page:** summary (project, playbook, inventory, keys, runner), recent runs, schedules,
   alerts, access, and the survey.
 - **Launch panel** (opens beside the list, never a modal over everything):
