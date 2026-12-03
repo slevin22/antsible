@@ -1,0 +1,31 @@
+Source: antsible
+Section: admin
+Priority: optional
+Maintainer: Sam Levine <sam@oak.home>
+Build-Depends: debhelper-compat (= 13), python3 (>= 3.10)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: antsible
+Architecture: all
+Depends: ${misc:Depends},
+         python3 (>= 3.10),
+         python3-yaml,
+         python3-cryptography,
+         git,
+         openssh-client,
+         systemd,
+         libpam0g,
+         passwd
+Recommends: podman,
+            uidmap,
+            sshpass,
+            python3-ldap,
+            python3-jwt
+Description: web front end for running Ansible playbooks as a team
+ Antsible runs Ansible playbooks from Git projects for a team, with live logs,
+ surveys, schedules, workflows, a credential vault and sign-in through PAM,
+ LDAP or OpenID Connect.
+ .
+ It bundles a pinned ansible-core and runs as the antsible user under systemd.
+ Configuration lives in /etc/antsible and state in /var/lib/antsible.

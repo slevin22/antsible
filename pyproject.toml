@@ -69,6 +69,8 @@ ignore = ["S104", "E402", "UP037"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
+# A developer's build tool: it runs git, tar and podman from PATH with its own arguments.
+"packaging/*" = ["S603", "S607"]
 
 [tool.mypy]
 python_version = "3.12"

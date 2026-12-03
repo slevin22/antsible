@@ -69,10 +69,11 @@ for tool in antsible antsible-playbook antsible-inventory antsible-galaxy antsib
     launcher "$DEST/usr/bin/$tool" antsible.wrappers main
 done
 
-# The service, its user, and the step that makes the vault's key on first install.
+# The service, its user, and the steps each package runs after installing.
 install -Dm0644 packaging/antsible.service "$DEST/usr/lib/systemd/system/antsible.service"
 install -Dm0644 packaging/sysusers.conf    "$DEST/usr/lib/sysusers.d/antsible.conf"
 install -Dm0755 packaging/first-install.sh "$DEST$HOME_DIR/first-install"
+install -Dm0755 packaging/post-install.sh  "$DEST$HOME_DIR/post-install"
 install -dm0750 "$DEST/etc/antsible"
 
 # Licences: Antsible's, and each bundled package's.

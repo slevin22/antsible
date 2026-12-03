@@ -1,0 +1,45 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: antsible
+Comment: The full licence texts are also installed in /usr/share/licenses/antsible/.
+
+Files: *
+Copyright: 2026 Sam Levine
+License: AGPL-3.0-or-later
+
+Files: antsible/web/fonts/*
+Copyright: 2020 The Inter Project Authors
+           2020 The JetBrains Mono Project Authors
+License: OFL-1.1
+ See antsible/web/fonts/OFL.txt.
+
+Files: antsible/web/vendor/codemirror.js
+Copyright: Marijn Haverbeke and the CodeMirror and Lezer contributors, Replit
+License: MIT
+ See antsible/web/vendor/codemirror-LICENSES.txt.
+
+Files: packaging/vendor/ansible_core-*
+Copyright: Red Hat, Inc. and the Ansible contributors
+License: GPL-3.0-or-later
+ See /usr/share/common-licenses/GPL-3.
+
+Files: packaging/vendor/jinja2-* packaging/vendor/markupsafe-*
+Copyright: Pallets
+License: BSD-3-Clause
+ See the licence files under /usr/share/licenses/antsible/vendor/.
+
+Files: packaging/vendor/packaging-*
+Copyright: Donald Stufft and individual contributors
+License: Apache-2.0 or BSD-2-Clause
+ See the licence files under /usr/share/licenses/antsible/vendor/.
+
+Files: packaging/vendor/resolvelib-*
+Copyright: Tzu-ping Chung
+License: ISC
+ See the licence files under /usr/share/licenses/antsible/vendor/.
+
+License: AGPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it under the terms of
+ the GNU Affero General Public License as published by the Free Software Foundation, either
+ version 3 of the License, or (at your option) any later version.
+ .
+ The full text is in /usr/share/licenses/antsible/LICENSE.

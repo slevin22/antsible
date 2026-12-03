@@ -1,0 +1,86 @@
+#!/bin/sh
+# The steps every package runs after installing or upgrading Antsible, before its service is
+# started: the antsible user, its configuration folder, room for rootless containers, the
+# vault's master key, and compiled Python for the bundled code.
+#
+#   /usr/lib/antsible/post-install
+#
+# Each step checks what is already there, so running it again changes nothing. The .deb's
+# postinst and the .rpm's %post both call it; starting the service is left to each package's
+# own systemd handling.
+set -eu
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+HOME_DIR=/usr/lib/antsible
+CONFIG_DIR=/etc/antsible
+STATE_DIR=/var/lib/antsible
+SYSUSERS=/usr/lib/sysusers.d/antsible.conf
+SUBID_COUNT=65536
+SUBID_FLOOR=100000
+
+
+# =============================================================================
+# Steps
+# =============================================================================
+
+# The service's user, from the sysusers file; useradd where systemd-sysusers is missing.
+make_user() {
+    if id antsible >/dev/null 2>&1; then
+        return
+    fi
+    if command -v systemd-sysusers >/dev/null 2>&1; then
+        systemd-sysusers "$SYSUSERS"
+    else
+        useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home \
+                --shell /usr/sbin/nologin --comment Antsible antsible
+    fi
+}
+
+# The pages edit the configuration, so the service's user owns it. Only the top folder is
+# changed: anything an admin put inside keeps its owner.
+own_folders() {
+    install -d -m 0750 -o antsible -g antsible "$CONFIG_DIR"
+    chown antsible:antsible "$CONFIG_DIR"
+    install -d -m 0700 -o antsible -g antsible "$STATE_DIR"
+}
+
+# The first free subordinate ID in a file such as /etc/subuid: past every range there.
+next_free_subid() {  # file
+    awk -F: -v floor="$SUBID_FLOOR" '
+        NF >= 3 && $2 + $3 > floor { floor = $2 + $3 }
+        END                        { print floor }' "$1"
+}
+
+# Rootless Podman needs ranges of subordinate user and group IDs. Added only when Podman is
+# here and the user has none, after every range already given out.
+give_subids() {
+    command -v podman >/dev/null 2>&1 || return 0
+    for file in /etc/subuid /etc/subgid; do
+        touch "$file"
+        grep -q '^antsible:' "$file" && continue
+        echo "antsible:$(next_free_subid "$file"):$SUBID_COUNT" >> "$file"
+    done
+}
+
+# Compiled Python beside the bundled code: the launchers run isolated (-I) as a user who cannot
+# write there, so without this every start would compile everything again.
+compile_python() {
+    python=$(sed -n '1s/^#!\([^ ]*\).*/\1/p' /usr/bin/antsible-server)
+    "$python" -m compileall -q -j 0 "$HOME_DIR/lib" >/dev/null || \
+        echo "antsible: compiling the bundled Python failed; it still runs, more slowly." >&2
+}
+
+
+# =============================================================================
+# Entry point
+# =============================================================================
+
+make_user
+own_folders
+give_subids
+compile_python
+"$HOME_DIR/first-install"

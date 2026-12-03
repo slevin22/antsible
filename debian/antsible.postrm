@@ -1,0 +1,10 @@
+#!/bin/sh
+# Removal keeps the configuration, the vault and past runs; purge deletes them. The antsible
+# user is kept, as Debian keeps system users, so files it still owns elsewhere stay owned.
+set -e
+
+if [ "$1" = "purge" ]; then
+    rm -rf /etc/antsible /var/lib/antsible /etc/systemd/system/antsible.service.d
+fi
+
+#DEBHELPER#

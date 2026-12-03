@@ -1,0 +1,10 @@
+#!/bin/sh
+# After unpacking: the user, folders, subordinate IDs, compiled Python and the master key
+# (packaging/post-install.sh), then debhelper enables and starts the service.
+set -e
+
+if [ "$1" = "configure" ]; then
+    /usr/lib/antsible/post-install
+fi
+
+#DEBHELPER#

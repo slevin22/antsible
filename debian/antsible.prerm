@@ -1,0 +1,11 @@
+#!/bin/sh
+# Before removal: debhelper stops the service, then the compiled Python that post-install made
+# goes, since dpkg does not know about it.
+set -e
+
+#DEBHELPER#
+
+if [ "$1" = "remove" ] || [ "$1" = "upgrade" ]; then
+    find /usr/lib/antsible/lib -name __pycache__ -type d -prune \
+         -exec rm -rf {} + 2>/dev/null || true
+fi

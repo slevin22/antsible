@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+# Antsible's .deb: the shared layout from packaging/install-tree.sh, built without a network
+# (Launchpad builds offline), with the bundled Python packages taken from packaging/vendor/.
+
+%:
+	dh $@
+
+# Nothing to compile: the code is Python, and its bytecode is made on the installed system
+# (post-install), for the Python that is there.
+override_dh_auto_build:
+
+# The tests need Ansible, containers and a browser engine; they run before release instead.
+override_dh_auto_test:
+
+override_dh_auto_install:
+	sh packaging/install-tree.sh debian/antsible /usr/bin/python3
+
+# The configuration folder is 0750 and belongs to antsible; post-install sets that, and
+# dh_fixperms would otherwise open it to 0755 first.
+execute_after_dh_fixperms:
+	chmod 0750 debian/antsible/etc/antsible
