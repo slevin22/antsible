@@ -29,7 +29,7 @@ from ansible_log_viewer.config.model      import Organization, Project, Schedule
 from ansible_log_viewer.config.references import find_template, find_workflow
 from ansible_log_viewer.config.survey     import answers_problem, with_defaults
 from ansible_log_viewer.launch_routes     import LaunchRoutes, launch_values
-from ansible_log_viewer.runner            import Launch, LaunchRefused
+from ansible_log_viewer.running            import Launch, LaunchRefused
 from ansible_log_viewer.schedule_rules    import RuleProblem, Timing, next_times, parse_cron, \
                                                  parse_every, zone
 from ansible_log_viewer.workflow_routes   import WorkflowRoutes

@@ -1,0 +1,218 @@
+"""Starting runs: the one module that runs ``ansible-playbook``, and the only one that holds
+decrypted secrets, for no longer than it takes to hand them over (docs/SECURITY.md section 3).
+
+A launch is queued, then started when fewer than ``max_parallel`` runs are going. Each run gets
+a private folder for its keys (see ``handoff``), a minimal environment so nothing of the
+server's own environment reaches it, and its own process group so that cancelling stops
+everything it started. A record of every launch (who asked, for what, and how it went) is kept
+in the organization's state folder; secrets never appear in it.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import contextlib
+import logging
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import threading
+import time
+
+from dataclasses import replace
+from pathlib     import Path
+from typing      import Any
+
+from ansible_log_viewer.artifacts           import ArtifactProblem, ArtifactStore
+from ansible_log_viewer.config.model        import Organization
+from ansible_log_viewer.events              import new_run_id
+from ansible_log_viewer.handoff             import HandoffFailed, hand_over, take_back
+from ansible_log_viewer.library             import Library
+from ansible_log_viewer.projects            import ProjectFiles
+from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
+from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED, QUEUED, RUNNING,
+                                                    Launch, LaunchRecord, LaunchRefused, asked_of,
+                                                    now, refused_variables)
+from ansible_log_viewer.running.listings    import INVENTORY_TIMEOUT_S, Listings
+from ansible_log_viewer.running.preparation import Preparation
+from ansible_log_viewer.running.private     import make_private
+from ansible_log_viewer.running.records     import LaunchRecords
+from ansible_log_viewer.vault.store         import Vault, VaultClosed
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+MAX_PARALLEL   = 4
+CANCEL_GRACE_S = 10
+
+LOGGER = logging.getLogger(__name__)
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class Runner:
+    """Queues and starts runs, and cancels them."""
+
+    def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
+                 keys_of: Any, max_parallel: int = MAX_PARALLEL,
+                 library: Library | None = None, library_of: Any = None,
+                 organization_of: Any = None, config_root: Path | None = None,
+                 artifacts: ArtifactStore | None = None) -> None:
+        self.run_dir   = run_dir
+        self.state_dir = state_dir
+        self.files     = files
+        self.library   = library
+        self.artifacts = artifacts
+        self.records   = LaunchRecords(state_dir)
+        self._prep     = Preparation(self.records, vault, files, keys_of, library, library_of,
+                                     organization_of, config_root, artifacts)
+        self._listings = Listings(self._prep, run_dir)
+        self._slots    = threading.BoundedSemaphore(max_parallel)
+        self._lock     = threading.Lock()
+        self._running  : dict[str, subprocess.Popen[bytes]] = {}
+        self._cancels  : set[str] = set()
+        self._prep.sweep()
+
+    # -- records --------------------------------------------------------------
+
+    def record(self, organization: str, run_id: str) -> LaunchRecord | None:
+        """How a launch in this organization went, or ``None`` for a run Antsible did not start."""
+        return self.records.read(organization, run_id)
+
+    def forget(self, organization: str, run_id: str) -> None:
+        """Remove a finished launch's record and output. A queued or running one is kept."""
+        record = self.record(organization, run_id)
+        if record is not None and record.state in (QUEUED, RUNNING):
+            return
+        self.records.remove(organization, run_id)
+        if self.artifacts is not None:
+            self.artifacts.forget_run(organization, run_id)
+
+    # -- listing --------------------------------------------------------------
+
+    def preview(self, launch: Launch) -> dict[str, Any]:
+        """The hosts a launch would run on and the tags its playbook has."""
+        return self._listings.preview(launch)
+
+    def inventory(self, launch: Launch, seconds: float) -> dict[str, Any] | str:
+        """The template's inventory as Ansible lists it, or why not."""
+        return self._listings.inventory(launch, seconds)
+
+    def list_inventory(self, organization: Organization, slug: str, export: bool,
+                       seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
+        """One named inventory as Ansible lists it, or why not."""
+        return self._listings.list_inventory(organization, slug, export, seconds)
+
+    # -- launching ------------------------------------------------------------
+
+    def launch(self, launch: Launch) -> str:
+        """Queue a run and return its id. It starts as soon as there is room."""
+        refused = refused_variables(launch.all_variables(), launch.template.allow_vars)
+        if refused:
+            raise LaunchRefused(f"These variables change how Ansible connects and cannot be set "
+                                f"at launch: {', '.join(refused)}.")
+        run_id = f"{new_run_id(launch.template.playbook)}-{secrets.token_hex(3)}"
+        record = LaunchRecord(run_id, launch.organization, launch.project.slug,
+                              launch.template.slug, launch.who, asked_of(launch), QUEUED, now(),
+                              extra=dict(launch.extra))
+        self.records.save(record)
+        thread = threading.Thread(target=self._run, args=(launch, record), daemon=True,
+                                  name=f"run-{run_id}")
+        thread.start()
+        return run_id
+
+    def _run(self, launch: Launch, record: LaunchRecord) -> None:
+        with self._slots:
+            if record.run_id in self._cancels:
+                self.records.save(replace(record, state=CANCELLED, ended_at=now()))
+                return
+            try:
+                self._start_and_wait(launch, record)
+            except (HandoffFailed, VaultClosed, OSError) as error:
+                LOGGER.warning("Run %s could not start: %s", record.run_id, error)
+                message = str(error) if isinstance(error, HandoffFailed) else (
+                    "The vault is closed." if isinstance(error, VaultClosed)
+                    else f"The run could not start: {error.strerror}.")
+                self.records.save(replace(record, state=FAILED, ended_at=now(), message=message))
+
+    def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
+        prep    = self._prep
+        private = make_private(prep.private_base(launch.organization), record.run_id,
+                               "tmp", ARTIFACTS_FOLDER)
+        roots   = prep.files.roots(launch.organization, launch.project)
+        handoff = hand_over(private, prep.vault.of(launch.organization), prep.keys(launch),
+                            launch.all_variables(), prep.built_in_fields(),
+                            prep.keys_of(launch.organization))
+        output  = self.records.output(launch.organization, record.run_id)
+        try:
+            root    = roots[launch.template.repository]
+            env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
+                                      prep.collections(launch, private),
+                                      prep.artifact_library(launch))
+            command = command_for(launch, root, handoff, prep.inventories(launch, private, env))
+            with output.open("wb") as sink:
+                os.chmod(output, 0o600)
+                process = subprocess.Popen(command, cwd=root, env=env,  # noqa: S603 - a list
+                                           stdin=subprocess.DEVNULL, stdout=sink,
+                                           stderr=subprocess.STDOUT, start_new_session=True)
+                with self._lock:
+                    self._running[record.run_id] = process
+                self.records.save(replace(record, state=RUNNING, started_at=now(), pid=process.pid))
+                code = process.wait()
+                # Anything the run left running in its own process group goes with it.
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(process.pid, signal.SIGKILL)
+        finally:
+            with self._lock:
+                self._running.pop(record.run_id, None)
+            take_back(handoff)
+            self._keep_artifacts(launch, record, private)
+            shutil.rmtree(private, ignore_errors=True)
+        cancelled = record.run_id in self._cancels
+        state     = CANCELLED if cancelled else FINISHED if code == 0 else FAILED
+        latest    = self.record(launch.organization, record.run_id) or record
+        self.records.save(replace(latest, state=state, ended_at=now(), exit_code=code))
+
+    def _keep_artifacts(self, launch: Launch, record: LaunchRecord, private: Path) -> None:
+        if self.artifacts is None:
+            return
+        try:
+            self.artifacts.keep_run(launch.organization, record.run_id, private / ARTIFACTS_FOLDER)
+        except (OSError, ArtifactProblem) as error:
+            LOGGER.warning("Run %s: its artifacts could not be kept: %s", record.run_id, error)
+
+    # -- cancelling -----------------------------------------------------------
+
+    def cancel(self, organization: str, run_id: str, who: str) -> bool:
+        """Stop a queued or running run: interrupt, then terminate, then kill. False when it is
+        not one of this organization's running or queued runs."""
+        record = self.record(organization, run_id)
+        if record is None or record.state not in (QUEUED, RUNNING):
+            return False
+        self._cancels.add(run_id)
+        self.records.save(replace(record, cancelled_by=who))
+        with self._lock:
+            process = self._running.get(run_id)
+        if process is not None:
+            threading.Thread(target=self._stop, args=(process,), daemon=True).start()
+        return True
+
+    @staticmethod
+    def _stop(process: subprocess.Popen[bytes]) -> None:
+        for sent in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(process.pid, sent)
+            except ProcessLookupError:
+                return
+            deadline = time.monotonic() + CANCEL_GRACE_S
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    return
+                time.sleep(0.2)

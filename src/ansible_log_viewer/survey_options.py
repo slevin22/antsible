@@ -24,7 +24,7 @@ from ansible_log_viewer.config.model      import Project, Question, Template
 from ansible_log_viewer.config.survey     import fill_references
 from ansible_log_viewer.config.yaml_lines import YamlProblem, read_yaml
 from ansible_log_viewer.projects          import ProjectFiles
-from ansible_log_viewer.runner            import Launch, Runner
+from ansible_log_viewer.running            import Launch, Runner
 
 
 # =============================================================================

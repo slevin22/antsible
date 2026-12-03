@@ -20,7 +20,7 @@ from ansible_log_viewer.config.survey     import answers_problem, with_defaults
 from ansible_log_viewer.config.workflows  import fill_workflow
 from ansible_log_viewer.launch_routes     import LaunchRoutes, launch_values, question_view
 from ansible_log_viewer.org_routes        import NOT_FOUND
-from ansible_log_viewer.runner            import Launch, LaunchRefused
+from ansible_log_viewer.running            import Launch, LaunchRefused
 from ansible_log_viewer.workflow_engine   import WorkflowEngine, WorkflowRecord, record_view
 
 

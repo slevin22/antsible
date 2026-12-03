@@ -24,7 +24,7 @@ from ansible_log_viewer.config.model  import Organization, Project, Question, Te
 from ansible_log_viewer.config.schema import Plain
 from ansible_log_viewer.config.survey import answers_problem, references_in, with_defaults
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
-from ansible_log_viewer.runner        import Launch, LaunchRefused, Runner
+from ansible_log_viewer.running        import Launch, LaunchRefused, Runner
 from ansible_log_viewer.survey_options import SurveyOptions
 
 

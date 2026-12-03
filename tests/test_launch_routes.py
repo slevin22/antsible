@@ -18,7 +18,7 @@ from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.launch_routes   import LaunchRoutes, launch_values
 from ansible_log_viewer.org_routes      import OrgRoutes
 from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.runner          import Runner, parse_listing
+from ansible_log_viewer.running          import Runner, parse_listing
 from ansible_log_viewer.vault.store     import Vault
 
 from test_config     import write
@@ -182,7 +182,7 @@ def test_limits_cannot_read_files_or_look_like_options() -> None:
 
 
 def test_every_ansible_variable_needs_allowing() -> None:
-    from ansible_log_viewer.runner import refused_variables
+    from ansible_log_viewer.running import refused_variables
 
     found = refused_variables({"ansible_paramiko_proxy_command": "x", "app": 1,
                                "ansible_user": "y"}, ("ansible_user",))

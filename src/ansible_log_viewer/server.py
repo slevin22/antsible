@@ -48,7 +48,7 @@ from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
-from ansible_log_viewer.runner       import Runner
+from ansible_log_viewer.running       import Runner
 from ansible_log_viewer.survey_options import SurveyOptions
 from ansible_log_viewer.workflow_routes import WorkflowRoutes
 from ansible_log_viewer.runs         import Run, RunStore

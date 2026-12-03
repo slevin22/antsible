@@ -22,7 +22,7 @@ from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.launch_routes   import LaunchRoutes
 from ansible_log_viewer.org_routes      import OrgRoutes
 from ansible_log_viewer.projects        import ProjectFiles
-from ansible_log_viewer.runner          import Runner
+from ansible_log_viewer.running          import Runner
 from ansible_log_viewer.survey_options  import SurveyOptions
 from ansible_log_viewer.vault.store     import Vault
 

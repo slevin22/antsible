@@ -16,7 +16,7 @@ import pytest
 
 from ansible_log_viewer.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
                                           version_key)
-from ansible_log_viewer.runner    import LOOKUP_DIR
+from ansible_log_viewer.running    import LOOKUP_DIR
 
 
 # =============================================================================

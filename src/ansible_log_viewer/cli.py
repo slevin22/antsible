@@ -23,7 +23,7 @@ from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.retention       import Retention
-from ansible_log_viewer.runner          import Runner
+from ansible_log_viewer.running          import Runner
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
 from ansible_log_viewer.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,

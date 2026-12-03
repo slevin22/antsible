@@ -28,7 +28,7 @@ from ansible_log_viewer.conditions       import ConditionFailed, evaluate, is_tr
 from ansible_log_viewer.config.model     import Project, Step, Workflow
 from ansible_log_viewer.config.workflows import DEFAULT_CASE
 from ansible_log_viewer.projects         import ProjectFiles
-from ansible_log_viewer.runner           import CANCELLED, FINISHED, LaunchRefused, Runner
+from ansible_log_viewer.running           import CANCELLED, FINISHED, LaunchRefused, Runner
 
 
 # =============================================================================

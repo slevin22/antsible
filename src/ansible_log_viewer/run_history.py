@@ -17,7 +17,7 @@ from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes, run_place
-from ansible_log_viewer.runner        import Runner
+from ansible_log_viewer.running        import Runner
 from ansible_log_viewer.runs          import RUNNING, RunStore
 
 

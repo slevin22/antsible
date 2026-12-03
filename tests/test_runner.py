@@ -15,7 +15,7 @@ import pytest
 from ansible_log_viewer.config.loader  import load_config
 from ansible_log_viewer.config.model   import Organization
 from ansible_log_viewer.projects       import ProjectFiles
-from ansible_log_viewer.runner         import Launch, LaunchRefused, Runner
+from ansible_log_viewer.running         import Launch, LaunchRefused, Runner
 from ansible_log_viewer.vault.master   import create_key_file, load_master_key
 from ansible_log_viewer.vault.store    import Vault
 
