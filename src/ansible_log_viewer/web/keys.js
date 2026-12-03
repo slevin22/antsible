@@ -309,7 +309,7 @@ async function change(path, body) {
     showProblem(result.body.error ?? `The server said ${result.status}.`);
     return false;
   }
-  return true;
+  return result.body ?? true;
 }
 
 async function save(event) {
@@ -317,7 +317,12 @@ async function save(event) {
   const key    = chosenKey();
   const values = valuesOf(page["secret-form"]);
   clear(page["secret-form"]);
-  if (key && await change("api/keys/set", { name: key.name, values })) await load();
+  const saved = key ? await change("api/keys/set", { name: key.name, values }) : false;
+  if (saved) {
+    await load();
+    // A secret that is part of a host name is saved, with a word that it is easy to guess.
+    if (saved.warning) showProblem(saved.warning);
+  }
 }
 
 function askToRemove() {

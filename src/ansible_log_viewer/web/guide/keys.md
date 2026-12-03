@@ -66,3 +66,9 @@ Name the key that holds the organization's service-account token in `keys.yml`:
 onepassword:
   token: op-token
 ```
+
+## Short secrets
+
+A secret field must be 4 characters or more: the run log hides each secret wherever it appears,
+and a shorter one could not be hidden without hiding ordinary words. A secret that turns out to
+be part of a host name is saved with a warning that it is probably easy to guess.

@@ -7,6 +7,8 @@
 import base64
 import json
 
+from pathlib import Path
+
 import pytest
 
 from ansible_log_viewer.events    import EventReader, EventWriter
@@ -117,13 +119,13 @@ def test_ordinary_text_is_unchanged() -> None:
 # Tests: writing
 # =============================================================================
 
-def test_host_names_survive_even_when_they_match_a_secret(tmp_path) -> None:
+def test_a_host_name_that_is_wholly_a_secret_is_hidden(tmp_path) -> None:
     redactor = Redactor()
     redactor.learn("database1")
     EventWriter(tmp_path / "run", redactor).write("host_start", uuid="u", host="database1",
                                                   text="on database1")
     (event,) = EventReader(tmp_path / "run").read_new()
-    assert (event["host"], event["text"]) == ("database1", f"on {MASK}")
+    assert (event["host"], event["text"]) == (MASK, f"on {MASK}")
 
 
 def test_content_is_withheld_when_masking_fails(tmp_path, monkeypatch) -> None:
@@ -138,3 +140,19 @@ def test_content_is_withheld_when_masking_fails(tmp_path, monkeypatch) -> None:
     text = (tmp_path / "run" / "events.jsonl").read_text()
     assert "secret" not in text
     assert "withheld" in text
+
+
+def test_a_host_name_is_hidden_only_when_the_whole_name_is_a_secret(tmp_path: Path) -> None:
+    from ansible_log_viewer.events import EventWriter
+    redactor = Redactor()
+    redactor.learn("prod")
+    redactor.learn("s3cret-host")
+    writer = EventWriter(tmp_path / "run", redactor)
+    writer.write("host_result", host="web-prod-01", hosts=["web-prod-01", "s3cret-host"],
+                 totals={"s3cret-host": {"ok": 1}, "db1": {"ok": 2}},
+                 result={"msg": "password prod rejected on web-prod-01"})
+    event = json.loads((tmp_path / "run" / "events.jsonl").read_text().splitlines()[-1])
+    assert event["host"] == "web-prod-01"
+    assert event["hosts"] == ["web-prod-01", "********"]
+    assert set(event["totals"]) == {"********", "db1"}
+    assert event["result"]["msg"] == "password ******** rejected on web-********-01"

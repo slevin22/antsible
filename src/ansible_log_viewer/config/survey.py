@@ -39,6 +39,7 @@ MAX_LIST_ITEMS  = 200
 MAX_ITEM_LENGTH = 500
 
 MAX_ANSWER_LENGTH = {"text": 1000, "long text": 20000, "password": 1000}
+MIN_PASSWORD_LENGTH = 4
 MAX_OPTION_LENGTH = 200
 MAX_PATTERN       = 200
 MAX_QUESTIONS     = 50
@@ -124,6 +125,10 @@ def _text_problem(question: Question, value: Any) -> str | None:
         return f"{question.label} should be one line."
     if question.pattern and not re.fullmatch(question.pattern, value):
         return f"{question.label} is not in the expected form."
+    if question.type == "password" and len(value.strip()) < MIN_PASSWORD_LENGTH:
+        # The log hides a password only from this length, so a shorter one would show.
+        return (f"{question.label} must be {MIN_PASSWORD_LENGTH} characters or more, so it can "
+                f"be hidden in the run's log.")
     return _within(question, len(value), " characters")
 
 

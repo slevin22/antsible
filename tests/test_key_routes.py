@@ -146,3 +146,23 @@ def test_the_activity_log_records_changes_without_values(tmp_path: Path) -> None
     log = (tmp_path / "state" / "orgs" / "web-team" / "activity.jsonl").read_text()
     assert SECRET not in log
     assert vault.of("web-team").list() == []
+
+
+def test_secrets_too_short_to_hide_in_a_log_are_refused(tmp_path: Path) -> None:
+    keys, _ = routes(tmp_path)
+    refused = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET, "passphrase": "abc"}))
+    assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert "4 characters" in refused.body["error"] and "passphrase" in refused.body["error"]
+    # A user name is not a secret, so a short one is fine.
+    kept = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET, "username": "bob"}))
+    assert kept.status == HTTPStatus.OK, kept.body
+
+
+def test_a_secret_inside_a_host_name_is_saved_with_a_warning_naming_no_host(tmp_path: Path) -> None:
+    keys, _ = routes(tmp_path)
+    keys.host_names = lambda _organization: {"web-Hunter22-01", "db1"}
+    reply = keys.set_secret(SAM, FRESH, ssh_key({"private_key": "hunter22"}))
+    assert reply.status == HTTPStatus.OK
+    assert "easy to guess" in reply.body["warning"] and "web-" not in reply.body["warning"]
+    plain = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET}))
+    assert "warning" not in plain.body

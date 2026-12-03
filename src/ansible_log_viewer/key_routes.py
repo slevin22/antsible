@@ -6,8 +6,9 @@ setting or removing a secret. Secrets go in and never come out (docs/SECURITY.md
 # Imports
 # =============================================================================
 
-from http   import HTTPStatus
-from typing import Any
+from collections.abc import Callable
+from http            import HTTPStatus
+from typing          import Any
 
 from ansible_log_viewer.access        import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity      import who
@@ -15,6 +16,7 @@ from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.config.model  import Key, KeyType, Organization, builtin_types
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.redaction     import MIN_KNOWN_LENGTH
 from ansible_log_viewer.vault.store   import SecretInfo, Vault
 
 
@@ -24,6 +26,9 @@ from ansible_log_viewer.vault.store   import SecretInfo, Vault
 
 RECENT_SIGN_IN_SECONDS = 15 * 60
 MAX_VALUE_CHARACTERS   = 64 * 1024
+# The log hides known secrets of this length and more (redaction.MIN_KNOWN_LENGTH), so shorter
+# ones are refused rather than left showing.
+MIN_SECRET_LENGTH      = MIN_KNOWN_LENGTH
 IN_VAULT               = "vault"
 
 SIGN_IN_AGAIN = "Sign in again to change secrets; your sign-in is more than 15 minutes old."
@@ -50,6 +55,19 @@ def _type_view(kind: KeyType) -> dict[str, Any]:
                         "required": item.required, "choices": list(item.choices),
                         "default": item.default} for item in kind.fields],
             "inject": {"env": kind.env, "vars": kind.vars, "files": kind.files}}
+
+
+def _short_secret(key: Key, kind: KeyType | None, values: dict[str, str]) -> str | None:
+    """Why a secret field's value is too short for the log to hide, or ``None``."""
+    secret = {item.name for item in kind.fields if item.secret} if kind is not None \
+        else set(values)
+    short  = sorted(name for name, value in values.items()
+                    if name in secret and value and len(value.strip()) < MIN_SECRET_LENGTH)
+    if short:
+        return (f"{', '.join(short)} must be {MIN_SECRET_LENGTH} characters or more: a shorter "
+                f"secret cannot be hidden in run logs without hiding ordinary words, and is easy "
+                f"to guess.")
+    return None
 
 
 def _values_problem(key: Key, values: Any) -> str | None:
@@ -82,6 +100,9 @@ class KeyRoutes:
     def __init__(self, orgs: OrgRoutes, vault: Vault) -> None:
         self.orgs  = orgs
         self.vault = vault
+        # The host names an organization's inventories hold, when the server knows them, to
+        # warn of a secret that is part of one (and so easy to guess).
+        self.host_names: Callable[[Organization], set[str]] = lambda _organization: set()
 
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
         return self.orgs.member_of(person, slug)
@@ -161,6 +182,9 @@ class KeyRoutes:
         organization, key = found
         values = body.get("values")
         wrong  = _values_problem(key, values)
+        kinds = {**builtin_types(), **organization.key_types}
+        if wrong is None and isinstance(values, dict):
+            wrong = _short_secret(key, kinds.get(key.kind), values)
         if wrong is not None or not isinstance(values, dict):
             return problem(wrong or "Values must be text.", HTTPStatus.UNPROCESSABLE_ENTITY)
         kept = {field: value for field, value in values.items() if value}
@@ -168,7 +192,25 @@ class KeyRoutes:
         self.orgs.activity.record(organization.slug, who(person), "key.set",
                                   thing=f"key:{key.name}",
                                   detail=f"fields {', '.join(info.fields)}, version {info.version}")
-        return Reply(_stored_view(info))
+        reply = _stored_view(info) or {}
+        if self._in_host_names(organization, key, kinds.get(key.kind), kept):
+            # Which host is never said: that would tell the reader part of the secret.
+            reply["warning"] = ("Saved, but this secret appears inside a host name in the "
+                                "organization's inventories, so it is probably easy to guess. "
+                                "Consider choosing another.")
+        return Reply(reply)
+
+    def _in_host_names(self, organization: Organization, key: Key, kind: KeyType | None,
+                       values: dict[str, str]) -> bool:
+        secret = {item.name for item in kind.fields if item.secret} if kind is not None \
+            else set(values)
+        found  = [value.strip().lower() for name, value in values.items()
+                  if name in secret and len(value.strip()) >= MIN_SECRET_LENGTH
+                  and "\n" not in value.strip()]
+        if not found:
+            return False
+        hosts = [name.lower() for name in self.host_names(organization)]
+        return any(value in host for value in found for host in hosts)
 
     def remove_secret(self, person: Identity | None, signed_in_for: float | None,
                       body: dict[str, Any]) -> Reply:

@@ -276,7 +276,8 @@ def test_answers_must_be_options_offered_now(routes: LaunchRoutes) -> None:
 
 
 def test_a_run_given_a_password_cannot_simply_run_again(routes: LaunchRoutes) -> None:
-    first = routes.launch(SAM, None, {**BODY, "answers": {"db_password": "x"}}).body["run"]
+    given = {**BODY, "answers": {"db_password": "x-long-enough"}}
+    first = routes.launch(SAM, None, given).body["run"]
     finished(routes, first)
     reply = routes.again(SAM, None, {"org": "web", "run": first})
     assert reply.status == HTTPStatus.CONFLICT
@@ -309,3 +310,13 @@ def test_survey_passwords_are_masked_whatever_they_are_called(routes: LaunchRout
     assert word not in events
     record = routes.runner.record("web", run_id)
     assert record is not None and record.asked["answers"]["urls"] == ["https://example.test"]
+
+
+def test_a_password_answer_must_be_long_enough_to_hide() -> None:
+    from ansible_log_viewer.config.model  import Question
+    from ansible_log_viewer.config.survey import answer_problem
+    question = Question(name="pin", label="PIN", help="", type="password", default=None,
+                        required=True, required_when={}, minimum=None, maximum=None, pattern="",
+                        options=None, source=None)
+    assert "4 characters" in (answer_problem(question, "abc") or "")
+    assert answer_problem(question, "abcd") is None

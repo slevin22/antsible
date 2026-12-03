@@ -171,6 +171,15 @@ class Redactor:
 
     # -- masking --------------------------------------------------------------
 
+    def is_secret(self, text: str) -> bool:
+        """Whether this whole text is a secret it was told about (not merely contains one)."""
+        return text.strip() in self._known
+
+    def host_name(self, name: Any) -> Any:
+        """A host name as the log shows it: in full, since host names are public (they are in
+        the inventory), unless the whole name is a secret."""
+        return MASK if isinstance(name, str) and self.is_secret(name) else name
+
     def is_sensitive_key(self, key: str) -> bool:
         """Return whether a value under this key should always be masked."""
         name = normalize_key(key)

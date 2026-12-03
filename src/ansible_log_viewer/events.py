@@ -111,9 +111,21 @@ class EventWriter:
             pid_started  = process_start_time(pid),
         )
 
+    def _hosts(self, key: str, value: Any) -> Any:
+        """Host names in the structural fields, shown in full unless a whole name is a secret."""
+        named = self.redactor.host_name
+        if key == "host":
+            return named(value)
+        if key == "hosts" and isinstance(value, list):
+            return [named(item) for item in value]
+        if key == "totals" and isinstance(value, dict):
+            return {named(host): counts for host, counts in value.items()}
+        return value
+
     def _safe(self, fields: dict[str, Any]) -> dict[str, Any]:
         # If masking itself fails, the data is withheld rather than written unmasked.
-        structural = {key: value for key, value in fields.items() if key in STRUCTURAL}
+        structural = {key: self._hosts(key, value) for key, value in fields.items()
+                      if key in STRUCTURAL}
         content    = {key: value for key, value in fields.items() if key not in STRUCTURAL}
         try:
             return {**structural, **shorten(self.redactor.redact(content))}

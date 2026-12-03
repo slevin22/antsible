@@ -581,6 +581,11 @@ class ViewerServer(ThreadingHTTPServer):
                              if runner is not None and runner.artifacts is not None else None)
         self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner))
                              if runner is not None else None)
+        if self.inventories is not None:
+            listings = self.inventories.store
+            self.keys.host_names = lambda organization: {
+                host["name"] for inventory in organization.inventories.values()
+                for host in listings.saved(organization.slug, inventory.slug).get("hosts", [])}
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
                                           and runner.library is not None
                                           else Library(unused_state))

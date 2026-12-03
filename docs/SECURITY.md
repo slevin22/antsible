@@ -172,6 +172,12 @@ that receives decrypted secrets.
 - **Never on the command line or in the environment.** `/proc/<pid>/cmdline` is readable by
   every user, and `/proc/<pid>/environ` by the same user; the environment is also inherited by
   every module and callback the run starts.
+- **Short secrets and host names:** the log hides known secrets of 4 characters or more, so a key
+  field or survey password shorter than that is refused. Host names in the log's host fields
+  are shown in full, since inventories already show them, unless a whole name equals a secret;
+  in free text every secret is hidden wherever it appears. A secret saved that is part of a host
+  name is kept with a warning that it is probably easy to guess (which host is never said).
+  (Due a review of its own for flaws; see the review decisions.)
 - **The project's `ansible.cfg`:** Ansible reads only a configuration Antsible writes into the
   run's private folder (`ANSIBLE_CONFIG`), holding the repository's settings that are on a
   reviewed allowlist (`running/ansible_cfg.py`). Settings that write files (`log_path`, caches),

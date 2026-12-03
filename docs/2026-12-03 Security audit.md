@@ -51,7 +51,7 @@ the library, inventories, key types, local accounts, artifacts and retention wer
 | Without `$XDG_RUNTIME_DIR` the private folder is on disk | Fixed after review: runs with secrets are refused unless their folder is in memory |
 | `/api/activity` and `/api/launch-of` record refusals on GET | Accepted: they record, they change nothing |
 | A repository's own `ansible.cfg` applies to runs (it could set `log_path`) | Fixed after review: Antsible writes the configuration each run uses, keeping only reviewed settings; a test makes an ansible-core upgrade's new settings wait for review |
-| Short secrets (under 4 characters) are not masked | Accepted: masking them would hide ordinary text |
+| Short secrets (under 4 characters) are not masked | Fixed after review: such secrets are refused when saved, and survey passwords must be 4 or more characters |
 | LDAP timing for unknown users; setup code in the server log | Accepted: inherent to the method / by design |
 
 ## Section 12 checklist
