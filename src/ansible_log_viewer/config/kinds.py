@@ -95,6 +95,12 @@ ACTIVITY_FLOOR_DAYS = 30
 INSTANCE_FILE = Record(
     fields = {
         "name"                : NAME,
+        # What the built-in default environment is made of, when an organization has no
+        # environments/default.yml.
+        "environments"        : Record(fields={
+            "ansible": Text(r"2\.[0-9]{1,2}", "an ansible-core release such as 2.21"),
+            "base"   : Text(r"[a-z0-9][a-z0-9./:@_-]{0,199}", "an image such as python:3.12-slim"),
+        }),
         # A GnuPG keyring of the signing keys Galaxy's signatures are checked against.
         "galaxy_keyring"      : Text(r"/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_./@+-]{1,250}",
                                      "a keyring file on the server, starting with /"),
@@ -163,6 +169,8 @@ KEY_FIELD = Record(fields={
 
 TEMPLATE_TEXT = Text(max_length=64 * 1024)
 
+
+
 KEY_TYPE_FILE = Record(
     fields   = {
         "name"       : NAME,
@@ -227,6 +235,29 @@ ANSIBLE_SETTING = Text(r"[a-z0-9_]{1,40}\.[a-z0-9_]{1,60}",
 COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "
                   "community.general")
 
+# Python packages by name (PEP 508 names), each at an exact version or "latest".
+PYTHON_PACKAGE = Text(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", "a Python package such as boto3")
+PYTHON_VERSION = Text(r"latest|[0-9][0-9A-Za-z.!+-]{0,63}", "a version such as 1.35.0, or latest")
+
+# An execution environment: what runs of the projects that choose it have installed. Antsible
+# builds it into a container image; a change of any field builds it again.
+ENVIRONMENT_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        # The ansible-core release, as major.minor: 2.21.
+        "ansible"    : Text(r"2\.[0-9]{1,2}", "an ansible-core release such as 2.21"),
+        # The image it starts from; Debian-based images take system packages.
+        "base"       : Text(r"[a-z0-9][a-z0-9./:@_-]{0,199}", "an image such as python:3.12-slim"),
+        "collections": ListOf(COLLECTION),
+        "python"     : MapOf(PYTHON_PACKAGE, PYTHON_VERSION),
+        "system"     : ListOf(Text(r"[a-z0-9][a-z0-9.+-]{0,99}", "a system package such as rsync")),
+        # Conflicts between Python packages kept on purpose, each as "package".
+        "keep_conflicts": ListOf(PYTHON_PACKAGE),
+    },
+    required = frozenset({"name"}),
+)
+
 INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")
 
 
@@ -290,6 +321,8 @@ PROJECT_FILE = Record(
         # Settings of the repository's ansible.cfg allowed beyond the reviewed list
         # (running/ansible_cfg.py); only the organization's administrators may add to it.
         "ansible_cfg" : Record(fields={"allow": ListOf(ANSIBLE_SETTING)}),
+        # The organization's environment its runs use; ``default`` when not named.
+        "environment" : Text(SLUG, "an environment's file name, such as web-tools"),
     },
     required = frozenset({"name"}),
     checks   = (one_way_to_name_repositories,),

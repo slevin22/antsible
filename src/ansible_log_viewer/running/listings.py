@@ -24,6 +24,7 @@ from ansible_log_viewer.inventories         import keys_for
 from ansible_log_viewer.running.commands    import (command_for, environment_for, inventory_of,
                                                     parse_listing)
 from ansible_log_viewer.running.ansible_cfg import ProjectConfig, write_config
+from ansible_log_viewer.running.containers  import podman_environment, remove, wrap
 from ansible_log_viewer.running.launches    import Launch
 from ansible_log_viewer.running.preparation import Preparation
 from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
@@ -89,6 +90,7 @@ class Listings:
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
             return str(error) or "The vault is closed."
+        sandbox = None
         try:
             root = roots[launch.template.repository]
             env  = environment_for(launch, run_id, self.run_dir, private, roots, handoff,
@@ -96,6 +98,9 @@ class Listings:
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
             command = command_of(root, handoff, prep.inventories(launch, private, env))
+            sandbox = prep.sandbox(launch, private)
+            if sandbox is not None:
+                command, env = wrap(command, env, root, sandbox), podman_environment()
             return subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
@@ -103,6 +108,8 @@ class Listings:
         except HandoffFailed as error:
             return str(error)
         finally:
+            if sandbox is not None:
+                remove(sandbox)
             take_back(handoff)
             shutil.rmtree(private, ignore_errors=True)
 
@@ -147,6 +154,7 @@ class Listings:
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
             return str(error) or "The vault is closed."
+        sandbox = None
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(private / "home"),
                "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCAL_TEMP": str(private),
                "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
@@ -159,14 +167,19 @@ class Listings:
             pairs   = zip(handoff.arguments, handoff.arguments[1:], strict=False)
             vaults  = [item for option, value in pairs if option == "--vault-password-file"
                        for item in (option, value)]
-            done = subprocess.run([program, "--list", *(["--export"] if export else []),  # noqa: S603
-                                   *given, *vaults], cwd=private, env=env, capture_output=True,
+            command = [program, "--list", *(["--export"] if export else []), *given, *vaults]
+            sandbox = prep.inventory_sandbox(organization.slug, private)
+            if sandbox is not None:
+                command, env = wrap(command, env, private, sandbox), podman_environment()
+            done = subprocess.run(command, cwd=private, env=env, capture_output=True,  # noqa: S603
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."
         except HandoffFailed as error:
             return str(error)
         finally:
+            if sandbox is not None:
+                remove(sandbox)
             take_back(handoff)
             shutil.rmtree(private, ignore_errors=True)
         return read_listing(done)

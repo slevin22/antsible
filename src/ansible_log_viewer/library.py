@@ -129,6 +129,10 @@ class Library:
 
     # -- installed collections ------------------------------------------------
 
+    def folder_of(self, organization: str) -> Path:
+        """Where an organization's installed collections are kept."""
+        return self._root / organization / LIBRARY_FOLDER
+
     def _folder(self, organization: str, name: str, version: str) -> Path:
         return self._root / organization / LIBRARY_FOLDER / name / version
 

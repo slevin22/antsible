@@ -20,6 +20,7 @@ from ansible_log_viewer.running.launches import Launch
 # =============================================================================
 
 PACKAGE_ROOT     = Path(__file__).resolve().parents[2]
+PACKAGE_FOLDER   = Path(__file__).resolve().parents[1]
 PLUGIN_DIR       = Path(__file__).resolve().parents[1] / "callback_plugins"
 LOOKUP_DIR       = Path(__file__).resolve().parents[1] / "lookup_plugins"
 ARTIFACTS_FOLDER = "artifacts"

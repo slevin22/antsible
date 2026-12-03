@@ -42,7 +42,8 @@ from ansible_log_viewer.workflow_routes   import workflow_view
 EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]*/)*"
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
 PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
-ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/)")
+ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/|"
+                          r"environments/)")
 INSTANCE_FILE = "instance.yml"
 MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.

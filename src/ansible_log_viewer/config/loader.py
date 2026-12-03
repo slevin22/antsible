@@ -18,14 +18,15 @@ from typing      import Any
 
 import yaml
 
-from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, INVENTORY_FILE, KEY_TYPE_FILE,
-                                                  KEYS_FILE,
+from ansible_log_viewer.config.kinds      import (ENVIRONMENT_FILE, INSTANCE_FILE, INVENTORY_FILE,
+                                                  KEY_TYPE_FILE, KEYS_FILE,
                                                   LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
                                                   SLUG)
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  KEY_KINDS, MAIN_REPOSITORY, Inventory, Key,
-                                                  KeyField,
+                                                  DEFAULT_ANSIBLE, DEFAULT_BASE,
+                                                  DEFAULT_ENVIRONMENT, KEY_KINDS, MAIN_REPOSITORY,
+                                                  Environment, Inventory, Key, KeyField,
                                                   KeyType, Organization, Project,
                                                   Schedule, Template, Workflow,
                                                   stand_in_organization)
@@ -50,6 +51,7 @@ ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
 LIBRARY_NAME      = "library.yml"
 KEY_TYPES_FOLDER  = "key-types"
+ENVIRONMENTS_FOLDER = "environments"
 INVENTORIES_FOLDER = "inventories"
 INVENTORY_NAME    = "inventory.yml"
 HOSTS_FOLDER      = "hosts"
@@ -205,7 +207,8 @@ def _project(slug: str, relative: str, located: Located,
                    file=relative, templates=templates, workflows=workflows,
                    collections=_as_list(value.get("collections")),
                    retention=dict(value.get("retention", {})),
-                   cfg_allowed=_as_list(value.get("ansible_cfg", {}).get("allow")))
+                   cfg_allowed=_as_list(value.get("ansible_cfg", {}).get("allow")),
+                   environment=value.get("environment", DEFAULT_ENVIRONMENT))
 
 
 def _template(slug: str, relative: str, value: dict[str, Any], repositories: dict[str, Any],
@@ -261,6 +264,7 @@ class _OrgLoad:
         keys     = {name: replace(key, type=types.get(key.kind))
                     for name, key in self._keys().items()}
         library, signed_only = self._library()
+        environments = self._environments()
         inventories = self._inventories()
 
         organization = None
@@ -268,7 +272,7 @@ class _OrgLoad:
         if located is not None:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
                                                  keys), library=library, signed_only=signed_only,
-                                   key_types=types,
+                                   key_types=types, environments=environments,
                                    inventories=inventories)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
@@ -318,6 +322,33 @@ class _OrgLoad:
                 source=dict(value.get("source", {})), base=value.get("from", ""),
                 limit=value.get("limit", ""), combine=_as_list(value.get("combine")),
                 keys=_as_list(value.get("keys")))
+        return found
+
+    def _environments(self) -> dict[str, Environment]:
+        """The organization's environments, one per file in ``environments/``."""
+        folder = self.folder / ENVIRONMENTS_FOLDER
+        found: dict[str, Environment] = {}
+        for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
+            if not path.is_file() or not _inside(self.folder, path):
+                continue
+            read = _read(self.root, path, ENVIRONMENT_FILE)
+            self.reads[path] = ("environment", read)
+            slug = path.name.rsplit(".", 1)[0]
+            if not re.fullmatch(SLUG, slug):
+                read.problems.append(FileProblem(read.relative, 1, "An environment's file name "
+                                                 "must be lowercase letters, digits and dashes."))
+                continue
+            located = read.clean()
+            if located is None:
+                continue
+            value = located.value
+            found[slug] = Environment(
+                slug=slug, name=value["name"], description=value.get("description", ""),
+                ansible=value.get("ansible", DEFAULT_ANSIBLE), base=value.get("base", DEFAULT_BASE),
+                collections=_as_list(value.get("collections")),
+                python={name: str(version) for name, version in value.get("python", {}).items()},
+                system=_as_list(value.get("system")),
+                keep_conflicts=_as_list(value.get("keep_conflicts")), file=read.relative)
         return found
 
     def _key_types(self) -> dict[str, KeyType]:
@@ -530,7 +561,9 @@ def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:
                     default_organization=value.get("default_organization"),
                     retention={part: dict(rules)
                                for part, rules in value.get("retention", {}).items()},
-                    galaxy_keyring=value.get("galaxy_keyring", ""))
+                    galaxy_keyring=value.get("galaxy_keyring", ""),
+                    default_ansible=value.get("environments", {}).get("ansible", DEFAULT_ANSIBLE),
+                    default_base=value.get("environments", {}).get("base", DEFAULT_BASE))
 
 
 def load_config(root: Path, previous: Config | None = None) -> Config:

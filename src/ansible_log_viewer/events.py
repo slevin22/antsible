@@ -78,12 +78,14 @@ class EventWriter:
     """
 
     def __init__(self, run_dir: Path, redactor: Redactor) -> None:
-        run_dir.mkdir(mode=PRIVATE_DIR, parents=True, exist_ok=False)
+        # Antsible makes a run's folder before it starts (to mount it into the run's container),
+        # so the folder may exist; its events file never does, so no run is written twice.
+        run_dir.mkdir(mode=PRIVATE_DIR, parents=True, exist_ok=True)
         self.run_dir  = run_dir
         self.redactor = redactor
         self._handle  = os.open(
             run_dir / EVENTS_FILE,
-            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND | os.O_CLOEXEC | os.O_NOFOLLOW,
             PRIVATE_FILE,
         )
 

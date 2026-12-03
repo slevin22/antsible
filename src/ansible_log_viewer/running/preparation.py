@@ -14,6 +14,8 @@ from ansible_log_viewer.config.model      import KEY_KINDS, Key
 from ansible_log_viewer.inventories       import InventoryFailed, InventoryPaths, keys_for
 from ansible_log_viewer.library           import Library
 from ansible_log_viewer.projects          import ProjectFiles
+from ansible_log_viewer.running.commands  import PACKAGE_FOLDER
+from ansible_log_viewer.running.containers import Sandbox, podman
 from ansible_log_viewer.running.launches  import Launch
 from ansible_log_viewer.running.private   import PRIVATE_FOLDER, private_base, sweep
 from ansible_log_viewer.running.records   import LaunchRecords
@@ -30,7 +32,7 @@ class Preparation:
     def __init__(self, records: LaunchRecords, vault: Vault, files: ProjectFiles, keys_of: Any,
                  library: Library | None = None, library_of: Any = None,
                  organization_of: Any = None, config_root: Path | None = None,
-                 artifacts: ArtifactStore | None = None) -> None:
+                 artifacts: ArtifactStore | None = None, image_of: Any = None) -> None:
         self.records   = records
         self.vault     = vault
         self.files     = files
@@ -40,6 +42,10 @@ class Preparation:
         self._library_of     : Any = library_of or (lambda _organization: {})
         self.organization_of : Any = organization_of or (lambda _organization: None)
         self.inventory_paths = InventoryPaths(config_root, files) if config_root else None
+        self.config_root     = config_root
+        # The image an organization's project's commands run in (its environment; the
+        # organization's default for no project), or None to run them as plain processes.
+        self.image_of: Any   = image_of or (lambda _organization, _project: None)
 
     # -- private folders ------------------------------------------------------
 
@@ -95,3 +101,39 @@ class Preparation:
         if found is None or self.inventory_paths is None:
             raise InventoryFailed("Named inventories cannot be read on this server.")
         return self.inventory_paths.paths(found, launch.template.inventories, private, env)
+
+    # -- containers -----------------------------------------------------------
+
+    def sandbox(self, launch: Launch, private: Path, run_folder: Path | None = None,
+                ) -> Sandbox | None:
+        """Where a launch's command runs: a container of its environment's image that sees only
+        its private folder, its run folder, its project's files and Antsible's plugins; or
+        None when commands run as processes (no Podman, or no image)."""
+        image = self.image_of(launch.organization, launch.project)
+        if image is None or podman() is None:
+            return None
+        organization = launch.organization
+        reads = [PACKAGE_FOLDER, *self.files.roots(organization, launch.project).values()]
+        if self.library is not None and launch.project.collections:
+            reads.append(self.library.folder_of(organization))
+        library = self.artifact_library(launch)
+        if library is not None:
+            reads.append(library)
+        if launch.template.inventories and self.config_root is not None:
+            reads.append(self.config_root / "orgs" / organization / "inventories")
+        writes = [private, *([run_folder] if run_folder is not None else [])]
+        return Sandbox(image, reads=tuple(reads), writes=tuple(writes))
+
+    def inventory_sandbox(self, organization: str, private: Path) -> Sandbox | None:
+        """Where reading a named inventory runs: the organization's default environment, seeing
+        only the private folder, its inventories and the projects' files."""
+        image = self.image_of(organization, None)
+        if image is None or podman() is None:
+            return None
+        reads = [PACKAGE_FOLDER]
+        if self.config_root is not None:
+            reads.append(self.config_root / "orgs" / organization / "inventories")
+        found = self.organization_of(organization)
+        for project in (found.projects.values() if found is not None else []):
+            reads += list(self.files.roots(organization, project).values())
+        return Sandbox(image, reads=tuple(reads), writes=(private,))

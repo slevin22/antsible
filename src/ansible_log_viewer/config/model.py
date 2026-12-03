@@ -52,6 +52,12 @@ EVERYONE = "everyone"
 
 DEFAULT_ORG = "default"
 
+# What runs are built from when nothing says otherwise: the environment a project uses, and the
+# built-in default environment's ansible-core release and base image.
+DEFAULT_ENVIRONMENT = "default"
+DEFAULT_ANSIBLE     = "2.21"
+DEFAULT_BASE        = "docker.io/library/python:3.12-slim"
+
 
 # =============================================================================
 # Types
@@ -247,6 +253,25 @@ class Project:
     retention   : dict[str, int]      = field(default_factory=dict)
     # ansible.cfg settings allowed for this project beyond the reviewed list.
     cfg_allowed : tuple[str, ...]     = ()
+    # The organization's environment this project's runs use.
+    environment : str                 = DEFAULT_ENVIRONMENT
+
+
+@dataclass(frozen=True)
+class Environment:
+    """What runs of the projects that choose it have installed: an ansible-core release, an
+    image to start from, collections from the library, Python and system packages."""
+
+    slug          : str
+    name          : str
+    description   : str               = ""
+    ansible       : str               = DEFAULT_ANSIBLE
+    base          : str               = DEFAULT_BASE
+    collections   : tuple[str, ...]   = ()
+    python        : dict[str, str]    = field(default_factory=dict)
+    system        : tuple[str, ...]   = ()
+    keep_conflicts: tuple[str, ...]   = ()
+    file          : str               = ""
 
 
 @dataclass(frozen=True)
@@ -362,6 +387,7 @@ class Organization:
     library    : dict[str, str]     = field(default_factory=dict)
     # Whether the library takes only collection versions Galaxy has signed.
     signed_only: bool               = False
+    environments: dict[str, "Environment"] = field(default_factory=dict)
     key_types  : dict[str, KeyType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
     accent     : str = ""
@@ -380,6 +406,9 @@ class Instance:
     default_organization: str | None
     retention           : dict[str, dict[str, int]] = field(default_factory=dict)
     galaxy_keyring      : str                       = ""
+    # The built-in default environment's release and base image.
+    default_ansible     : str                       = DEFAULT_ANSIBLE
+    default_base        : str                       = DEFAULT_BASE
 
 
 @dataclass(frozen=True)

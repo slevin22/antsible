@@ -6,7 +6,8 @@
 
 import difflib
 
-from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Inventory, Organization,
+from ansible_log_viewer.config.model     import (DEFAULT_ENVIRONMENT, KEY_KINDS, FileProblem,
+                                                 Inventory, Organization,
                                                  Project, Template, Workflow)
 from ansible_log_viewer.config.injection import template_problem
 from ansible_log_viewer.config.survey    import answer_problem
@@ -317,6 +318,15 @@ def check_references(organization: Organization) -> list[FileProblem]:
                                               f"add it on the Library page first.")
                  for project in organization.projects.values()
                  for name in project.collections if name not in organization.library]
+    problems += [FileProblem(project.file, 1, f"There is no environment “{project.environment}” "
+                                              f"in this organization's environments/ folder.")
+                 for project in organization.projects.values()
+                 if project.environment != DEFAULT_ENVIRONMENT
+                 and project.environment not in organization.environments]
+    problems += [FileProblem(environment.file, 1, f"“{name}” is not in the organization's library; "
+                                                  f"add it on the Library page first.")
+                 for environment in organization.environments.values()
+                 for name in environment.collections if name not in organization.library]
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:

@@ -33,6 +33,7 @@ from ansible_log_viewer.handoff             import HandoffFailed, hand_over, tak
 from ansible_log_viewer.library             import Library
 from ansible_log_viewer.projects            import ProjectFiles
 from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
+from ansible_log_viewer.running.containers  import podman_environment, remove, wrap
 from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED, QUEUED, RUNNING,
                                                     Launch, LaunchRecord, LaunchRefused, asked_of,
                                                     now, refused_variables)
@@ -64,7 +65,7 @@ class Runner:
                  keys_of: Any, max_parallel: int = MAX_PARALLEL,
                  library: Library | None = None, library_of: Any = None,
                  organization_of: Any = None, config_root: Path | None = None,
-                 artifacts: ArtifactStore | None = None) -> None:
+                 artifacts: ArtifactStore | None = None, image_of: Any = None) -> None:
         self.run_dir   = run_dir
         self.state_dir = state_dir
         self.files     = files
@@ -72,7 +73,7 @@ class Runner:
         self.artifacts = artifacts
         self.records   = LaunchRecords(state_dir)
         self._prep     = Preparation(self.records, vault, files, keys_of, library, library_of,
-                                     organization_of, config_root, artifacts)
+                                     organization_of, config_root, artifacts, image_of)
         self._listings = Listings(self._prep, run_dir)
         self._slots    = threading.BoundedSemaphore(max_parallel)
         self._lock     = threading.Lock()
@@ -153,12 +154,18 @@ class Runner:
                             launch.all_variables(), prep.built_in_fields(),
                             prep.keys_of(launch.organization))
         output  = self.records.output(launch.organization, record.run_id)
+        sandbox = None
         try:
             root    = roots[launch.template.repository]
             env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
                                       prep.collections(launch, private),
                                       prep.artifact_library(launch))
             command = command_for(launch, root, handoff, prep.inventories(launch, private, env))
+            run_folder = self.run_dir / record.run_id
+            run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            sandbox = prep.sandbox(launch, private, run_folder)
+            if sandbox is not None:
+                command, env = wrap(command, env, root, sandbox), podman_environment()
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
                 process = subprocess.Popen(command, cwd=root, env=env,  # noqa: S603 - a list
@@ -174,6 +181,8 @@ class Runner:
         finally:
             with self._lock:
                 self._running.pop(record.run_id, None)
+            if sandbox is not None:
+                remove(sandbox)
             take_back(handoff)
             self._keep_artifacts(launch, record, private)
             shutil.rmtree(private, ignore_errors=True)
