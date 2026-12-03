@@ -74,21 +74,15 @@ const RESOURCES = [["projects", "Projects", "projects.html"], ["library", "Libra
 const PAGES = [...GROUPS.flat(), ...RESOURCES, ...OVERSIGHT, ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.
+// Professional is the default (no scheme set); the others differ in contrast or character.
+// Hue is the accent color's to change, in any scheme.
 const SCHEMES = [
-  ["",       "Indigo", "high, calm",        ""],
-  ["canvas", "Canvas", "high, primaries",   "light"],
-  ["carbon", "Carbon", "highest, one hue",  ""],
-  ["hearth", "Hearth", "medium, earthy",    ""],
-  ["cobalt", "Cobalt", "medium, vivid",     ""],
-  ["fog",    "Fog",    "soft, muted",       ""],
-  ["neon",   "Neon",   "high, maximum",     ""],
-  ["moss",   "Moss",   "medium, one family", ""],
-  ["rose",   "Rose",   "medium, pastel",    "light"],
-  ["arctic", "Arctic", "high, crisp",       "light"],
-  ["clay",   "Clay",   "soft, warm",        ""],
-  ["grape",  "Grape",  "medium, rich",      ""],
-  ["signal", "Signal", "extreme, plain",    ""],
-  ["pro",    "Professional", "high, restrained", "light"],
+  ["",       "Professional", "high, restrained", "light"],
+  ["canvas", "Canvas",       "high, primaries",  "light"],
+  ["carbon", "Carbon",       "highest, one hue", "dark"],
+  ["fog",    "Fog",          "soft, muted",      "dark"],
+  ["neon",   "Neon",         "high, maximum",    "dark"],
+  ["signal", "Signal",       "extreme, plain",   "dark"],
 ];
 
 // After published terminal themes.
@@ -107,7 +101,7 @@ const SAMPLES = ["brand", "running", "ok", "changed", "failed"];
 // The name of the color scheme now shown.
 function schemeName() {
   const value = document.documentElement.dataset.scheme ?? "";
-  return [...SCHEMES, ...TERMINAL_SCHEMES].find(([slug]) => slug === value)?.[1] ?? "Indigo";
+  return [...SCHEMES, ...TERMINAL_SCHEMES].find(([slug]) => slug === value)?.[1] ?? "Professional";
 }
 const STORAGE = "antsible-colors";
 
@@ -148,8 +142,8 @@ function choice(menu, kind, text, value, colors, className = "") {
 
 // A scheme's button wears that scheme, so it is a sample of itself.
 function schemeChoice(menu, [value, text, note, theme]) {
-  const button = choice(menu, "scheme", text, value, { scheme: value, theme }, "scheme");
-  button.dataset.scheme = value || "indigo";
+  const button = choice(menu, "scheme", text, value, { scheme: value, theme: theme || "dark" }, "scheme");
+  button.dataset.scheme = value || "pro";
   button.dataset.theme  = theme || "dark";
   button.firstElementChild.append(element("span", "note", note));
   button.append(...SAMPLES.map((status) => {
@@ -163,8 +157,8 @@ function schemeChoice(menu, [value, text, note, theme]) {
 function colorMenu() {
   const menu   = element("div", "color-menu");
   const themes = element("div", "group");
-  themes.append(choice(menu, "theme", "Dark",  "",      { theme: "" }),
-                choice(menu, "theme", "Light", "light", { theme: "light" }));
+  themes.append(choice(menu, "theme", "Light", "light", { theme: "light" }),
+                choice(menu, "theme", "Dark",  "dark",  { theme: "dark" }));
   themes.setAttribute("role", "group");
   themes.setAttribute("aria-label", "Brightness");
 

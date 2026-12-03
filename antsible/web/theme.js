@@ -13,10 +13,11 @@
   const root = document.documentElement;
   try {
     const { theme, scheme } = JSON.parse(localStorage.getItem("antsible-colors") ?? "{}");
-    if (["dark", "light"].includes(theme))                  root.dataset.theme  = theme;
+    // Light unless dark was chosen: Professional, the default scheme, was designed light first.
+    root.dataset.theme = theme === "dark" ? "dark" : "light";
     if (/^[a-z]+$/.test(scheme ?? ""))                      root.dataset.scheme = scheme;
   } catch {
-    root.dataset.theme = "dark";
+    root.dataset.theme = "light";
   }
   // The page bar's layout (navbar.js): slim, a side bar, or across the top.
   try {

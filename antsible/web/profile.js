@@ -48,7 +48,7 @@ function keepVimHere(on) {
 // The scheme now shown, by name, for the accent rows.
 function schemeName() {
   const value = document.documentElement.dataset.scheme ?? "";
-  return value ? value[0].toUpperCase() + value.slice(1) : "Indigo";
+  return value ? value[0].toUpperCase() + value.slice(1) : "Professional";
 }
 
 

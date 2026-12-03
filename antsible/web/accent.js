@@ -135,7 +135,7 @@ export function accentRow(org, schemeName, title = "Accent") {
     picker.addEventListener("change", () => addColor(picker.value.toLowerCase()));
     // The scheme's own accent is drawn by the scheme's rules, not the organization's color.
     for (const node of [own, scheme].filter((item) => item.classList.contains("scheme-own"))) {
-      node.dataset.scheme = document.documentElement.dataset.scheme || "indigo";
+      node.dataset.scheme = document.documentElement.dataset.scheme || "pro";
       node.dataset.theme  = document.documentElement.dataset.theme || "dark";
     }
     row.replaceChildren(own, scheme, ...ready, ...extra, plus);
