@@ -20,10 +20,12 @@ from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.config.kinds  import TAG, VARIABLE
-from ansible_log_viewer.config.model  import Organization, Project, Template
+from ansible_log_viewer.config.model  import Organization, Project, Question, Template
 from ansible_log_viewer.config.schema import Plain
+from ansible_log_viewer.config.survey import answers_problem, references_in, with_defaults
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.runner        import Launch, LaunchRefused, Runner
+from ansible_log_viewer.survey_options import SurveyOptions
 
 
 # =============================================================================
@@ -73,6 +75,16 @@ def _value_problem(name: str, value: Any) -> str | None:
     return None
 
 
+def question_view(question: Question) -> dict[str, Any]:
+    """A survey question as the launch form draws it."""
+    return {"name": question.name, "label": question.label, "help": question.help,
+            "type": question.type, "default": question.default, "required": question.required,
+            "required_when": question.required_when, "min": question.minimum,
+            "max": question.maximum, "pattern": question.pattern,
+            "options": list(question.options) if question.options is not None else None,
+            "worked_out": question.source is not None, "depends_on": references_in(question)}
+
+
 def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
     """The template's defaults with the asked changes, or why the changes are refused."""
     values: dict[str, Any] = {
@@ -105,9 +117,11 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
 class LaunchRoutes:
     """Answers the launch requests; the server only passes them on."""
 
-    def __init__(self, orgs: OrgRoutes, runner: Runner) -> None:
-        self.orgs   = orgs
-        self.runner = runner
+    def __init__(self, orgs: OrgRoutes, runner: Runner, options: SurveyOptions | None = None,
+                 ) -> None:
+        self.orgs    = orgs
+        self.runner  = runner
+        self.options = options
 
     def _organization(self, person: Identity | None, slug: Any) -> Organization | None:
         found = self.orgs.watcher.config.organizations.get(slug) if isinstance(slug, str) else None
@@ -144,39 +158,108 @@ class LaunchRoutes:
                 listed.append({
                     "project"     : project.slug,  "project_name": project.name,
                     "slug"        : template.slug, "name"        : template.name,
-                    "description" : template.description,
+                    "description" : template.description, "group": list(template.group),
                     "playbook"    : template.playbook, "repository": template.repository,
                     "inventory"   : template.inventory, "keys": list(template.keys),
                     "ask"         : list(template.ask),
                     "defaults"    : launch_values(template, None),
+                    "survey"      : [question_view(question) for question in template.survey],
+                    "presets"     : [{"slug": preset.slug, "label": preset.label,
+                                      "answers": preset.answers, "values": preset.values}
+                                     for preset in template.presets.values()],
                     "can_launch"  : allows(organization, person, "template.launch", thing),
                 })
         return Reply(listed)
 
+    def _answers(self, organization: Organization, project: Project, template: Template,
+                 given: Any) -> tuple[dict[str, Any], dict[str, Any]] | str:
+        """Survey answers split into those kept with the run and passwords, or why refused.
+
+        Options worked out at launch are worked out again now, so an answer must be one the
+        list offers at this moment.
+        """
+        given = {} if given is None else given
+        if not isinstance(given, dict):
+            return "Survey answers should be a mapping."
+        unknown = [name for name in given if template.question(name) is None]
+        if unknown:
+            return f"There is no survey question “{unknown[0]}”."
+        answers = with_defaults(template.survey, given)
+        wrong   = answers_problem(template.survey, answers)
+        if wrong:
+            return wrong
+        for question in template.survey:
+            if question.source is None or question.name not in answers:
+                continue
+            if self.options is None:
+                return "Options cannot be worked out on this server."
+            worked = self.options.options(organization.slug, project, template, question,
+                                          answers, fresh=True)
+            if worked.error:
+                return f"{question.label}: {worked.error}"
+            chosen = answers[question.name]
+            for item in chosen if isinstance(chosen, list) else [chosen]:
+                if item not in worked.options:
+                    return f"{question.label}: “{item}” is not one of the options now."
+        kept    = {name: value for name, value in answers.items()
+                   if (found := template.question(name)) is not None and found.type != "password"}
+        secrets = {name: value for name, value in answers.items() if name not in kept}
+        return kept, secrets
+
     def _launch_of(self, person: Identity | None, found: tuple[Organization, Project, Template],
-                   asked: Any) -> Launch | Reply:
+                   body: dict[str, Any], with_answers: bool = True) -> Launch | Reply:
         organization, project, template = found
-        values = launch_values(template, asked)
+        values = launch_values(template, body.get("values"))
         if isinstance(values, str):
             return problem(values, HTTPStatus.UNPROCESSABLE_ENTITY)
+        preset = body.get("preset") or ""
+        if preset and preset not in template.presets:
+            return problem("There is no such preset.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        answers: dict[str, Any] = {}
+        secrets: dict[str, Any] = {}
+        if with_answers:
+            split = self._answers(organization, project, template, body.get("answers"))
+            if isinstance(split, str):
+                return problem(split, HTTPStatus.UNPROCESSABLE_ENTITY)
+            answers, secrets = split
         return Launch(organization.slug, project, template, who(person), values["limit"],
                       tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
-                      values["diff"], values["verbosity"], values["vars"])
+                      values["diff"], values["verbosity"], values["vars"], answers, secrets,
+                      preset)
 
     def preview(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Which hosts a launch would run on, and the playbook's tags."""
         found = self._template(person, body, "template.view")
         if isinstance(found, Reply):
             return found
-        launch = self._launch_of(person, found, body.get("values"))
+        launch = self._launch_of(person, found, body, with_answers=False)
         return launch if isinstance(launch, Reply) else Reply(self.runner.preview(launch))
+
+    def survey_options(self, person: Identity | None, _age: float | None,
+                       body: dict[str, Any]) -> Reply:
+        """One question's options, worked out now from the earlier answers."""
+        found = self._template(person, body, "template.launch")
+        if isinstance(found, Reply):
+            return found
+        organization, project, template = found
+        question = template.question(body.get("question", ""))
+        answers  = body.get("answers") or {}
+        if question is None or not isinstance(answers, dict):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if self.options is None:
+            return Reply({"options": [], "error": "Options cannot be worked out on this server."})
+        # Only answers the question refers to reach the source, and only as plain text.
+        used = {name: answers.get(name) for name in references_in(question)
+                if isinstance(answers.get(name), (str, list))}
+        return Reply(self.options.options(organization.slug, project, template, question,
+                                          used).view())
 
     def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Start a run of a template."""
         found = self._template(person, body, "template.launch")
         if isinstance(found, Reply):
             return found
-        launch = self._launch_of(person, found, body.get("values"))
+        launch = self._launch_of(person, found, body)
         if isinstance(launch, Reply):
             return launch
         try:
@@ -221,12 +304,16 @@ class LaunchRoutes:
             return found
         organization, project, template, record = found
         asked = record.asked
+        if asked.get("secret_answers"):
+            return problem("This run was given a password, which is never kept. Launch it from "
+                           "the Launch page instead.", HTTPStatus.CONFLICT)
         return self.launch(person, age, {
             "org": organization.slug, "project": project.slug, "template": template.slug,
             "values": {"limit": asked["limit"], "tags": asked["tags"],
                        "skip_tags": asked["skip_tags"], "check": asked["check"],
                        "diff": asked["diff"], "verbosity": asked["verbosity"],
-                       "vars": asked["variables"]}})
+                       "vars": asked["variables"]},
+            "answers": asked.get("answers", {}), "preset": asked.get("preset", "")})
 
     def cancellable(self, person: Identity | None, slug: str, run_ids: list[str]) -> set[str]:
         """Which of these running runs the person may cancel. Asking refuses nothing, so no
@@ -259,6 +346,9 @@ class LaunchRoutes:
             "template"  : template.name, "project": project.name, "who": record.who,
             "asked"     : record.asked, "state": record.state, "message": record.message,
             "cancelled_by": record.cancelled_by,
+            "labels"    : {question.name: question.label for question in template.survey},
+            "preset_label": (template.presets[record.asked["preset"]].label
+                             if record.asked.get("preset") in template.presets else None),
             "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
             "can_again" : self.orgs.allows(organization, person, "template.launch", thing),
         })

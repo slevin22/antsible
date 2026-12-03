@@ -62,6 +62,38 @@ class Grant:
 
 
 @dataclass(frozen=True)
+class Question:
+    """One survey question. Its answer becomes the variable ``name``.
+
+    ``options`` is a fixed list; ``source`` says where options are worked out at launch
+    (``inventory``, ``git`` or ``file``). A choice has one or the other.
+    """
+
+    name         : str
+    label        : str
+    help         : str
+    type         : str
+    default      : Any
+    required     : bool
+    required_when: dict[str, Any]
+    minimum      : float | None
+    maximum      : float | None
+    pattern      : str
+    options      : tuple[str, ...] | None
+    source       : dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class Preset:
+    """A named set of survey answers and launch values that fills the launch form."""
+
+    slug   : str
+    label  : str
+    answers: dict[str, Any]
+    values : dict[str, Any]
+
+
+@dataclass(frozen=True)
 class Template:
     """How to run one playbook: where it is, on which hosts, with which keys and defaults, and
     what may be changed when it is launched."""
@@ -86,6 +118,13 @@ class Template:
     allow_vars : tuple[str, ...]
     file       : str
     line       : int
+    group      : tuple[str, ...]      = ()
+    survey     : tuple[Question, ...] = ()
+    presets    : dict[str, Preset]    = field(default_factory=dict)
+
+    def question(self, name: str) -> Question | None:
+        """The survey question whose answer is ``name``."""
+        return next((question for question in self.survey if question.name == name), None)
 
 
 @dataclass(frozen=True)

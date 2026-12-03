@@ -343,6 +343,11 @@ class CallbackModule(CallbackBase):
         self._learn_vaulted(play, inventory)
         self._redactor.learn_sensitive_keys(dict(manager.extra_vars))
 
+        # Survey passwords, whatever they are called. Antsible names them; never their values.
+        for name in os.environ.get("ANTSIBLE_SECRET_VARIABLES", "").split(","):
+            if name:
+                self._redactor.learn(manager.extra_vars.get(name))
+
         for prompt in play.vars_prompt or []:
             if prompt.get("private", True):
                 self._redactor.learn(play.vars.get(prompt["name"]))

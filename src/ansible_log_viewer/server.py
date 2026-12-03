@@ -32,6 +32,7 @@ from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.runner       import Runner
+from ansible_log_viewer.survey_options import SurveyOptions
 from ansible_log_viewer.runs         import Run, RunStore
 from ansible_log_viewer.vault.store  import Vault
 from ansible_log_viewer.views        import detail_view, log_view, search_view, state_view
@@ -78,6 +79,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/projects/sync": ("projects", ProjectRoutes.sync),
     "/api/launch"       : ("launches", LaunchRoutes.launch),
     "/api/launch/preview": ("launches", LaunchRoutes.preview),
+    "/api/survey/options": ("launches", LaunchRoutes.survey_options),
     "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
     "/api/runs/again"   : ("launches", LaunchRoutes.again),
 }
@@ -383,7 +385,9 @@ class ViewerServer(ThreadingHTTPServer):
         self.keys        = KeyRoutes(orgs, vault or Vault(Path(), None))
         unused_state     = Path(DEFAULT_STATE).expanduser()
         self.projects    = ProjectRoutes(orgs, files or ProjectFiles(unused_state))
-        self.launches    = LaunchRoutes(orgs, runner) if runner is not None else None
+        self.launches    = (LaunchRoutes(orgs, runner, SurveyOptions(runner, runner.files,
+                                                                     runner.state_dir))
+                            if runner is not None else None)
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

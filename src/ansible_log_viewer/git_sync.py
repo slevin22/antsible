@@ -72,7 +72,8 @@ def _environment(home: Path) -> dict[str, str]:
     }
 
 
-def _git(arguments: list[str], home: Path, cwd: Path | None = None) -> str:
+def _git(arguments: list[str], home: Path, cwd: Path | None = None,
+         seconds: float = TIMEOUT_SECONDS, whole_output: bool = False) -> str:
     program = shutil.which("git")
     if program is None:
         raise GitFailed("git is not installed on this server.")
@@ -81,13 +82,13 @@ def _git(arguments: list[str], home: Path, cwd: Path | None = None) -> str:
         # A list, never a shell; addresses and branches are checked by the config schema and
         # placed after "--", so nothing from config can be read as an option.
         done = subprocess.run(command, cwd=cwd, env=_environment(home),  # noqa: S603
-                              capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False)
+                              capture_output=True, text=True, timeout=seconds, check=False)
     except subprocess.TimeoutExpired as error:
-        raise GitFailed(f"git took longer than {TIMEOUT_SECONDS} s and was stopped.") from error
+        raise GitFailed(f"git took longer than {seconds:g} s and was stopped.") from error
     output = (done.stdout + done.stderr)[-OUTPUT_LIMIT:]
     if done.returncode != 0:
         raise GitFailed(output.strip() or f"git stopped with code {done.returncode}.")
-    return output
+    return done.stdout if whole_output else output
 
 
 # =============================================================================
@@ -122,3 +123,21 @@ def fetch(address: str, branch: str | None, checkout: Path) -> Fetched:
     commit  = _git(["rev-parse", "HEAD"], home, checkout).strip()
     subject = _git(["log", "-1", "--format=%s"], home, checkout).strip()
     return Fetched(commit=commit, subject=subject, output=output.strip())
+
+
+def list_refs(address: str, kind: str, home: Path, seconds: float) -> list[str]:
+    """The branch or tag names of a repository, highest version first, without fetching it.
+
+    ``address`` is a Git address or a folder on the server; ``kind`` is ``branches`` or ``tags``.
+    """
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    option = "--heads" if kind == "branches" else "--tags"
+    output = _git(["ls-remote", "--refs", "--sort=-version:refname", option, "--", address],
+                  home, seconds=seconds, whole_output=True)
+    prefix = "refs/heads/" if kind == "branches" else "refs/tags/"
+    names  = []
+    for line in output.splitlines():
+        _, _, ref = line.partition("\t")
+        if ref.startswith(prefix):
+            names.append(ref[len(prefix):])
+    return names

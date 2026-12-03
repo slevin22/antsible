@@ -16,7 +16,6 @@ import datetime
 import json
 import logging
 import os
-import re
 import secrets
 import shutil
 import signal
@@ -28,6 +27,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
+from ansible_log_viewer.config.kinds import CONNECTION_VARIABLE
 from ansible_log_viewer.config.model import KEY_KINDS, Key, Project, Template
 from ansible_log_viewer.events       import new_run_id
 from ansible_log_viewer.handoff      import HandoffFailed, Handoff, hand_over, shred, take_back
@@ -53,12 +53,6 @@ RUNNING   = "running"
 FINISHED  = "finished"
 FAILED    = "failed"
 CANCELLED = "cancelled"
-
-# Variables that change how Ansible connects or escalates. Launch values may not set them
-# unless the template's allow_vars names them (docs/SECURITY.md section 3).
-CONNECTION_VARIABLE = re.compile(
-    r"^ansible_(?:connection|host|port|user|password|ssh_\w+|\w+_args|become\w*|sudo\w*|su_\w*"
-    r"|\w+_interpreter|shell_\w+|\w+_executable|private_key_file|timeout|pipelining)$")
 
 LOGGER = logging.getLogger(__name__)
 
@@ -86,6 +80,13 @@ class Launch:
     diff        : bool
     verbosity   : int
     variables   : dict[str, Any]
+    answers     : dict[str, Any] = field(default_factory=dict)
+    secrets     : dict[str, Any] = field(default_factory=dict)
+    preset      : str            = ""
+
+    def all_variables(self) -> dict[str, Any]:
+        """What the run is given as extra variables: launch values, then survey answers."""
+        return {**self.variables, **self.answers, **self.secrets}
 
 
 @dataclass
@@ -127,7 +128,8 @@ def asked_of(launch: Launch) -> dict[str, Any]:
     """What was asked, as shown on the run page."""
     return {"limit": launch.limit, "tags": list(launch.tags), "skip_tags": list(launch.skip_tags),
             "check": launch.check, "diff": launch.diff, "verbosity": launch.verbosity,
-            "variables": launch.variables}
+            "variables": launch.variables, "answers": launch.answers,
+            "secret_answers": sorted(launch.secrets), "preset": launch.preset}
 
 
 def command_for(launch: Launch, playbook_root: Path, handoff: Handoff) -> list[str]:
@@ -178,6 +180,7 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         "ANTSIBLE_RUN_ID"           : run_id,
         "ANTSIBLE_ORGANIZATION"     : launch.organization,
         "ANTSIBLE_PROJECT"          : launch.project.slug,
+        "ANTSIBLE_SECRET_VARIABLES" : ",".join(sorted(launch.secrets)),
         **handoff.env,
     }
 
@@ -215,6 +218,8 @@ class Runner:
     def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
                  keys_of: Any, max_parallel: int = MAX_PARALLEL) -> None:
         self.run_dir   = run_dir
+        self.state_dir = state_dir
+        self.files     = files
         self._state    = state_dir / ORGS_FOLDER
         self._vault    = vault
         self._files    = files
@@ -272,7 +277,7 @@ class Runner:
 
     def launch(self, launch: Launch) -> str:
         """Queue a run and return its id. It starts as soon as there is room."""
-        refused = refused_variables(launch.variables, launch.template.allow_vars)
+        refused = refused_variables(launch.all_variables(), launch.template.allow_vars)
         if refused:
             raise LaunchRefused(f"These variables change how Ansible connects and cannot be set "
                                 f"at launch: {', '.join(refused)}.")
@@ -310,7 +315,7 @@ class Runner:
         roots   = self._files.roots(launch.organization, launch.project)
         first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
         handoff = hand_over(private, self._vault.of(launch.organization), self._keys(launch),
-                            launch.variables, first)
+                            launch.all_variables(), first)
         output  = self._launches(launch.organization) / f"{record.run_id}.out"
         try:
             root    = roots[launch.template.repository]
@@ -337,11 +342,12 @@ class Runner:
 
     # -- previewing -----------------------------------------------------------
 
-    def preview(self, launch: Launch) -> dict[str, Any]:
-        """The hosts a launch would run on and the tags its playbook has, from Ansible itself.
+    def _ask_ansible(self, launch: Launch, command_of: Any, seconds: float,
+                     ) -> subprocess.CompletedProcess[str] | str:
+        """Run a listing command for a launch without starting a run, or say why it failed.
 
         Only vault passwords are handed over, since inventories may need them; the recording
-        plugin is not enabled, so a preview never becomes a run.
+        plugin is not enabled, so a listing never becomes a run.
         """
         run_id  = f"preview-{secrets.token_hex(4)}"
         private = self._private_base(launch.organization) / run_id
@@ -353,24 +359,56 @@ class Runner:
             handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first)
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
-            return {"hosts": [], "tags": [], "error": str(error) or "The vault is closed."}
+            return str(error) or "The vault is closed."
         try:
             root    = roots[launch.template.repository]
-            command = command_for(launch, root, handoff)
-            command[-2:-2] = ["--list-hosts", "--list-tags"]
+            command = command_of(root, handoff)
             env = environment_for(launch, run_id, self.run_dir, private, roots, handoff)
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
-            done = subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
-                                  text=True, timeout=PREVIEW_TIMEOUT_S, check=False)
+            return subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
+                                  text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
-            return {"hosts": [], "tags": [], "error": "Ansible took too long to list the hosts."}
+            return "Ansible took too long to answer."
         finally:
             take_back(handoff)
             shutil.rmtree(private, ignore_errors=True)
+
+    @staticmethod
+    def _last_error(done: subprocess.CompletedProcess[str]) -> str:
+        if done.returncode == 0:
+            return ""
+        return (done.stderr.strip().splitlines() or ["failed"])[-1][:500]
+
+    def preview(self, launch: Launch) -> dict[str, Any]:
+        """The hosts a launch would run on and the tags its playbook has, from Ansible itself."""
+        def command_of(root: Path, handoff: Handoff) -> list[str]:
+            command = command_for(launch, root, handoff)
+            command[-2:-2] = ["--list-hosts", "--list-tags"]
+            return command
+        done = self._ask_ansible(launch, command_of, PREVIEW_TIMEOUT_S)
+        if isinstance(done, str):
+            return {"hosts": [], "tags": [], "error": done}
         hosts, tags = parse_listing(done.stdout)
-        said = "" if done.returncode == 0 else (done.stderr.strip().splitlines() or ["failed"])[-1]
-        return {"hosts": hosts, "tags": tags, "error": said[:500]}
+        return {"hosts": hosts, "tags": tags, "error": self._last_error(done)}
+
+    def inventory(self, launch: Launch, seconds: float) -> dict[str, Any] | str:
+        """The template's inventory as ``ansible-inventory --list`` gives it, or why not."""
+        def command_of(root: Path, handoff: Handoff) -> list[str]:
+            inventory = launch.template.inventory
+            place     = inventory if inventory.startswith("/") else str(root / inventory)
+            program   = shutil.which("ansible-inventory") or "ansible-inventory"
+            return [program, "--list", "--inventory", place, *handoff.arguments]
+        done = self._ask_ansible(launch, command_of, seconds)
+        if isinstance(done, str):
+            return done
+        if done.returncode != 0:
+            return self._last_error(done)
+        try:
+            listing = json.loads(done.stdout)
+        except ValueError:
+            return "Ansible's inventory listing could not be read."
+        return listing if isinstance(listing, dict) else "Ansible's inventory listing was empty."
 
     # -- cancelling -----------------------------------------------------------
 

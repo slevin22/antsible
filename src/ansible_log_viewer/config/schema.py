@@ -102,6 +102,20 @@ class Whole(Spec):
 
 
 @dataclass(frozen=True)
+class Number(Spec):
+    """Any finite number, whole or decimal."""
+
+    def check(self, value: Any, path: Path) -> list[Problem]:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value \
+                or value in (float("inf"), float("-inf")):
+            return [Problem(path, f"This should be a number, not {kind_of(value)}.")]
+        return []
+
+    def describe(self) -> str:
+        return "a number"
+
+
+@dataclass(frozen=True)
 class Plain(Spec):
     """Any plain value: text, a number, true or false, or lists and mappings of them."""
 

@@ -17,7 +17,8 @@ from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGANIZATION_FILE,
-                                                  PROJECT_FILE, SLUG, TEMPLATE_FILE)
+                                                  PROJECT_FILE, SLUG)
+from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                                   MAIN_REPOSITORY, Key, Organization, Project,
                                                   Template,
@@ -174,6 +175,10 @@ def _template(slug: str, relative: str, located: Located, repositories: dict[str
         allow_vars  = _as_list(value.get("allow_vars")),
         file        = relative,
         line        = 1,
+        group       = tuple(part.strip() for part in value.get("group", "").split("/")
+                            if part.strip()),
+        survey      = questions_of(value.get("survey", {})),
+        presets     = presets_of(value.get("presets", {})),
     )
 
 
