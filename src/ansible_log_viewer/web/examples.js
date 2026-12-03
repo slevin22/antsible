@@ -181,6 +181,24 @@ members: []
 #     on: projects
 `,
 
+  environment: (facts = {}) => `# An environment: what a project's runs have installed. Antsible builds it into a
+# container image; any change here builds it again. Projects choose one with "environment:".
+name: ${scalar(facts.name || "Web tools")}
+description: Collections and packages for the web servers
+# The ansible-core release.
+ansible: "2.21"
+# The image it starts from (Debian-based images take system packages).
+# base: docker.io/library/python:3.12-slim
+# Collections from the library; their own Python needs are added for them.
+collections: []
+#  - community.general
+# Python packages, each at a version or "latest".
+python: {}
+#  boto3: 1.35.0
+#  requests: latest
+# System packages.
+# system: [rsync]
+`,
   library: () => `# The organization's collections from Galaxy. Projects tick the ones they use.
 collections:
   community.general: { version: 9.5.0 }

@@ -1,0 +1,348 @@
+// The Library page's Environments tab: each environment (what a project's runs have installed),
+// how its build stands, building it, working out its Python packages before building (with
+// what to do about each conflict), testing a built image, and a form for its file.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { actionRow, rowButton }                    from "./actionrow.js";
+import { addFact, element, fillOptions, linkTo, say } from "./dom.js";
+import { openEditor }                              from "./editor.js";
+import { EXAMPLES }                                from "./examples.js";
+import { reviewFiles }                             from "./filereview.js";
+import { plural }                                  from "./format.js";
+import { input, labelled }                         from "./forms.js";
+import { listRow, markCurrent }                    from "./listrow.js";
+import { inOrganization }                          from "./orgs.js";
+import { fetchJson, send }                         from "./session.js";
+import { statusShape }                             from "./shapes.js";
+import { toYaml }                                  from "./yamlout.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const RELEASES = ["2.21", "2.20", "2.19", "2.18", "2.17", "2.16"];
+const POLL_MS  = 4000;
+
+let poller = null;
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+export const environmentPath = (organization, slug) => `orgs/${organization}/environments/${slug}.yml`;
+
+// An environment as the text of its file, with ``changes`` applied (fields replaced; a
+// ``python`` change maps a package to a version, or null to drop it).
+export function environmentYaml(environment, changes = {}) {
+  const python = { ...(environment.python ?? {}) };
+  for (const [name, version] of Object.entries(changes.python ?? {})) {
+    if (version === null) delete python[name];
+    else python[name] = version;
+  }
+  const merged = { ...environment, ...changes, python };
+  const keep   = [...new Set(merged.keep_conflicts ?? [])];
+  return `${toYaml({
+    name: merged.name, description: merged.description || undefined, ansible: merged.ansible,
+    base: merged.base, collections: merged.collections ?? [],
+    python: Object.keys(python).length ? Object.fromEntries(Object.entries(python).sort()) : undefined,
+    system: merged.system?.length ? merged.system : undefined,
+    keep_conflicts: keep.length ? keep : undefined,
+  })}\n`;
+}
+
+function stateOf(environment, podman) {
+  if (!podman) return { mark: "skipped", words: "Podman is not installed" };
+  if (environment.status.state === "building") return { mark: "running", words: "Building…" };
+  if (environment.ready) return { mark: "ok", words: "Ready" };
+  if (environment.status.state === "failed" && environment.status.image === environment.image) {
+    return { mark: "failed", words: "Its build failed" };
+  }
+  return { mark: null, words: environment.status.state === "built" ? "Changed since its build" : "Not built yet" };
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Draw the list of environments into ``list``; ``chosen`` is the slug shown.
+export function drawEnvironmentList(list, view, chosen) {
+  list.replaceChildren(...view.environments.map((environment) => {
+    const { mark, words } = stateOf(environment, view.podman);
+    const packages = Object.keys(environment.python).length;
+    return listRow({ href: `#environments/${encodeURIComponent(environment.slug)}`, data: { slug: environment.slug },
+                     name: environment.name, mark: statusShape(mark), end: words,
+                     detail: `ansible-core ${environment.ansible} · ${plural(environment.collections.length, "collection")} · ${plural(packages, "package")}`,
+                     title: environment.description || environment.name });
+  }));
+  markCurrent(list, "slug", chosen);
+}
+
+// Show one environment in ``detail``. ``context``: organization, view, refresh().
+export function showEnvironment(detail, environment, context) {
+  clearTimeout(poller);
+  const { organization, view } = context;
+  const facts = element("dl", "facts");
+  addFact(facts, "About", environment.description);
+  addFact(facts, "Ansible", `ansible-core ${environment.ansible}`);
+  addFact(facts, "Starts from", element("span", "mono small", environment.base));
+  const collections = element("span", "chips");
+  collections.append(...environment.collections.map((name) => linkTo(name, "#collections", `${name}, from the library`)));
+  addFact(facts, "Collections", environment.collections.length ? collections : "None");
+  const python = element("div", "env-packages");
+  for (const [name, version] of Object.entries(environment.python)) {
+    python.append(element("span", "mono small", `${name} ${version === "latest" ? "(latest)" : version}`));
+  }
+  for (const [requirement, by] of Object.entries(environment.needed_by_collections)) {
+    const line = element("span", "mono small muted", `${requirement}`);
+    line.append(element("span", "small", ` · needed by ${by.join(", ")}`));
+    python.append(line);
+  }
+  addFact(facts, "Python packages", python.childElementCount ? python : "None");
+  addFact(facts, "System packages", environment.system.join(", "));
+  const users = element("span", "chips");
+  users.append(...environment.projects.map((project) => linkTo(project.name,
+    `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}`, `Open ${project.name}`)));
+  addFact(facts, "Used by", environment.projects.length ? users : environment.slug === "default" ? "Every project that names none" : "No project yet");
+  addFact(facts, "Image", element("span", "mono small", environment.image));
+
+  const { mark, words } = stateOf(environment, view.podman);
+  const state = element("p", "env-state");
+  state.append(statusShape(mark), element("span", "", ` ${words}`));
+  if (environment.status.message && environment.status.state === "failed") state.append(element("span", "small failed", ` · ${environment.status.message}`));
+  if (environment.status.at) state.append(element("span", "small muted", ` · last build ${new Date(environment.status.at).toLocaleString()}`));
+
+  const results = element("div", "env-results");
+  results.setAttribute("aria-live", "polite");
+  const actions = element("div", "form-actions");
+  if (view.can_build && view.podman) {
+    const build = rowButton(environment.ready ? "Build again" : "Build", "Build this environment's image now, in the background", "button-primary");
+    build.disabled = environment.status.state === "building";
+    build.addEventListener("click", async () => {
+      build.disabled = true;
+      const reply = await send("api/environments/build", { org: organization, env: environment.slug });
+      if (!reply.ok) say(results, reply.body.error);
+      await context.refresh();
+    });
+    const check = rowButton("Check packages", "Work out every Python package it would get, and any conflict, without building it");
+    check.addEventListener("click", () => checkPackages(results, environment, context, check));
+    const test = rowButton("Test", "Run the built image: its Ansible, collections and packages, and pip's own check for conflicts");
+    test.disabled = !environment.ready;
+    test.addEventListener("click", () => testImage(results, environment, context, test));
+    actions.append(build, check, test);
+  }
+  if (view.can_edit) {
+    const edit = rowButton(environment.builtin ? "Make it your own" : "Edit",
+      environment.builtin ? "Write environments/default.yml from the built-in default, to change it" : "Change it with a form, then review the file");
+    edit.addEventListener("click", () => openEnvironmentForm(detail, environment, context));
+    actions.append(edit);
+    if (!environment.builtin) {
+      const text = rowButton("Edit as text", `Open ${environment.file}`);
+      text.addEventListener("click", () => editText(detail, environment.file, null, context));
+      actions.append(text);
+    }
+  }
+  const log = element("details", "env-log");
+  const pre = element("pre", "mono small library-output");
+  log.append(element("summary", "", "Build log"), pre);
+  log.addEventListener("toggle", async () => {
+    if (!log.open) return;
+    const found = await fetchJson(inOrganization(`api/environments/log?env=${encodeURIComponent(environment.slug)}`, organization));
+    pre.textContent = found.log || "No build yet.";
+    pre.scrollTop = pre.scrollHeight;
+  });
+  const notes = [];
+  if (!view.podman) notes.push(element("p", "note small", "Podman is not installed on this server, so environments cannot be built and runs are not separated from it."));
+  detail.replaceChildren(...notes, state, facts, actions, results, log);
+  if (environment.status.state === "building") poller = setTimeout(() => context.refresh(), POLL_MS);
+}
+
+async function checkPackages(results, environment, context, button) {
+  button.disabled = true;
+  results.replaceChildren(element("p", "small muted", "Working out the packages in the base image… this can take a minute."));
+  const reply = await send("api/environments/check", { org: context.organization, env: environment.slug });
+  button.disabled = false;
+  if (!reply.ok || reply.body.error) {
+    results.replaceChildren(element("p", "small failed", reply.body.error ?? "They could not be worked out."));
+    return;
+  }
+  const { packages, conflicts } = reply.body;
+  if (!conflicts.length) {
+    const list = element("div", "env-packages");
+    list.append(...Object.entries(packages).sort().map(([name, version]) => element("span", "mono small", `${name} ${version}`)));
+    results.replaceChildren(element("p", "small", `No conflicts: ${plural(Object.keys(packages).length, "package")} would be installed.`), list);
+    return;
+  }
+  results.replaceChildren(element("p", "small failed", `${plural(conflicts.length, "conflict")} would stop the build:`),
+    ...conflicts.map((conflict) => conflictRow(conflict, environment, context)));
+}
+
+async function testImage(results, environment, context, button) {
+  button.disabled = true;
+  results.replaceChildren(element("p", "small muted", "Testing the image…"));
+  const reply = await send("api/environments/test", { org: context.organization, env: environment.slug });
+  button.disabled = false;
+  if (!reply.ok || reply.body.error) {
+    results.replaceChildren(element("p", "small failed", reply.body.error ?? "It could not be tested."));
+    return;
+  }
+  const { ansible, collections, packages, conflicts } = reply.body;
+  const facts = element("dl", "facts");
+  addFact(facts, "Ansible", ansible);
+  addFact(facts, "Collections", Object.entries(collections).map(([name, version]) => `${name} ${version}`).join(", ") || "None");
+  addFact(facts, "Python packages", plural(Object.keys(packages).length, "package"));
+  const kept = new Set(environment.keep_conflicts);
+  const shown = conflicts.filter((conflict) => !kept.has(conflict.package));
+  results.replaceChildren(facts, ...(shown.length
+    ? [element("p", "small failed", `pip check found ${plural(shown.length, "conflict")}:`), ...shown.map((conflict) => conflictRow({
+      package: conflict.package || conflict.said, by: [{ by: `${conflict.by} ${conflict.by_version}`, spec: conflict.needs }],
+      have: conflict.have, suggestion: "" }, environment, context))]
+    : [element("p", "small", conflicts.length ? "pip check: only conflicts kept on purpose." : "pip check: no conflicts.")]));
+}
+
+// One conflict, with the person's choices: pin a version that satisfies everyone (when one
+// exists), drop the package, move it to another environment, or keep it as it is.
+function conflictRow(conflict, environment, context) {
+  const asks = conflict.by.map((item) => `${item.by} wants ${item.spec || "any version"}`).join("; ");
+  const body = [element("span", "home-run-name mono", conflict.package),
+                element("span", "small", asks + (conflict.have ? `; installed: ${conflict.have}` : ""))];
+  const actions = [];
+  const editable = context.view.can_edit && !environment.builtin;
+  if (editable && conflict.suggestion) {
+    const pin = rowButton(`Pin ${conflict.suggestion}`, `Ask for ${conflict.package} ${conflict.suggestion}, which satisfies every requirement`, "button-primary");
+    pin.addEventListener("click", () => editText(context.detail, environment.file, environmentYaml(environment, { python: { [conflict.package]: conflict.suggestion } }), context));
+    actions.push(pin);
+  }
+  if (editable && conflict.package in environment.python) {
+    const drop = rowButton("Drop it", `Take ${conflict.package} out of this environment`);
+    drop.addEventListener("click", () => editText(context.detail, environment.file, environmentYaml(environment, { python: { [conflict.package]: null } }), context));
+    actions.push(drop);
+    const others = context.view.environments.filter((item) => !item.builtin && item.slug !== environment.slug);
+    if (others.length) {
+      const move = rowButton("Move it…", "Put this package in another environment instead");
+      move.addEventListener("click", () => moveTo(conflict.package, environment, others, context));
+      actions.push(move);
+    }
+  }
+  if (editable) {
+    const keep = rowButton("Keep it", "Leave it as it is; this environment notes the conflict is known");
+    keep.addEventListener("click", () => editText(context.detail, environment.file,
+      environmentYaml(environment, { keep_conflicts: [...environment.keep_conflicts, conflict.package] }), context));
+    actions.push(keep);
+  }
+  return actionRow({ body, actions, label: conflict.package, className: "conflict-row" });
+}
+
+function moveTo(name, environment, others, context) {
+  const target = element("select", "field");
+  fillOptions(target, others.map((item) => [item.slug, item.name]));
+  const go = rowButton("Review the move", "Show both files' changes", "button-primary");
+  const quit = rowButton("Cancel");
+  const form = element("div", "form-actions");
+  form.append(labelled("Move to", target), go, quit);
+  context.detail.replaceChildren(element("h3", "section-title", `Move ${name}`), form);
+  quit.addEventListener("click", () => context.refresh());
+  go.addEventListener("click", () => {
+    const other = others.find((item) => item.slug === target.value);
+    reviewFiles(context.detail, context.organization, {
+      wanted: [[environment.file, environmentYaml(environment, { python: { [name]: null } })],
+               [other.file, environmentYaml(other, { python: { [name]: environment.python[name] } })]],
+      back: () => context.refresh(), done: () => context.refresh(),
+    });
+  });
+}
+
+async function editText(detail, path, draft, context) {
+  const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, context.organization));
+  const file = response.ok ? await response.json() : { text: "", base: "" };
+  openEditor(detail, context.organization, { ...file, path }, () => context.refresh(), draft);
+}
+
+// The form for an environment's file; ``environment`` is null for a new one.
+export function openEnvironmentForm(detail, environment, context) {
+  const fresh = !environment || environment.builtin;
+  const draft = environment ? structuredClone({ ...environment, python: { ...environment.python } })
+    : { name: "", description: "", ansible: RELEASES[0], base: context.view.environments[0]?.base ?? "", collections: [], python: {}, system: [], keep_conflicts: [] };
+  const slug  = input(environment?.builtin ? "default" : "", "web-tools");
+  slug.disabled = Boolean(environment?.builtin);
+  const name  = input(draft.name, "Web tools");
+  const about = input(draft.description ?? "", "What it is for");
+  const release = element("select", "field");
+  fillOptions(release, RELEASES.map((item) => [item, `ansible-core ${item}`]));
+  release.value = draft.ansible;
+  const base  = input(draft.base, "docker.io/library/python:3.12-slim");
+  const ticks = element("div", "chips");
+  for (const collection of context.view.library) {
+    const label = element("label", "tick");
+    const box = element("input");
+    box.type = "checkbox";
+    box.checked = draft.collections.includes(collection);
+    box.addEventListener("change", () => {
+      draft.collections = box.checked ? [...draft.collections, collection] : draft.collections.filter((item) => item !== collection);
+    });
+    label.append(box, element("span", "mono", collection));
+    ticks.append(label);
+  }
+  const packages = element("div", "repo-rows");
+  const drawPackages = () => packages.replaceChildren(...Object.entries(draft.python).map(([package_, version]) => {
+    const row = element("div", "repo-row");
+    const nameBox = input(package_, "boto3");
+    const versionBox = input(version, "latest");
+    const remove = rowButton("Remove");
+    nameBox.addEventListener("change", () => {
+      const value = draft.python[package_];
+      delete draft.python[package_];
+      draft.python[nameBox.value.trim()] = value;
+      drawPackages();
+    });
+    versionBox.addEventListener("input", () => { draft.python[nameBox.value.trim()] = versionBox.value.trim() || "latest"; });
+    remove.addEventListener("click", () => { delete draft.python[package_]; drawPackages(); });
+    row.append(labelled("Package", nameBox), labelled("Version", versionBox, "A version, or latest"), remove);
+    return row;
+  }));
+  drawPackages();
+  const addPackage = rowButton("Add a package");
+  addPackage.addEventListener("click", () => { draft.python[`package-${Object.keys(draft.python).length + 1}`] = "latest"; drawPackages(); });
+  const system = input(draft.system.join(", "), "rsync, jq");
+  const problem = element("p", "small failed");
+  problem.hidden = true;
+  const save = rowButton("Review and save", "Show the file this writes, then save it", "button-primary");
+  const quit = rowButton("Cancel");
+  const actions = element("div", "form-actions");
+  actions.append(save, quit);
+  const head = element("div", "builder-head");
+  head.append(labelled("File name", slug, "environments/<this>.yml; projects name it"), labelled("Name", name), labelled("Description", about),
+              labelled("Ansible", release), labelled("Starts from", base, "An image; Debian-based ones take system packages"));
+  detail.replaceChildren(element("h3", "section-title", fresh && !environment ? "New environment" : `Change ${draft.name}`), head,
+    element("h3", "section-title", "Collections"), context.view.library.length ? ticks : element("p", "small muted", "The library has no collections yet; add them on the Collections tab."),
+    element("h3", "section-title", "Python packages"), packages, addPackage,
+    labelled("System packages", system, "Separated by commas"), problem, actions);
+  quit.addEventListener("click", () => context.refresh());
+  save.addEventListener("click", () => {
+    const file = slug.value.trim();
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(file)) {
+      say(problem, "A file name is lowercase letters, digits and dashes.");
+      return;
+    }
+    const text = environmentYaml({ ...draft, name: name.value.trim(), description: about.value.trim(), ansible: release.value,
+      base: base.value.trim(), system: system.value.split(",").map((item) => item.trim()).filter(Boolean) });
+    editText(detail, environmentPath(context.organization, file), text, context);
+  });
+}
+
+// A new environment: start from the example, or the form.
+export function newEnvironment(detail, context) {
+  const form = rowButton("Use the form", "Fill in a form, then review the file", "button-primary");
+  const example = rowButton("Start from an example", "A file with the basics, and more commented out");
+  form.addEventListener("click", () => openEnvironmentForm(detail, null, context));
+  example.addEventListener("click", () => editText(detail, environmentPath(context.organization, "new-environment"), EXAMPLES.environment(), context));
+  const actions = element("div", "form-actions");
+  actions.append(form, example);
+  detail.replaceChildren(element("h3", "section-title", "New environment"),
+    element("p", "small muted", "An environment is what a project's runs have installed: an ansible-core release, collections from the library, and Python and system packages. Antsible builds it into a container image."), actions);
+}

@@ -143,13 +143,16 @@ async function openForm(project) {
     setText(page["project-name"], "New project");
     setText(page["project-owner"], "");
   }
-  const library = await fetch(inOrganization("api/library", organization))
-    .then((response) => (response.ok ? response.json() : { collections: [] })).catch(() => ({ collections: [] }));
+  const [library, environments] = await Promise.all([
+    fetch(inOrganization("api/library", organization))
+      .then((response) => (response.ok ? response.json() : { collections: [] })).catch(() => ({ collections: [] })),
+    fetch(inOrganization("api/environments", organization))
+      .then((response) => (response.ok ? response.json() : { environments: [] })).catch(() => ({ environments: [] }))]);
   openProjectForm(page["project-form"], organization, project, async (saved, slug) => {
     closeForm();
     if (saved && !project && slug) history.replaceState(history.state, "", `#${encodeURIComponent(slug)}`);
     await refresh();
-  }, library.collections.map((item) => item.name));
+  }, library.collections.map((item) => item.name), environments.environments.map((item) => ({ slug: item.slug, name: item.name })));
 }
 
 function drawDetail(project) {

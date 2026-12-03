@@ -34,7 +34,8 @@ import yaml
 from ansible_log_viewer.config.model        import (DEFAULT_ENVIRONMENT, Environment, Instance,
                                                     Organization, Project)
 from ansible_log_viewer.library             import INSTALLED, Library
-from ansible_log_viewer.running.containers  import EnvironmentNotReady, podman, podman_environment
+from ansible_log_viewer.running.containers  import (EnvironmentNotReady, network_options, podman,
+                                                    podman_environment)
 
 
 # =============================================================================
@@ -52,6 +53,7 @@ EXISTS_CACHE_S = 30
 # Changes to how images are built change every image's name, so all are built again.
 RECIPE_VERSION = 1
 IMAGE_PREFIX   = "localhost/antsible-env"
+YOU            = "you (this environment)"
 REQUESTED      = re.compile(r"^The user requested (?P<package>[A-Za-z0-9._-]+)(?P<spec>.*)$")
 DEPENDS        = re.compile(r"^(?P<by>\S+ \S+) depends on (?P<package>[A-Za-z0-9._-]+)"
                             r"(?P<spec>.*)$")
@@ -171,7 +173,7 @@ def clashes_of(said: str) -> list[dict[str, Any]]:
         if asked:
             spec = asked["spec"].replace(" and ", ",").replace(" ", "")
             found.setdefault(asked["package"].lower(), []).append(
-                {"by": asked.groupdict().get("by") or "you (this environment)", "spec": spec})
+                {"by": asked.groupdict().get("by") or YOU, "spec": spec})
     return [{"package": package, "by": asks} for package, asks in found.items()]
 
 
@@ -353,6 +355,7 @@ class Environments:
             try:
                 # A list, never a shell; every part was checked by the config schema.
                 done = subprocess.run([program, "build", "--pull=missing", "--layers",  # noqa: S603
+                                       *network_options(),
                                        "--tag", image, "--file", str(context / "Containerfile"),
                                        str(context)], env=podman_environment(), stdout=sink,
                                       stderr=subprocess.STDOUT, timeout=BUILD_TIMEOUT,
@@ -447,16 +450,20 @@ class Environments:
             return {"error": "Podman is not installed on this server."}
         recipe = self.recipe(organization, environment)
         lines  = self.requirements(recipe)
-        script = ("import subprocess, sys\n"
-                  "open('/tmp/requirements.txt', 'w').write(sys.argv[1])\n"
+        # The report goes to a file, so pip's explanation of a conflict (which --quiet would
+        # hide) can go to stderr and the report alone to stdout.
+        script = ("import pathlib, subprocess, sys\n"
+                  "pathlib.Path('/tmp/requirements.txt').write_text(sys.argv[1])\n"
                   "done = subprocess.run([sys.executable, '-m', 'pip', 'install', '--dry-run', "
-                  "'--quiet', '--disable-pip-version-check', '--report', '-', '-r', "
+                  "'--disable-pip-version-check', '--report', '/tmp/report.json', '-r', "
                   "'/tmp/requirements.txt'], capture_output=True, text=True)\n"
-                  "print(done.stdout); print(done.stderr, file=sys.stderr); "
+                  "print(done.stderr + done.stdout, file=sys.stderr)\n"
+                  "if done.returncode == 0: print(pathlib.Path('/tmp/report.json').read_text())\n"
                   "sys.exit(done.returncode)\n")
         try:
             # A list, never a shell; the base image and requirements were checked by the schema.
-            done = subprocess.run([program, "run", "--rm", "--pull=missing", recipe["base"],  # noqa: S603
+            done = subprocess.run([program, "run", "--rm", "--pull=missing",  # noqa: S603
+                                   *network_options(), recipe["base"],
                                    "python3", "-c", script, "\n".join(lines)],
                                   env=podman_environment(), capture_output=True, text=True,
                                   timeout=CHECK_TIMEOUT, check=False)
@@ -472,9 +479,14 @@ class Environments:
             return {"packages": chosen, "conflicts": [],
                     "needed_by": recipe["needed_by_collections"]}
         clashes = clashes_of(done.stderr)
+        if not clashes:
+            said = [line for line in done.stderr.strip().splitlines() if line.strip()]
+            return {"error": "The packages could not be worked out: "
+                             + (said[-1] if said else f"pip stopped with code {done.returncode}.")}
         for clash in clashes:
-            clash["suggestion"] = suggest_version(clash["package"],
-                                                  [item["spec"] for item in clash["by"]])
+            # A pin replaces the environment's own request, so it need satisfy only the others.
+            others = [item["spec"] for item in clash["by"] if item["by"] != YOU]
+            clash["suggestion"] = suggest_version(clash["package"], others) if others else ""
         return {"packages": {}, "conflicts": clashes,
                 "said": done.stderr.strip().splitlines()[-12:],
                 "needed_by": recipe["needed_by_collections"]}

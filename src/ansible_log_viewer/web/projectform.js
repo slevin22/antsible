@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
+import { element, fillOptions, setText } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { EXAMPLES }         from "./examples.js";
 import { openEditor }       from "./editor.js";
@@ -38,6 +38,9 @@ export function projectYaml(project) {
     ...(one ? { repository: source(repositories[0]) }
             : { repositories: Object.fromEntries(repositories.map((repository) => [repository.name, source(repository)])) }),
     collections: project.collections?.length ? [...project.collections].sort() : undefined,
+    environment: project.environment && project.environment !== "default" ? project.environment : undefined,
+    // What the organization's administrators allowed of ansible.cfg stays as it was.
+    ansible_cfg: project.cfg_allowed?.length ? { allow: project.cfg_allowed } : undefined,
     retention: Object.fromEntries(Object.entries({ days: project.retention?.days, keep: project.retention?.keep })
       .filter(([, value]) => value !== undefined)),
   })}\n`;
@@ -50,13 +53,15 @@ export function projectYaml(project) {
 
 // Open the form in ``container`` for ``project`` (its view from the server), or for a new one
 // when it is null. ``done(saved, slug)`` closes it.
-// ``available`` names the library's collections a project may tick.
-export function openProjectForm(container, organization, project, done, available = []) {
+// ``available`` names the library's collections a project may tick; ``environments`` are the
+// organization's environments ({slug, name}) a project may run in.
+export function openProjectForm(container, organization, project, done, available = [], environments = []) {
   const draft = structuredClone(project ?? {
     slug: "", name: "", description: "", owner: "", file: "",
     repositories: [{ name: MAIN, kind: "git", address: "", branch: "" }], collections: [],
   });
   draft.collections ??= [];
+  draft.environment ??= "default";
   draft.repositories = draft.repositories.map((repository) => ({ branch: "", address: "", path: "", ...repository }));
 
   const head  = element("div", "builder-head");
@@ -71,7 +76,14 @@ export function openProjectForm(container, organization, project, done, availabl
   const actions = element("div", "form-actions");
   actions.append(save, add, text, quit);
   const ticks = element("div", "collection-ticks");
-  container.replaceChildren(head, element("h3", "section-title", "Repositories"), repos,
+  const runsIn = element("select", "field");
+  const choices = environments.length ? environments : [{ slug: "default", name: "Default" }];
+  fillOptions(runsIn, [...choices.map((item) => [item.slug, item.name]),
+                       ...(choices.some((item) => item.slug === draft.environment) ? [] : [[draft.environment, draft.environment]])]);
+  runsIn.value = draft.environment;
+  runsIn.addEventListener("change", () => { draft.environment = runsIn.value; });
+  const where = labelled("Runs in", runsIn, "The environment its runs have installed; see Library, Environments");
+  container.replaceChildren(head, where, element("h3", "section-title", "Repositories"), repos,
                             element("h3", "section-title", "Collections from the library"), ticks, note, actions);
 
   function drawCollections() {

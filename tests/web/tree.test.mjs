@@ -54,3 +54,15 @@ test("a missing time reads as never, or as given", () => {
   assert.equal(dateText(null, "day", "not yet"), "not yet");
   assert.ok(dateText("2026-12-03T10:00:00Z", "year").includes("2026"));
 });
+
+import { environmentYaml } from "../../src/ansible_log_viewer/web/envtab.js";
+
+test("an environment's file keeps its fields and takes changes", () => {
+  const environment = { name: "Tools", description: "", ansible: "2.21", base: "python:3.12-slim",
+                        collections: ["community.general"], python: { boto3: "1.35.0" }, system: [], keep_conflicts: [] };
+  const pinned = environmentYaml(environment, { python: { botocore: "1.35.8", boto3: null } });
+  assert.match(pinned, /^name: Tools\n/);
+  assert.match(pinned, /python: \{ botocore: 1\.35\.8 \}\n/);
+  assert.doesNotMatch(pinned, /boto3/);
+  assert.match(environmentYaml(environment, { keep_conflicts: ["urllib3", "urllib3"] }), /keep_conflicts: \[urllib3\]\n/);
+});

@@ -16,6 +16,8 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { drawEnvironmentList, newEnvironment, showEnvironment } from "./envtab.js";
+import { drawPackageList, lookUp }                           from "./pythontab.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { toYaml }                                            from "./yamlout.js";
 import { plural }                                            from "./format.js";
@@ -26,7 +28,10 @@ import { plural }                                            from "./format.js";
 // =============================================================================
 
 const page = pageParts(["count", "collections", "edit-library", "search-form", "search", "search-note", "results",
-   "library-form", "heading"]);
+   "library-form", "heading", "library-tabs", "packages", "environments", "new-environment", "pypi-form", "pypi-name",
+   "pypi-note", "pypi-result", "environment-detail"]);
+
+const HEADINGS = { collections: "Find on Galaxy", python: "Find on PyPI", environments: "Environment" };
 
 const POLL_MS = 3000;
 const STATE_SHAPE = { installed: "ok", failed: "failed", installing: "running", "not installed": "skipped" };
@@ -34,6 +39,8 @@ const STATE_SHAPE = { installed: "ok", failed: "failed", installing: "running", 
 let organization = "";
 let library      = null;
 let poller       = null;
+// The environments, as api/environments gives them, once a tab that shows them is opened.
+let environments = null;
 
 
 // =============================================================================
@@ -114,6 +121,10 @@ function collectionRow(item) {
 }
 
 function drawLibrary() {
+  const busy = library.collections.some((item) => item.status.state === "installing");
+  clearTimeout(poller);
+  if (busy) poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
+  if (address().tab !== "collections") return;
   const count = library.collections.length;
   setText(page.count, `${plural(count, "collection")}`);
   page["edit-library"].hidden = !library.can_edit;
@@ -121,9 +132,6 @@ function drawLibrary() {
   page.collections.replaceChildren(...(count
     ? drawTree(treeOf(library.collections, (item) => [item.name.split(".")[0]]), collectionRow, { storage: "antsible-library-closed" })
     : [element("p", "empty", "Nothing in the library yet. Find collections on Galaxy and add them.")]));
-  const busy = library.collections.some((item) => item.status.state === "installing");
-  clearTimeout(poller);
-  if (busy) poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
 }
 
 function resultRow(result) {
@@ -194,6 +202,67 @@ async function openText(changes) {
 
 
 // =============================================================================
+// Tabs
+// =============================================================================
+
+// The address names the tab (and the environment shown): #collections, #python,
+// #environments/<name>.
+function address() {
+  const [tab = "collections", slug = ""] = decodeURIComponent(location.hash.slice(1)).split("/");
+  return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "collections", slug };
+}
+
+function environmentContext() {
+  return { organization, view: environments, detail: page["environment-detail"], refresh: refreshEnvironments,
+           edit: (path, draft) => editEnvironmentFile(path, draft) };
+}
+
+async function editEnvironmentFile(path, draft) {
+  const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
+  const file = response.ok ? await response.json() : { text: "", base: "" };
+  for (const node of document.querySelectorAll("#galaxy-panel [data-view]")) node.hidden = true;
+  page["library-form"].hidden = false;
+  openEditor(page["library-form"], organization, { ...file, path }, async () => {
+    page["library-form"].hidden = true;
+    await refreshEnvironments();
+  }, draft);
+}
+
+async function refreshEnvironments() {
+  environments = await fetchJson(inOrganization("api/environments", organization));
+  showTab();
+}
+
+function showTab() {
+  const { tab, slug } = address();
+  for (const link of page["library-tabs"].querySelectorAll("a")) link.setAttribute("aria-current", String(link.dataset.tab === tab));
+  page["library-form"].hidden = true;
+  for (const node of document.querySelectorAll("[data-view]")) node.hidden = node.dataset.view !== tab;
+  setText(page.heading, HEADINGS[tab]);
+  page["edit-library"].hidden = tab !== "collections" || !library?.can_edit;
+  page["new-environment"].hidden = tab !== "environments" || !environments?.can_edit;
+  if (tab === "collections") {
+    drawLibrary();
+    return;
+  }
+  if (!environments) {
+    refreshEnvironments().catch((error) => setText(page.count, `The environments could not be read: ${error.message}`));
+    return;
+  }
+  if (tab === "python") {
+    drawPackageList(page.packages, environments);
+    setText(page.count, "Packages the environments install");
+    return;
+  }
+  const chosen = environments.environments.find((item) => item.slug === slug) ?? environments.environments[0];
+  setText(page.count, plural(environments.environments.length, "environment"));
+  drawEnvironmentList(page.environments, environments, chosen?.slug);
+  setText(page.heading, chosen ? chosen.name : "Environments");
+  if (chosen) showEnvironment(page["environment-detail"], chosen, environmentContext());
+}
+
+
+// =============================================================================
 // Loading
 // =============================================================================
 
@@ -209,7 +278,18 @@ async function start() {
   organization = chosenOrganization((await readOrganizations()).organizations);
   page["search-form"].addEventListener("submit", (event) => search(event).catch((error) => setText(page["search-note"], `Galaxy could not be searched: ${error.message}`)));
   page["edit-library"].addEventListener("click", () => openText(null));
+  page["new-environment"].addEventListener("click", () => {
+    setText(page.heading, "New environment");
+    newEnvironment(page["environment-detail"], environmentContext());
+  });
+  page["pypi-form"].addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = page["pypi-name"].value.trim();
+    if (name) lookUp(name, page["pypi-result"], page["pypi-note"], environmentContext()).catch((error) => setText(page["pypi-note"], error.message));
+  });
+  addEventListener("hashchange", showTab);
   await refresh();
+  showTab();
 }
 
 if (typeof document !== "undefined" && page.count) {

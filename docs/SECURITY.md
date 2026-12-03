@@ -276,15 +276,18 @@ own.
   user (corrected 2026-12-03; an earlier note here said runs could not read it). Credentials still
   keep the key encrypted at rest and from other users, so prefer them (`deploy/antsible.service`),
   but only separating runs (containers, without that folder) closes the gap.
-- **Known gap (until the Podman runner or per-organization system users exist):** all local
-  runs execute as the Antsible service user. A playbook in one organization can read files that
-  user can read, including other organizations' project folders. **The vault is not exposed**
-  (it is encrypted), but its master key is readable from a run as described above, and so are
-  project files and run output. The Config page and README say this plainly.
-- Closing the gap, in order of preference: run each organization's playbooks as its own system
-  user (needs a small privileged helper), or run them in Podman containers that mount only
-  that organization's folders.
-- The Config page tells administrators of more than one organization about this gap.
+- **Runs in containers (done, 2026-12-03):** with Podman, every run, preview and inventory read
+  runs in a container of its project's environment that mounts only what that command needs,
+  each at its own path: its private folder and run folder (read-write), its project's files,
+  the library, inventories and Antsible's plugins (read-only). Other runs, other organizations,
+  the state folder, the vault and its master key (a key file or `/run/credentials`) are not
+  mounted. Containers run with `--cap-drop all`, `no-new-privileges`, `--userns=keep-id`
+  (rootless) and a process limit where the cgroup controller is available, and are removed
+  when the command ends. A run whose environment is not built is refused, never run outside a
+  container.
+- **Without Podman** runs are plain processes of the service user, as before: a playbook can read
+  what that user can, the master key included. The server logs this when it starts, and the
+  Configurations page tells administrators.
 
 ---
 

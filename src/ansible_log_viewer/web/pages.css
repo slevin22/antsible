@@ -627,3 +627,16 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .new-menu > button:hover, .new-menu > button:focus-visible { background: var(--raised); }
 /* A chip that asks for care: an unsigned collection, say. */
 .chip.warn-chip      { border-color: var(--changed); color: var(--changed); }
+
+/* Library, Environments: an environment's state, its packages, what a check or test found, and
+   its build log. */
+.environment-detail  { display: grid; gap: 12px; align-content: start; min-height: 0; }
+.env-state           { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.env-packages        { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.env-results         { display: grid; gap: 8px; }
+.env-results:empty   { display: none; }
+.env-log pre         { max-height: 22rem; overflow: auto; white-space: pre-wrap; }
+
+/* A row of fields with a button: the button sits on the fields' line, not their labels'. */
+.form-actions:has(> .form-field) { align-items: end; }
+.form-actions:has(> .form-field) > .button, .form-actions:has(> .form-field) > .button-primary { height: 34px; }

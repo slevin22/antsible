@@ -33,3 +33,25 @@ signing keys) in `instance.yml`; installs are then checked against it (**Signatu
 An install records every collection it put in place, with its exact version (**With …**).
 Installing it again installs exactly that set, without working out dependencies afresh, so a
 library does not change under its runs.
+
+## Environments
+
+An environment is what a project's runs have installed: an ansible-core release, the image it
+starts from, collections from the library, and Python and system packages. Each is a file,
+`environments/<name>.yml`, changed with its form or as text (organization administrators); a
+project chooses one under **Runs in** (the built-in **Default** otherwise).
+
+- **Build** makes its container image, in the background, with a build log. The image is named
+  by a hash of everything in it, so an unchanged environment is never built again. A run whose
+  environment is not built yet is refused with a message, and its build starts.
+- Collections bring the Python packages they say they need, listed as *needed by* them.
+- **Check packages** works out every Python package it would get, without building, and shows
+  each conflict: who wants what, with **Pin** (a version that satisfies the others, when one
+  exists), **Drop it**, **Move it…** (to another environment) or **Keep it** (noted in the file).
+- **Test** runs the built image: its Ansible, collections, packages, and pip's own check.
+
+## Python packages
+
+Every package the environments install, once, with where and why. **Look up** finds a package on
+PyPI by its exact name, with its versions, size and the Python it needs, and adds it to an
+environment, as a file change you review.

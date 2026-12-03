@@ -15,13 +15,15 @@ The full rules are in `docs/SECURITY.md`; the latest audit is in `docs/2026-12-0
 - **Editing config** cannot give its editor more than they already hold.
 - **Pages** load only Antsible's own files, and show task output as text.
 
-## Known gap: runs share the server's user
+## Runs in containers
 
-Until runs are separated (a container runner, or a system user per organization), every
-playbook runs as Antsible's own service user and can read what that user can: other
-organizations' files, and the vault's master key: a key file, and also the decrypted copy of a
-systemd credential, which systemd makes readable to the service's own user.
+With Podman on the server, every run, selection check and inventory read runs in a container of
+its project's environment (see [Library](library.md)). The container sees only what that command
+needs, each at the same path as on the server: its private folder (keys, variables), its own run
+folder, its project's files, the library and Antsible's plugins, read-only where it only reads.
+Other runs, other organizations, the vault and its master key are not there. It runs with every
+capability dropped and cannot gain privileges.
 
-> Keep the master key in systemd's credentials (encrypted at rest, hidden from other users; see
-> `deploy/antsible.service`), and let only people you trust with the server write playbooks until
-> runs are separated into containers.
+Without Podman, runs are plain processes of Antsible's own user, as before, and can read what that
+user can, the master key included; the Configurations page tells administrators so, and the
+server says so when it starts. Let only people you trust with the server write playbooks then.

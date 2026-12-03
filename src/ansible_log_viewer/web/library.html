@@ -20,25 +20,49 @@
       <div class="file-head">
         <h1 class="grow">Library</h1>
         <button id="edit-library" class="button" type="button" hidden>Edit library.yml</button>
+        <button id="new-environment" class="button" type="button" hidden
+                title="An environment is what a project's runs have installed: Ansible, collections and packages">New environment</button>
       </div>
+      <nav id="library-tabs" class="group toggles tabs" aria-label="Kinds of things in the library">
+        <a href="#collections" data-tab="collections" title="Ansible collections from Galaxy">Collections</a>
+        <a href="#python" data-tab="python" title="Python packages the environments install">Python packages</a>
+        <a href="#environments" data-tab="environments" title="What each project's runs have installed, built into a container image">Environments</a>
+      </nav>
       <p id="count" class="small muted" role="status">Reading…</p>
-      <div id="collections" class="library-list"></div>
+      <div id="collections" class="library-list" data-view="collections"></div>
+      <div id="packages" class="library-list" data-view="python" hidden></div>
+      <div id="environments" class="home-list" data-view="environments" hidden></div>
     </section>
 
     <main id="galaxy-panel" class="panel detail-panel" aria-label="Galaxy" data-backdrop="map">
       <div class="file-head">
         <h2 id="heading" class="grow">Find on Galaxy</h2>
       </div>
-      <form id="search-form" class="library-search" role="search">
-        <label class="form-field grow">
-          <span class="name">Search</span>
-          <input id="search" class="field" type="search" placeholder="docker, community.general…" spellcheck="false" autocomplete="off">
-          <span class="help">Words, or a full name such as community.general</span>
-        </label>
-        <button class="button-primary" type="submit">Search</button>
-      </form>
-      <p id="search-note" class="small muted" role="status"></p>
-      <div id="results" class="library-list"></div>
+      <div data-view="collections">
+        <form id="search-form" class="library-search" role="search">
+          <label class="form-field grow">
+            <span class="name">Search</span>
+            <input id="search" class="field" type="search" placeholder="docker, community.general…" spellcheck="false" autocomplete="off">
+            <span class="help">Words, or a full name such as community.general</span>
+          </label>
+          <button class="button-primary" type="submit">Search</button>
+        </form>
+        <p id="search-note" class="small muted" role="status"></p>
+        <div id="results" class="library-list"></div>
+      </div>
+      <div data-view="python" hidden>
+        <form id="pypi-form" class="library-search" role="search">
+          <label class="form-field grow">
+            <span class="name">Package</span>
+            <input id="pypi-name" class="field" type="search" placeholder="boto3, requests, netaddr…" spellcheck="false" autocomplete="off">
+            <span class="help">A package's exact name on PyPI</span>
+          </label>
+          <button class="button-primary" type="submit">Look up</button>
+        </form>
+        <p id="pypi-note" class="small muted" role="status"></p>
+        <div id="pypi-result"></div>
+      </div>
+      <div id="environment-detail" class="environment-detail" data-view="environments" hidden></div>
       <div id="library-form" class="builder" hidden></div>
     </main>
   </div>

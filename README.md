@@ -11,11 +11,11 @@ in playbook order.
 The **Guide** in the page bar explains every part, with diagrams; its pages are Markdown files
 in `src/ansible_log_viewer/web/guide/`.
 
-> **Before you share a server:** runs are not yet separated from the server itself. Every
-> playbook runs as Antsible's service user and can read what that user can, the vault's master
-> key included. Keep the key in systemd's credentials (encrypted at rest; see
-> `deploy/antsible.service`), not a key file, and let only people you trust with the server write
-> playbooks. See `docs/SECURITY.md`, section 5.
+> **Install Podman before you share a server.** With it, every run is a container of its
+> project's environment that sees only its own files; without it, runs are plain processes of
+> Antsible's user and can read what that user can, the vault's master key included. Keep the
+> key in systemd's credentials either way (encrypted at rest; see `deploy/antsible.service`).
+> See `docs/SECURITY.md`, section 5.
 
 ## How it works
 
@@ -50,6 +50,10 @@ Runs that use keys hand them over in a folder in memory, under `$XDG_RUNTIME_DIR
 are refused without one, so secrets never touch the disk. A desktop session and a systemd
 service both have one; `deploy/antsible.service` is a ready unit, with the master key in an
 encrypted systemd credential.
+
+With Podman (rootless is fine), runs happen in containers built from each project's environment
+(Library, Environments); the first run of an environment builds it. A server that itself runs in
+a container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach the network.
 
 Then open `http://<control node>:8765/`. The server listens on every interface by default;
 use `--host 127.0.0.1` to keep it local, `--port` to change the port. Anyone who can reach it

@@ -207,7 +207,8 @@ async function start() {
   const overview = await fetchJson(inOrganization("api/config", organization));
   files = overview.files;
   drawFiles(overview.loaded_at);
-  page.separation.hidden = !admin;
+  // Said to administrators only while runs are not kept apart from the server (no Podman).
+  page.separation.hidden = !admin || orgs.runs_separated;
 
   const activity = await fetch(inOrganization("api/activity", organization));
   page["activity-section"].hidden = !activity.ok;

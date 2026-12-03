@@ -17,6 +17,7 @@ from pathlib         import PurePosixPath
 from typing          import Any
 
 from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, may, organizations_for
+from ansible_log_viewer.running.containers import podman
 from ansible_log_viewer.activity          import SYSTEM, ActivityLog, who
 from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.auth.service      import AuthService
@@ -178,6 +179,8 @@ class OrgRoutes:
                         if file.organization and file.organization not in config.organizations}
             listed  += [{"slug": slug, "name": slug, "broken": True} for slug in sorted(unloaded)]
         return Reply({"instance": config.instance.name, "admin": admin, "organizations": listed,
+                      # Whether runs are kept apart from the server, in containers.
+                      "runs_separated": podman() is not None,
                       **({"retention": config.instance.retention,
                           "default_organization": config.instance.default_organization}
                          if admin else {})})

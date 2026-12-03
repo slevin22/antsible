@@ -14,6 +14,7 @@ that runs are not separated.
 # Imports
 # =============================================================================
 
+import functools
 import os
 import secrets
 import shutil
@@ -28,6 +29,8 @@ from pathlib     import Path
 # =============================================================================
 
 NAME_PREFIX = "antsible-"
+MAX_PROCESSES = 4096
+NETWORK_VARIABLE = "ANTSIBLE_CONTAINER_NETWORK"
 STOP_S      = 10
 # Variables a container takes from its image, never from the server.
 FROM_IMAGE  = frozenset({"PATH", "PYTHONHOME"})
@@ -50,7 +53,9 @@ class Sandbox:
     reads   : tuple[Path, ...] = ()
     writes  : tuple[Path, ...] = ()
     name    : str              = field(default_factory=lambda: NAME_PREFIX + secrets.token_hex(6))
-    network : str              = ""
+    # Podman's own network for each container unless the deployment says otherwise (a server
+    # that itself runs in a container may need "host").
+    network : str              = field(default_factory=lambda: os.environ.get(NETWORK_VARIABLE, ""))
 
 
 # =============================================================================
@@ -60,6 +65,29 @@ class Sandbox:
 def podman() -> str | None:
     """The podman command, when this server has one."""
     return shutil.which("podman")
+
+
+@functools.cache
+def controllers() -> frozenset[str]:
+    """The cgroup controllers podman may use here, for the limits it can set."""
+    program = podman()
+    if program is None:
+        return frozenset()
+    try:
+        # A list, never a shell; asked once.
+        done = subprocess.run([program, "info", "--format", "{{.Host.CgroupControllers}}"],  # noqa: S603
+                              env=podman_environment(), capture_output=True, text=True,
+                              timeout=60, check=False)
+    except subprocess.TimeoutExpired:
+        return frozenset()
+    return frozenset(done.stdout.strip(" []\n").split())
+
+
+def has_init() -> bool:
+    """Whether podman's small init (which reaps what a run leaves behind) is installed."""
+    return shutil.which("catatonit") is not None or any(
+        Path(place).is_file() for place in ("/usr/libexec/podman/catatonit",
+                                             "/usr/lib/podman/catatonit"))
 
 
 def wrap(command: list[str], env: dict[str, str], cwd: Path, sandbox: Sandbox) -> list[str]:
@@ -78,13 +106,20 @@ def wrap(command: list[str], env: dict[str, str], cwd: Path, sandbox: Sandbox) -
         mounts += ["--volume", f"{resolved}:{resolved}:{mode}"]
     variables = [item for name, value in sorted(env.items()) if name not in FROM_IMAGE
                  for item in ("--env", f"{name}={value}")]
-    return [program, "run", "--rm", "--init", "--name", sandbox.name,
+    return [program, "run", "--rm", *(["--init"] if has_init() else []), "--name", sandbox.name,
             *(["--userns=keep-id"] if rootless else []),
             "--security-opt", "label=disable", "--security-opt", "no-new-privileges",
-            "--cap-drop", "all", "--pids-limit", "4096",
+            "--cap-drop", "all",
+            *(["--pids-limit", str(MAX_PROCESSES)] if "pids" in controllers() else []),
             *(["--network", sandbox.network] if sandbox.network else []),
             "--workdir", str(cwd), *mounts, *variables,
             sandbox.image, os.path.basename(command[0]), *command[1:]]
+
+
+def network_options() -> list[str]:
+    """The network option the deployment asks for, if any (see Sandbox.network)."""
+    network = os.environ.get(NETWORK_VARIABLE, "")
+    return ["--network", network] if network else []
 
 
 def podman_environment() -> dict[str, str]:
