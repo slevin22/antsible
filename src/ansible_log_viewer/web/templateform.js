@@ -18,6 +18,7 @@ import { pickMany }                               from "./pickmany.js";
 import { pickPeople }                             from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
+import { webhookFields, webhookYaml }             from "./webhookfields.js";
 import { toYaml }                                 from "./yamlout.js";
 
 
@@ -73,6 +74,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     time_limit: template.time_limit || undefined,
     notify: template.notify?.to?.length ? { when: template.notify.when && template.notify.when !== "failure" ? template.notify.when : undefined,
                                             to: template.notify.to } : undefined,
+    webhook: webhookYaml(template.webhook),
     become: template.become || undefined,
     keys: template.keys.length ? template.keys : undefined,
     ask: template.ask.length ? template.ask : undefined,
@@ -322,7 +324,8 @@ export function openTemplateForm(container, organization, template, projects, gr
     const varsHead = element("div", "section-head");
     varsHead.append(element("h3", "section-title", "Variables"), askTick("vars"));
     body.replaceChildren(grid, flags, varsHead, vars, add, allowedHolder,
-                         element("h3", "section-title", "Tell people"), tell);
+                         element("h3", "section-title", "Tell people"), tell,
+                         element("h3", "section-title", "Launch by webhook"), webhookFields(draft));
   }
 
   function drawAccess() {

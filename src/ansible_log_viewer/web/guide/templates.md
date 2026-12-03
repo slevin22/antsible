@@ -100,3 +100,23 @@ When a run ends as the rule asks, Antsible emails its result, the hosts in troub
 the run, never secrets or log text. Workflows take the same `notify`. Each person may also choose
 **Email me** on the Launch page (local accounts, at their account's address); Profile lists
 those choices.
+
+## Launching by webhook
+
+A template or workflow can be launched by a push to a repository, or anything that can send a
+signed request:
+
+```yaml
+webhook: { provider: github, branch: main }
+```
+
+(**Launch by webhook** on the Defaults step, or in a workflow's builder.) Once saved, its
+editors choose **Address…** beside *Webhook* on the Launch page and make an address and a
+secret, shown once; making new ones stops the old. The address and secret are kept by Antsible,
+the secret in the organization's vault, never in a file.
+
+A call launches only when it is signed right (GitHub, Gitea and Forgejo sign with the secret;
+GitLab sends it as its token; anything else signs with `X-Antsible-Signature: sha256=<HMAC>`),
+is about the branch (for a push), and comes more than a few seconds after the last launch. It
+launches with the template's defaults, so a survey whose questions need answers cannot be
+launched this way. Launches and refusals are in the activity log, as `webhook:github` and so on.

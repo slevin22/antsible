@@ -149,6 +149,9 @@ class Template:
     time_limit : int | None           = None
     # Who hears how its runs went: {when, to}.
     notify     : dict[str, Any]       = field(default_factory=dict)
+    # Launched by webhook: its provider and branch filter (the address and secret are kept by
+    # Antsible).
+    webhook    : dict[str, Any]       = field(default_factory=dict)
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""
@@ -214,6 +217,7 @@ class Workflow:
     notes      : tuple[Note, ...]            = ()
     # Who hears how its runs went: {when, to}.
     notify     : dict[str, Any] = field(default_factory=dict)
+    webhook    : dict[str, Any] = field(default_factory=dict)
 
     def step(self, name: str) -> Step | None:
         """The step called ``name``."""

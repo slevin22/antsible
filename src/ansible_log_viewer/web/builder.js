@@ -18,6 +18,7 @@ import { pickPeople }           from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { readValue, showValue }  from "./templateform.js";
+import { webhookFields, webhookYaml } from "./webhookfields.js";
 import { toYaml }               from "./yamlout.js";
 
 
@@ -80,6 +81,7 @@ function headYaml(workflow, pieces) {
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
     notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
     notify: workflow.notify?.to?.length ? workflow.notify : undefined,
+    webhook: webhookYaml(workflow.webhook),
   })}\n`;
 }
 
@@ -101,6 +103,7 @@ export function workflowYaml(workflow) {
       .filter(([name]) => workflow.steps.some((step) => step.name === name))),
     notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
     notify: workflow.notify?.to?.length ? workflow.notify : undefined,
+    webhook: webhookYaml(workflow.webhook),
   })}\n`;
 }
 
@@ -153,7 +156,8 @@ export function openBuilder(container, organization, workflow, templates, projec
   };
   draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
   extras.append(fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey)),
-                fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)));
+                fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)),
+                fold("Launch by webhook", draft.webhook?.provider ? "on" : "off", (holder) => holder.replaceChildren(webhookFields(draft))));
   container.replaceChildren(head, body, extras, note, actions);
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
   const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets);

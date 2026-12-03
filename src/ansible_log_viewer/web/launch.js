@@ -26,6 +26,7 @@ import { fetchJson, readSession, send }                      from "./session.js"
 import { drawSurvey }                                        from "./survey.js";
 import { openTemplateForm }                                  from "./templateform.js";
 import { plural }                                            from "./format.js";
+import { webhookFact }                                       from "./webhookpanel.js";
 
 
 // =============================================================================
@@ -155,6 +156,7 @@ function drawPresets(item, editable) {
 // A workflow's steps as a graph, with its survey and presets; it has no launch values of its own.
 function drawWorkflow(workflow) {
   fact(page["template-facts"], "Steps", workflow.steps.map((step) => step.name).join(", "));
+  webhookFact(page["template-facts"], organization, workflow, true);
   drawGraph(page["workflow-graph"], workflow.steps, null, null, null, { layout: workflow.layout, notes: workflow.notes });
   page["launch-fields"].replaceChildren();
   page["values-section"].hidden = true;
@@ -177,6 +179,7 @@ function drawFacts(template) {
     facts.append(element("dt", "", "Inventories"), holder);
   } else fact(facts, "Inventory", template.inventory);
   fact(facts, "Keys", template.keys.join(", "));
+  webhookFact(facts, organization, template, false);
   if (template.time_limit) fact(facts, "Time limit", plural(template.time_limit, "minute"));
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.
   const { ignored = [], warnings = [] } = template.ansible_cfg ?? {};

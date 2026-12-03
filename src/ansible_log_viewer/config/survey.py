@@ -17,7 +17,7 @@ from typing import Any
 
 from ansible_log_viewer.config.kinds      import (ASKABLE, CONNECTION_VARIABLE, DESCRIPTION,
                                                   KEY_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
-                                                  NOTIFY, SERVER_PATH, TAG, VARIABLE)
+                                                  NOTIFY, SERVER_PATH, TAG, VARIABLE, WEBHOOK)
 from ansible_log_viewer.config.model      import Preset, Question
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Number, Plain,
                                                   Problem, Record, Spec, Text, Whole)
@@ -452,6 +452,7 @@ TEMPLATE_FILE = Record(
         "time_limit" : Whole(1, 10080),
         # Who hears how its runs went, and when.
         "notify"     : NOTIFY,
+        "webhook"    : WEBHOOK,
         "become"     : Flag(),
         "keys"       : ListOf(KEY_NAME),
         "vars"       : MapOf(VARIABLE, Plain()),

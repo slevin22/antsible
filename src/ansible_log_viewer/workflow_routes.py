@@ -54,6 +54,7 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
                          for step in workflow.steps],
         "notify"      : workflow.notify,
         "file"        : workflow.file,
+        "webhook"     : workflow.webhook,
         "layout"      : {name: list(point) for name, point in workflow.layout.items()},
         "notes"       : [{"name": note.name, "text": note.text,
                           "at": list(note.at) if note.at else None} for note in workflow.notes],

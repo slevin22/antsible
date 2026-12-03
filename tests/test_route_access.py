@@ -60,6 +60,7 @@ QUERIES = {
     "/api/library/search" : {"q": ""},
     "/api/workflow-run"   : {"run": "none"},
     "/api/launch-of"      : {"run": "none"},
+    "/api/webhook"        : {"project": "site", "template": "hello"},
     "/api/host"           : {"name": "nowhere"},
     "/api/environments/log": {"env": "default"},
     # A name PyPI would never be asked for: refused or not, nothing leaves the test.

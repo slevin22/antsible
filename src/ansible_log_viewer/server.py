@@ -53,6 +53,7 @@ from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_removal   import OrgRemoval
 from ansible_log_viewer.token_routes  import TokenRoutes
+from ansible_log_viewer.webhook_routes import MAX_BODY as HOOK_BODY, WebhookRoutes
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.running       import Runner
@@ -136,6 +137,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete),
     "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete),
     "/api/tokens/create"        : ("token_routes", TokenRoutes.create),
+    "/api/webhooks/secret"      : ("webhooks", WebhookRoutes.make_secret),
     "/api/tokens/revoke"        : ("token_routes", TokenRoutes.revoke),
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
     "/api/library/install"      : ("library", LibraryRoutes.install),
@@ -156,6 +158,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
 READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/orgs"           : ("orgs",        "organizations",   (), "person"),
     "/api/tokens"         : ("token_routes", "tokens_of",      (), "person"),
+    "/api/webhook"        : ("webhooks",    "address_of",
+                             ("org", "project", "template", "workflow"), "edit"),
     "/api/preferences"    : ("preferences", "of",              (), "person"),
     "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
     "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
@@ -322,6 +326,17 @@ class ViewerHandler(BaseHTTPRequestHandler):
     # -- changing -------------------------------------------------------------
 
     def _post(self, path: str, query: dict[str, str] | None = None) -> None:
+        # A webhook call proves itself by its signature, not by a sign-in.
+        if path.startswith("/hooks/") and self.server.webhooks is not None:
+            length = self.headers.get("Content-Length", "")
+            if not length.isdigit() or int(length) > HOOK_BODY:
+                self._send_reply(Reply({"error": "Too large."},
+                                       HTTPStatus.REQUEST_ENTITY_TOO_LARGE))
+                return
+            raw = self.rfile.read(int(length))
+            self._send_reply(self.server.webhooks.receive(path[len("/hooks/"):], self.headers,
+                                                          raw))
+            return
         info = self._info()
         # A token is sent by a script, not a browser: no cookie speaks for it, so another
         # site cannot borrow it. Everything else must come from one of these pages.
@@ -652,6 +667,9 @@ class ViewerServer(ThreadingHTTPServer):
         self.org_removal  = (OrgRemoval(orgs, store, runner, runner.state_dir)
                              if runner is not None else None)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
+                            if self.launches is not None and runner is not None else None)
+        self.webhooks    = (WebhookRoutes(self.launches, self.workflows, self.keys.vault,
+                                          runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         if runner is not None and getattr(runner, "notifier", None) is not None \
                 and self.workflows is not None:

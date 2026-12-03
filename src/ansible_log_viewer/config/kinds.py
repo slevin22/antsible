@@ -249,6 +249,16 @@ NOTIFY    = Record(
     required = frozenset({"to"}),
 )
 
+# Launching by webhook: who sends it (how its signature is checked) and, for a push, which
+# branch it must be about. The address and its secret are kept by Antsible, never in a file.
+WEBHOOK_PROVIDERS = ("github", "gitlab", "gitea", "forgejo", "plain")
+WEBHOOK = Record(
+    fields   = {"provider": Choice(WEBHOOK_PROVIDERS),
+                "branch"  : Text(r"[A-Za-z0-9._/*-]{1,200}",
+                                 "a branch, such as main (* matches any)")},
+    required = frozenset({"provider"}),
+)
+
 ANSIBLE_SETTING = Text(r"[a-z0-9_]{1,40}\.[a-z0-9_]{1,60}",
                        "a setting as section.key, such as defaults.log_path")
 COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "

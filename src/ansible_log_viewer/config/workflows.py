@@ -16,7 +16,7 @@ from typing import Any
 
 from ansible_log_viewer.conditions        import expression_problem
 from ansible_log_viewer.config.kinds      import (DESCRIPTION, NAME, NOTIFY, PRINCIPAL, RECIPIENT,
-                                                  TAG, VARIABLE)
+                                                  TAG, VARIABLE, WEBHOOK)
 from ansible_log_viewer.config.model      import Note, Preset, Question, Step, Workflow
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
                                                   Record, Spec, Text, Whole)
@@ -283,6 +283,7 @@ WORKFLOW_FILE = Record(
         "layout"     : MapOf(Text(STEP_NAME, "a step's name"), POINT),
         "notes"      : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,40}", "a note's name"), NOTE),
         "notify"     : NOTIFY,
+        "webhook"    : WEBHOOK,
     },
     required = frozenset({"name"}),
 )
@@ -323,4 +324,5 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
                    for name, note in value.get("notes", {}).items())
     return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
                     group=(), layout=layout, notes=notes, steps=steps, survey=survey,
-                    presets=presets, file=relative, line=1, notify=dict(value.get("notify", {})))
+                    presets=presets, file=relative, line=1, notify=dict(value.get("notify", {})),
+                    webhook=dict(value.get("webhook", {})))
