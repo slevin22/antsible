@@ -165,6 +165,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     except KeyboardInterrupt:
         logging.info("Stopped")
     finally:
+        runner.stop_all()
         server.server_close()
     return 0
 

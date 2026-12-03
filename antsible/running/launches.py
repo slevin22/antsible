@@ -18,12 +18,14 @@ from antsible.config.model import Project, Template
 # Constants
 # =============================================================================
 
-QUEUED    = "queued"
-RUNNING   = "running"
-FINISHED  = "finished"
-FAILED    = "failed"
-CANCELLED = "cancelled"
-TIMED_OUT = "timed out"
+QUEUED      = "queued"
+RUNNING     = "running"
+FINISHED    = "finished"
+FAILED      = "failed"
+CANCELLED   = "cancelled"
+TIMED_OUT   = "timed out"
+# A run the server stopped for (it was restarted or stopped while the run was queued or going).
+INTERRUPTED = "interrupted"
 
 
 # =============================================================================

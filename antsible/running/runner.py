@@ -39,8 +39,8 @@ from antsible.projects            import ProjectFiles
 from antsible.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
 from antsible.running.containers  import (EnvironmentNotReady, podman_environment,
                                                     remove, wrap)
-from antsible.running.launches    import (CANCELLED, FAILED, FINISHED, QUEUED, RUNNING,
-                                                    TIMED_OUT,
+from antsible.running.launches    import (CANCELLED, FAILED, FINISHED, INTERRUPTED, QUEUED,
+                                                    RUNNING, TIMED_OUT,
                                                     Launch, LaunchRecord, LaunchRefused, asked_of,
                                                     now, refused_variables)
 from antsible.running.listings    import INVENTORY_TIMEOUT_S, Listings
@@ -90,10 +90,13 @@ class Runner:
         self._listings = Listings(self._prep, run_dir)
         self.queue     = RunQueue(max_parallel)
         self._lock     = threading.Lock()
+        # Held while a record is read, changed and saved, so two threads never lose a change.
+        self._saving   = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
         self._cancels  : set[str] = set()
         self._timed_out: set[str] = set()
         self._prep.sweep()
+        self._interrupt_left_over()
         # The organizations' environments, when the server builds them (set by whoever starts
         # the server; routes use it to list and build them).
         self.environments: Any = None
@@ -103,6 +106,32 @@ class Runner:
         self.notifier: Any = None
 
     # -- records --------------------------------------------------------------
+
+    def _update(self, record: LaunchRecord, **changes: Any) -> LaunchRecord:
+        """Save a change to a launch's latest record, read and written in one step."""
+        with self._saving:
+            latest  = self.record(record.organization, record.run_id) or record
+            changed = replace(latest, **changes)
+            self.records.save(changed)
+            return changed
+
+    def _interrupt_left_over(self) -> None:
+        """Mark launches a stopped server left queued or running as interrupted: nothing is
+        running them now, and schedules that wait for them must not wait for ever."""
+        for record in self.records.every_record():
+            if record.state in (QUEUED, RUNNING):
+                self.records.save(replace(record, state=INTERRUPTED, ended_at=now(),
+                                          message="The server stopped while this run was "
+                                                  f"{record.state}."))
+
+    def stop_all(self) -> None:
+        """Stop every running run, as the server stops: their processes are in groups of their
+        own, so they would otherwise go on with nobody recording them."""
+        with self._lock:
+            processes = list(self._running.values())
+        for process in processes:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGTERM)
 
     def record(self, organization: str, run_id: str) -> LaunchRecord | None:
         """How a launch in this organization went, or ``None`` for a run Antsible did not start."""
@@ -159,8 +188,7 @@ class Runner:
         started = self.queue.wait_turn(record.run_id, launch.organization)
         try:
             if not started or record.run_id in self._cancels:
-                latest = self.record(launch.organization, record.run_id) or record
-                self.records.save(replace(latest, state=CANCELLED, ended_at=now()))
+                self._update(record, state=CANCELLED, ended_at=now())
                 return
             try:
                 self._start_and_wait(launch, record)
@@ -172,10 +200,16 @@ class Runner:
                     message = f"The run could not start: {error.strerror}."
                 else:
                     message = str(error)
-                failed = replace(record, state=FAILED, ended_at=now(), message=message)
-                self.records.save(failed)
-                self._tell(launch, failed)
+                self._tell(launch, self._update(record, state=FAILED, ended_at=now(),
+                                                message=message))
+            except Exception:
+                # Never leave a run queued for ever: whatever went wrong, it has ended.
+                LOGGER.exception("Run %s could not start", record.run_id)
+                self._tell(launch, self._update(record, state=FAILED, ended_at=now(),
+                                                message="The run could not start; the server "
+                                                        "log says why."))
         finally:
+            self._cancels.discard(record.run_id)
             if started:
                 self.queue.done()
 
@@ -207,16 +241,22 @@ class Runner:
                 command, env = wrap(command, env, root, sandbox), podman_environment()
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
+                # Ansible's own console output is not kept: it is unredacted, and the run's log
+                # has all of it. Its errors (a playbook that cannot be read, say) are.
                 process = subprocess.Popen(command, cwd=root, env=env,  # noqa: S603 - a list
-                                           stdin=subprocess.DEVNULL, stdout=sink,
-                                           stderr=subprocess.STDOUT, start_new_session=True)
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=sink, start_new_session=True)
                 with self._lock:
                     self._running[record.run_id] = process
+                    # Cancelled while it was being prepared: cancel found nothing to stop then.
+                    stop_now = record.run_id in self._cancels
+                if stop_now:
+                    threading.Thread(target=self._stop, args=(process,), daemon=True).start()
                 if sandbox is not None:
                     # The run's own process is the container's; this is the one to watch.
                     (run_folder / HOST_PROCESS).write_text(json.dumps(
                         {"pid": process.pid, "pid_started": process_start_time(process.pid)}))
-                self.records.save(replace(record, state=RUNNING, started_at=now(), pid=process.pid))
+                self._update(record, state=RUNNING, started_at=now(), pid=process.pid)
                 threading.Thread(target=self._forget_when_started,
                                  args=(handoff, run_folder, process), daemon=True,
                                  name=f"forget-{record.run_id}").start()
@@ -239,8 +279,7 @@ class Runner:
         latest    = self.record(launch.organization, record.run_id) or record
         message   = (f"Stopped after its time limit of {limit} minute{'s' if limit != 1 else ''}."
                      if timed_out else latest.message)
-        final = replace(latest, state=state, ended_at=now(), exit_code=code, message=message)
-        self.records.save(final)
+        final = self._update(record, state=state, ended_at=now(), exit_code=code, message=message)
         self._timed_out.discard(record.run_id)
         self._tell(launch, final)
 
@@ -337,7 +376,7 @@ class Runner:
         if record is None or record.state not in (QUEUED, RUNNING):
             return False
         self._cancels.add(run_id)
-        self.records.save(replace(record, cancelled_by=who))
+        self._update(record, cancelled_by=who)
         self.queue.take_out(run_id)
         with self._lock:
             process = self._running.get(run_id)

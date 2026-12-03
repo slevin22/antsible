@@ -6,6 +6,7 @@
 
 import json
 import stat
+import threading
 import time
 
 from pathlib import Path
@@ -15,7 +16,7 @@ import pytest
 from antsible.config.loader  import load_config
 from antsible.config.model   import Organization
 from antsible.projects       import ProjectFiles
-from antsible.running         import Launch, LaunchRefused, Runner
+from antsible.running        import Launch, LaunchRecord, LaunchRefused, Runner
 from antsible.vault.master   import create_key_file, load_master_key
 from antsible.vault.store    import Vault
 
@@ -127,7 +128,9 @@ def test_connection_variables_are_refused_unless_allowed(setup) -> None:
     runner, organization, _ = setup
     with pytest.raises(LaunchRefused, match="ansible_connection"):
         runner.launch(launch(organization, {"ansible_connection": "local"}))
-    assert runner.launch(launch(organization, {"ansible_port": 22}))
+    run_id = runner.launch(launch(organization, {"ansible_port": 22}))
+    # Waited for, so it never runs on into later tests.
+    assert wait_for(runner, run_id, ("finished", "failed")) in ("finished", "failed")
 
 
 def test_a_cancelled_run_stops(setup) -> None:
@@ -197,3 +200,54 @@ def test_a_run_past_its_time_limit_is_stopped_and_says_so(
     assert wait_for(runner, run_id, ("timed out", "finished", "failed"), seconds=40) == "timed out"
     record = runner.record("web", run_id)
     assert record is not None and "time limit of 1 minute" in record.message
+
+
+def test_ansible_console_output_is_not_kept(setup) -> None:
+    runner, organization, tmp_path = setup
+    run_id = runner.launch(launch(organization))
+    assert wait_for(runner, run_id, ("finished", "failed")) == "finished"
+    output = tmp_path / "state" / "orgs" / "web" / "launches" / f"{run_id}.out"
+    assert "token length" not in output.read_text() and "PLAY RECAP" not in output.read_text()
+
+
+def test_a_run_cancelled_while_it_is_prepared_never_runs_on(setup) -> None:
+    runner, organization, _ = setup
+    gate     = threading.Event()
+    original = runner._prep.collections
+    def held(*arguments):  # Preparing takes as long as the test likes.
+        gate.wait(30)
+        return original(*arguments)
+    runner._prep.collections = held
+    run_id = runner.launch(launch(organization, {"pause": 60}))
+    deadline = time.monotonic() + 10
+    while runner.queue.waiting() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert runner.cancel("web", run_id, "pam:sam")
+    gate.set()
+    assert wait_for(runner, run_id, ("cancelled", "finished", "failed"), seconds=30) == "cancelled"
+    record = runner.record("web", run_id)
+    assert record is not None and record.cancelled_by == "pam:sam" and record.exit_code != 0
+
+
+def test_a_run_that_cannot_start_for_any_reason_fails_rather_than_waits(setup, monkeypatch) -> None:
+    runner, organization, _ = setup
+    def broken(*_arguments):
+        raise ValueError("embedded null byte")
+    monkeypatch.setattr("antsible.running.runner.command_for", broken)
+    run_id = runner.launch(launch(organization))
+    assert wait_for(runner, run_id, ("failed", "queued", "running"), seconds=10) in ("failed",
+                                                                                     "queued")
+    assert wait_for(runner, run_id, ("failed",), seconds=10) == "failed"
+
+
+def test_runs_a_stopped_server_left_going_are_marked_interrupted(setup) -> None:
+    runner, organization, tmp_path = setup
+    for state, run_id in (("running", "left-running"), ("queued", "left-queued")):
+        runner.records.save(LaunchRecord(run_id, "web", "site", "use-token", "pam:sam", {}, state,
+                                         "2026-12-03T10:00:00Z"))
+    again = Runner(tmp_path / "runs", tmp_path / "state", runner._prep.vault, runner.files,
+                   lambda _: organization.keys)
+    for run_id in ("left-running", "left-queued"):
+        record = again.record("web", run_id)
+        assert record is not None and record.state == "interrupted"
+        assert not again.cancel("web", run_id, "pam:sam")
