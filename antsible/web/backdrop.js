@@ -1,4 +1,4 @@
-// Quiet Kandinsky-style compositions in the open space of the panels (GUI standards 3.2). Each
+// Quiet Kandinsky-style compositions in the open space of the panels. Each
 // sits behind its panel's content, which is opaque, so content growing into the space covers
 // it; where it does not, it is faint enough to stay in the background. The shapes carry no
 // meaning, avoid the status colors so that nothing reads as a result, are hidden from screen
