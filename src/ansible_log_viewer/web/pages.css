@@ -75,10 +75,10 @@
    Config page: the files on the left, one file beside them
    ============================================================================= */
 
-#files-panel, #keys-panel { flex: none; width: 20rem; display: flex; flex-direction: column; gap: 12px;
+#files-panel, #keys-panel, .side-list { flex: none; width: 20rem; display: flex; flex-direction: column; gap: 12px;
                       min-height: 0; overflow: auto; padding: 16px 12px 24px 16px; background: var(--raised);
                       border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)); }
-#files-panel h1, #keys-panel h1 { font-size: 1.5rem; }
+#files-panel h1, #keys-panel h1, .side-list h1 { font-size: 1.5rem; }
 .file-group         { display: grid; }
 .file-row           { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px;
                       align-items: center; width: 100%; min-height: 28px; padding: 0 6px;
@@ -92,7 +92,7 @@
 .activity-row       { display: grid; gap: 2px; padding: 6px 4px; border-top: 1px solid var(--line);
                       font-size: 0.75rem; overflow-wrap: anywhere; }
 
-#file-panel, #key-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+#file-panel, #key-panel, .detail-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
                       overflow: auto;
                       border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .file-head          { display: flex; gap: 12px; align-items: baseline; padding-right: 32px; }
@@ -187,4 +187,21 @@
 @media (max-width: 56.19em) {
   .keys-page .frame { overflow: auto; }
   #keys-panel       { width: auto; overflow: visible; }
+}
+
+
+/* =============================================================================
+   Projects: facts about a project, its sync, and its playbooks
+   ============================================================================= */
+
+.facts              { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px;
+                      margin: 0; font-size: 0.875rem; }
+.facts dt           { color: var(--muted); }
+.facts dd           { margin: 0; overflow-wrap: anywhere; }
+.sync-output        { max-height: 12rem; overflow: auto; white-space: pre-wrap; font: 0.75rem/1.5 var(--mono);
+                      color: var(--failed); background: color-mix(in oklab, var(--failed) 8%, var(--panel)); }
+#playbooks-section  { display: grid; gap: 4px; }
+@media (max-width: 56.19em) {
+  .side-list        { width: auto; overflow: visible; }
+  .projects-page .frame { overflow: auto; }
 }

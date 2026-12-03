@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Projects</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="projects-page">
+  <a class="skip-link" href="#project-panel">Skip to the project</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="projects-panel" class="panel side-list" aria-label="Projects" data-backdrop="summary">
+      <h1>Projects</h1>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="projects" class="home-list"></div>
+    </section>
+
+    <main id="project-panel" class="panel detail-panel" aria-label="Project" data-backdrop="map">
+      <div class="file-head">
+        <h2 id="project-name">Choose a project</h2>
+        <span id="project-owner" class="small muted"></span>
+      </div>
+      <p id="project-about" class="small muted"></p>
+      <dl id="project-facts" class="facts"></dl>
+      <div class="form-actions">
+        <button id="sync" class="button-primary" type="button" hidden>Sync now</button>
+      </div>
+      <pre id="sync-output" class="sync-output" hidden></pre>
+      <section id="playbooks-section" hidden>
+        <h3 class="section-title">Playbooks</h3>
+        <div id="playbooks" class="home-list"></div>
+      </section>
+    </main>
+  </div>
+  <script src="projects.js" type="module"></script>
+</body>
+</html>
