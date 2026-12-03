@@ -30,7 +30,7 @@ import { freshness, STALE_DAYS }                             from "./homeview.js
 // Constants
 // =============================================================================
 
-const page = pageParts(["count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
+const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
    "edit-inventory", "delete-inventory", "about", "facts", "status", "groups-part", "groups", "table", "inventory-form",
    "host-name", "host-detail"]);
 
@@ -43,6 +43,8 @@ let listing      = null;
 let allHosts     = null;
 let shown        = null;
 let poller       = null;
+// The organization's inventory reads, to show each inventory's next one.
+let reads        = [];
 
 
 // =============================================================================
@@ -154,7 +156,7 @@ async function drawMain() {
     shown = null;
     setText(page["main-title"], "All hosts");
     setText(page["main-sub"], "");
-    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory"]) page[id].hidden = true;
+    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
     setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
     page.facts.replaceChildren();
     const unread = listing.inventories.filter((item) => item.state !== "synced" && item.kind !== "combined" && item.kind !== "filtered");
@@ -177,6 +179,7 @@ async function drawMain() {
   page["edit-inventory"].hidden = page["delete-inventory"].hidden = !shown.can_edit;
   page["edit-hosts"].hidden = !shown.can_edit || shown.kind !== "files";
   setText(page.about, shown.description);
+  drawNextRead(shown);
   drawFacts(shown);
   setText(page.status, shown.state === "syncing" ? "Reading…"
     : shown.state === "failed" ? `Could not be read ${when(shown.at)}: ${shown.message}`
@@ -220,6 +223,24 @@ async function sync() {
   await refresh();
 }
 
+// When the inventory is next read by a schedule, linked to it; or, for those who may add one,
+// a button to the Schedules page with a read of it filled in.
+function drawNextRead(inventory) {
+  const mine = reads.filter((item) => item.target === inventory.slug && !item.paused && item.next.length)
+    .sort((a, b) => a.next[0].localeCompare(b.next[0]));
+  const schedules = `schedules.html${inOrganization("", organization)}`;
+  page["next-read"].hidden = !mine.length && !inventory.can_edit;
+  if (mine.length) {
+    page["next-read"].replaceChildren("Next read ", linkTo(dateText(mine[0].next[0], "day"),
+      `${schedules}#${encodeURIComponent(`/${mine[0].slug}`)}`, `Open the schedule ${mine[0].name}`), ` (${mine[0].words}).`);
+    return;
+  }
+  const add = linkTo("Schedule reads…", `${schedules}#${encodeURIComponent(`read:${inventory.slug}`)}`,
+                     "Read this inventory again by itself, on a schedule");
+  add.className = "button";
+  page["next-read"].replaceChildren("Not read on a schedule. ", add);
+}
+
 function closeForm() {
   page["inventory-form"].hidden = true;
   page["inventory-form"].replaceChildren();
@@ -228,7 +249,7 @@ function closeForm() {
 
 function openForm(kind) {
   for (const id of ["about", "facts", "status", "table", "groups-part"]) page[id].hidden = true;
-  for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory"]) page[id].hidden = true;
+  for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
@@ -262,9 +283,10 @@ function openForm(kind) {
 // =============================================================================
 
 async function refresh() {
-  [listing, allHosts] = await Promise.all([
+  [listing, allHosts, reads] = await Promise.all([
     fetchJson(inOrganization("api/inventories", organization)),
     fetchJson(inOrganization("api/hosts", organization)),
+    fetchJson(inOrganization("api/schedules", organization)).then((all) => all.filter((item) => item.kind === "read")).catch(() => []),
   ]);
   await drawMain();
 }

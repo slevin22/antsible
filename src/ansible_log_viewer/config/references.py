@@ -119,9 +119,25 @@ def find_workflow(organization: Organization, project: Project, target: str,
 def _schedule_problems(organization: Organization) -> list[FileProblem]:
     """Each schedule runs something that exists, with only what it allows."""
     problems = []
+    # The organization's own schedules read inventories, and only they do.
+    for schedule in organization.schedules.values():
+        place = f"Schedule “{schedule.name}”"
+        if schedule.kind != "read":
+            problems.append(FileProblem(schedule.file, 1, f"{place}: the organization's own "
+                                        "schedules read inventories; one that runs a template "
+                                        "or workflow belongs in its project's schedules/."))
+        elif schedule.target not in organization.inventories:
+            problems.append(FileProblem(schedule.file, 1,
+                                        f"{place} reads “{schedule.target}”, which is not an "
+                                        "inventory here."))
     for project in organization.projects.values():
         for schedule in project.schedules.values():
             place = f"Schedule “{schedule.name}”"
+            if schedule.kind == "read":
+                problems.append(FileProblem(schedule.file, 1, f"{place}: inventories belong to "
+                                            "the organization, so a schedule that reads one "
+                                            "lives in the organization's schedules/ folder."))
+                continue
             found = (find_template(organization, project, schedule.target)
                      if schedule.kind == "template"
                      else find_workflow(organization, project, schedule.target))

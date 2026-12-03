@@ -15,14 +15,14 @@ import re
 from http   import HTTPStatus
 from typing import Any
 
-from ansible_log_viewer.access          import Thing
+from ansible_log_viewer.access          import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.auth.identity   import Identity
 from ansible_log_viewer.auth_routes     import Reply, problem
 from ansible_log_viewer.config_edits    import ConfigEdits
 from ansible_log_viewer.org_routes      import NOT_FOUND
 from ansible_log_viewer.schedule_rules  import (RuleProblem, describe, next_times, parse_cron,
                                                 parse_every, zone)
-from ansible_log_viewer.scheduler       import Scheduler, key_of, timing_of
+from ansible_log_viewer.scheduler       import OWN, Scheduler, timing_of
 
 
 # =============================================================================
@@ -55,35 +55,50 @@ class ScheduleRoutes:
         now    = datetime.datetime.now(datetime.timezone.utc)
         state  = self.scheduler.state_of(organization.slug)
         listed = []
+        week   = now + datetime.timedelta(days=AGENDA_DAYS)
+
+        def entry(schedule: Any, project_slug: str, project_name: str, can_edit: bool,
+                  ) -> dict[str, Any]:
+            try:
+                place   = zone(schedule.timezone)
+                timing  = timing_of(schedule)
+                words   = describe(timing, schedule.timezone)
+                coming  = next_times(timing, place, now, AGENDA_MAX)
+            except RuleProblem as wrong:
+                words, coming = str(wrong), []
+            record = state.get(f"{project_slug or OWN}/{schedule.slug}", {})
+            return {
+                "project": project_slug, "project_name": project_name,
+                "slug": schedule.slug, "name": schedule.name,
+                "description": schedule.description, "group": list(schedule.group),
+                "kind": schedule.kind, "target": schedule.target, "rule": schedule.rule,
+                "cron": schedule.cron, "timezone": schedule.timezone, "words": words,
+                "if_running": schedule.if_running, "paused": schedule.paused,
+                "values": schedule.values, "answers": schedule.answers, "file": schedule.file,
+                "next": [moment.isoformat() for moment in coming[:SHOWN_NEXT]],
+                "week": [moment.isoformat() for moment in coming if moment <= week],
+                "last_time": record.get("last_time"), "last_result": record.get("last_result"),
+                "last_run": record.get("last_run"), "last_kind": record.get("last_kind"),
+                "can_edit": can_edit,
+            }
+
         for project in sorted(organization.projects.values(), key=lambda item: item.name.lower()):
             thing = Thing("project", project.name)
             if not self.orgs.allows(organization, person, "schedule.view", thing):
                 continue
-            for schedule in sorted(project.schedules.values(), key=lambda item: item.name.lower()):
-                try:
-                    place   = zone(schedule.timezone)
-                    timing  = timing_of(schedule)
-                    words   = describe(timing, schedule.timezone)
-                    coming  = next_times(timing, place, now, AGENDA_MAX)
-                except RuleProblem as wrong:
-                    words, coming = str(wrong), []
-                week   = now + datetime.timedelta(days=AGENDA_DAYS)
-                record = state.get(key_of(project, schedule), {})
-                listed.append({
-                    "project": project.slug, "project_name": project.name,
-                    "slug": schedule.slug, "name": schedule.name,
-                    "description": schedule.description, "group": list(schedule.group),
-                    "kind": schedule.kind, "target": schedule.target, "rule": schedule.rule,
-                    "cron": schedule.cron, "timezone": schedule.timezone, "words": words,
-                    "if_running": schedule.if_running, "paused": schedule.paused,
-                    "values": schedule.values, "answers": schedule.answers, "file": schedule.file,
-                    "next": [moment.isoformat() for moment in coming[:SHOWN_NEXT]],
-                    "week": [moment.isoformat() for moment in coming if moment <= week],
-                    "last_time": record.get("last_time"), "last_result": record.get("last_result"),
-                    "last_run": record.get("last_run"), "last_kind": record.get("last_kind"),
-                    "can_edit": self.orgs.is_admin(person)
-                                or self.orgs.allows(organization, person, "config.edit", thing),
-                })
+            can_edit = self.orgs.is_admin(person) or self.orgs.allows(
+                organization, person, "config.edit", thing)
+            listed += [entry(schedule, project.slug, project.name, can_edit) for schedule in
+                       sorted(project.schedules.values(), key=lambda item: item.name.lower())]
+        # Inventory reads, for those who may see the inventory; changed by those who may
+        # change the organization's files.
+        can_edit = self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "config.edit", WHOLE_ORGANIZATION)
+        for schedule in sorted(organization.schedules.values(), key=lambda item: item.name.lower()):
+            inventory = organization.inventories.get(schedule.target)
+            if inventory is not None and self.orgs.allows(
+                    organization, person, "inventory.view", Thing("inventory", inventory.name)):
+                listed.append(entry(schedule, "", "Inventory reads", can_edit))
         return Reply(listed)
 
     def preview(self, _person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
@@ -104,10 +119,12 @@ class ScheduleRoutes:
     def set_paused(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
         """Pause or resume a schedule by writing ``paused:`` in its file."""
         organization = self.scheduler.launches.organization_for(person, body.get("org"))
+        # No project names one of the organization's own schedules (an inventory read).
         project  = organization.projects.get(body.get("project", "")) if organization else None
-        schedule = project.schedules.get(body.get("schedule", "")) if project else None
+        owner    = project if project is not None or body.get("project") else organization
+        schedule = owner.schedules.get(body.get("schedule", "")) if owner else None
         paused   = body.get("paused")
-        if organization is None or project is None or schedule is None \
+        if organization is None or schedule is None \
                 or not isinstance(paused, bool):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         path = self.edits.root / schedule.file

@@ -28,6 +28,7 @@ from typing          import Any
 from ansible_log_viewer.config.model      import Organization, Project, Schedule
 from ansible_log_viewer.config.references import find_template, find_workflow
 from ansible_log_viewer.config.survey     import answers_problem, with_defaults
+from ansible_log_viewer.inventory_store   import InventoryStore
 from ansible_log_viewer.launch_routes     import LaunchRoutes, fill_values, launch_values
 from ansible_log_viewer.running            import Launch, LaunchRefused
 from ansible_log_viewer.schedule_rules    import RuleProblem, Timing, next_times, parse_cron, \
@@ -57,8 +58,13 @@ def timing_of(schedule: Schedule) -> Timing:
     return parse_cron(schedule.rule) if schedule.cron else parse_every(schedule.rule)
 
 
-def key_of(project: Project, schedule: Schedule) -> str:
-    return f"{project.slug}/{schedule.slug}"
+# The organization's own schedules (inventory reads) are kept under this, which no project's
+# folder name can be.
+OWN = "_organization"
+
+
+def key_of(project: Project | None, schedule: Schedule) -> str:
+    return f"{project.slug if project else OWN}/{schedule.slug}"
 
 
 def _iso(moment: datetime.datetime) -> str:
@@ -89,6 +95,8 @@ class Scheduler:
         self._lock     = threading.Lock()
         self._started  = datetime.datetime.fromtimestamp(clock(), UTC)
         self._stop     = threading.Event()
+        # What reads inventories, set by the server when it has one.
+        self.inventories: InventoryStore | None = None
 
     # -- state ----------------------------------------------------------------
 
@@ -150,9 +158,34 @@ class Scheduler:
                         if schedule.paused or due is None or due > now:
                             continue
                         done.append(self._fire(organization, project, schedule, record, due))
+                for schedule in organization.schedules.values():
+                    record = state.setdefault(key_of(None, schedule), {})
+                    after  = _parse(record.get("checked", "")) or self._started
+                    due    = self.next_time(schedule, after)
+                    record["checked"] = _iso(now)
+                    changed = True
+                    if schedule.paused or due is None or due > now:
+                        continue
+                    done.append(self._read(organization, schedule, record, due))
                 if changed:
                     self._save(organization.slug, state)
         return done
+
+    def _read(self, organization: Organization, schedule: Schedule, record: dict[str, Any],
+              due: datetime.datetime) -> str:
+        """Read an inventory again, as a schedule of the organization's."""
+        record.update(last_time=_iso(due), last_kind="read")
+        who = f"schedule:{schedule.name}"
+        inventory = organization.inventories.get(schedule.target)
+        if self.inventories is None or inventory is None:
+            record["last_result"] = "refused: inventories cannot be read on this server"
+            return f"refused {schedule.slug}"
+        started = self.inventories.sync(organization, inventory.slug)
+        record["last_result"] = "started" if started else "skipped: it was being read already"
+        self.orgs.activity.record(organization.slug, who, "inventory.sync" if started
+                                  else "schedule.skip", thing=f"inventory:{inventory.name}",
+                                  detail=f"schedule {schedule.name}")
+        return f"read {schedule.slug}" if started else f"skipped {schedule.slug}"
 
     def _fire(self, organization: Organization, project: Project, schedule: Schedule,
               record: dict[str, Any], due: datetime.datetime) -> str:

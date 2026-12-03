@@ -92,3 +92,28 @@ def test_schedule_mistakes_are_reported(tmp_path: Path, change: tuple[str, str],
                                         message: str) -> None:
     found = messages(load(tmp_path, NIGHTLY.replace(*change)))
     assert any(message in text for text in found), found
+
+
+def test_the_organization_schedules_inventory_reads(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/inventories/prod/inventory.yml", "name: Prod\n")
+    write(root, "orgs/web/schedules/read-prod.yml",
+          "name: Read prod\nread: prod\nevery: day at 05:00\n")
+    config = load_config(root)
+    assert messages(config) == []
+    schedule = config.organizations["web"].schedules["read-prod"]
+    assert (schedule.kind, schedule.target) == ("read", "prod")
+
+    write(root, "orgs/web/schedules/read-gone.yml",
+          "name: Gone\nread: gone\nevery: day at 05:00\n")
+    write(root, "orgs/web/schedules/runs.yml",
+          "name: Runs\nread: prod\nevery: day at 05:00\nlimit: web1\n")
+    found = messages(load_config(root))
+    assert any("“gone”, which is not an inventory" in message for message in found)
+    assert any("takes no launch values" in message for message in found)
+
+
+def test_a_project_schedule_cannot_read_an_inventory(tmp_path: Path) -> None:
+    found = messages(load(tmp_path, "name: Read\nread: prod\nevery: day at 05:00\n"))
+    assert any("lives in the organization's schedules/ folder" in message for message in found)

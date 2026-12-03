@@ -272,6 +272,7 @@ class _OrgLoad:
         library, signed_only = self._library()
         environments = self._environments()
         inventories = self._inventories()
+        schedules   = self._schedules(self.folder)
 
         organization = None
         located      = org_read.clean()
@@ -279,7 +280,7 @@ class _OrgLoad:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
                                                  keys), library=library, signed_only=signed_only,
                                    key_types=types, environments=environments,
-                                   inventories=inventories)
+                                   inventories=inventories, schedules=schedules)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
                     if read.relative == problem.file:
@@ -539,7 +540,7 @@ class _OrgLoad:
                 for slug, (relative, value, group, also_in) in found.items()}
 
     def _schedules(self, project_folder: Path) -> dict[str, Schedule]:
-        """A project's schedules."""
+        """A project's schedules, or (given the organization's folder) the organization's."""
         found = self._pieces(project_folder / SCHEDULES_FOLDER, "schedule", "schedule.yml",
                              assemble_schedule)
         return {slug: replace(schedule_of(slug, relative, value), group=group)

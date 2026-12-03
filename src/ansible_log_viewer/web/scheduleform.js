@@ -43,12 +43,12 @@ function zones() {
 export function scheduleYaml(schedule) {
   return `${toYaml({
     name: schedule.name, description: schedule.description,
-    [schedule.kind === "workflow" ? "workflow" : "run"]: schedule.target,
+    [schedule.kind === "workflow" ? "workflow" : schedule.kind === "read" ? "read" : "run"]: schedule.target,
     [schedule.cron ? "cron" : "every"]: schedule.rule,
     timezone: schedule.timezone && schedule.timezone !== "UTC" ? schedule.timezone : undefined,
-    if_running: schedule.if_running !== "skip" ? schedule.if_running : undefined,
+    if_running: schedule.kind !== "read" && schedule.if_running !== "skip" ? schedule.if_running : undefined,
     ...(schedule.kind === "template" ? schedule.values : {}),
-    answers: schedule.answers,
+    answers: schedule.kind === "read" ? undefined : schedule.answers,
     paused: schedule.paused || undefined,
   })}\n`;
 }
@@ -59,14 +59,15 @@ export function scheduleYaml(schedule) {
 // =============================================================================
 
 // Open the form in ``container``. ``schedule`` is its view from the server, or null for a new
-// one; ``targets`` are the templates and workflows it may run, ``projects`` the projects.
-export function openScheduleForm(container, organization, schedule, targets, projects, done) {
-  const draft = structuredClone(schedule ?? {
+// one; ``targets`` are the templates, workflows and inventories (kind "read") it may run,
+// ``projects`` the projects; ``start`` fills a new one (an inventory read, say).
+export function openScheduleForm(container, organization, schedule, targets, projects, done, start = {}) {
+  const draft = structuredClone(schedule ?? { ...{
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", kind: "template",
     target: "", rule: "weekday at 02:00", cron: false,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", if_running: "skip",
     values: {}, answers: {}, paused: false, file: "",
-  });
+  }, ...start });
   const head    = element("div", "builder-head");
   const runs    = element("div", "builder-head");
   const when    = element("div", "builder-head");
@@ -84,7 +85,8 @@ export function openScheduleForm(container, organization, schedule, targets, pro
                             element("h3", "section-title", "When"), when, preview,
                             element("h3", "section-title", "With"), extra, note, actions);
 
-  const owned = () => targets.filter((item) => item.kind === draft.kind && item.project === draft.project);
+  // An inventory read is the organization's, so its targets are every inventory.
+  const owned = () => targets.filter((item) => item.kind === draft.kind && (draft.kind === "read" || item.project === draft.project));
   const chosenTarget = () => owned().find((item) => item.slug === draft.target || item.name === draft.target);
 
   function drawHead() {
@@ -93,28 +95,37 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const about = input(draft.description, "What it does, in a sentence");
     about.addEventListener("input", () => { draft.description = about.value; });
     head.replaceChildren(labelled("Name", name), labelled("Description", about));
-    if (!schedule) {
+    if (!schedule && draft.kind !== "read") {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
       const file = input(draft.slug, "nightly-patch");
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"));
+    } else if (!schedule) {
+      const file = input(draft.slug, "read-datacenter");
+      file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder"));
     }
   }
 
   function drawRuns() {
-    const kind = choice([["template", "A template"], ["workflow", "A workflow"]], draft.kind);
-    kind.addEventListener("change", () => { draft.kind = kind.value; draft.target = ""; drawRuns(); drawExtra(); });
+    const kinds = [["template", "A template"], ["workflow", "A workflow"],
+                   ...(targets.some((item) => item.kind === "read") ? [["read", "An inventory read"]] : [])];
+    // A saved schedule keeps its kind: moving between a project and the organization is a new file.
+    const kind = choice(schedule ? kinds.filter(([value]) => (value === "read") === (draft.kind === "read")) : kinds, draft.kind);
+    kind.addEventListener("change", () => { draft.kind = kind.value; draft.target = ""; drawHead(); drawRuns(); drawExtra(); });
     const options = owned().map((item) => [item.slug, item.name]);
     const match   = chosenTarget();
     if (match) draft.target = match.slug;
     if (!draft.target && options.length) draft.target = options[0][0];
-    const target = choice(options.length ? options : [["", "None in this project"]], draft.target);
+    const target = choice(options.length ? options : [["", draft.kind === "read" ? "No inventories" : "None in this project"]], draft.target);
     target.addEventListener("change", () => { draft.target = target.value; drawExtra(); });
     const running = choice(IF_RUNNING, draft.if_running);
     running.addEventListener("change", () => { draft.if_running = running.value; });
-    runs.replaceChildren(labelled("Runs", kind), labelled(draft.kind === "workflow" ? "Workflow" : "Template", target),
-                         labelled("If the last run is still going", running));
+    runs.replaceChildren(labelled("Runs", kind),
+                         labelled({ workflow: "Workflow", read: "Inventory" }[draft.kind] ?? "Template", target,
+                                  draft.kind === "read" ? "Read again, as Read again on the Inventory page does" : ""),
+                         ...(draft.kind === "read" ? [] : [labelled("If the last run is still going", running)]));
   }
 
   let timer = null;
@@ -201,7 +212,8 @@ export function openScheduleForm(container, organization, schedule, targets, pro
       setText(note, "Give the schedule a file name of lowercase letters, digits and dashes.");
       return;
     }
-    const path = schedule ? draft.file : `orgs/${organization}/projects/${draft.project}/schedules/${draft.slug}.yml`;
+    const path = schedule ? draft.file : draft.kind === "read" ? `orgs/${organization}/schedules/${draft.slug}.yml`
+      : `orgs/${organization}/projects/${draft.project}/schedules/${draft.slug}.yml`;
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft),

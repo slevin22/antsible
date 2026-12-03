@@ -1,7 +1,9 @@
 """Schedules' files: what to run (a template or a workflow), when (a readable rule or cron, in a
 timezone), what to do if the last run is still going, and what to run it with.
 
-A schedule is ``schedules/<name>.yml`` in its project, in group folders like templates.
+A schedule is ``schedules/<name>.yml`` in its project, in group folders like templates. A
+schedule that reads an inventory (``read:``) belongs to the organization, as inventories do, and
+lives in the organization's own ``schedules/`` folder.
 """
 
 # =============================================================================
@@ -34,8 +36,9 @@ TARGET     = r"(?:[a-z0-9][a-z0-9-]{0,62}/)?[^/\n]{1,120}"
 def schedule_fits(value: dict[str, Any], path: Path) -> list[Problem]:
     """One target, one rule that can be read, a real timezone, and values only for templates."""
     problems = []
-    if ("run" in value) == ("workflow" in value):
-        problems.append(Problem(path, "Give “run” (a template) or “workflow”, one of them."))
+    if sum(name in value for name in ("run", "workflow", "read")) != 1:
+        problems.append(Problem(path, "Give “run” (a template), “workflow” or “read” (an "
+                                      "inventory), one of them."))
     if ("every" in value) == ("cron" in value):
         problems.append(Problem(path, "Give “every” (such as weekday at 02:00) or “cron”, one of "
                                       "them."))
@@ -53,6 +56,10 @@ def schedule_fits(value: dict[str, Any], path: Path) -> list[Problem]:
     if "workflow" in value:
         problems += [Problem((*path, name), "A workflow takes answers only; its steps set the "
                                             "rest.") for name in VALUES if name in value]
+    if "read" in value:
+        problems += [Problem((*path, name), "Reading an inventory takes no launch values or "
+                                            "answers.") for name in (*VALUES, "answers")
+                     if name in value]
     return problems
 
 
@@ -62,8 +69,9 @@ def schedule_of(slug: str, relative: str, value: dict[str, Any]) -> Schedule:
         slug       = slug,
         name       = value["name"],
         description= value.get("description", ""),
-        kind       = "workflow" if "workflow" in value else "template",
-        target     = value.get("workflow", value.get("run", "")),
+        kind       = "workflow" if "workflow" in value else "read" if "read" in value
+                     else "template",
+        target     = value.get("workflow", value.get("read", value.get("run", ""))),
         rule       = value.get("every", value.get("cron", "")),
         cron       = "cron" in value,
         timezone   = value.get("timezone", "UTC"),
@@ -85,6 +93,7 @@ SCHEDULE_FILE = Record(
         "description": DESCRIPTION,
         "run"        : Text(TARGET, "a template in this project, or project/template"),
         "workflow"   : Text(TARGET, "a workflow in this project, or project/workflow"),
+        "read"       : Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name"),
         "every"      : Text(r"[^\n]{1,120}", "a rule such as weekday at 02:00"),
         "cron"       : Text(r"[^\n]{1,120}", "five cron fields, such as 0 2 * * 1-5"),
         "timezone"   : Text(r"[A-Za-z0-9_+/-]{1,60}", "a timezone such as Europe/London"),

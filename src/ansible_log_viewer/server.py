@@ -625,6 +625,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.scheduler   = (Scheduler(self.launches, self.workflows, runner.state_dir)
                             if self.launches is not None and self.workflows is not None
                             and runner is not None else None)
+        if self.scheduler is not None and self.inventories is not None:
+            self.scheduler.inventories = self.inventories.store
         self.schedules   = (ScheduleRoutes(self.scheduler, self.config_edits)
                             if self.scheduler is not None else None)
         self.has_tls     = tls is not None

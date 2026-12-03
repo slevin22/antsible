@@ -30,6 +30,21 @@ A schedule's answers may hold `{{ }}`, filled in as it fires: `{{ now.date }}`, 
 answer *Change ticket* with `nightly-{{ now.date }}`. The answers are checked after filling, as
 typed ones are, and a schedule whose answer cannot be filled in is refused and says why.
 
+## Reading inventories on a schedule
+
+Inventories belong to the organization, so a schedule that reads one lives in the
+organization's own `schedules/` folder:
+
+```yaml
+name: Read datacenter
+read: datacenter
+every: day at 05:00
+```
+
+Choose **An inventory read** in the form, or **Schedule reads…** on the inventory's page, which
+fills it in. The inventory then says when it is next read. Inventories read more than a week
+ago are shown in amber.
+
 `if_running` says what happens when the last run is still going: `skip`, `queue`, or `run anyway`.
 **Pause** keeps a schedule but stops it running.
 

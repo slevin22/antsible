@@ -188,3 +188,29 @@ def test_answers_are_filled_as_a_schedule_fires_and_then_checked(setup: Any, tmp
     assert [(launch.answers["where"], launch.limit) for launch in started
             if launch.template.name == "Where"] == [("localhost", "localhost")]
     assert "Nothing is called shedule.name" in scheduler.state_of("web")["site/typo"]["last_result"]
+
+
+class Reads:
+    """Stands in for the inventory store: which inventories were read."""
+
+    def __init__(self) -> None:
+        self.read: list[str] = []
+
+    def sync(self, _organization: Any, slug: str) -> bool:
+        self.read.append(slug)
+        return True
+
+
+def test_the_organization_reads_inventories_on_schedule(setup: Any, tmp_path: Path) -> None:
+    scheduler, clock = setup
+    root = tmp_path / "antsible.d/orgs/web"
+    write(root, "inventories/prod/inventory.yml", "name: Prod\n")
+    write(root, "schedules/read-prod.yml", "name: Read prod\nread: prod\nevery: 15 minutes\n")
+    assert scheduler.orgs.watcher.check() and scheduler.orgs.watcher.config.problems == []
+    reads: Any = Reads()
+    scheduler.inventories = reads
+    scheduler.tick()
+    clock.now += 15 * 60
+    assert "read read-prod" in scheduler.tick()
+    assert reads.read == ["prod"]
+    assert scheduler.state_of("web")["_organization/read-prod"]["last_result"] == "started"

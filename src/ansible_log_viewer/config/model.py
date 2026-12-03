@@ -404,6 +404,8 @@ class Organization:
     environments: dict[str, "Environment"] = field(default_factory=dict)
     key_types  : dict[str, KeyType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
+    # Schedules of the organization's own: reading inventories.
+    schedules  : dict[str, Schedule] = field(default_factory=dict)
     accent     : str = ""
     self_approval: bool = False
     # Email addresses (or @domains) the organization's workflows and notifications may write
