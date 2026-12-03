@@ -703,3 +703,20 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 /* An inventory read long ago: amber, so its hosts are not taken on trust. */
 .file-row.stale .small, .file-row.stale .detail { color: var(--changed); }
 .stale-text          { color: var(--changed); }
+
+/* Accounts as a table: each row changed in place, the last row adds one. */
+.account-table-scroll { overflow-x: auto; }
+.account-table       { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.account-table th    { padding: 6px 12px 6px 8px; text-align: left; color: var(--muted); font-weight: 600; }
+.account-table td    { padding: 6px 12px 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+.account-table td:nth-child(4) { white-space: nowrap; }
+.account-table td:last-child { width: 1%; }
+.account-table .field { width: 100%; min-width: 8rem; min-height: 30px; }
+.account-table tr.adding td { border-top: 1px dashed var(--edge); }
+.account-actions     { position: relative; display: flex; gap: 6px; justify-content: flex-end; }
+.account-menu        { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; display: grid; gap: 6px; padding: 8px;
+                       border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth)); background: var(--panel);
+                       box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); white-space: nowrap; }
+.account-menu[hidden] { display: none; }
+.account-flag        { color: var(--changed); }
+.temporary-row td    { border-top: none; }
