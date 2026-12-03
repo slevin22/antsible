@@ -59,7 +59,10 @@ def _tags_problem(name: str, value: Any) -> str | None:
 def _value_problem(name: str, value: Any) -> str | None:
     """Why one changed launch value is not acceptable, or ``None`` when it is."""
     if name == "limit":
-        ok = isinstance(value, str) and len(value) <= MAX_LIMIT_CHARACTERS and "\n" not in value
+        # One line of printable text: a control character (a NUL, say) cannot go on a command
+        # line at all.
+        ok = (isinstance(value, str) and len(value) <= MAX_LIMIT_CHARACTERS
+              and not any(ord(character) < 32 or ord(character) == 127 for character in value))
         if ok and value.lstrip().startswith(("-", "@")):
             # "@file" reads hosts from a file on the server; "-" would read as an option.
             return "A limit may not start with - or @."

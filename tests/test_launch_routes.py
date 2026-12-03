@@ -179,6 +179,9 @@ def test_limits_cannot_read_files_or_look_like_options() -> None:
     assert "may not start" in (_value_problem("limit", "@/etc/hosts") or "")
     assert "may not start" in (_value_problem("limit", "-x") or "")
     assert _value_problem("limit", "web:&prod") is None
+    # A NUL left a run queued for ever: it could never reach the command line.
+    assert _value_problem("limit", "web\u0000") is not None
+    assert _value_problem("limit", "web\tdb") is not None
 
 
 def test_every_ansible_variable_needs_allowing() -> None:

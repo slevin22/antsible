@@ -26,6 +26,7 @@ from typing  import Any
 import yaml
 
 from antsible.access          import is_named
+from antsible.atomic          import write_private
 from antsible.auth            import mail
 from antsible.auth.identity   import Identity
 from antsible.config.model    import Organization
@@ -148,7 +149,7 @@ class Notifier:
             if state != "cancelled":
                 kept[thing] = state
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                path.write_text(json.dumps(kept))
+                write_private(path, json.dumps(kept))
         return previous if isinstance(previous, str) else None
 
     def ended(self, organization: Organization, thing: str, name: str, state: str, who: str,
