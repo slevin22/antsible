@@ -41,12 +41,39 @@ def _target_problem(organization: Organization, target: str, file: str, line: in
                                        f"{_suggest(name, list(organization.keys))}")
     if not name or kind == "inventory":
         return None
-    project_name = name if kind == "project" else name.split("/", 1)[0]
-    names = [project.name for project in organization.projects.values()]
-    if project_name in names:
-        return None
-    return FileProblem(file, line, f"There is no project “{project_name}” in this organization."
-                                   f"{_suggest(project_name, names)}")
+    project_name, _, inner = name.partition("/") if kind != "project" else (name, "", "")
+    found = next((project for project in organization.projects.values()
+                  if project.name == project_name), None)
+    if found is None:
+        names = [project.name for project in organization.projects.values()]
+        return FileProblem(file, line, f"There is no project “{project_name}” in this organization."
+                                       f"{_suggest(project_name, names)}")
+    if kind == "template":
+        names = [template.name for template in found.templates.values()]
+        if inner not in names:
+            return FileProblem(file, line, f"Project {project_name} has no template “{inner}”."
+                                           f"{_suggest(inner, names)}")
+    return None
+
+
+def _template_problems(organization: Organization) -> list[FileProblem]:
+    """A template must name one of its project's repositories, and keys that exist."""
+    problems = []
+    for project in organization.projects.values():
+        for template in project.templates.values():
+            if not template.repository:
+                problems.append(FileProblem(template.file, template.line,
+                    f"Say which repository the playbook is in: one of "
+                    f"{', '.join(project.repositories)}."))
+            elif template.repository not in project.repositories:
+                problems.append(FileProblem(template.file, template.line,
+                    f"Project {project.name} has no repository “{template.repository}”."
+                    f"{_suggest(template.repository, list(project.repositories))}"))
+            problems += [FileProblem(template.file, template.line,
+                                     f"There is no key “{key}” in this organization."
+                                     f"{_suggest(key, list(organization.keys))}")
+                         for key in template.keys if key not in organization.keys]
+    return problems
 
 
 # =============================================================================
@@ -62,6 +89,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
                    for target in grant.targets)]
         problems += [problem for problem in found if problem is not None]
 
+    problems += _template_problems(organization)
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:

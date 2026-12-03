@@ -8,8 +8,8 @@ from typing import Any
 
 from ansible_log_viewer.auth.identity  import METHODS
 from ansible_log_viewer.config.model   import EVERYONE, KEY_KINDS, LEVELS
-from ansible_log_viewer.config.schema  import (Choice, ListOf, MapOf, OneOf, Problem, Record,
-                                               Text)
+from ansible_log_viewer.config.schema  import (Choice, Flag, ListOf, MapOf, OneOf, Plain, Problem,
+                                               Record, Text, Whole)
 from ansible_log_viewer.config.yaml_lines import Path
 
 
@@ -128,6 +128,39 @@ KEYS_FILE = Record(fields={"keys": MapOf(KEY_NAME, KEY)})
 
 REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
                        "a short name: lowercase letters, digits and dashes")
+
+# A path inside a repository: no leading slash, and no ".." part.
+RELATIVE_PATH = r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}"
+SERVER_PATH   = r"/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_./@+-]{1,250}"
+VARIABLE      = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
+TAG           = Text(r"[A-Za-z0-9_.:-]{1,64}", "a tag")
+
+# What a template may let people change when they launch it.
+ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
+
+TEMPLATE_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "playbook"   : Text(rf"{RELATIVE_PATH}\.ya?ml", "a playbook's path in its repository"),
+        "repository" : REPOSITORY_NAME,
+        "inventory"  : Text(rf"{RELATIVE_PATH}|{SERVER_PATH}",
+                            "an inventory's path in the repository, or a path on the server"),
+        "limit"      : Text(r"[^\s,][^,]*(?:,[^,]+)*", "hosts or groups, separated by commas"),
+        "tags"       : ListOf(TAG),
+        "skip_tags"  : ListOf(TAG),
+        "check"      : Flag(),
+        "diff"       : Flag(),
+        "verbosity"  : Whole(0, 4),
+        "forks"      : Whole(1, 500),
+        "become"     : Flag(),
+        "keys"       : ListOf(KEY_NAME),
+        "vars"       : MapOf(VARIABLE, Plain()),
+        "ask"        : ListOf(Choice(ASKABLE)),
+        "allow_vars" : ListOf(VARIABLE),
+    },
+    required = frozenset({"name", "playbook", "inventory"}),
+)
 
 PROJECT_FILE = Record(
     fields   = {

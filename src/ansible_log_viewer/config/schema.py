@@ -84,6 +84,43 @@ class Flag(Spec):
 
 
 @dataclass(frozen=True)
+class Whole(Spec):
+    """A whole number between two limits, inclusive."""
+
+    low : int
+    high: int
+
+    def check(self, value: Any, path: Path) -> list[Problem]:
+        if isinstance(value, bool) or not isinstance(value, int):
+            return [Problem(path, f"This should be {self.describe()}, not {kind_of(value)}.")]
+        if not self.low <= value <= self.high:
+            return [Problem(path, f"{value} is not {self.describe()}.")]
+        return []
+
+    def describe(self) -> str:
+        return f"a whole number from {self.low} to {self.high}"
+
+
+@dataclass(frozen=True)
+class Plain(Spec):
+    """Any plain value: text, a number, true or false, or lists and mappings of them."""
+
+    def check(self, value: Any, path: Path) -> list[Problem]:
+        if value is None or isinstance(value, (str, int, float, bool)):
+            return []
+        if isinstance(value, list):
+            return [problem for index, item in enumerate(value)
+                    for problem in self.check(item, (*path, index))]
+        if isinstance(value, dict):
+            return [problem for name, item in value.items()
+                    for problem in self.check(item, (*path, name))]
+        return [Problem(path, "This is not a plain value.")]
+
+    def describe(self) -> str:
+        return "a plain value"
+
+
+@dataclass(frozen=True)
 class Choice(Spec):
     """One of a fixed set of words."""
 

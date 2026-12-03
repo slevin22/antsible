@@ -150,9 +150,9 @@ def test_without_organizations_everyone_may_view_a_stand_in(tmp_path: Path) -> N
 
 
 def test_files_antsible_does_not_read_yet_are_listed(config_root: Path) -> None:
-    write(config_root, "orgs/web-team/projects/website/templates/deploy.yml", "name: Deploy\n")
+    write(config_root, "orgs/web-team/projects/website/workflows/deploy.yml", "name: Deploy\n")
     kinds = {file.path: file.kind for file in load_config(config_root).files}
-    assert kinds["orgs/web-team/projects/website/templates/deploy.yml"] == "not used yet"
+    assert kinds["orgs/web-team/projects/website/workflows/deploy.yml"] == "not used yet"
 
 
 def test_the_watcher_reloads_only_after_a_change(config_root: Path) -> None:

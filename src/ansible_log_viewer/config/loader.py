@@ -17,9 +17,10 @@ from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, ORGANIZATION_FILE,
-                                                  PROJECT_FILE, SLUG)
+                                                  PROJECT_FILE, SLUG, TEMPLATE_FILE)
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
                                                   MAIN_REPOSITORY, Key, Organization, Project,
+                                                  Template,
                                                   stand_in_organization)
 from ansible_log_viewer.config.references import check_references
 from ansible_log_viewer.config.schema     import Record
@@ -34,6 +35,8 @@ INSTANCE_NAME     = "instance.yml"
 ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
+TEMPLATES_FOLDER  = "templates"
+DEFAULT_FORKS     = 5
 PROJECTS_FOLDER   = "projects"
 PROJECT_NAME      = "project.yml"
 YAML_SUFFIXES     = frozenset({".yml", ".yaml"})
@@ -138,11 +141,40 @@ def _repositories(value: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {name: dict(repository) for name, repository in value["repositories"].items()}
 
 
-def _project(slug: str, relative: str, located: Located) -> Project:
+def _project(slug: str, relative: str, located: Located,
+             templates: dict[str, Template]) -> Project:
     value = located.value
     return Project(slug=slug, name=value["name"], description=value.get("description", ""),
                    owner=value.get("owner"), repositories=_repositories(value),
-                   file=relative)
+                   file=relative, templates=templates)
+
+
+def _template(slug: str, relative: str, located: Located, repositories: dict[str, Any],
+              ) -> Template:
+    value = located.value
+    only  = next(iter(repositories)) if len(repositories) == 1 else ""
+    return Template(
+        slug        = slug,
+        name        = value["name"],
+        description = value.get("description", ""),
+        playbook    = value["playbook"],
+        repository  = value.get("repository", only),
+        inventory   = value["inventory"],
+        limit       = value.get("limit", ""),
+        tags        = _as_list(value.get("tags")),
+        skip_tags   = _as_list(value.get("skip_tags")),
+        check       = value.get("check", False),
+        diff        = value.get("diff", False),
+        verbosity   = value.get("verbosity", 0),
+        forks       = value.get("forks", DEFAULT_FORKS),
+        become      = value.get("become", False),
+        keys        = _as_list(value.get("keys")),
+        vars        = dict(value.get("vars", {})),
+        ask         = _as_list(value.get("ask")),
+        allow_vars  = _as_list(value.get("allow_vars")),
+        file        = relative,
+        line        = 1,
+    )
 
 
 # =============================================================================
@@ -207,8 +239,25 @@ class _OrgLoad:
             located = read.clean()
             if located is not None:
                 slug           = project_folder.name
-                projects[slug] = _project(slug, read.relative, located)
+                templates      = self._templates(project_folder, _repositories(located.value))
+                projects[slug] = _project(slug, read.relative, located, templates)
         return projects
+
+    def _templates(self, project_folder: Path, repositories: dict[str, Any]) -> dict[str, Template]:
+        templates: dict[str, Template] = {}
+        folder = project_folder / TEMPLATES_FOLDER
+        for path in _yaml_files(folder):
+            if path.parent != folder or not _inside(self.root, path):
+                continue
+            read = _read(self.root, path, TEMPLATE_FILE)
+            self.reads[path] = ("template", read)
+            if not re.fullmatch(SLUG, path.stem):
+                read.problems.append(FileProblem(read.relative, 1,
+                    "A template's file name must be lowercase letters, digits and dashes."))
+            located = read.clean()
+            if located is not None:
+                templates[path.stem] = _template(path.stem, read.relative, located, repositories)
+        return templates
 
 
 def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:

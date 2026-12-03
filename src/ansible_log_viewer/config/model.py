@@ -62,6 +62,33 @@ class Grant:
 
 
 @dataclass(frozen=True)
+class Template:
+    """How to run one playbook: where it is, on which hosts, with which keys and defaults, and
+    what may be changed when it is launched."""
+
+    slug       : str
+    name       : str
+    description: str
+    playbook   : str
+    repository : str
+    inventory  : str
+    limit      : str
+    tags       : tuple[str, ...]
+    skip_tags  : tuple[str, ...]
+    check      : bool
+    diff       : bool
+    verbosity  : int
+    forks      : int
+    become     : bool
+    keys       : tuple[str, ...]
+    vars       : dict[str, Any]
+    ask        : tuple[str, ...]
+    allow_vars : tuple[str, ...]
+    file       : str
+    line       : int
+
+
+@dataclass(frozen=True)
 class Project:
     """One or more repositories and everything about them.
 
@@ -69,12 +96,13 @@ class Project:
     project written with a single ``repository`` has one, named ``main``.
     """
 
-    slug       : str
-    name       : str
-    description: str
-    owner      : str | None
+    slug        : str
+    name        : str
+    description : str
+    owner       : str | None
     repositories: dict[str, dict[str, Any]]
-    file       : str
+    file        : str
+    templates   : dict[str, Template] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
