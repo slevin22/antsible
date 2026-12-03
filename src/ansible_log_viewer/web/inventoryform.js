@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }    from "./dom.js";
-import { choice, input, labelled } from "./forms.js";
+import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }          from "./editor.js";
 import { reviewFiles }         from "./filereview.js";
 import { inOrganization }      from "./orgs.js";
@@ -100,7 +100,7 @@ export async function openInventoryForm(container, organization, inventory, list
   for (const button of [save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(head, element("h3", "section-title", "Where its hosts come from"), where,
+  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"), where,
                             element("h3", "section-title", "Keys its sources need"), keys, note, actions);
   const others = listing.inventories.filter((item) => item.slug !== draft.slug);
 

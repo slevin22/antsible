@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
-import { input, labelled, tick } from "./forms.js";
+import { input, labelled, tick, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
@@ -94,7 +94,7 @@ export function openKeyTypeForm(container, organization, kind, folder, done) {
   for (const button of [addField, save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(head, element("h3", "section-title", "Fields"), fields, addField,
+  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Fields"), fields, addField,
                             element("h3", "section-title", "What a run gets"),
                             element("p", "small muted", "Templates read fields.<name>, and files.<name> for a file's path."),
                             injects, note, actions);

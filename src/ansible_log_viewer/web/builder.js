@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, setText }     from "./dom.js";
-import { choice, input, labelled } from "./forms.js";
+import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }           from "./editor.js";
 import { EXAMPLES }             from "./examples.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
@@ -158,7 +158,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   extras.append(fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey)),
                 fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)),
                 fold("Launch by webhook", draft.webhook?.provider ? "on" : "off", (holder) => holder.replaceChildren(webhookFields(draft))));
-  container.replaceChildren(head, body, extras, note, actions);
+  container.replaceChildren(backBar(() => done(false)), head, body, extras, note, actions);
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
   const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets);
 

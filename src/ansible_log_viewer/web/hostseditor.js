@@ -9,7 +9,7 @@
 // =============================================================================
 
 import { element, setText, fillOptions }    from "./dom.js";
-import { input }                            from "./forms.js";
+import { input, backBar }                            from "./forms.js";
 import { openEditor }                       from "./editor.js";
 import { reviewFiles }                      from "./filereview.js";
 import { inOrganization }                   from "./orgs.js";
@@ -213,7 +213,7 @@ export async function openHostsEditor(container, organization, inventory, done) 
       return parts;
     }));
   }
-  container.replaceChildren(names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
+  container.replaceChildren(backBar(() => done(false)), names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
                             element("h3", "section-title", "Groups"), groupList, addGroup,
                             element("h3", "section-title", "Variables for every host"), allPart,
                             ...(sources ? [sources] : []), note, actions);

@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, fillOptions, setText } from "./dom.js";
-import { input, labelled }  from "./forms.js";
+import { input, labelled, backBar }  from "./forms.js";
 import { EXAMPLES }         from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
@@ -86,7 +86,7 @@ export function openProjectForm(container, organization, project, done, availabl
   runsIn.value = draft.environment;
   runsIn.addEventListener("change", () => { draft.environment = runsIn.value; });
   const where = labelled("Runs in", runsIn, "The environment its runs have installed; see Library, Environments");
-  container.replaceChildren(head, where, element("h3", "section-title", "Repositories"), repos,
+  container.replaceChildren(backBar(() => done(false)), head, where, element("h3", "section-title", "Repositories"), repos,
                             element("h3", "section-title", "Collections from the library"), ticks, note, actions);
 
   function drawCollections() {

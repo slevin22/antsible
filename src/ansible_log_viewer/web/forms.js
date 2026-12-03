@@ -105,3 +105,15 @@ if (typeof window !== "undefined" && typeof MutationObserver !== "undefined" && 
   new MutationObserver(alignSoon).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener("resize", alignSoon);
 }
+
+// A Back button for the top of a form or editor that took over a panel: it leaves the way
+// Cancel does, without saving, so a long form need not be scrolled to its end to get out.
+export function backBar(go, title = "Leave without saving", text = "‹ Back") {
+  const bar  = element("div", "back-bar");
+  const back = element("button", "button back-button", text);
+  back.type  = "button";
+  back.title = title;
+  back.addEventListener("click", go);
+  bar.append(back);
+  return bar;
+}

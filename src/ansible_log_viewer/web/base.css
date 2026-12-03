@@ -511,3 +511,7 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .accent-picker       { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: calc(6px * var(--smooth));
                        background: none; cursor: pointer; }
 .accent-field        { display: flex; gap: 12px; align-items: center; min-height: 34px; }
+
+/* The Back button at the top of a form or editor. */
+.back-bar { display: flex; margin-bottom: 0.75rem; }
+.back-button { padding-inline: 0.75rem; }

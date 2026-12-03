@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, setText, fillOptions } from "./dom.js";
-import { choice, input, labelled } from "./forms.js";
+import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES as FILE_EXAMPLES } from "./examples.js";
 import { attachFill, NOW_NAMES } from "./fillpreview.js";
@@ -81,7 +81,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
   const quit    = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(head, element("h3", "section-title", "What it runs"), runs,
+  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "What it runs"), runs,
                             element("h3", "section-title", "When"), when, preview,
                             element("h3", "section-title", "With"), extra, note, actions);
 

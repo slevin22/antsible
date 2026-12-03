@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                       from "./dom.js";
-import { checkField, choice, input, labelled }    from "./forms.js";
+import { checkField, choice, input, labelled, backBar }    from "./forms.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { EXAMPLES }                               from "./examples.js";
@@ -125,7 +125,7 @@ export function openTemplateForm(container, organization, template, projects, gr
   for (const button of [back, next, save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(back, next, save, text, quit);
-  container.replaceChildren(steps, body, note, actions);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", "‹ Back to the list"), steps, body, note, actions);
   // The markers follow every change made in the form.
   for (const kind of ["input", "change", "click"]) body.addEventListener(kind, () => queueMicrotask(markSteps));
 

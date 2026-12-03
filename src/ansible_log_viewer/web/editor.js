@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { backBar } from "./forms.js";
 import { withGuides, yamlParts } from "./configview.js";
 import { element, setText } from "./dom.js";
 import { diffFold, opensDiff, summaryList } from "./changesummary.js";
@@ -114,7 +115,7 @@ export async function openEditor(container, organization, file, done, draft = nu
   let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(code, graph);
-  container.replaceChildren(status, body, found, review, actions);
+  container.replaceChildren(backBar(() => done(false)), status, body, found, review, actions);
   // The editor (CodeMirror, about 170 KB) loads the first time one is opened, not with every
   // page that might open one.
   const { createCodeEditor } = await import("./codeeditor.js");

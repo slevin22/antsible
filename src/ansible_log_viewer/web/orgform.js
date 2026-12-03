@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, fillOptions } from "./dom.js";
-import { input, labelled } from "./forms.js";
+import { input, labelled, backBar } from "./forms.js";
 import { pickMany }       from "./pickmany.js";
 import { fitsPrincipal }  from "./principals.js";
 import { openEditor }     from "./editor.js";
@@ -91,7 +91,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   const quit = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(lists, head,
+  container.replaceChildren(backBar(() => done(false)), lists, head,
     labelled("Members", members, "One per line: pam:sam, ldap:@admins (a group), or everyone"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);

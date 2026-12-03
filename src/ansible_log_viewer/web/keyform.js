@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText, fillOptions } from "./dom.js";
-import { choice, input, labelled } from "./forms.js";
+import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES }         from "./examples.js";
 import { inOrganization }   from "./orgs.js";
@@ -89,7 +89,7 @@ export function openKeyForm(container, organization, key, view, done, options = 
   for (const button of [save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(head, element("h3", "section-title", "Where its secret lives"), where,
+  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its secret lives"), where,
                             element("h3", "section-title", "Fields from other keys"),
                             element("p", "small muted", "A linked field is always read from the other key, so one change updates both."),
                             links, note, actions);
