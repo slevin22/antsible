@@ -163,3 +163,11 @@ def test_listings_from_ansible_are_read_across_plays() -> None:
       TASK TAGS: []
 """
     assert parse_listing(text) == (["web1", "web2", "db1"], ["deploy", "greet"])
+
+
+def test_only_running_launches_the_person_may_cancel_are_offered(routes: LaunchRoutes) -> None:
+    run_id = routes.launch(SAM, None, {**BODY, "values": {"vars": {"pause": 1}}}).body["run"]
+    assert routes.cancellable(SAM, "web", [run_id, "not-a-run"]) == {run_id}
+    assert routes.cancellable(VIEWER, "web", [run_id]) == set()
+    assert routes.cancellable(SAM, "", [run_id]) == {run_id}
+    finished(routes, run_id)

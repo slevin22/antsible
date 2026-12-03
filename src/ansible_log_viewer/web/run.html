@@ -37,7 +37,10 @@
           <div class="run-actions">
             <button id="main-button" class="button-primary" hidden>Show in the log</button>
             <button id="replay" class="button" hidden>Replay</button>
+            <button id="run-again" class="button" hidden>Run again</button>
+            <button id="cancel-run" class="button" hidden>Cancel</button>
           </div>
+          <p id="launch-problem" class="failed small" role="alert" hidden></p>
         </div>
         <section>
           <h2 class="section-title"><button data-fold-area="now" data-fold-name="what each host is doing">Now</button></h2>
@@ -46,6 +49,10 @@
         <section id="attention-section" hidden>
           <h2 class="section-title"><button id="attention-title" data-fold-area="attention" data-fold-name="this list">Needs attention</button></h2>
           <div id="attention" class="summary-list"></div>
+        </section>
+        <section id="asked-section" hidden>
+          <h2 class="section-title"><button data-fold-area="asked" data-fold-name="what was asked">What was asked</button></h2>
+          <div id="asked"></div>
         </section>
         <div id="ring-block" hidden></div>
         </div>

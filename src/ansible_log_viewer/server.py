@@ -255,7 +255,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
             case ["api", "launch-of"] if self.server.launches is not None:
                 self._send_reply(self.server.launches.launch_of_run(who, org, query.get("run", "")))
             case ["api", "runs"]:
-                self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
+                runs = orgs.runs_in(who, org, self.server.store.list_runs())
+                if self.server.launches is not None:
+                    running = [run["id"] for run in runs if run["outcome"] == "running"]
+                    allowed = self.server.launches.cancellable(who, org, running)
+                    runs    = [{**run, "can_cancel": run["id"] in allowed} for run in runs]
+                self._send_json(runs)
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),

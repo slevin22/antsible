@@ -10,7 +10,7 @@ import { element, formatSeconds, setText }                   from "./dom.js";
 import { RUN_STATES, ago, filterRuns, outcomeOf }            from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
-import { goToLogin }                                         from "./session.js";
+import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 
 
@@ -27,6 +27,8 @@ const page = Object.fromEntries(["search", "project", "states", "count", "runs"]
 const filters = { state: "all", project: "", text: "" };
 let organization = "";
 let runs         = [];
+// Runs this page asked to cancel, so their buttons stay "Cancelling…" until they end.
+const cancelling = new Set();
 
 
 // =============================================================================
@@ -49,7 +51,23 @@ function row(run, now) {
              : running   ? formatSeconds(now - run.started) : "";
   link.append(statusShape(status), name, element("span", "small", text),
               element("span", "small muted home-run-when", [ago(now - run.started), took].filter(Boolean).join(" · ")));
-  return link;
+  const item = element("div", "runs-item");
+  if (!run.can_cancel) {
+    item.append(link, element("span"));
+    return item;
+  }
+  const cancel = element("button", "button runs-cancel", cancelling.has(run.id) ? "Cancelling…" : "Cancel");
+  cancel.disabled = cancelling.has(run.id);
+  cancel.setAttribute("aria-label", `Cancel ${run.playbook}`);
+  cancel.addEventListener("click", async () => {
+    cancel.disabled = true;
+    const result = await send("api/runs/cancel", { org: organization, run: run.id });
+    if (result.ok) cancelling.add(run.id);
+    setText(cancel, result.ok ? "Cancelling…" : "Could not cancel");
+    cancel.title = result.ok ? "" : result.body.error ?? "";
+  });
+  item.append(link, cancel);
+  return item;
 }
 
 function drawStates() {
@@ -90,6 +108,7 @@ function draw() {
   setText(page.count, found.length === runs.length
     ? `${runs.length} run${runs.length === 1 ? "" : "s"}`
     : `${found.length} of ${runs.length} runs`);
+  page.runs.classList.toggle("cancellable", found.some((run) => run.can_cancel));
   page.runs.replaceChildren(...(found.length
     ? found.slice(0, MAX_SHOWN).map((run) => row(run, now))
     : [element("p", "empty", runs.length ? "No runs match these filters." : "No runs yet.")]));

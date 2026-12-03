@@ -21,6 +21,7 @@ import { statusShape }                        from "./shapes.js";
 import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
          skippedTaskCount, state } from "./state.js";
 import { replayFrame, replaySpeed }           from "./replay.js";
+import { showLaunch, wireLaunchButtons }       from "./launched.js";
 import { renderSummary }                      from "./summary.js";
 
 
@@ -28,6 +29,7 @@ import { renderSummary }                      from "./summary.js";
 // Constants
 // =============================================================================
 
+const START_WAIT_MS   = 20000;
 const POLL_IDLE_MS    = 5000;
 const SEARCH_DELAY_MS = 250;
 const GLIDE_MS        = 900;
@@ -42,7 +44,8 @@ const page = Object.fromEntries(
    "attention", "attention-section", "attention-title", "totals", "ring-block", "search", "host-filter", "follow",
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
-   "time-content", "message", "replay"].map((id) => [id, document.getElementById(id)]));
+   "time-content", "message", "replay", "run-again", "cancel-run", "launch-problem", "asked-section",
+   "asked"].map((id) => [id, document.getElementById(id)]));
 
 const unseen        = new Set();
 let runListKey      = "";
@@ -55,6 +58,10 @@ let glidingUntil = 0;
 
 // The finished run being replayed, and when the replay began; ``null`` when not replaying.
 let replay = null;
+
+// The run page's parts for a run Antsible started.
+const launchParts = { section: page["asked-section"], body: page.asked, cancel: page["cancel-run"],
+                      again: page["run-again"] };
 
 // The organization whose runs are listed.
 let organization = "";
@@ -306,9 +313,14 @@ async function refreshRunList() {
   }
 
   // Also covers a run whose folder was deleted while it was being viewed.
+  // A run just launched has no folder until Ansible starts, so wait a little for it before
+  // showing the newest run instead.
   if (runs.length && !runs.some((run) => run.id === state.runId)) {
     const wanted = decodeURIComponent(location.hash.slice(1));
-    openRun(runs.some((run) => run.id === wanted) ? wanted : runs[0].id);
+    const listed = runs.some((run) => run.id === wanted);
+    if (listed || !wanted || state.runId || performance.now() > START_WAIT_MS) {
+      openRun(listed ? wanted : runs[0].id);
+    }
   }
   if (state.runId) page["run-picker"].value = state.runId;
 }
@@ -325,6 +337,7 @@ async function poll() {
     await refreshRunList();
     // A replay draws its own frames, and the run it shows has finished, so nothing is fetched.
     if (state.runId && !replay) await refreshRun();
+    if (state.runId) await showLaunch(launchParts, organization, state.runId, state.run.outcome);
     else if (!state.runId)      render();
     showMessage(null);
   } catch (error) {
@@ -580,6 +593,10 @@ async function start() {
   followByDefault           = display.follow;
   setFollow(followByDefault);
   connectControls();
+  wireLaunchButtons(launchParts, (message) => {
+    page["launch-problem"].hidden = !message;
+    setText(page["launch-problem"], message ?? "");
+  });
   poll();
 }
 

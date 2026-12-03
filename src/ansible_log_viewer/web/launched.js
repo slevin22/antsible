@@ -1,0 +1,94 @@
+// For a run Antsible started: what was asked of it, and the Cancel and Run again buttons.
+// Runs started outside Antsible have no launch record, and show neither.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText }  from "./dom.js";
+import { inOrganization }    from "./orgs.js";
+import { send }              from "./session.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const ASKED = [
+  ["limit",     "Limit",        (value) => value],
+  ["tags",      "Only tags",    (value) => value.join(", ")],
+  ["skip_tags", "Skip tags",    (value) => value.join(", ")],
+  ["check",     "Check run",    (value) => (value ? "yes" : "")],
+  ["diff",      "Show changes", (value) => (value ? "yes" : "")],
+  ["verbosity", "Detail",       (value) => (value ? String(value) : "")],
+];
+
+let shown = { runId: null, organization: "", launch: null, state: "" };
+
+
+// =============================================================================
+// Drawing
+// =============================================================================
+
+function facts(launch) {
+  const list = element("dl", "facts");
+  const add  = (term, value) => value && list.append(element("dt", "", term), element("dd", "", value));
+  add("Template", `${launch.project} · ${launch.template}`);
+  add("Started by", launch.who);
+  for (const [name, term, show] of ASKED) add(term, show(launch.asked[name]));
+  for (const [name, value] of Object.entries(launch.asked.variables)) {
+    add(name, typeof value === "string" ? value : JSON.stringify(value));
+  }
+  add("Cancelled by", launch.cancelled_by);
+  if (launch.message) add("Note", launch.message);
+  return list;
+}
+
+function draw(parts) {
+  const { launch } = shown;
+  parts.section.hidden = !launch;
+  parts.cancel.hidden  = !launch?.can_cancel || !["queued", "running"].includes(launch.state);
+  parts.again.hidden   = !launch?.can_again  ||  ["queued", "running"].includes(launch.state);
+  parts.cancel.textContent = "Cancel";
+  if (launch) parts.body.replaceChildren(facts(launch));
+}
+
+async function read(organization, runId) {
+  const response = await fetch(inOrganization(`api/launch-of?run=${encodeURIComponent(runId)}`, organization));
+  return response.ok ? response.json() : null;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Called on every poll. Fetches the launch record when the run or its state changes.
+export async function showLaunch(parts, organization, runId, outcome) {
+  if (shown.runId === runId && shown.state === outcome) return;
+  const launch = runId ? await read(organization, runId) : null;
+  shown = { runId, organization, launch, state: outcome };
+  draw(parts);
+}
+
+export function wireLaunchButtons(parts, problem) {
+  parts.cancel.addEventListener("click", async () => {
+    parts.cancel.disabled = true;
+    const result = await send("api/runs/cancel", { org: shown.organization, run: shown.runId });
+    parts.cancel.disabled = false;
+    if (!result.ok) problem(result.body.error);
+    else setText(parts.cancel, "Cancelling…");
+  });
+  parts.again.addEventListener("click", async () => {
+    parts.again.disabled = true;
+    const result = await send("api/runs/again", { org: shown.organization, run: shown.runId });
+    parts.again.disabled = false;
+    if (!result.ok) {
+      problem(result.body.error);
+      return;
+    }
+    // Only the address's run changes, so load the page again to wait for the new run.
+    location.hash = encodeURIComponent(result.body.run);
+    location.reload();
+  });
+}

@@ -168,6 +168,11 @@
 .runs-head .field   { max-width: 240px; }
 .runs-list          { flex: 1; min-height: 0; overflow: auto; padding-right: 8px; }
 .runs-row           { grid-template-columns: 16px minmax(0, 1fr) minmax(8rem, auto) minmax(9rem, auto); }
+.runs-item          { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.runs-item > span:empty { display: none; }
+.cancellable .runs-item { grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px; }
+.cancellable .runs-item > span:empty { display: block; }
+.runs-cancel        { min-height: 28px; padding: 0 12px; justify-self: end; }
 
 
 /* =============================================================================
@@ -206,4 +211,16 @@
 @media (max-width: 56.19em) {
   .side-list        { width: auto; overflow: visible; }
   .projects-page .frame { overflow: auto; }
+}
+
+
+/* =============================================================================
+   Launch: a template's form and the selection check
+   ============================================================================= */
+
+.selection           { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.host-chips          { display: flex; flex-wrap: wrap; gap: 4px; }
+.host-chips .chip    { padding: 0 8px; font-family: var(--mono); }
+@media (max-width: 56.19em) {
+  .launch-page .frame { overflow: auto; }
 }

@@ -228,6 +228,25 @@ class LaunchRoutes:
                        "diff": asked["diff"], "verbosity": asked["verbosity"],
                        "vars": asked["variables"]}})
 
+    def cancellable(self, person: Identity | None, slug: str, run_ids: list[str]) -> set[str]:
+        """Which of these running runs the person may cancel. Asking refuses nothing, so no
+        refusal is recorded."""
+        mine         = self.orgs.organizations_for(person)
+        organization = self._organization(person, slug or (mine[0].slug if mine else ""))
+        if organization is None:
+            return set()
+        allowed = set()
+        slug    = organization.slug
+        for run_id in run_ids:
+            record   = self.runner.record(slug, run_id) if RUN_ID.match(run_id) else None
+            project  = organization.projects.get(record.project) if record else None
+            template = project.templates.get(record.template) if project and record else None
+            if (project is not None and template is not None
+                    and self.orgs.allows(organization, person, "run.cancel",
+                                         thing_of(project, template))):
+                allowed.add(run_id)
+        return allowed
+
     def launch_of_run(self, person: Identity | None, slug: str, run_id: str) -> Reply:
         """What was asked of a run Antsible started, and whether the person may cancel or
         rerun it."""
@@ -239,6 +258,7 @@ class LaunchRoutes:
         return Reply({
             "template"  : template.name, "project": project.name, "who": record.who,
             "asked"     : record.asked, "state": record.state, "message": record.message,
+            "cancelled_by": record.cancelled_by,
             "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
             "can_again" : self.orgs.allows(organization, person, "template.launch", thing),
         })

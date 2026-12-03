@@ -85,6 +85,7 @@
 
 [data-folded~="now"]       #now,
 [data-folded~="attention"] #attention,
+[data-folded~="asked"]     #asked,
 [data-folded~="totals"]    #totals,
 [data-folded~="time"]      #time-content,
 [data-folded~="filters"]   #status-filter { display: none; }
@@ -117,6 +118,10 @@
 #reason             { margin: 4px 0 8px; color: var(--muted); overflow-wrap: anywhere; }
 .run-actions        { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .run-actions:not(:has(> :not([hidden]))) { display: none; }
+#asked .facts       { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px;
+                      margin: 0; font-size: 0.75rem; }
+#asked dt           { color: var(--muted); }
+#asked dd           { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); }
 .summary-list       { display: grid; }
 .summary-list > *   { border-top: 1px solid var(--line); }
 
