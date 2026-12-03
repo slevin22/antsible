@@ -166,7 +166,7 @@ export function openProjectForm(container, organization, project, done, availabl
       });
       row.append(labelled("Name", name, "", { required: several }), labelled("Kind", kind),
                  labelled(repository.kind === "path" ? "Folder" : "Address", where,
-                          repository.kind === "path" ? "Starts with /" : "https://, ssh:// or git@"),
+                          repository.kind === "path" ? "Starts with /" : "https://, ssh:// or git@", { required: true }),
                  labelled("Branch", branch, repository.kind === "path" ? "Folders have no branch" : "Optional"),
                  remove);
       return row;
