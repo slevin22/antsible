@@ -30,7 +30,7 @@ const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["swi
                   ["approve", "Wait for approval"], ["email", "Send an email"], ["webhook", "Call a webhook"]];
 const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
 const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
-const SLUG     = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG     = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 
 // =============================================================================
@@ -184,7 +184,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       project.addEventListener("change", () => { draft.project = project.value; });
       const file = input(draft.slug, "release");
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"),
+      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"),
                   labelled("Group", group, "Folders, separated by /"));
     }
   }
@@ -611,7 +611,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     }
     if (!workflow && !SLUG.test(draft.slug)) {
       note.hidden = false;
-      setText(note, "Give the workflow a file name of lowercase letters, digits and dashes.");
+      setText(note, "Give the workflow a file name of lowercase letters, digits, dashes and underscores.");
       return;
     }
     const place    = path();

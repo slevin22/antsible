@@ -26,7 +26,7 @@ import { toYaml }                                 from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
                ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
 const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Credentials"],
@@ -215,7 +215,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       const known = groups.get(draft.project) ?? [];
       const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));
       group.addEventListener("change", () => { draft.group = group.value ? group.value.split("/") : []; });
-      head.append(labelled("Project", where), labelled("File name", file, "Lowercase letters, digits and dashes"),
+      head.append(labelled("Project", where), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"),
                   labelled("Group", group, "Groups are folders; make one with New group"));
     }
     const runs = element("div", "builder-head");
@@ -426,7 +426,7 @@ export function openTemplateForm(container, organization, template, projects, gr
 
   function problem() {
     if (!draft.name.trim()) return [0, "Give the template a name."];
-    if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits and dashes."];
+    if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits, dashes and underscores."];
     if (!draft.playbook) return [0, "Choose the playbook it runs."];
     if (!draft.inventory && !draft.inventories.length) return [0, "Choose the inventories it runs on, or an inventory file."];
     const wrong = surveyProblem(draft.survey);

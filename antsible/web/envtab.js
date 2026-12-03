@@ -345,8 +345,8 @@ export function openEnvironmentForm(detail, environment, context) {
   quit.addEventListener("click", () => context.refresh());
   save.addEventListener("click", () => {
     const file = slug.value.trim();
-    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(file)) {
-      say(problem, "A file name is lowercase letters, digits and dashes.");
+    if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(file)) {
+      say(problem, "A file name is lowercase letters, digits, dashes and underscores.");
       return;
     }
     const text = environmentYaml({ ...draft, name: name.value.trim(), description: about.value.trim(), ansible: release.value,

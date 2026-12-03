@@ -21,7 +21,7 @@ import { toYaml }           from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 
 // =============================================================================
@@ -139,7 +139,7 @@ export async function drawInstance(node, orgs) {
   title.addEventListener("input", () => { fresh.name = title.value.trim(); });
   const about = input("", "What it looks after");
   about.addEventListener("input", () => { fresh.description = about.value; });
-  newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits and dashes"), labelled("Name", title), labelled("Description", about));
+  newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores"), labelled("Name", title), labelled("Description", about));
   const make = element("button", "button", "Review and create");
   make.type = "button";
   const example = element("button", "button", "Start from an example");
@@ -187,7 +187,7 @@ export async function drawInstance(node, orgs) {
       });
       return;
     }
-    const problem = !SLUG.test(fresh.slug) ? "Give it a folder name of lowercase letters, digits and dashes."
+    const problem = !SLUG.test(fresh.slug) ? "Give it a folder name of lowercase letters, digits, dashes and underscores."
       : orgs.organizations.some((item) => item.slug === fresh.slug) ? "There is already an organization in that folder."
       : !fresh.name ? "Give it a name." : "";
     if (problem) {

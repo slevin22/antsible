@@ -1,6 +1,6 @@
 # org.yml: an organization, its people and teams, and what each may do. The organization is
 # the folder this file is in (orgs/example/); the folder's name appears in addresses, so it is
-# lowercase letters, digits and dashes.
+# lowercase letters, digits, dashes and underscores.
 
 # The name shown in the pages. Required.
 name: Example

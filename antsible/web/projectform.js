@@ -19,8 +19,8 @@ import { toYaml }           from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG      = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const REPO_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
+const SLUG      = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const REPO_NAME = /^[a-z0-9][a-z0-9_-]{0,30}$/;
 const MAIN      = "main";
 
 
@@ -127,7 +127,7 @@ export function openProjectForm(container, organization, project, done, availabl
     if (!project) {
       const folder = input(draft.slug, "website");
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });
-      head.append(labelled("Folder name", folder, "Lowercase letters, digits and dashes"));
+      head.append(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores"));
     }
   }
 
@@ -192,12 +192,12 @@ export function openProjectForm(container, organization, project, done, availabl
     }
     if (!project && !SLUG.test(draft.slug)) {
       note.hidden = false;
-      setText(note, "Give the project a folder name of lowercase letters, digits and dashes.");
+      setText(note, "Give the project a folder name of lowercase letters, digits, dashes and underscores.");
       return;
     }
     if (draft.repositories.length > 1 && draft.repositories.some((repository) => !REPO_NAME.test(repository.name))) {
       note.hidden = false;
-      setText(note, "Name each repository with lowercase letters, digits and dashes.");
+      setText(note, "Name each repository with lowercase letters, digits, dashes and underscores.");
       return;
     }
     const path = project ? draft.file : `orgs/${organization}/projects/${draft.slug}/project.yml`;

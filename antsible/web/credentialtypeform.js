@@ -19,7 +19,7 @@ import { toYaml }           from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const FIELD = /^[a-z_][a-z0-9_]{0,39}$/;
 const BUILT_IN = new Set(["ssh", "password", "become", "vault", "token"]);
 
@@ -85,7 +85,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     if (!kind) {
       const slug = input(draft.slug, "example-cloud");
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
-      head.append(labelled("File name", slug, "Lowercase letters, digits and dashes; credentials name it as their kind"));
+      head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind"));
     }
   }
 
@@ -155,7 +155,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
   }
 
   function problem() {
-    if (!kind && !SLUG.test(draft.slug)) return "Give the type a file name of lowercase letters, digits and dashes.";
+    if (!kind && !SLUG.test(draft.slug)) return "Give the type a file name of lowercase letters, digits, dashes and underscores.";
     if (!kind && BUILT_IN.has(draft.slug)) return `“${draft.slug}” is a built-in kind; choose another file name.`;
     if (!draft.name.trim()) return "Give the type a name.";
     if (!draft.fields.length) return "A credential type needs at least one field.";

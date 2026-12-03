@@ -222,7 +222,7 @@ STEP_TAG = Text(rf"{TAG.pattern}|\{{\{{\s*workflow\.[A-Za-z_][A-Za-z0-9_]*\s*\}}
 
 STEP = Record(
     fields = {
-        "run"      : Text(r"(?:[a-z0-9][a-z0-9-]{0,62}/)?[^/\n]{1,120}",
+        "run"      : Text(r"(?:[a-z0-9][a-z0-9_-]{0,62}/)?[^/\n]{1,120}",
                           "a template in this project, or project/template"),
         "sync"     : Choice(("project",)),
         "switch"   : Text(max_length=500),
@@ -239,7 +239,7 @@ STEP = Record(
         "verbosity": Whole(0, 4),
         "vars"     : MapOf(VARIABLE, Plain()),
         "answers"  : MapOf(VARIABLE, Plain()),
-        "preset"   : Text(r"[a-z0-9][a-z0-9-]{0,62}", "one of the template's presets"),
+        "preset"   : Text(r"[a-z0-9][a-z0-9_-]{0,62}", "one of the template's presets"),
         # An approval: who may answer it (people, groups or teams), what they are asked, and
         # how long it waits.
         "approve"  : ListOf(PRINCIPAL),
@@ -282,7 +282,7 @@ WORKFLOW_FILE = Record(
         "steps"      : MapOf(Text(STEP_NAME, "a step name: lowercase letters, digits, - and _"),
                              STEP),
         "survey"     : MapOf(VARIABLE, QUESTION),
-        "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name"), PRESET),
+        "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,62}", "a preset name"), PRESET),
         "layout"     : MapOf(Text(STEP_NAME, "a step's name"), POINT),
         "notes"      : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,40}", "a note's name"), NOTE),
         "notify"     : NOTIFY,

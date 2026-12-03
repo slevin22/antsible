@@ -262,7 +262,7 @@ export async function openEditor(container, organization, file, done, draft = nu
 
   save.addEventListener("click", async () => {
     if (newFile && !newFile.pattern.test(newFile.name)) {
-      setText(status, `Give the file a name of ${newFile.explain ?? "lowercase letters, digits and dashes"}.`);
+      setText(status, `Give the file a name of ${newFile.explain ?? "lowercase letters, digits, dashes and underscores"}.`);
       status.className = "small failed editor-status";
       return;
     }

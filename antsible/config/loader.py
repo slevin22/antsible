@@ -318,7 +318,8 @@ class _OrgLoad:
             self.reads[path] = ("inventory", read)
             if not re.fullmatch(SLUG, place.name):
                 read.problems.append(FileProblem(read.relative, 1, "An inventory's folder name "
-                                                 "must be lowercase letters, digits and dashes."))
+                                                 "must be lowercase letters, digits, dashes "
+                                                 "and underscores."))
                 continue
             located = read.clean()
             if located is None:
@@ -346,7 +347,8 @@ class _OrgLoad:
             slug = path.name.rsplit(".", 1)[0]
             if not re.fullmatch(SLUG, slug):
                 read.problems.append(FileProblem(read.relative, 1, "An environment's file name "
-                                                 "must be lowercase letters, digits and dashes."))
+                                                 "must be lowercase letters, digits, dashes "
+                                                 "and underscores."))
                 continue
             located = read.clean()
             if located is None:
@@ -373,7 +375,8 @@ class _OrgLoad:
             slug = path.name.rsplit(".", 1)[0]
             if not re.fullmatch(SLUG, slug):
                 read.problems.append(FileProblem(read.relative, 1, "A credential type's file name "
-                                                 "must be lowercase letters, digits and dashes."))
+                                                 "must be lowercase letters, digits, dashes "
+                                                 "and underscores."))
                 continue
             if slug in CREDENTIAL_KINDS:
                 read.problems.append(FileProblem(read.relative, 1, f"“{slug}” is a built-in kind; "
@@ -454,7 +457,8 @@ class _OrgLoad:
             self.reads[path] = ("project", read)
             if not re.fullmatch(SLUG, project_folder.name):
                 read.problems.append(FileProblem(read.relative, 1,
-                    "The project's folder name must be lowercase letters, digits and dashes."))
+                    "The project's folder name must be lowercase letters, digits, dashes and "
+                    "underscores."))
             located = read.clean()
             if located is not None:
                 slug           = project_folder.name
@@ -507,7 +511,7 @@ class _OrgLoad:
             first = reads[0][2]
             if not re.fullmatch(SLUG, slug):
                 first.problems.append(FileProblem(first.relative, 1,
-                    f"A {kind}'s name must be lowercase letters, digits and dashes."))
+                    f"A {kind}'s name must be lowercase letters, digits, dashes and underscores."))
                 value = None
             if slug in homes:
                 first.problems.append(FileProblem(first.relative, 1,
@@ -591,7 +595,8 @@ def load_config(root: Path, previous: Config | None = None) -> Config:
         if not re.fullmatch(SLUG, folder.name):
             files.append(ConfigFile(_relative(root, folder), None, "organization", (FileProblem(
                 _relative(root, folder), 1,
-                "An organization's folder name must be lowercase letters, digits and dashes."),)))
+                "An organization's folder name must be lowercase letters, digits, dashes and "
+                "underscores."),)))
             continue
         organization, org_files = _OrgLoad(root, folder).load()
         files += org_files

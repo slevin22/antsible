@@ -41,7 +41,7 @@ FOLDER_SUFFIX  = ".d"
 SHARED_FOLDER  = "shared"
 
 ORDER_PREFIX = re.compile(r"^\d+[-_ ]")
-PRESET_NAME  = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+PRESET_NAME  = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 CREDENTIAL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 
 

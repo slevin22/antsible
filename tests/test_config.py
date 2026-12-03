@@ -163,3 +163,15 @@ def test_the_watcher_reloads_only_after_a_change(config_root: Path) -> None:
     write(config_root, "orgs/second/org.yml", "name: Second\n")
     assert watcher.check()
     assert seen == [1, 2]
+
+
+def test_folder_names_may_have_underscores(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web_team/org.yml", "name: Web team\n")
+    write(root, "orgs/web_team/projects/web_site/project.yml",
+          "name: Web site\nrepository:\n  path: /srv\n")
+    write(root, "orgs/web_team/projects/web_site/templates/deploy_web.yml",
+          "name: Deploy web\nplaybook: site.yml\ninventory: inventory.ini\n")
+    config = load_config(root)
+    assert config.problems == []
+    assert "deploy_web" in config.organizations["web_team"].projects["web_site"].templates

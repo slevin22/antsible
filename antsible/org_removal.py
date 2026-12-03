@@ -36,7 +36,7 @@ from antsible.runs               import RunStore
 # =============================================================================
 
 ORGS_FOLDER = "orgs"
-SLUG        = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+SLUG        = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 SIGN_IN_AGAIN = "Sign in again to delete an organization; your sign-in is more than 15 minutes old."
 IMAGE_TIMEOUT_S = 60
 

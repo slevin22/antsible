@@ -48,7 +48,7 @@ CHUNK           = 1024 * 1024
 NAME            = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 VERSION         = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
 FILE_NAME       = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +-]{0,199}$")
-SLUG            = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+SLUG            = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 RUN_ID          = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 RESERVED        = frozenset({META, "meta.tmp"})
 

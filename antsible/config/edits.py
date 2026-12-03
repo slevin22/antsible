@@ -43,11 +43,11 @@ from antsible.routes.workflows   import workflow_view
 # =============================================================================
 
 # Paths a person may write: YAML under one organization's folder, with plain names only.
-EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]*/)*"
+EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9_-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]*/)*"
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
-PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
+PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9_-]{0,62})/")
 # A folder inside an organization, removed whole (a project, a template in its own folder).
-FOLDER       = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/"
+FOLDER       = re.compile(r"^orgs/([a-z0-9][a-z0-9_-]{0,62})/"
                           r"((?:[A-Za-z0-9_@+-][A-Za-z0-9_.@+ -]*/)+)$")
 ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|credentials\.ya?ml|library\.ya?ml|credentials\.d/|"
                           r"credential-types/|environments/)")
@@ -61,13 +61,13 @@ HISTORY_VERBS = {"config.save": "Saved", "config.move": "Moved", "config.link": 
                  "config.unlink": "Unlinked", "config.group": "Group"}
 MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.
-GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
+GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9_-]{0,62})/projects/([a-z0-9][a-z0-9_-]{0,62})/"
                      r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
 KEEP_FILE = ".keep"
 INTO_ITSELF = "A group cannot go inside itself."
 KEEP_TEXT = "# Keeps this group folder while nothing is in it yet. Antsible ignores this file.\n"
 WORKFLOW_PATH = re.compile(
-    r"^orgs/[^/]+/projects/([^/]+)/workflows/([a-z0-9][a-z0-9-]*)(?:\.d/|\.ya?ml$)")
+    r"^orgs/[^/]+/projects/([^/]+)/workflows/([a-z0-9][a-z0-9_-]*)(?:\.d/|\.ya?ml$)")
 
 
 # =============================================================================

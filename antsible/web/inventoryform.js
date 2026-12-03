@@ -21,7 +21,7 @@ import { toYaml }              from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const KINDS = [["files", "Its own hosts and sources"], ["source", "A file in a project"],
                ["filtered", "Some hosts of another inventory"], ["combined", "Several inventories together"]];
 // The example of each kind of inventory.
@@ -83,7 +83,7 @@ export async function openInventoryForm(container, organization, inventory, list
     if (!inventory) {
       const slug = input(draft.slug, "datacenter");
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
-      head.append(labelled("Folder name", slug, "Lowercase letters, digits and dashes; templates name it"));
+      head.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores; templates name it"));
     }
   }
 
@@ -135,7 +135,7 @@ export async function openInventoryForm(container, organization, inventory, list
   }
 
   function problem() {
-    if (!inventory && !SLUG.test(draft.slug)) return "Give the inventory a folder name of lowercase letters, digits and dashes.";
+    if (!inventory && !SLUG.test(draft.slug)) return "Give the inventory a folder name of lowercase letters, digits, dashes and underscores.";
     if (!inventory && listing.inventories.some((item) => item.slug === draft.slug)) return "There is already an inventory in that folder.";
     if (!draft.name.trim()) return "Give the inventory a name.";
     if (draft.kind === "source" && (!draft.source.project || !draft.source.path)) return "Choose the project and the file.";

@@ -26,7 +26,7 @@ from antsible.schedule_rules    import RuleProblem, parse_cron, parse_every, zon
 
 IF_RUNNING = ("skip", "queue", "run anyway")
 VALUES     = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
-TARGET     = r"(?:[a-z0-9][a-z0-9-]{0,62}/)?[^/\n]{1,120}"
+TARGET     = r"(?:[a-z0-9][a-z0-9_-]{0,62}/)?[^/\n]{1,120}"
 
 
 # =============================================================================
@@ -93,7 +93,7 @@ SCHEDULE_FILE = Record(
         "description": DESCRIPTION,
         "run"        : Text(TARGET, "a template in this project, or project/template"),
         "workflow"   : Text(TARGET, "a workflow in this project, or project/workflow"),
-        "read"       : Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name"),
+        "read"       : Text(r"[a-z0-9][a-z0-9_-]{0,62}", "an inventory's folder name"),
         "every"      : Text(r"[^\n]{1,120}", "a rule such as weekday at 02:00"),
         "cron"       : Text(r"[^\n]{1,120}", "five cron fields, such as 0 2 * * 1-5"),
         "timezone"   : Text(r"[A-Za-z0-9_+/-]{1,60}", "a timezone such as Europe/London"),

@@ -14,7 +14,7 @@ import { input, labelled } from "./forms.js";
 // Constants
 // =============================================================================
 
-const SLUG   = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG   = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const VALUES = { limit: "Limit", tags: "Tags", skip_tags: "Skipped tags", check: "Check mode",
                  diff: "Diff", verbosity: "Verbosity" };
 
@@ -41,7 +41,7 @@ export function presetsProblem(presets) {
   const seen = new Set();
   for (const preset of presets) {
     if (!preset.label.trim()) return "Give each preset a label.";
-    if (!SLUG.test(preset.slug)) return `“${preset.label}” needs a name of lowercase letters, digits and dashes.`;
+    if (!SLUG.test(preset.slug)) return `“${preset.label}” needs a name of lowercase letters, digits, dashes and underscores.`;
     if (seen.has(preset.slug)) return `Two presets are named “${preset.slug}”.`;
     seen.add(preset.slug);
   }
@@ -75,7 +75,7 @@ export function drawPresetEditor(container, presets, questions, ask = []) {
       }
     });
     slug.addEventListener("input", () => { preset.slug = slug.value.trim(); typedSlug = true; });
-    grid.append(labelled("Label", label), labelled("Name", slug, "Lowercase letters, digits and dashes"));
+    grid.append(labelled("Label", label), labelled("Name", slug, "Lowercase letters, digits, dashes and underscores"));
     preset.values ??= {};
     for (const name of ask.filter((item) => item in VALUES)) {
       const value = preset.values[name];

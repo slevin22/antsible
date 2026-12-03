@@ -8,7 +8,7 @@
 // Constants
 // =============================================================================
 
-export const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 const PLAIN = /^[A-Za-z0-9][A-Za-z0-9 _./@+-]*$/;
 const WORDS = /^(true|false|yes|no|on|off|null|~)$/i;
@@ -25,7 +25,7 @@ function scalar(value) {
     ? text : JSON.stringify(text);
 }
 
-// A name as a file or folder name: lowercase letters, digits and dashes.
+// A name as a file or folder name: lowercase letters, digits, dashes and underscores.
 export function slugOf(name) {
   return String(name ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "").slice(0, 63).replace(/-+$/, "");
@@ -65,7 +65,7 @@ export function fillExample(text, top = {}, anywhere = {}) {
 export function exampleKindOf(path, text = "") {
   if (path === "instance.yml") return "instance";
   if (/^preferences\//.test(path)) return "preferences";
-  const inside = /^orgs\/[a-z0-9][a-z0-9-]*\/(.+)$/.exec(path ?? "")?.[1] ?? "";
+  const inside = /^orgs\/[a-z0-9][a-z0-9_-]*\/(.+)$/.exec(path ?? "")?.[1] ?? "";
   const kinds = [
     [/^org\.ya?ml$/, "organization"],
     [/^credentials\.ya?ml$/, "credentials"],

@@ -441,7 +441,7 @@ TEMPLATE_FILE = Record(
         "description": DESCRIPTION,
         "playbook"   : Text(rf"{RELATIVE_PATH}\.ya?ml", "a playbook's path in its repository"),
         "repository" : REPOSITORY_NAME,
-        "inventories": ListOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")),
+        "inventories": ListOf(Text(r"[a-z0-9][a-z0-9_-]{0,62}", "an inventory's folder name")),
         "inventory"  : Text(rf"{RELATIVE_PATH}|{SERVER_PATH}",
                             "an inventory's path in the repository, or a path on the server"),
         "limit"      : LIMIT,
@@ -464,8 +464,8 @@ TEMPLATE_FILE = Record(
         "group"      : Text(r"[^/\n]{1,60}(?:/[^/\n]{1,60}){0,5}",
                             "group names separated by “/”, such as Deploys / Web"),
         "survey"     : MapOf(VARIABLE, QUESTION),
-        "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name: lowercase letters, "
-                                  "digits and dashes"), PRESET),
+        "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,62}", "a preset name: lowercase letters, "
+                                  "digits, dashes and underscores"), PRESET),
     },
     required = frozenset({"name", "playbook"}),
 )

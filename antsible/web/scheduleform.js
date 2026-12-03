@@ -20,7 +20,7 @@ import { toYaml }           from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const SLUG          = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SLUG          = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const PREVIEW_MS    = 400;
 const IF_RUNNING    = [["skip", "Skip this time"], ["queue", "Queue another run"], ["run anyway", "Run anyway"]];
 const EXAMPLES      = "Such as: day at 02:00 · weekday at 02:00 · monday and thursday at 18:30 · "
@@ -100,7 +100,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
       const file = input(draft.slug, "nightly-patch");
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"));
+      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"));
     } else if (!schedule) {
       const file = input(draft.slug, "read-datacenter");
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
@@ -225,7 +225,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     }
     if (!schedule && !SLUG.test(draft.slug)) {
       note.hidden = false;
-      setText(note, "Give the schedule a file name of lowercase letters, digits and dashes.");
+      setText(note, "Give the schedule a file name of lowercase letters, digits, dashes and underscores.");
       return;
     }
     const path = schedule ? draft.file : draft.kind === "read" ? `orgs/${organization}/schedules/${draft.slug}.yml`

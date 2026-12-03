@@ -20,7 +20,7 @@ from antsible.config.yaml_lines import Path
 # =============================================================================
 
 # Folder names become parts of paths and addresses, so they are kept to a safe alphabet.
-SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+SLUG = r"[a-z0-9][a-z0-9_-]{0,62}"
 
 NAME_TEXT = r"\S(?:[^\n/]{0,118}\S)?"
 
@@ -166,7 +166,7 @@ CREDENTIAL_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
                        "a credential name: letters, digits, dots, dashes")
 
 VARIABLE_NAME = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
-CREDENTIAL_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+CREDENTIAL_TYPE_SLUG = r"[a-z0-9][a-z0-9_-]{0,62}"
 FIELD_NAME    = r"[a-z_][a-z0-9_]{0,39}"
 ENV_NAME      = r"[A-Z_][A-Z0-9_]{0,63}"
 
@@ -242,8 +242,8 @@ CREDENTIALS_FILE = Record(fields={
     "onepassword": Record(fields={"token": CREDENTIAL_NAME}, required=frozenset({"token"})),
 })
 
-REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
-                       "a short name: lowercase letters, digits and dashes")
+REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9_-]{0,30}",
+                       "a short name: lowercase letters, digits, dashes and underscores")
 
 # A path inside a repository: no leading slash, and no ".." part.
 RELATIVE_PATH = r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}"
@@ -309,7 +309,7 @@ ENVIRONMENT_FILE = Record(
     required = frozenset({"name"}),
 )
 
-INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")
+INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9_-]{0,62}", "an inventory's folder name")
 
 
 def one_inventory_kind(value: dict[str, Any], path: Path) -> list[Problem]:
@@ -331,7 +331,7 @@ INVENTORY_FILE = Record(
         "description": DESCRIPTION,
         # Hosts from a file in a project's repository, kept up to date by its sync.
         "source"     : Record(fields={"project"   : Text(SLUG, "a project's folder name"),
-                                      "repository": Text(r"[a-z0-9][a-z0-9-]{0,30}",
+                                      "repository": Text(r"[a-z0-9][a-z0-9_-]{0,30}",
                                                          "a repository's name"),
                                       "path"      : Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-]"
                                                          r"[A-Za-z0-9_./@+-]{0,250}",

@@ -35,7 +35,7 @@ MAX_BYTES    = 64 * 1024
 LOCAL_PERSON = ("local", "local")
 SAFE_NAME    = re.compile(r"[^A-Za-z0-9_.@-]")
 PAGE_NAME    = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
-ORG_NAME     = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+ORG_NAME     = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 ACCENT       = re.compile(r"^#[0-9a-fA-F]{6}$")
 VARIABLE     = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,59}$")
 MAX_ACCENTS  = 12
@@ -110,7 +110,8 @@ def _tables(value: Any) -> str | None:
     return None
 
 
-SUBSCRIBED  = re.compile(r"^(?:template|workflow):[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$")
+SUBSCRIBED  = re.compile(r"^(?:template|workflow):[a-z0-9][a-z0-9_-]{0,62}"
+                         r"/[a-z0-9][a-z0-9_-]{0,62}$")
 MAX_SUBSCRIPTIONS = 100
 
 

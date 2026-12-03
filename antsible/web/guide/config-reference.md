@@ -18,7 +18,7 @@ nothing reads them; and every editor of a config file offers **Start from the ex
   line.
 - **Required** settings must be given; the others may be left out, and then have their default.
 - A *name* is one line of up to 120 characters, without `/`. A *folder name* (or *file name*) is
-  up to 63 lowercase letters, digits and dashes, starting with a letter or digit.
+  up to 63 lowercase letters, digits, dashes and underscores, starting with a letter or digit.
 - `a.b` in a table means the setting `b` inside the mapping `a`.
 - A setting a file does not take is refused, with the closest one it does take suggested.
 
