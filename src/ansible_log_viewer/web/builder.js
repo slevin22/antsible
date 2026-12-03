@@ -145,17 +145,22 @@ export function openBuilder(container, organization, workflow, templates, projec
     const group = input(draft.group.join(" / "), "Deploys / Web");
     group.addEventListener("input", () => { draft.group = group.value.split("/").map((part) => part.trim()).filter(Boolean); });
     head.replaceChildren(labelled("Name", name), labelled("Description", about));
-    if (!workflow) head.append(labelled("Group", group, "Folders, separated by /; drag it to another group later"));
     if (!workflow) {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; });
       const file = input(draft.slug, "release");
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.prepend(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"));
+      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"),
+                  labelled("Group", group, "Folders, separated by /"));
     }
   }
 
   function drawSteps() {
+    if (!draft.steps.length && !draft.notes.length) {
+      graph.replaceChildren(element("p", "empty builder-empty", "No steps yet. Add a step to start; each new step waits for the one chosen before it."));
+      drawForm();
+      return;
+    }
     drawGraph(graph, draft.steps, null, (step) => {
       chosen = step.name;
       chosenNote = null;

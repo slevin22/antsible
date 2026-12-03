@@ -283,13 +283,17 @@
 
 .away                { display: none !important; }
 .builder             { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
-.builder-head        { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 8px 12px; }
+.builder-head        { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 12px 16px;
+                       align-items: start; }
+.builder-head .form-field { align-content: start; grid-template-rows: auto 34px auto; }
+.builder-head .field { height: 34px; min-height: 34px; }
 .builder-body        { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .builder-graph       { flex: 1 1 55%; min-width: 0; max-height: none; }
 .builder-graph .wf-graph { width: 100%; height: auto; max-width: var(--graph-width); }
 .builder-form        { flex: 1 1 45%; min-width: 16rem; display: grid; align-content: start; gap: 10px;
                        overflow: auto; padding: 12px 16px; border-radius: calc(12px * var(--smooth));
                        background: var(--raised); }
+.builder-empty       { max-width: 22rem; margin: 48px auto; text-align: center; }
 .builder-waits       { display: grid; gap: 6px; }
 .builder-wait        { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 .builder .field      { background: var(--panel); min-height: 30px; }
