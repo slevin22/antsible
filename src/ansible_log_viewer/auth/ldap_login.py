@@ -4,6 +4,8 @@
 # Imports
 # =============================================================================
 
+import time
+
 from typing import Any
 
 from ansible_log_viewer.auth.identity import Identity, MethodUnavailable, SignInFailed
@@ -15,6 +17,8 @@ from ansible_log_viewer.auth.identity import Identity, MethodUnavailable, SignIn
 
 NETWORK_SECONDS = 5
 ANSWER_SECONDS  = 10
+# Every sign-in attempt takes at least this long, so its time says nothing about the account.
+PADDED_SECONDS  = 1.0
 MEMBER_OF       = "memberOf"
 
 
@@ -128,7 +132,19 @@ def group_names(ldap: Any, settings: dict[str, Any], dns: list[str]) -> frozense
 # =============================================================================
 
 def authenticate(settings: dict[str, Any], username: str, password: str) -> Identity:
-    """Return the identity for a correct password, or raise SignInFailed."""
+    """Return the identity for a correct password, or raise SignInFailed.
+
+    Every attempt takes at least ``PADDED_SECONDS``, whatever its outcome: an unknown name is
+    found out sooner than a wrong password (the directory is searched first), and the
+    difference would otherwise tell a patient guesser which names exist."""
+    started = time.monotonic()
+    try:
+        return _authenticate(settings, username, password)
+    finally:
+        time.sleep(max(0.0, PADDED_SECONDS - (time.monotonic() - started)))
+
+
+def _authenticate(settings: dict[str, Any], username: str, password: str) -> Identity:
     # Servers treat a bind with an empty password as anonymous and report success.
     if not username or not password:
         raise SignInFailed("empty credentials")

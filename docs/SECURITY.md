@@ -302,7 +302,7 @@ own.
 | Sessions also end after a period without use | Milestone 2 |
 | Session cookie `HttpOnly`, `SameSite=Lax`, `Path=/`; `__Host-` prefix and `Secure` over HTTPS | Done |
 | Same reply whether or not an account exists; attempts limited per account and per address (10 in 5 minutes) | Done |
-| Same timing whether or not an account exists | Checked in the audit |
+| Same timing whether or not an account exists | Done: local accounts hash a stand-in for unknown names; LDAP sign-ins are padded to at least one second, whatever their outcome |
 | Every change checks the `Origin` and a header a foreign page cannot set | Done |
 | GET never changes anything | Done |
 | One access check, `can(person, level, object)`, on every request that touches an organization's data, refusing by default | Done |
