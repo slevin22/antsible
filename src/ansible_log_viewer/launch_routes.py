@@ -57,6 +57,9 @@ def _value_problem(name: str, value: Any) -> str | None:
     """Why one changed launch value is not acceptable, or ``None`` when it is."""
     if name == "limit":
         ok = isinstance(value, str) and len(value) <= MAX_LIMIT_CHARACTERS and "\n" not in value
+        if ok and value.lstrip().startswith(("-", "@")):
+            # "@file" reads hosts from a file on the server; "-" would read as an option.
+            return "A limit may not start with - or @."
         return None if ok else "The limit should be hosts or groups on one line."
     if name in ("tags", "skip_tags"):
         return _tags_problem(name, value)

@@ -62,7 +62,9 @@ class LookupModule(LookupBase):
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", str(name)):
                 raise AnsibleLookupError(f"{name!r} is not an artifact name.")
             folder = os.path.join(library, name)
-            versions = sorted(os.listdir(folder), key=_key) if os.path.isdir(folder) else []
+            # Folders starting with a dot are uploads still arriving.
+            versions = sorted((entry for entry in os.listdir(folder) if not entry.startswith(".")),
+                              key=_key) if os.path.isdir(folder) else []
             version = wanted or (versions[-1] if versions else None)
             if version is None or version not in versions:
                 raise AnsibleLookupError(f"Antsible keeps no {name} {wanted or ''} for this "

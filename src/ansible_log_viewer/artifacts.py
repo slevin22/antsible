@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 import time
 
@@ -45,6 +46,7 @@ VERSION         = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
 FILE_NAME       = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +-]{0,199}$")
 SLUG            = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 RUN_ID          = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
+RESERVED        = frozenset({META, "meta.tmp"})
 
 
 # =============================================================================
@@ -114,35 +116,71 @@ class ArtifactStore:
 
     def keep_run(self, organization: str, run_id: str, left: Path) -> list[dict[str, Any]]:
         """Keep the plain files a run left in ``left``, up to the limits. Returns what was
-        kept, and notes what was not."""
-        if not left.is_dir():
+        kept, and notes what was not.
+
+        The folder is the run's, so nothing in it is trusted: folders are walked without
+        following links, and each file is opened without following one and checked to be a
+        plain file on the open handle itself, so it cannot be swapped between check and copy.
+        """
+        if left.is_symlink() or not left.is_dir():
             return []
         kept: list[dict[str, Any]] = []
         skipped: list[str] = []
         total = 0
         target = self._run_folder(organization, run_id) / "files"
-        for path in sorted(left.rglob("*")):
-            relative = path.relative_to(left).as_posix()
-            if path.is_symlink() or not path.is_file():
-                if path.is_symlink() or (path.exists() and not path.is_dir()):
-                    skipped.append(f"{relative} (not a plain file)")
-                continue
-            if any(part.startswith(".") for part in path.relative_to(left).parts):
-                continue
-            size = path.stat().st_size
-            if len(kept) >= RUN_FILES or total + size > RUN_LIMIT:
-                skipped.append(f"{relative} (over the limit)")
-                continue
-            landing = target / relative
-            landing.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            shutil.copyfile(path, landing, follow_symlinks=False)
-            os.chmod(landing, 0o600)
-            total += size
-            kept.append({"name": relative, "size": size, "sha256": _sha256(landing)})
+        for folder, folders, files in os.walk(left, followlinks=False):
+            folders[:] = sorted(name for name in folders if not name.startswith("."))
+            for name in sorted(files):
+                path = Path(folder) / name
+                relative = path.relative_to(left).as_posix()
+                if name.startswith("."):
+                    continue
+                if len(kept) >= RUN_FILES:
+                    skipped.append(f"{relative} (over the limit)")
+                    continue
+                found = self._copy_plain(path, target / relative, RUN_LIMIT - total)
+                if isinstance(found, str):
+                    skipped.append(f"{relative} ({found})")
+                    continue
+                size, digest = found
+                total += size
+                kept.append({"name": relative, "size": size, "sha256": digest})
         if kept or skipped:
             _write_json(self._run_folder(organization, run_id) / MANIFEST,
                         {"files": kept, "skipped": skipped, "at": _now()})
         return kept
+
+    @staticmethod
+    def _copy_plain(source: Path, landing: Path, room: int) -> tuple[int, str] | str:
+        """Copy one plain file without following links; its size and SHA-256, or why not."""
+        try:
+            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError:
+            return "not a plain file"
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode):
+                return "not a plain file"
+            if info.st_size > room:
+                return "over the limit"
+            landing.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            digest, copied = hashlib.sha256(), 0
+            out = os.open(landing, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                while chunk := os.read(descriptor, CHUNK):
+                    copied += len(chunk)
+                    if copied > room:
+                        raise OSError("grew past the limit")
+                    digest.update(chunk)
+                    os.write(out, chunk)
+            except OSError:
+                os.close(out)
+                landing.unlink(missing_ok=True)
+                return "over the limit"
+            os.close(out)
+            return copied, digest.hexdigest()
+        finally:
+            os.close(descriptor)
 
     def run_files(self, organization: str, run_id: str) -> dict[str, Any]:
         """What a run left, as kept."""
@@ -199,8 +237,8 @@ class ArtifactStore:
         if not VERSION.match(version):
             raise ArtifactProblem("A version is letters, digits and . + - _, such as 1.2.0.")
         file_name = os.path.basename(file_name or name)
-        if not FILE_NAME.match(file_name):
-            file_name = name
+        if not FILE_NAME.match(file_name) or file_name.lower() in RESERVED:
+            file_name = f"{name}.bin" if file_name.lower() in RESERVED else name
         if not 0 < length <= UPLOAD_LIMIT:
             raise ArtifactProblem(f"A file may be up to {UPLOAD_LIMIT // (1024 * 1024)} MiB.")
         if len(note) > 500:

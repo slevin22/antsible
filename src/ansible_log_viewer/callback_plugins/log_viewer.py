@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import atexit
 import functools
+import json
 import os
 import sys
 
@@ -347,6 +348,18 @@ class CallbackModule(CallbackBase):
         for name in os.environ.get("ANTSIBLE_SECRET_VARIABLES", "").split(","):
             if name:
                 self._redactor.learn(manager.extra_vars.get(name))
+
+        # Every secret field of a key handed to this run, however it was given (an extra
+        # variable, an environment variable or a file): Antsible lists their values in a
+        # private file that only this run can read.
+        listed = os.environ.get("ANTSIBLE_SECRET_VALUES_FILE", "")
+        if listed:
+            try:
+                with open(listed, encoding="utf-8") as handle:
+                    for value in json.load(handle):
+                        self._redactor.learn(value)
+            except (OSError, ValueError):
+                pass
 
         for prompt in play.vars_prompt or []:
             if prompt.get("private", True):

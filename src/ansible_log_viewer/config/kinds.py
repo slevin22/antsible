@@ -210,9 +210,10 @@ TAG           = Text(r"[A-Za-z0-9_.:-]{1,64}", "a tag")
 
 # Variables that change how Ansible connects or escalates. Launch values and survey answers may
 # not set them unless the template's allow_vars names them (docs/SECURITY.md section 3).
-CONNECTION_VARIABLE = re.compile(
-    r"^ansible_(?:connection|host|port|user|password|ssh_\w+|\w+_args|become\w*|sudo\w*|su_\w*"
-    r"|\w+_interpreter|shell_\w+|\w+_executable|private_key_file|timeout|pipelining)$")
+# Refused by default: every ``ansible_`` variable can change how Ansible connects, escalates or
+# runs commands (some run commands on the server, such as a proxy command), and the list of
+# them grows with each connection plugin.
+CONNECTION_VARIABLE = re.compile(r"^ansible_")
 
 # What a template may let people change when they launch it.
 ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")

@@ -250,7 +250,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
             return
         who = self.server.auth.identify(info.session_token)
-        if (path in CHANGES or path == UPLOAD_PATH) and not self.server.auth.session_valid(who):
+        auth = self.server.auth
+        if (path in CHANGES or path == UPLOAD_PATH) and not (auth.may_view(who)
+                                                             and auth.session_valid(who)):
             # A temporary password not yet changed, or access the rules no longer give.
             self._send_reply(Reply({"error": "Sign in again.", "sign_in_again": True},
                                    HTTPStatus.UNAUTHORIZED))

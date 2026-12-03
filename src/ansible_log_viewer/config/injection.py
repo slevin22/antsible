@@ -69,6 +69,22 @@ def fields_used(text: str) -> set[str]:
     return used
 
 
+def reads_all_fields(text: str) -> bool:
+    """Whether a template reads ``fields`` other than one named field at a time (as with
+    ``fields|tojson``), so which fields it shows cannot be told."""
+    try:
+        parsed = _ENVIRONMENT.parse(text)
+    except TemplateError:
+        return True
+    named = sum(1 for found in parsed.find_all(nodes.Getattr)
+                if isinstance(found.node, nodes.Name) and found.node.name == "fields")
+    named += sum(1 for found in parsed.find_all(nodes.Getitem)
+                 if isinstance(found.node, nodes.Name) and found.node.name == "fields"
+                 and isinstance(found.arg, nodes.Const))
+    every = sum(1 for found in parsed.find_all(nodes.Name) if found.name == "fields")
+    return every > named
+
+
 def render(text: str, fields: dict[str, str], files: dict[str, str]) -> str:
     """Fill a template with a key's values and its files' paths."""
     try:

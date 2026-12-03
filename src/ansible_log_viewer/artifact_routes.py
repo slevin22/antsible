@@ -7,6 +7,8 @@ uploading and removing need ``edit``, since runs of the project read what is kep
 # Imports
 # =============================================================================
 
+import threading
+
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
@@ -24,12 +26,17 @@ from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 # Core Logic
 # =============================================================================
 
+UPLOADS_AT_ONCE = 3
+
+
 class ArtifactRoutes:
     """Answers artifact requests; the server only passes them on."""
 
     def __init__(self, orgs: OrgRoutes, store: ArtifactStore) -> None:
         self.orgs  = orgs
         self.store = store
+        # A few uploads at once, so slow ones cannot take every thread or fill the disk.
+        self._uploads = threading.BoundedSemaphore(UPLOADS_AT_ONCE)
 
     def _project(self, person: Identity | None, slug: str, project_slug: str,
                  action: str) -> tuple[Organization, Project] | None:
@@ -75,12 +82,17 @@ class ArtifactRoutes:
         if found is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, project = found
+        if not self._uploads.acquire(blocking=False):
+            return problem("Other uploads are still arriving; try again in a moment.",
+                           HTTPStatus.SERVICE_UNAVAILABLE)
         try:
             meta = self.store.save(organization.slug, project.slug, query.get("name", ""),
                                    query.get("version", ""), query.get("file", ""), stream,
                                    length, who(person), query.get("note", ""))
         except ArtifactProblem as error:
             return problem(str(error), HTTPStatus.UNPROCESSABLE_ENTITY)
+        finally:
+            self._uploads.release()
         self.orgs.activity.record(organization.slug, who(person), "artifact.upload",
                                   thing=f"project:{project.name}",
                                   detail=f"{meta['name']} {meta['version']} {meta['sha256']}")

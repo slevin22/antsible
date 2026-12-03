@@ -4,11 +4,12 @@
 # Imports
 # =============================================================================
 
-import json
+import os
 
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ansible_log_viewer.config.loader import load_config
 from ansible_log_viewer.config.model  import Config
@@ -47,6 +48,13 @@ keys:
   prod-cloud: { kind: cloud }
   copy-cloud: { kind: cloud, links: { token: prod-cloud } }
 """
+
+
+class UnsafeLoader(yaml.SafeLoader):
+    """Reads Ansible's !unsafe tag as plain text."""
+
+
+UnsafeLoader.add_constructor("!unsafe", lambda loader, node: loader.construct_scalar(node))
 
 
 # =============================================================================
@@ -102,7 +110,7 @@ def test_a_run_gets_the_files_environment_and_variables_the_type_says(tmp_path: 
         assert config.read_text() == "endpoint = https://api.example\ntoken = s3cret\n"
         assert config.stat().st_mode & 0o077 == 0
         assert handoff.env["CLOUD_REGION"] == "eu-west"
-        extra = json.loads((folder / "vars.json").read_text())
+        extra = yaml.load((folder / "vars.yml").read_text(), Loader=UnsafeLoader)
         assert extra["cloud_token"] == "s3cret"
         assert extra["cloud_endpoint"] == "https://api.example"
         assert handoff.secret_variables == {"cloud_token"}
@@ -120,3 +128,28 @@ def test_a_missing_field_stops_the_run(tmp_path: Path) -> None:
     folder.mkdir()
     with pytest.raises(HandoffFailed, match="endpoint"):
         hand_over(folder, vault, [keys["prod-cloud"]], {}, {}, keys)
+
+
+def test_launch_values_are_never_templated(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+
+    from ansible_log_viewer.handoff import unsafe_yaml
+
+    program = shutil.which("ansible-playbook")
+    if program is None:
+        pytest.skip("ansible-playbook is not installed")
+    extra = tmp_path / "vars.yml"
+    extra.write_text(unsafe_yaml({"answer": "{{ 6 * 7 }}", "nested": {"x": "{{ 1 + 1 }}"}}))
+    playbook = tmp_path / "play.yml"
+    playbook.write_text("- hosts: localhost\n  gather_facts: false\n  tasks:\n"
+                        "    - ansible.builtin.copy:\n"
+                        "        content: \"{{ answer }} {{ nested.x }}\"\n"
+                        "        dest: \"{{ lookup('env', 'OUT') }}\"\n")
+    out = tmp_path / "out.txt"
+    env = {**os.environ, "OUT": str(out), "HOME": str(tmp_path),
+           "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"), "ANSIBLE_LOCALHOST_WARNING": "False"}
+    done = subprocess.run([program, "-i", "localhost,", "-c", "local", "-e", f"@{extra}",
+                           str(playbook)], env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert out.read_text() == "{{ 6 * 7 }} {{ 1 + 1 }}"

@@ -44,7 +44,7 @@ ACTIONS = {
     "schedule.view"    : "view",
     "people.view"      : "view",
     "library.view"     : "view",
-    "library.install"  : "edit",
+    "library.install"  : "admin",
     "inventory.view"   : "view",
     "inventory.sync"   : "run",
     "artifact.upload"  : "edit",

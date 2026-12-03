@@ -12,6 +12,7 @@ in the organization's state folder; secrets never appear in it.
 # Imports
 # =============================================================================
 
+import contextlib
 import datetime
 import json
 import logging
@@ -288,7 +289,7 @@ class Runner:
         for base in bases:
             for leftover in base.iterdir():
                 for path in leftover.rglob("*"):
-                    if path.is_file():
+                    if path.is_symlink() or path.is_file():
                         shred(path)
                 shutil.rmtree(leftover, ignore_errors=True)
 
@@ -395,6 +396,9 @@ class Runner:
                     self._running[record.run_id] = process
                 self._save(replace(record, state=RUNNING, started_at=_now(), pid=process.pid))
                 code = process.wait()
+                # Anything the run left running in its own process group goes with it.
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(process.pid, signal.SIGKILL)
         finally:
             with self._lock:
                 self._running.pop(record.run_id, None)

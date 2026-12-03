@@ -13,9 +13,11 @@ overwritten and removed when the run ends, whatever its outcome.
 # =============================================================================
 
 import json
+import logging
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import time
 
@@ -24,7 +26,9 @@ from dataclasses     import dataclass, field
 from pathlib         import Path
 from typing          import Any
 
-from ansible_log_viewer.config.injection import (InjectionFailed, fields_used, render,
+import yaml
+
+from ansible_log_viewer.config.injection import (fields_used, reads_all_fields, render,
                                                   values_view)
 from ansible_log_viewer.config.model    import Key, KeyType
 from ansible_log_viewer.secret_managers import ManagerFailed, OnePassword
@@ -40,7 +44,9 @@ PRIVATE_DIR   = 0o700
 PRIVATE_FILE  = 0o600
 AGENT_WAIT_S  = 5.0
 KEY_LIFETIME  = 12 * 3600
-VARIABLES     = "vars.json"
+LOGGER        = logging.getLogger(__name__)
+VARIABLES     = "vars.yml"
+SECRET_VALUES = "secret-values.json"  # noqa: S105 - a file name, not a secret
 VAULT_FILE    = "vault-password"
 AGENT_SOCKET  = "agent.sock"
 ASKPASS_FILE  = "askpass"
@@ -66,6 +72,9 @@ class Handoff:
     agent     : subprocess.Popen[bytes] | None = None
     # Extra variables that came from secret fields, so the log hides their values.
     secret_variables: set[str]       = field(default_factory=set)
+    # Every secret field's value handed over, so the log hides it however it was given
+    # (extra variable, environment variable or file). Wiped once written for the callback.
+    secret_values: list[str]         = field(default_factory=list)
 
 
 # =============================================================================
@@ -81,20 +90,54 @@ def private_file(path: Path, data: bytes | bytearray) -> Path:
 
 
 def shred(path: Path) -> None:
-    """Overwrite a file with zeros, then remove it. Best effort on copy-on-write filesystems."""
+    """Overwrite a file with zeros, then remove it. Best effort on copy-on-write filesystems.
+
+    A link is removed, never followed: a run may leave one in its folder, pointing anywhere.
+    """
     try:
-        size = path.stat().st_size
-        with path.open("r+b") as handle:
-            handle.write(b"\0" * size)
-            handle.flush()
-            os.fsync(handle.fileno())
-        path.unlink()
+        descriptor = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
     except FileNotFoundError:
         return
+    except OSError:
+        # A link (refused by O_NOFOLLOW) or something else that is not ours to overwrite.
+        path.unlink(missing_ok=True)
+        return
+    try:
+        info = os.fstat(descriptor)
+        if stat.S_ISREG(info.st_mode):
+            os.write(descriptor, b"\0" * info.st_size)
+            os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    path.unlink(missing_ok=True)
 
 
 # Reads an outside manager's secret reference (op://…) for one run; see secret_managers.py.
 OutsideReader = Callable[[str], bytearray]
+
+
+class _Unsafe(str):
+    """Text written with YAML's !unsafe tag."""
+
+
+class _UnsafeDumper(yaml.SafeDumper):
+    """Writes every string as !unsafe."""
+
+
+_UnsafeDumper.add_representer(
+    _Unsafe, lambda dumper, value: dumper.represent_scalar("!unsafe", str(value)))
+
+
+def unsafe_yaml(variables: dict[str, Any]) -> str:
+    """Extra variables as YAML with every string marked !unsafe (keys stay plain)."""
+    def mark(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {str(key): mark(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [mark(item) for item in value]
+        return _Unsafe(value) if isinstance(value, str) else value
+    marked = {str(key): mark(value) for key, value in variables.items()}
+    return yaml.dump(marked, Dumper=_UnsafeDumper, allow_unicode=True, sort_keys=False)
 
 
 def outside_reader(vault: OrgVault, keys: dict[str, Key],
@@ -244,8 +287,9 @@ def _inject(folder: Path, handoff: Handoff, kind: KeyType, secret: dict[str, byt
         handoff.env[name] = render(text, values, paths)
     for name, text in kind.vars.items():
         handoff.variables[name] = render(text, values, paths)
-        if fields_used(text) & secret_names:
+        if fields_used(text) & secret_names or (secret_names and reads_all_fields(text)):
             handoff.secret_variables.add(name)
+    handoff.secret_values += [values[name] for name in secret_names if values.get(name)]
     values.clear()
 
 
@@ -254,8 +298,10 @@ def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytear
     if key.type is not None:
         try:
             _inject(folder, handoff, key.type, secret)
-        except InjectionFailed as failed:
-            raise HandoffFailed(f"The key {key.name}: {failed}") from failed
+        except Exception as failed:  # Any failure: said without the template's own words.
+            LOGGER.warning("Key %s could not be handed over: %s", key.name, type(failed).__name__)
+            raise HandoffFailed(f"The key {key.name} could not be given to the run: its key "
+                                f"type's templates could not be filled.") from failed
     elif key.kind == "ssh":
         _add_ssh_key(folder, handoff, key, secret)
     elif key.kind == "vault":
@@ -296,13 +342,23 @@ def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: 
             finally:
                 for value in secret.values():
                     wipe(value)
-        payload = bytearray(json.dumps({**launch_variables, **handoff.variables}).encode("utf-8"))
+        # Every value is marked !unsafe, so Ansible never treats text a person typed (or a
+        # secret) as a template: "{{ lookup('pipe', ...) }}" in an answer stays text.
+        payload = bytearray(unsafe_yaml({**launch_variables, **handoff.variables}).encode("utf-8"))
         handoff.variables.clear()
         try:
             handoff.files.append(private_file(folder / VARIABLES, payload))
         finally:
             wipe(payload)
         handoff.arguments += ["--extra-vars", f"@{folder / VARIABLES}"]
+        if handoff.secret_values:
+            listed = bytearray(json.dumps(handoff.secret_values).encode("utf-8"))
+            try:
+                handoff.files.append(private_file(folder / SECRET_VALUES, listed))
+            finally:
+                wipe(listed)
+            handoff.secret_values.clear()
+            handoff.env["ANTSIBLE_SECRET_VALUES_FILE"] = str(folder / SECRET_VALUES)
     except BaseException:
         take_back(handoff)
         raise

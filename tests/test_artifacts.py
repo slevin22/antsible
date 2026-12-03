@@ -146,3 +146,33 @@ def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:
     assert routes.file(Identity("pam", "stranger"), "web", "site", "tool", "1.0") is None
     listed = routes.artifacts_of(Identity("pam", "viv"), "web").body["projects"]
     assert listed[0]["artifacts"][0]["name"] == "tool" and not listed[0]["can_upload"]
+
+
+def test_folders_reached_through_links_are_not_kept(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("not for the run")
+    left = tmp_path / "left"
+    left.mkdir()
+    (left / "linked").symlink_to(outside, target_is_directory=True)
+    (left / "fine.txt").write_text("ok")
+    kept = ArtifactStore(tmp_path / "state").keep_run("web", "run-3", left)
+    assert [item["name"] for item in kept] == ["fine.txt"]
+
+
+def test_shredding_removes_a_link_without_touching_its_target(tmp_path: Path) -> None:
+    from ansible_log_viewer.handoff import shred
+
+    target = tmp_path / "vault.db"
+    target.write_text("precious")
+    link = tmp_path / "vars.yml"
+    link.symlink_to(target)
+    shred(link)
+    assert not link.exists() and target.read_text() == "precious"
+
+
+def test_reserved_names_are_not_used_for_uploads(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path / "state")
+    meta = store.save("web", "site", "tool", "1.0", "meta.json", io.BytesIO(b"x"), 1, "x")
+    assert meta["file"] == "tool.bin"
+    assert store.file_of("web", "site", "tool", "1.0")[0].read_bytes() == b"x"

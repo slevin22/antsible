@@ -171,3 +171,19 @@ def test_only_running_launches_the_person_may_cancel_are_offered(routes: LaunchR
     assert routes.cancellable(VIEWER, "web", [run_id]) == set()
     assert routes.cancellable(SAM, "", [run_id]) == {run_id}
     finished(routes, run_id)
+
+
+def test_limits_cannot_read_files_or_look_like_options() -> None:
+    from ansible_log_viewer.launch_routes import _value_problem
+
+    assert "may not start" in (_value_problem("limit", "@/etc/hosts") or "")
+    assert "may not start" in (_value_problem("limit", "-x") or "")
+    assert _value_problem("limit", "web:&prod") is None
+
+
+def test_every_ansible_variable_needs_allowing() -> None:
+    from ansible_log_viewer.runner import refused_variables
+
+    found = refused_variables({"ansible_paramiko_proxy_command": "x", "app": 1,
+                               "ansible_user": "y"}, ("ansible_user",))
+    assert found == ["ansible_paramiko_proxy_command"]
