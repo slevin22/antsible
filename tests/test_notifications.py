@@ -125,3 +125,16 @@ def test_a_webhook_step_goes_through_the_checked_fetcher(setup: Any,
     assert seen["body"] == b'{"release": "v7"}'
     assert seen["headers"]["Authorization"] == "Bearer token-value-1234"
     assert seen["allowed"] == frozenset({"hooks.internal"})
+
+
+def test_a_webhook_step_sends_its_token_only_to_the_host_it_names(
+        setup: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """{{ }} may fill in the path or query, never the host: an answer that names the host
+    would send the step's token wherever the launcher likes."""
+    notifier, organization, _ = setup
+    monkeypatch.setattr(module, "fetch", lambda *_, **__: pytest.fail("fetched"))
+    for url in ("https://{{ workflow.host }}/release",
+                "https://hooks.internal{{ workflow.host }}/x"):
+        ok, said = notifier.webhook_step(organization, {"url": url},
+                                         {"workflow": {"host": "evil.example"}}, "token-1234567")
+        assert not ok and "host" in said, said

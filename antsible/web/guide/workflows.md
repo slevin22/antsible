@@ -77,4 +77,4 @@ the organization allows in `org.yml` (`outbound: email`, such as `"@example.com"
 **webhook** step sends a request through Antsible's checked fetcher: https only, no internal
 address unless `org.yml` allows that host (`outbound: hosts`), no redirects; `key` names a token
 key sent as the bearer authorization. `{{ }}` reads the workflow's answers (never its passwords)
-and its steps' states. In the builder: **Send an email** and **Call a webhook**.
+and its steps' states; in the address it may fill in the path and query, never the host. In the builder: **Send an email** and **Call a webhook**.

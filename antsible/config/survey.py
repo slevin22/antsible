@@ -57,7 +57,10 @@ DOTTED = Text(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*",
 
 
 # A web address for options, which may hold earlier answers.
-WEB_ADDRESS = r"https?://(?:[^\s{}]|\{\{ *answers\.[A-Za-z_][A-Za-z0-9_]* *\}\})+"
+# The host is written out: answers may fill in only the path and query, since a token key may be
+# sent to the address.
+WEB_ADDRESS = (r"https?://[^\s{}/?#]+"
+               r"(?:[/?#](?:[^\s{}]|\{\{ *answers\.[A-Za-z_][A-Za-z0-9_]* *\}\})*)?")
 
 # Where a choice's options may come from, each with its own fields.
 SOURCES = {
@@ -82,7 +85,8 @@ SOURCES = {
     # fetcher; ``token`` names one of the template's token keys, sent as the bearer.
     "url": Record(
         fields   = {"url"  : Text(WEB_ADDRESS,
-                                  "an https:// address, which may hold {{ answers.name }}", 500),
+                                  "an https:// address; {{ answers.name }} may fill in its "
+                                  "path and query, never its host", 500),
                     "key"  : DOTTED,
                     "token": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
                                   "one of the template's token keys")},

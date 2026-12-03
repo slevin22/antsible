@@ -18,6 +18,7 @@ an address through the checked fetcher, optionally with a key's token.
 import json
 import logging
 import threading
+import urllib.parse
 
 from pathlib import Path
 from typing  import Any
@@ -218,6 +219,11 @@ class Notifier:
             body = render_value(call.get("body"), context) if "body" in call else None
         except ConditionFailed as unreadable:
             return False, str(unreadable)
+        # The host is the one written in the step: {{ }} filling it in could send the step's
+        # token anywhere the person launching chose.
+        written = urllib.parse.urlsplit(str(call["url"])).netloc
+        if "{" in written or urllib.parse.urlsplit(url).netloc != written:
+            return False, "{{ }} may fill in a webhook's path and query, never its host."
         headers = {"Content-Type": "application/json"} if body is not None else {}
         if token:
             headers["Authorization"] = f"Bearer {token}"

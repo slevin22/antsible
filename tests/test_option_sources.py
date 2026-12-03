@@ -119,3 +119,13 @@ def test_a_refused_address_says_why(routes: LaunchRoutes, monkeypatch: Any) -> N
     monkeypatch.setattr(survey_options, "fetch", refuse)
     assert options(routes, "page", {"region": "eu"})["error"] == \
         "That address is inside this network."
+
+
+@pytest.mark.parametrize("url", ["https://{{ answers.region }}/list",
+                                 "https://lists.example.com{{ answers.region }}/list",
+                                 "https://{{ answers.region }}.example.com/list"])
+def test_an_answer_cannot_choose_the_host(tmp_path: Path, url: str) -> None:
+    """A token key is sent to the address, so the host is fixed in the template; answers may
+    fill in only the path and query."""
+    template = TEMPLATE.replace("https://lists.example.com/pages?region={{ answers.region }}", url)
+    assert config_with(tmp_path, template).problems != []

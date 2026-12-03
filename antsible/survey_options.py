@@ -179,6 +179,12 @@ class SurveyOptions:
         if question.source is None:
             return Worked(question.options or ())
         filled = _filled(question.source, answers)
+        if "url" in question.source:
+            # The host is the one written in the template: a token key may go to it.
+            written = urllib.parse.urlsplit(str(question.source["url"])).netloc
+            if "{" in written or urllib.parse.urlsplit(str(filled["url"])).netloc != written:
+                return Worked((), "Answers may fill in an address's path and query, never its "
+                                  "host.")
         key    = (organization, project.slug, template.slug, question.name,
                   json.dumps(filled, sort_keys=True))
         now    = time.monotonic()

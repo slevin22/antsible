@@ -41,7 +41,8 @@ Options may be written out, or worked out at launch:
 | `{ command: scripts/sites.sh, args: [eu] }` | what a script in the template's repository prints |
 
 A question can depend on an earlier answer (`{{ answers.environment }}`); in a web address the
-answer is escaped. Addresses go through Antsible's checked fetcher: public hosts, or ones the
+answer is escaped, and it may fill in only the path and query, never the host, since a token
+key may be sent there. Addresses go through Antsible's checked fetcher: public hosts, or ones the
 organization allows in org.yml (`outbound: hosts`), with a size cap and a time limit. `token`
 must be one of the template's own token keys, sent as the bearer. A script runs as a run would
 (in the project's environment, in a container when Podman is there), with a 15-second limit and
