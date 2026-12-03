@@ -2,8 +2,12 @@
 organization, carries a level no higher than theirs there (optionally only for named
 templates), and expires. Only a hash of the secret is kept; the secret is shown once.
 
-A token speaks for its person as they are now: if the access rules stop letting them in, their
-tokens stop working too. A token is never a server administrator, and never signs in.
+A token speaks for its person as they are now: if the access rules stop letting them in, or
+their local account is switched off or deleted, their tokens stop working too, and they are
+removed when the person is signed out everywhere or given a new password by an administrator or
+a reset link. A token never acts through a group: groups come from the sign-in, which a script
+does not do, so they cannot be asked again. A token is never a server administrator, and never
+signs in.
 """
 
 # =============================================================================
@@ -18,9 +22,10 @@ import secrets
 import threading
 import time
 
-from dataclasses import asdict, dataclass, field
-from pathlib     import Path
-from typing      import Any
+from collections.abc import Callable
+from dataclasses     import asdict, dataclass, field
+from pathlib         import Path
+from typing          import Any
 
 from antsible.auth.identity import Identity, TokenScope
 
@@ -82,6 +87,9 @@ class TokenStore:
         self._path  = state_dir / TOKENS_FILE
         self._lock  = threading.Lock()
         self._clock = clock
+        # Whether a person may still use a token (their account is there and switched on, and
+        # the access rules let them in); set by the sign-in service.
+        self.holder_ok: Callable[[Identity], bool] = lambda _identity: True
         self._tokens: dict[str, Token] = {}
         try:
             for item in json.loads(self._path.read_text(encoding="utf-8")):
@@ -117,7 +125,7 @@ class TokenStore:
         secret = PREFIX + secrets.token_urlsafe(32)
         now    = self._clock()
         token  = Token(id=secrets.token_hex(6), hash=_hash(secret), method=identity.method,
-                       username=identity.username, groups=sorted(identity.groups), name=name,
+                       username=identity.username, groups=[], name=name,
                        organization=organization, level=level, templates=list(templates),
                        created=now, expires=now + days * 86400)
         with self._lock:
@@ -130,6 +138,16 @@ class TokenStore:
     def of_unlocked(self, identity: Identity) -> list[Token]:
         return [token for token in self._tokens.values()
                 if (token.method, token.username) == (identity.method, identity.username)]
+
+    def revoke_of(self, identity: Identity) -> list[Token]:
+        """Remove every token of a person; those removed."""
+        with self._lock:
+            gone = self.of_unlocked(identity)
+            for token in gone:
+                del self._tokens[token.id]
+            if gone:
+                self._save()
+            return gone
 
     def revoke(self, token_id: str) -> Token | None:
         """Remove a token; the one removed, or None."""
@@ -151,10 +169,14 @@ class TokenStore:
                           if secrets.compare_digest(token.hash, wanted)), None)
             if token is None or token.expires <= now:
                 return None
-            if now - token.last_used >= TOUCH_EVERY_S:
+        # Asked outside the lock: it reads the accounts and settings.
+        if not self.holder_ok(Identity(token.method, token.username)):
+            return None
+        with self._lock:
+            if token.id in self._tokens and now - token.last_used >= TOUCH_EVERY_S:
                 token.last_used = now
                 self._save()
-        return Identity(token.method, token.username, frozenset(token.groups),
+        return Identity(token.method, token.username, frozenset(),
                         TokenScope(token.id, token.name, token.organization, token.level,
                                    tuple(token.templates)))
 

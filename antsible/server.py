@@ -682,6 +682,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.history      = RunHistory(orgs, store, runner)
         # API tokens, kept beside the runs' state; none without a state folder.
         self.tokens       = TokenStore(runner.state_dir) if runner is not None else None
+        if self.tokens is not None:
+            auth.connect_tokens(self.tokens)
         self.token_routes = TokenRoutes(orgs, self.tokens) if self.tokens is not None else None
         self.org_removal  = (OrgRemoval(orgs, store, runner, runner.state_dir)
                              if runner is not None else None)

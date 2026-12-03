@@ -151,3 +151,38 @@ def test_only_an_edit_token_changes_secrets(tmp_path: Path) -> None:
     assert keys.set_secret(run, None, body).status in (403, 404)
     assert keys.set_secret(edit, None, body).status == 200
     assert keys.remove_secret(edit, None, {"org": "web", "name": "api"}).body["removed"]
+
+
+def test_a_token_ends_with_its_account_and_carries_no_groups(tmp_path: Path) -> None:
+    """A token speaks for its person as they are now. A local account deleted or switched off,
+    given a temporary password, or signed out everywhere takes its tokens with it; a token is
+    refused while its person no longer passes the access rules; and since groups cannot be
+    asked again without the person, a token never acts through a group."""
+    from antsible.auth.service import AuthService
+    from test_route_access     import GOOD, ROOT
+    auth = AuthService(tmp_path / "config", loopback_only=True, state_dir=tmp_path / "state")
+    auth.change_settings({"access": {"require_sign_in": True, "admins": ["local:root"],
+                                     "allow": ["local:*", "ldap:@ops"]},
+                          "local": {"enabled": True}}, ROOT)
+    for name in ("sam", "pat", "lee", "kim"):
+        auth.accounts.save(name, name.title(), "", False)
+        auth.accounts.set_password(name, GOOD, must_change=False)
+    store = TokenStore(tmp_path / "state")
+    auth.connect_tokens(store)
+    made = {name: store.create(Identity("local", name, frozenset({"ops"})), "bot", "web",
+                               "view", [], 30)[1] for name in ("sam", "pat", "lee", "kim")}
+    found = store.identify(made["sam"])
+    assert found is not None and found.groups == frozenset()
+
+    auth.accounts.save("sam", "Sam", "", True)                 # switched off
+    assert store.identify(made["sam"]) is None
+    auth.accounts.delete("pat")                                # deleted
+    assert store.identify(made["pat"]) is None
+    auth.set_temporary_password("lee", ROOT)                   # an administrator's reset
+    assert store.identify(made["lee"]) is None and store.of(Identity("local", "lee")) == []
+    auth.end_sessions_of(Identity("local", "kim"))             # signed out everywhere
+    assert store.identify(made["kim"]) is None and store.of(Identity("local", "kim")) == []
+
+    # Someone the access rules let in only through a group cannot use a token.
+    ldap = store.create(Identity("ldap", "ann", frozenset({"ops"})), "bot", "web", "view", [], 30)
+    assert store.identify(ldap[1]) is None

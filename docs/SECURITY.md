@@ -314,6 +314,7 @@ own.
 | Signing in again before changing secrets, grants or sign-in settings | Milestone 2 |
 | A new session when a person's access changes | Partly: every change is checked against the rules as they are now, and a changed or reset password ends the account's other sessions |
 | Requests must name this server (an IP address, its own names, or the public address), against DNS rebinding | Done |
+| API tokens: hashed, scoped to one organization and a level no higher than their person's, never acting through a group; refused while the person no longer passes the access rules or their local account is off or gone; removed when they are signed out everywhere or their password is reset; a token that does not work gets 401 | Done |
 
 ---
 

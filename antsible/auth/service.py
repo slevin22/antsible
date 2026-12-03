@@ -64,6 +64,7 @@ class AuthService:
         self._file          = SettingsFile(folder)
         # Local accounts live with the server's state, never in its settings or config.
         self.accounts       = LocalAccounts(state_dir or folder)
+        self._tokens: Any   = None
         self._passwords     = {**PASSWORDS, METHOD: self.accounts.authenticate}
         self._loopback_only = loopback_only
         self._lock          = threading.Lock()
@@ -195,8 +196,33 @@ class AuthService:
 
     # -- local accounts -------------------------------------------------------
 
+    def connect_tokens(self, store: Any) -> None:
+        """Keep a token store in step with accounts: a token works only while its person may
+        sign in, and goes when they are signed out everywhere or their password is reset."""
+        self._tokens    = store
+        store.holder_ok = self.may_hold_token
+
+    def may_hold_token(self, identity: Identity) -> bool:
+        """Whether a token's person (without groups) may still use it: their sign-in method
+        is on, the access rules let them in, and a local account is there and switched on."""
+        if identity.method == METHOD:
+            account = self.accounts.get(identity.username)
+            if account is None or account.disabled:
+                return False
+        return self._method_on(identity) and any_rule_matches(
+            [*self.settings["access"]["allow"], *self.settings["access"]["admins"]], identity)
+
+    def _end_tokens(self, identity: Identity) -> None:
+        if self._tokens is not None:
+            gone = self._tokens.revoke_of(identity)
+            if gone:
+                LOGGER.info("Removed %d API tokens of %s:%r", len(gone), identity.method,
+                            identity.username)
+
     def end_sessions_of(self, identity: Identity) -> int:
-        """Sign someone out everywhere. Returns how many browsers were signed out."""
+        """Sign someone out everywhere, and remove their API tokens. Returns how many browsers
+        were signed out."""
+        self._end_tokens(identity)
         return self._sessions.end_for(identity)
 
     def signed_in(self) -> list[dict[str, Any]]:
@@ -222,6 +248,7 @@ class AuthService:
         password = temporary_password()
         self.accounts.set_password(username, password, must_change=True)
         self._sessions.end_for(Identity(METHOD, username))
+        self._end_tokens(Identity(METHOD, username))
         LOGGER.info("Temporary password set for local:%r by %s:%r", username, who.method,
                     who.username)
         return password
@@ -275,6 +302,7 @@ class AuthService:
             raise TooManyAttempts
         username = self.accounts.finish_reset(token, password)
         self._sessions.end_for(Identity(METHOD, username))
+        self._end_tokens(Identity(METHOD, username))
         LOGGER.info("Password chosen with a reset link for local:%r", username)
 
     def _new_setup_code(self) -> None:

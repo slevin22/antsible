@@ -58,8 +58,15 @@ class TokenRoutes:
                            "to sign in.", HTTPStatus.FORBIDDEN)
         if signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS:
             return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
+        # A token never acts through a group (they cannot be asked again without the person),
+        # so what it may carry is what the person holds as themselves.
+        through_groups = self.orgs.member_of(person, body.get("org", ""))
+        person = Identity(person.method, person.username)
         organization = self.orgs.member_of(person, body.get("org", ""))
         name, level, days = body.get("name"), body.get("level"), body.get("days")
+        if organization is None and through_groups is not None:
+            return problem("A token cannot act through a group, and you belong here only "
+                           "through one.", HTTPStatus.UNPROCESSABLE_ENTITY)
         if organization is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if not isinstance(name, str) or not NAME.match(name.strip()):

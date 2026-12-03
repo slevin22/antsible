@@ -43,8 +43,11 @@ expiry of up to a year. The token is shown once; Antsible keeps only its hash.
 curl -H "Authorization: Bearer ant_…" "https://antsible.example.com/api/templates?org=web"
 ```
 
-A token acts as you, as you are now: if the access rules stop letting you in, it stops
-working too. With templates named, it can do no more than view everything else. It is never a
+A token acts as you, as you are now: if the access rules stop letting you in, or your local
+account is switched off or deleted, it stops working too, and your tokens are removed when you
+are signed out everywhere or an administrator or a reset link gives you a new password
+(changing your own password keeps them). A token never acts through a group: what it may do is
+what you hold as yourself, since your groups are only known when you sign in. With templates named, it can do no more than view everything else. It is never a
 server administrator, and cannot make tokens, sign in or change passwords. It changes a key's
 secret only when made at edit level or above (a person needs a recent sign-in instead). Making and revoking tokens, and every change made with
 one, are written to the organization's activity log. Server administrators see and may revoke
