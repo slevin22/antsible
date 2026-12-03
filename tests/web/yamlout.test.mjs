@@ -24,3 +24,9 @@ test("text is quoted only when YAML would misread it", () => {
   const text = toYaml({ a: "yes", b: "{{ workflow.x }}", c: "10", d: "plain text", e: 3, f: true, g: "x: y" });
   assert.equal(text, 'a: "yes"\nb: "{{ workflow.x }}"\nc: "10"\nd: plain text\ne: 3\nf: true\ng: "x: y"');
 });
+
+test("text over several lines is written as a block", () => {
+  assert.equal(toYaml({ files: { config: "a = 1\nb = 2\n" } }), "files:\n  config: |\n    a = 1\n    b = 2");
+  assert.equal(toYaml({ text: "one\n\ntwo" }), "text: |-\n  one\n  \n  two");
+  assert.equal(toYaml({ text: " lead\nx" }), 'text: " lead\\nx"');
+});

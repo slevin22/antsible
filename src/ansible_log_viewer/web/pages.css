@@ -444,3 +444,28 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
                        cursor: pointer; border-radius: 999px; line-height: 1; }
 .chip-remove:hover, .chip-remove:focus-visible { color: var(--text); background: color-mix(in oklab, var(--text) 10%, transparent); }
 .tree-hint           { margin-top: 8px; }
+.link-dialog         { max-width: min(36rem, calc(100vw - 32px)); display: grid; gap: 12px; }
+.link-dialog[open]   { display: grid; }
+.link-options        { display: grid; gap: 12px; max-height: 50vh; overflow: auto; }
+.link-group          { display: grid; gap: 6px; }
+.link-group h3       { margin: 0; }
+.link-same           { font-weight: 600; }
+.types-head          { margin-top: 16px; }
+.secret-field        { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; }
+.secret-field > .link-button { margin-top: 22px; height: 34px; }
+.linked-field .form-field { display: grid; gap: 4px; }
+.add-field           { display: flex; gap: 8px; align-items: center; }
+.add-field .field    { max-width: 16rem; }
+.ticks               { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-top: 22px; }
+.tick                { display: inline-flex; gap: 6px; align-items: center; }
+.inject-parts        { display: grid; gap: 16px; }
+.inject-part         { display: grid; gap: 8px; justify-items: start; }
+.inject-part h4      { margin: 0; }
+.inject-rows         { display: grid; gap: 8px; justify-self: stretch; }
+.inject-row          { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.type-fields         { border-collapse: collapse; font-size: 0.875rem; }
+.type-fields th, .type-fields td { padding: 4px 16px 4px 0; text-align: left; }
+.inject-text         { white-space: pre-wrap; }
+#type-detail         { display: grid; gap: 8px; align-content: start; }
+#type-detail > .section-title { margin-top: 12px; }
+.builder > .button, .builder > button.button { justify-self: start; }

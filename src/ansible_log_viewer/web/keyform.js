@@ -19,8 +19,6 @@ import { toYaml }           from "./yamlout.js";
 // =============================================================================
 
 const NAME   = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
-const KINDS  = [["ssh", "SSH key"], ["password", "Username and password"], ["become", "Become password"],
-                ["vault", "Ansible Vault password"], ["token", "API token"]];
 const PLACES = [["vault", "Antsible's vault"], ["op", "1Password"], ["file", "A file on the server"],
                 ["env", "An environment variable on the server"]];
 
@@ -93,9 +91,15 @@ export function spliceEntry(text, line, name, definition) {
 
 // Open the form in ``container``. ``key`` is its view, or null for a new one; ``view`` is the
 // Keys page's whole reply (other keys, kinds, the organization's folder).
-export function openKeyForm(container, organization, key, view, done) {
+// ``options.link`` ([field, target]) links one field and goes straight to the review.
+export function openKeyForm(container, organization, key, view, done, options = {}) {
   const draft = { name: key?.name ?? "", kind: key?.kind ?? "ssh", description: key?.description ?? "",
                   stored: key?.stored_in ?? "vault", links: { ...(key?.links ?? {}) } };
+  if (options.link) {
+    const [own, target] = options.link;
+    if (target) draft.links[own] = target;
+    else delete draft.links[own];
+  }
   const head  = element("div", "builder-head");
   const where = element("div", "builder-head");
   const links = element("div", "link-table");
@@ -113,7 +117,7 @@ export function openKeyForm(container, organization, key, view, done) {
                             element("p", "small muted", "A linked field is always read from the other key, so one change updates both."),
                             links, note, actions);
 
-  const fieldsOf = (kind) => [...view.kinds[kind].needs, ...view.kinds[kind].may_have];
+  const fieldsOf = (kind) => (view.kinds[kind] ? [...view.kinds[kind].needs, ...view.kinds[kind].may_have] : []);
 
   function drawHead() {
     const parts = [];
@@ -122,7 +126,7 @@ export function openKeyForm(container, organization, key, view, done) {
       name.addEventListener("input", () => { draft.name = name.value.trim(); });
       parts.push(labelled("Name", name, "Letters, digits, dots and dashes"));
     }
-    const kind = choice(KINDS, draft.kind);
+    const kind = choice(Object.entries(view.kinds).map(([slug, about]) => [slug, about.builtin ? about.name : `${about.name} (${slug})`]), draft.kind);
     kind.addEventListener("change", () => {
       draft.kind = kind.value;
       const allowed = fieldsOf(draft.kind);
@@ -207,4 +211,5 @@ export function openKeyForm(container, organization, key, view, done) {
   drawHead();
   drawWhere();
   drawLinks();
+  if (options.link) review(true);
 }

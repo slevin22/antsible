@@ -8,6 +8,8 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { openKeyTypeForm }                                   from "./keytypeform.js";
+import { pickLink }                                          from "./linkpicker.js";
 import { openKeyForm }                                       from "./keyform.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -23,19 +25,7 @@ import { startPanels }                                       from "./panels.js";
 const page = Object.fromEntries(
   ["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form"].map((id) => [id, document.getElementById(id)]));
-
-const KIND_NAMES = { ssh: "SSH key", password: "Username and password", become: "Become password",
-                     vault: "Ansible Vault password", token: "API token" };
-
-const FIELDS = {
-  private_key: { label: "Private key", multiline: true,
-                 help: "The whole key, from -----BEGIN to -----END." },
-  passphrase : { label: "Passphrase", secret: true, help: "Only if the key has one." },
-  username   : { label: "Username" },
-  password   : { label: "Password", secret: true },
-  token      : { label: "Token", secret: true },
-};
+   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"].map((id) => [id, document.getElementById(id)]));
 
 let organization = "";
 let keys         = [];
@@ -45,6 +35,11 @@ let view         = null;
 // =============================================================================
 // Helpers
 // =============================================================================
+
+function chosenType() {
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  return wanted.startsWith("type:") && view?.kinds[wanted.slice(5)] ? { slug: wanted.slice(5), ...view.kinds[wanted.slice(5)] } : null;
+}
 
 function chosenKey() {
   const name = decodeURIComponent(location.hash.slice(1));
@@ -83,28 +78,168 @@ function keyRow(key) {
   const mark = key.stored_in !== "vault" ? "skipped" : key.set ? "ok" : "pending";
   const text = element("span", "home-run-text");
   text.append(element("span", "home-run-name", key.name),
-              element("span", "small muted", KIND_NAMES[key.kind] ?? key.kind));
+              element("span", "small muted", kindName(key.kind)));
   const where = key.stored_in !== "vault" ? "on the server" : key.set ? "set" : "not set";
   row.append(statusShape(mark === "pending" ? null : mark), text, element("span", "small muted", where));
   return row;
 }
 
-function field(name, needed) {
-  const about = FIELDS[name] ?? { label: name };
+const kindName   = (kind) => view?.kinds[kind]?.name ?? kind;
+const typeFields = (kind) => view?.kinds[kind]?.fields ?? [];
+
+// One secret field, as its type describes it: a list for choices, a box for long text, and
+// hidden typing for secrets.
+function field(spec, needed) {
   const label = element("label", "form-field");
-  const input = about.multiline ? element("textarea", "field") : element("input", "field");
-  input.name = name;
+  let input;
+  if (spec.choices?.length) {
+    input = element("select", "field");
+    for (const option of ["", ...spec.choices]) {
+      const item = element("option", "", option || (needed ? "Choose…" : "None"));
+      item.value = option;
+      input.append(item);
+    }
+    input.value = spec.default ?? "";
+  } else if (spec.multiline) {
+    input = element("textarea", "field");
+    input.rows = 8;
+  } else {
+    input = element("input", "field");
+    input.type = spec.secret ? "password" : "text";
+    if (spec.default) input.placeholder = spec.default;
+  }
+  input.name = spec.name;
   input.spellcheck = false;
-  if (about.multiline) input.rows = 8;
-  else                 input.type = about.secret ? "password" : "text";
-  input.autocomplete = about.secret ? "new-password" : "off";
+  input.autocomplete = spec.secret ? "new-password" : "off";
   input.required = needed;
-  label.append(element("span", "name", `${about.label}${needed ? "" : " (optional)"}`), input);
-  if (about.help) label.append(element("span", "help", about.help));
+  label.append(element("span", "name", `${spec.label || spec.name}${needed ? "" : " (optional)"}`), input);
+  if (spec.help) label.append(element("span", "help", spec.help));
   return label;
 }
 
+// A field and, for those who may change the key, a way to link it to another key's field.
+function fieldRow(key, spec, needed) {
+  const row = element("div", "secret-field");
+  row.append(field(spec, needed));
+  if (key.can_edit) row.append(linkButton(key, spec.name, "Link…"));
+  return row;
+}
+
+function linkButton(key, name, text) {
+  const button = element("button", "button link-button", text);
+  button.type = "button";
+  button.title = "Read this field from another key instead";
+  button.addEventListener("click", async () => {
+    const others = keys.filter((other) => other.name !== key.name && !Object.keys(other.links ?? {}).length);
+    const chosen = await pickLink(name, others, (other) => typeFields(other.kind), key.links?.[name] ?? "");
+    if (chosen !== null) openForm(key, { link: [name, chosen] });
+  });
+  return button;
+}
+
+// Fields this key links from other keys, each with a way to change or undo the link.
+function linkedRows(key) {
+  return Object.entries(key.linked ?? {}).map(([own, from]) => {
+    const row  = element("div", "secret-field linked-field");
+    const spec = typeFields(key.kind).find((item) => item.name === own) ?? { label: own };
+    const text = element("div", "form-field");
+    text.append(element("span", "name", spec.label || own), element("span", "small muted", `Always read from ${from}`));
+    row.append(text);
+    if (key.can_edit) row.append(linkButton(key, own, "Change link…"));
+    return row;
+  });
+}
+
+// Optional fields not shown yet, offered from the type's template.
+function addFieldControl(key, optional, holder) {
+  const shown = new Set(key.set?.fields ?? []);
+  const hidden = optional.filter((spec) => !shown.has(spec.name));
+  if (!hidden.length) return null;
+  const pick = element("select", "field");
+  pick.setAttribute("aria-label", "Field to add");
+  for (const spec of hidden) {
+    const option = element("option", "", spec.label || spec.name);
+    option.value = spec.name;
+    pick.append(option);
+  }
+  const add = element("button", "button", "Add a field");
+  add.type = "button";
+  const line = element("div", "add-field");
+  line.append(pick, add);
+  add.addEventListener("click", () => {
+    const spec = hidden.find((item) => item.name === pick.value);
+    holder.insertBefore(fieldRow(key, spec, false), line);
+    pick.querySelector(`option[value="${CSS.escape(spec.name)}"]`).remove();
+    if (!pick.options.length) line.remove();
+  });
+  return line;
+}
+
+function typeRow(slug, kind) {
+  const row  = element("a", "home-run file-row");
+  row.href   = `#type:${encodeURIComponent(slug)}`;
+  row.dataset.type = slug;
+  const text = element("span", "home-run-text");
+  const used = keys.filter((key) => key.kind === slug).length;
+  text.append(element("span", "home-run-name", kind.name),
+              element("span", "small muted", `${kind.builtin ? "Built in" : slug} · ${used} key${used === 1 ? "" : "s"}`));
+  row.append(statusShape(kind.builtin ? "skipped" : "ok"), text, element("span"));
+  return row;
+}
+
+function drawType(kind) {
+  setText(page["key-name"], kind.name);
+  setText(page["key-kind"], kind.builtin ? "Built-in key type" : `Key type · ${kind.file}`);
+  page["edit-type"].hidden = kind.builtin || !view.can_create;
+  const facts = element("dl", "facts");
+  const add = (term, value) => { if (value) facts.append(element("dt", "", term), element("dd", "", value)); };
+  add("About", kind.description);
+  const table = element("table", "type-fields");
+  const head = element("tr");
+  head.append(...["Field", "Label", "Required", "Secret"].map((title) => element("th", "", title)));
+  table.append(head, ...kind.fields.map((item) => {
+    const row = element("tr");
+    row.append(element("td", "mono", item.name), element("td", "", item.label),
+               element("td", "", item.required ? "Yes" : "No"), element("td", "", item.secret ? "Yes" : "No"));
+    return row;
+  }));
+  const parts = [facts, element("h3", "section-title", "Fields"), table];
+  const inject = kind.inject;
+  for (const [title, map] of [["Files", inject.files], ["Environment variables", inject.env], ["Extra variables", inject.vars]]) {
+    if (!Object.keys(map).length) continue;
+    const list = element("dl", "facts mono");
+    for (const [name, text] of Object.entries(map)) list.append(element("dt", "", name), element("dd", "inject-text", text));
+    parts.push(element("h3", "section-title", title), list);
+  }
+  if (kind.builtin) parts.push(element("p", "small muted", "Antsible hands built-in kinds to a run itself: SSH keys through an agent, passwords as Ansible's own variables, vault passwords as a file."));
+  const users = keys.filter((key) => key.kind === kind.slug);
+  if (users.length) {
+    const chips = element("div", "chips");
+    chips.append(...users.map((key) => { const link = element("a", "chip", key.name); link.href = `#${encodeURIComponent(key.name)}`; return link; }));
+    parts.push(element("h3", "section-title", "Keys of this type"), chips);
+  }
+  page["type-detail"].replaceChildren(...parts);
+  page["type-detail"].hidden = false;
+}
+
 function drawKey() {
+  for (const row of page.types.querySelectorAll("[data-type]")) {
+    row.setAttribute("aria-current", String(location.hash === `#type:${encodeURIComponent(row.dataset.type)}`));
+  }
+  page["type-detail"].hidden = true;
+  page["edit-type"].hidden = true;
+  const kind = chosenType();
+  if (kind) {
+    for (const row of page.keys.querySelectorAll("[data-name]")) row.setAttribute("aria-current", "false");
+    page["key-form"].hidden = true;
+    page["key-form"].replaceChildren();
+    page["secret-form"].hidden = true;
+    page["confirm-remove"].hidden = true;
+    page["edit-key"].hidden = true;
+    for (const id of ["key-about", "key-state"]) setText(page[id], "");
+    drawType(kind);
+    return;
+  }
   const key = chosenKey();
   for (const row of page.keys.querySelectorAll("[data-name]")) {
     row.setAttribute("aria-current", String(row.dataset.name === key?.name));
@@ -122,12 +257,20 @@ function drawKey() {
     return;
   }
   setText(page["key-name"], key.name);
-  setText(page["key-kind"], KIND_NAMES[key.kind] ?? key.kind);
+  setText(page["key-kind"], kindName(key.kind));
   setText(page["key-about"], key.description);
   setText(page["key-state"], setDescription(key));
   page["secret-form"].hidden = !key.can_change || !(key.needs.length + key.may_have.length);
-  page["secret-fields"].replaceChildren(...key.needs.map((name) => field(name, true)),
-                                        ...key.may_have.map((name) => field(name, false)));
+  const specs    = typeFields(key.kind);
+  const specOf   = (name) => specs.find((item) => item.name === name) ?? { name, label: name, secret: true };
+  const optional = key.may_have.map(specOf);
+  const shown    = new Set(key.set?.fields ?? []);
+  const holder   = page["secret-fields"];
+  holder.replaceChildren(...key.needs.map((name) => fieldRow(key, specOf(name), true)),
+                         ...optional.filter((spec) => shown.has(spec.name)).map((spec) => fieldRow(key, spec, false)),
+                         ...linkedRows(key));
+  const adder = addFieldControl(key, optional, holder);
+  if (adder) holder.append(adder);
   page.save.textContent = key.set ? "Replace secret" : "Save secret";
   page.remove.hidden    = !key.set;
 }
@@ -137,6 +280,8 @@ function drawKeys(reply) {
   view = reply;
   keys = reply.keys;
   page["new-key"].hidden = !reply.can_create;
+  page["new-type"].hidden = !reply.can_create;
+  page.types.replaceChildren(...Object.entries(reply.kinds).map(([slug, kind]) => typeRow(slug, kind)));
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
@@ -204,7 +349,7 @@ async function remove() {
 // Loading
 // =============================================================================
 
-function openForm(key) {
+function openForm(key, options = {}) {
   page["secret-form"].hidden = true;
   page["confirm-remove"].hidden = true;
   page["edit-key"].hidden = true;
@@ -216,6 +361,22 @@ function openForm(key) {
   page["key-form"].hidden = false;
   openKeyForm(page["key-form"], organization, key, view, async (saved, name) => {
     if (saved && !key && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
+    await load();
+  }, options);
+}
+
+function openTypeForm(kind) {
+  page["type-detail"].hidden = true;
+  page["secret-form"].hidden = true;
+  page["edit-type"].hidden = true;
+  page["edit-key"].hidden = true;
+  if (!kind) {
+    setText(page["key-name"], "New key type");
+    setText(page["key-kind"], "");
+  }
+  page["key-form"].hidden = false;
+  openKeyTypeForm(page["key-form"], organization, kind, view.folder, async (saved, slug) => {
+    if (saved && !kind && slug) history.replaceState(history.state, "", `#type:${encodeURIComponent(slug)}`);
     await load();
   });
 }
@@ -236,6 +397,8 @@ async function start() {
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
   page["new-key"].addEventListener("click", () => openForm(null));
+  page["new-type"].addEventListener("click", () => openTypeForm(null));
+  page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));
   page["edit-key"].addEventListener("click", () => openForm(chosenKey()));
   page["confirm-yes"].addEventListener("click", remove);
   page["confirm-no"].addEventListener("click", () => { page["confirm-remove"].hidden = true; });

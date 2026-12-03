@@ -28,6 +28,11 @@
         credential <code>antsible-master-key</code>), then restart <span class="ant-part">Ant</span>sible.
       </div>
       <div id="keys" class="home-list"></div>
+      <div class="file-head types-head">
+        <h2 class="section-title grow">Key types</h2>
+        <button id="new-type" class="button" type="button" hidden>New key type</button>
+      </div>
+      <div id="types" class="home-list"></div>
     </section>
 
     <main id="key-panel" class="panel" aria-label="Key">
@@ -35,8 +40,10 @@
         <h2 id="key-name">Choose a key</h2>
         <span id="key-kind" class="small muted grow"></span>
         <button id="edit-key" class="button" type="button" hidden>Edit key</button>
+        <button id="edit-type" class="button" type="button" hidden>Edit key type</button>
       </div>
       <div id="key-form" class="builder" hidden></div>
+      <div id="type-detail" hidden></div>
       <p id="key-about" class="small muted"></p>
       <p id="key-state" class="small" role="status"></p>
 

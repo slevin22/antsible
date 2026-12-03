@@ -40,10 +40,21 @@ function inline(value, flow = false) {
   return scalar(value, flow);
 }
 
+// Text over several lines is written as a block (| keeps a last line break, |- drops it),
+// unless a line has leading spaces on its first line or trailing spaces YAML would lose.
+const isBlockText = (value) => typeof value === "string" && value.includes("\n")
+  && !/^\s/.test(value) && !/[ \t]\n|[ \t]$/.test(value);
+
+function blockText(text, pad) {
+  const kept = text.endsWith("\n");
+  const body = (kept ? text.slice(0, -1) : text).split("\n").map((line) => `${pad}${INDENT}${line}`);
+  return [kept ? "|" : "|-", ...body];
+}
+
 function fitsInline(value) {
-  if (isScalar(value)) return true;
+  if (isScalar(value)) return !isBlockText(value);
   const items = Array.isArray(value) ? value : Object.values(value);
-  return items.every(isScalar) && inline(value).length <= INLINE_MAX;
+  return items.every((item) => isScalar(item) && !isBlockText(item)) && inline(value).length <= INLINE_MAX;
 }
 
 
@@ -57,7 +68,10 @@ export function toYaml(mapping, depth = 0) {
   const pad   = INDENT.repeat(depth);
   for (const [key, value] of Object.entries(mapping)) {
     if (isEmpty(value)) continue;
-    if (fitsInline(value)) {
+    if (isBlockText(value)) {
+      const [marker, ...body] = blockText(value, pad);
+      lines.push(`${pad}${key}: ${marker}`, ...body);
+    } else if (fitsInline(value)) {
       lines.push(`${pad}${key}: ${inline(value)}`);
     } else if (Array.isArray(value)) {
       lines.push(`${pad}${key}:`);
