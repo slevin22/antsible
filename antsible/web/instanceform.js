@@ -108,11 +108,11 @@ export async function drawInstance(node, orgs) {
   };
   keeping.append(
     labelled("Keep runs for (days)", number(draft.retention.runs.days, "Forever", (value) => { draft.retention.runs.days = value; }),
-             "Runs older than this are removed, with what they left"),
+             "Runs older than this are removed, with what they left. 0 or empty: forever"),
     labelled("Keep at most (runs per project)", number(draft.retention.runs.keep, "No limit", (value) => { draft.retention.runs.keep = value; }),
-             "A project may set its own in its settings"),
+             "A project may set its own in its settings. 0 or empty: no limit"),
     labelled("Keep the activity log for (days)", number(draft.retention.activity.days, "Forever", (value) => { draft.retention.activity.days = value; }),
-             "At least 30, so the audit trail cannot be quietly emptied"));
+             "At least 30, so the audit trail cannot be quietly emptied. 0 or empty: forever"));
   const saveInstance = element("button", "button", "Review and save instance.yml");
   saveInstance.type = "button";
 

@@ -111,11 +111,12 @@ class Retention:
             if not rules:
                 continue
             runs.sort(key=lambda run: run.get("started") or 0, reverse=True)
+            # Left out, or 0: no limit of that kind.
             oldest = (now - datetime.timedelta(days=rules["days"])).timestamp() \
-                if "days" in rules else None
+                if rules.get("days") else None
             for index, run in enumerate(runs):
                 started = run.get("started") or 0
-                if (rules.get("keep") is not None and index >= rules["keep"]) or \
+                if (rules.get("keep") and index >= rules["keep"]) or \
                         (oldest is not None and started < oldest):
                     expired.setdefault(slug, []).append(run["id"])
         return expired

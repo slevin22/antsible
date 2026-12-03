@@ -87,7 +87,8 @@ GRANT = Record(
 
 # How long run output is kept: younger than ``days``, and only the newest ``keep`` of each
 # project. Either, both, or neither (forever).
-RUN_RETENTION = Record(fields={"days": Whole(1, 36500), "keep": Whole(1, 1_000_000)})
+# 0 keeps runs for ever (days) or keeps them all (keep), as leaving the setting out does.
+RUN_RETENTION = Record(fields={"days": Whole(0, 36500), "keep": Whole(0, 1_000_000)})
 
 # The activity (audit) log is never kept for less than this, so it cannot be quietly emptied.
 ACTIVITY_FLOOR_DAYS = 30
@@ -107,7 +108,11 @@ INSTANCE_FILE = Record(
         "default_organization": Text(SLUG, "an organization's folder name"),
         "retention"           : Record(fields={
             "runs"    : RUN_RETENTION,
-            "activity": Record(fields={"days": Whole(ACTIVITY_FLOOR_DAYS, 36500)}),
+            # 0 keeps the activity log for ever; otherwise at least 30 days, so the audit
+            # trail cannot be quietly emptied.
+            "activity": Record(fields={"days": OneOf(
+                (Whole(0, 0), Whole(ACTIVITY_FLOOR_DAYS, 36500)),
+                f"0 (for ever), or a whole number of days from {ACTIVITY_FLOOR_DAYS} to 36500")}),
         }),
     },
 )

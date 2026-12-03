@@ -79,6 +79,17 @@ def test_a_project_may_keep_its_runs_longer(tmp_path: Path) -> None:
     assert sorted(path.name for path in runs.iterdir()) == ["20261001-a"]
 
 
+def test_zero_keeps_a_projects_runs_for_ever(tmp_path: Path) -> None:
+    retention, runs, _ = setup(tmp_path, "retention:\n  runs:\n    days: 7\n    keep: 1\n",
+                               "retention:\n  days: 0\n  keep: 0\n")
+    for index in range(3):
+        run(runs, f"2020010{index}-a", "site", 2000 + index)
+    run(runs, "20261002-b", "docs", 60)
+    retention.sweep(NOW)
+    assert sorted(path.name for path in runs.iterdir()) == ["20200100-a", "20200101-a",
+                                                             "20200102-a"]
+
+
 def test_nothing_set_keeps_everything(tmp_path: Path) -> None:
     retention, runs, _ = setup(tmp_path, "name: Antsible\n")
     run(runs, "20200101-a", "site", 2000)
