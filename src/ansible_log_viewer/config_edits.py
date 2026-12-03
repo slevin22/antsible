@@ -45,6 +45,9 @@ PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
 ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/|"
                           r"environments/)")
 INSTANCE_FILE = "instance.yml"
+# How each change reads in the config's history.
+HISTORY_VERBS = {"config.save": "Saved", "config.move": "Moved", "config.link": "Linked",
+                 "config.unlink": "Unlinked", "config.group": "Group"}
 MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.
 GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
@@ -127,10 +130,16 @@ class ConfigEdits:
         thing   = Thing("project", found.name) if found is not None else WHOLE_ORGANIZATION
         return self.orgs.allows(organization, person, "config.edit", thing)
 
-    def _record(self, slug: str, person: str, action: str, **details: str) -> None:
-        """Note a change in its organization's activity, or in every one for the instance's."""
+    def _record(self, slug: str, person: str, action: str, *, paths: list[str] | None = None,
+                identity: Identity | None = None, **details: str) -> None:
+        """Note a change in its organization's activity (or in every one, for the instance's),
+        and commit the files it touched to the config's history, as the person who made it."""
         for each in [slug] if slug else list(self.orgs.watcher.config.organizations):
             self.orgs.activity.record(each, person, action, **details)
+        history = self.orgs.history
+        if history is not None and paths:
+            what = details.get("thing", "").removeprefix("file:") or ", ".join(paths)
+            history.commit(paths, identity, f"{HISTORY_VERBS.get(action, action)} {what}"[:200])
 
     def _target(self, person: Identity | None, body: dict[str, Any]) -> tuple[str, Path] | Reply:
         # The instance's own file belongs to no organization (slug ""): administrators only.
@@ -190,8 +199,9 @@ class ConfigEdits:
         while emptied != kind_root and emptied.is_dir() and not any(emptied.iterdir()):
             emptied.rmdir()
             emptied = emptied.parent
-        self.orgs.activity.record(slug, who(person), "config.move", thing=f"file:{body['from']}",
-                                  detail=f"to {body['to']}")
+        self._record(slug, who(person), "config.move", thing=f"file:{body['from']}",
+                     detail=f"to {body['to']}", paths=[body["from"], body["to"]],
+                     identity=person)
         self.orgs.watcher.check()
         return Reply({"moved": os.path.relpath(landing, self.root)})
 
@@ -234,7 +244,7 @@ class ConfigEdits:
             return Reply({"error": "Linking it would leave problems in the config.",
                           "problems": added}, HTTPStatus.UNPROCESSABLE_ENTITY)
         self._record(slug, who(person), "config.link", thing=f"file:{body['from']}",
-                     detail=f"also in {body['to']}")
+                     detail=f"also in {body['to']}", paths=[body["to"]], identity=person)
         return Reply({"linked": os.path.relpath(landing, self.root)})
 
     def unlink(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
@@ -250,7 +260,8 @@ class ConfigEdits:
                            HTTPStatus.NOT_FOUND)
         link.unlink()
         self._remove_emptied(link.parent, body["path"])
-        self._record(place.group(1), who(person), "config.unlink", thing=f"file:{body['path']}")
+        self._record(place.group(1), who(person), "config.unlink", thing=f"file:{body['path']}",
+                     paths=[body["path"]], identity=person)
         self.orgs.watcher.check()
         return Reply({"unlinked": body["path"]})
 
@@ -282,7 +293,7 @@ class ConfigEdits:
         folder.mkdir(parents=True)
         (folder / KEEP_FILE).write_text(KEEP_TEXT, encoding="utf-8")
         self._record(place.group(1), who(person), "config.group", thing=f"file:{body['path']}",
-                     detail="made")
+                     detail="made", paths=[body["path"]], identity=person)
         return Reply({"made": body["path"]})
 
     def remove_group(self, person: Identity | None, _age: float | None,
@@ -300,7 +311,7 @@ class ConfigEdits:
         (folder / KEEP_FILE).unlink(missing_ok=True)
         self._remove_emptied(folder, body["path"])
         self._record(place.group(1), who(person), "config.group", thing=f"file:{body['path']}",
-                     detail="removed")
+                     detail="removed", paths=[body["path"]], identity=person)
         return Reply({"removed": body["path"]})
 
     def _remove_emptied(self, folder: Path, path: str) -> None:
@@ -416,10 +427,10 @@ class ConfigEdits:
                 path.unlink()
             else:
                 _write(path, text)
+        touched = [os.path.relpath(path, self.root) for path in changes]
         self._record(slug, who(person), "config.save",
-                                  detail=f"{len(changes)} files: "
-                                         + ", ".join(os.path.relpath(path, self.root)
-                                                     for path in changes)[:500])
+                     detail=f"{len(changes)} files: " + ", ".join(touched)[:500],
+                     paths=touched, identity=person)
         self.orgs.watcher.check()
         return Reply({"saved": len(changes)})
 
@@ -467,7 +478,8 @@ class ConfigEdits:
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
         _write(path, body["text"])
         self._record(slug, who(person), "config.save", thing=f"file:{body['path']}",
-                                  detail="created" if current is None else "changed")
+                     detail="created" if current is None else "changed",
+                     paths=[body["path"]], identity=person)
         self.orgs.watcher.check()
         return Reply({"saved": body["path"], "base": fingerprint(body["text"])})
 

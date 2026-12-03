@@ -51,6 +51,8 @@ grants:
 # The values each route is asked with, so that it finds something to answer about.
 QUERIES = {
     "/api/config/file"    : {"path": "orgs/web/org.yml"},
+    "/api/config/history" : {"path": "orgs/web/org.yml"},
+    "/api/config/version" : {"path": "orgs/web/org.yml", "commit": "0000000"},
     "/api/playbook"       : {"project": "site", "repository": "main", "path": "site.yml"},
     "/api/project"        : {"slug": "site"},
     "/api/inventory"      : {"slug": "web"},
@@ -63,8 +65,9 @@ QUERIES = {
     "/api/pypi"           : {"name": "!"},
 }
 
-# Routes that answer "not found" for a thing that does not exist, whoever asks.
-ABOUT_ONE_RUN = {"/api/workflow-run", "/api/launch-of"}
+# Routes that answer "not found" for a thing that does not exist, whoever asks: a run, or a
+# version of a file no history holds.
+ABOUT_ONE_RUN = {"/api/workflow-run", "/api/launch-of", "/api/config/version"}
 
 REFUSED = {401, 403, 404}
 

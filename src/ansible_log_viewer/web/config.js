@@ -8,6 +8,7 @@
 
 import { groupFiles, shortName, withGuides, yamlParts }   from "./configview.js";
 import { element, setText, pageParts }                    from "./dom.js";
+import { showHistory }                                    from "./history.js";
 import { drawInstance }                                   from "./instanceform.js";
 import { listRow, markCurrent }                           from "./listrow.js";
 import { drawNavbar }                                     from "./navbar.js";
@@ -24,7 +25,7 @@ import { plural, dateText }                               from "./format.js";
 // =============================================================================
 
 const page = pageParts(["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
-   "file-problems", "file", "edit", "editor", "link-note", "instance-entry", "instance-form"]);
+   "file-problems", "file", "edit", "editor", "link-note", "instance-entry", "instance-form", "history-open", "history"]);
 
 const NO_FILES = "No config files yet. Organizations are read from the antsible.d folder beside "
                + "Antsible's settings, usually ~/.config/antsible/antsible.d.";
@@ -85,6 +86,8 @@ function codeLine(number, text, problems) {
 
 function drawFile(file) {
   shown = file;
+  page.history.hidden = true;
+  page["history-open"].hidden = !file;
   page.editor.hidden = true;
   page["file-problems"].hidden = false;
   page.file.hidden   = false;
@@ -177,7 +180,20 @@ async function showChosenFile() {
   drawFile(await fetchJson(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization)));
 }
 
-function edit() {
+// The file's versions in place of its text; restoring one opens the editor with it.
+function openHistory() {
+  for (const id of ["file", "editor", "edit", "file-problems", "history-open"]) page[id].hidden = true;
+  page.history.hidden = false;
+  showHistory(page.history, organization, shown, {
+    close: () => drawFile(shown),
+    restore: (text) => {
+      page.history.hidden = true;
+      edit(text);
+    },
+  }).catch((error) => page.history.replaceChildren(element("p", "small failed", `The history could not be read: ${error.message}`)));
+}
+
+function edit(draft = null) {
   page.file.hidden   = true;
   page["file-problems"].hidden = true;
   page.edit.hidden   = true;
@@ -189,12 +205,13 @@ function edit() {
       drawFiles(overview.loaded_at);
     }
     await showChosenFile();
-  });
+  }, draft);
 }
 
 async function start() {
   drawNavbar("config");
-  page.edit.addEventListener("click", edit);
+  page.edit.addEventListener("click", () => edit());
+  page["history-open"].addEventListener("click", openHistory);
   startPanels("config");
   orgs = await readOrganizations();
   const { admin, organizations } = orgs;

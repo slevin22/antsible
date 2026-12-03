@@ -11,12 +11,15 @@ person never learns that another organization, or anything they may not view, ex
 
 import hashlib
 
+from dataclasses import asdict
+
 from collections.abc import Callable
 from http            import HTTPStatus
 from pathlib         import PurePosixPath
 from typing          import Any
 
 from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, may, organizations_for
+from ansible_log_viewer.config.history import ConfigHistory
 from ansible_log_viewer.running.containers import podman
 from ansible_log_viewer.activity          import SYSTEM, ActivityLog, who
 from ansible_log_viewer.auth.identity     import Identity
@@ -90,6 +93,8 @@ class OrgRoutes:
         self.watcher  = watcher
         self.activity = activity
         self.auth     = auth
+        # The config folder's history in Git, when the server keeps one.
+        self.history: ConfigHistory | None = None
 
     def _is_open(self, person: Identity | None) -> bool:
         """With sign-in turned off, Antsible has one user, who may see and do everything."""
@@ -233,6 +238,39 @@ class OrgRoutes:
         return Reply({**_file_view(file), "text": text, "cut": len(data) > MAX_FILE_BYTES,
                       "base": base, "link": link})
 
+    # -- history --------------------------------------------------------------
+
+    def config_history(self, person: Identity | None, slug: str, path: str) -> Reply:
+        """A config file's versions, newest first; with no file, the organization's recent
+        changes, for its administrators (their messages name files others may not see)."""
+        history = self.history
+        if not path:
+            found = self.watcher.config.organizations.get(slug)
+            if found is None or not (self.is_admin(person) or self._can(
+                    found, person, "activity.view", WHOLE_ORGANIZATION)):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            versions = history.log(f"orgs/{slug}", follow=False) if history else []
+        else:
+            if not any(file.path == path for file in self._visible_files(person, slug)):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            versions = history.log(path) if history else []
+        return Reply({"enabled": bool(history and history.ready),
+                      "versions": [asdict(version) for version in versions]})
+
+    def config_version(self, person: Identity | None, slug: str, path: str,
+                       commit: str) -> Reply:
+        """A config file's text at one of its versions. Only commits in that file's own history
+        can be read, under the name it had then, so no other file's past is reachable."""
+        history = self.history
+        if history is None or not any(file.path == path
+                                      for file in self._visible_files(person, slug)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        version = next((item for item in history.log(path) if item.commit == commit), None)
+        text    = history.show(commit, version.path) if version is not None else None
+        if version is None or text is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return Reply({"commit": commit, "path": version.path, "text": text})
+
     # -- activity -------------------------------------------------------------
 
     def activity_of(self, person: Identity | None, slug: str) -> Reply:
@@ -245,10 +283,14 @@ class OrgRoutes:
         return Reply(self.activity.latest(slug, ACTIVITY_LIMIT))
 
 
-def note_config_changes(activity: ActivityLog) -> Callable[[Config, Config | None], None]:
-    """Return a watcher callback that records, in each organization, when its config changed."""
+def note_config_changes(activity: ActivityLog, history: ConfigHistory | None = None,
+                        ) -> Callable[[Config, Config | None], None]:
+    """Return a watcher callback that records, in each organization, when its config changed,
+    and commits changes made outside Antsible's pages to the config's history."""
 
     def noted(config: Config, previous: Config | None) -> None:
+        if history is not None and previous is not None:
+            history.commit_outside()
         for slug in sorted({file.organization for file in config.files if file.organization}):
             problems = [problem for file in config.files if file.organization == slug
                         for problem in file.problems]

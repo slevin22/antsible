@@ -644,3 +644,9 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 /* Runs: those waiting for a slot, above the list. */
 .queue               { display: grid; gap: 6px; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .queue .section-title { margin: 0; }
+
+/* Configurations, History: a file's versions and the change between two. */
+.history             { display: grid; gap: 10px; align-content: start; min-height: 0; overflow: auto; }
+.history > .button   { justify-self: start; }
+.diff                { display: grid; padding: 8px 0; border-radius: calc(8px * var(--smooth)); background: var(--raised); }
+.history .diff-line  { padding: 0 12px; font-family: var(--mono); font-size: 0.8125rem; }

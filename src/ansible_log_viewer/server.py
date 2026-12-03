@@ -147,6 +147,8 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/preferences"    : ("preferences", "of",              (), "person"),
     "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
     "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
+    "/api/config/history" : ("orgs",        "config_history",  ("org", "path"), "view"),
+    "/api/config/version" : ("orgs",        "config_version",  ("org", "path", "commit"), "view"),
     "/api/activity"       : ("orgs",        "activity_of",     ("org",), "admin"),
     "/api/keys"           : ("keys",        "keys_of",         ("org",), "view"),
     "/api/projects"       : ("projects",    "projects_of",     ("org",), "view"),

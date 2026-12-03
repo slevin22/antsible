@@ -38,6 +38,8 @@
       <div class="file-head">
         <h2 id="file-name">No file chosen</h2>
         <span id="file-kind" class="small muted grow"></span>
+        <button id="history-open" class="button" type="button" hidden
+                title="Every version of this file: who changed it and when, what changed, and restoring one">History</button>
         <button id="edit" class="button" hidden>Edit</button>
       </div>
       <p id="link-note" class="note small" hidden></p>
@@ -45,6 +47,7 @@
       <p id="file-problems" class="small" role="status"></p>
       <div id="file" class="code" tabindex="0" role="region" aria-label="File contents"></div>
       <div id="instance-form" class="instance-form" hidden></div>
+      <div id="history" class="history" hidden></div>
     </main>
   </div>
   <script src="config.js" type="module"></script>

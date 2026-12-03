@@ -23,6 +23,7 @@ from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.retention       import Retention
+from ansible_log_viewer.config.history   import ConfigHistory
 from ansible_log_viewer.environments     import Environments
 from ansible_log_viewer.running          import Runner
 from ansible_log_viewer.running.containers import podman
@@ -128,12 +129,15 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
         return 1
 
     activity = ActivityLog(state_dir)
-    watcher  = ConfigWatcher(config_dir / CONFIG_FOLDER, note_config_changes(activity))
+    history  = ConfigHistory(config_dir / CONFIG_FOLDER)
+    history.start()
+    watcher  = ConfigWatcher(config_dir / CONFIG_FOLDER, note_config_changes(activity, history))
     for found in watcher.config.problems:
         logging.warning("Config %s line %d: %s", found.file, found.line, found.message)
     watcher.start()
 
     orgs    = OrgRoutes(watcher, activity, auth)
+    orgs.history = history
     files   = ProjectFiles(state_dir)
     library = Library(state_dir)
     environments = Environments(state_dir, library)

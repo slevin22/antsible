@@ -65,3 +65,14 @@ an example: make one new in the pages and choose **Start from an example**.
 YAML is read safely: no anchors or aliases, no tags, no repeated keys, up to 256 KiB and 32
 levels deep; `yes`, `no` and `on` stay text. (Ansible's own files in an inventory's `hosts/`
 folder are read by Ansible, and may use anchors.)
+
+## History
+
+The config folder is a Git repository of its own. Every change made in the pages is committed at
+once, as the person who made it, with only the files it touched; a change made by hand is
+committed when Antsible notices it, as *Changed outside Antsible*. On Configurations, **History**
+lists a file's versions (who, when, what, and its old name if it moved), shows the change
+between any two, and **Restore…** opens the editor with an older version's text, to review and
+save like any other change. Each version can be read only through its own file, so a file you
+cannot see stays hidden in the history too. The history stays on the server; nothing is pushed
+anywhere.
