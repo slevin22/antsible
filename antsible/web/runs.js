@@ -10,7 +10,7 @@ import { actionRow, rowButton }                              from "./actionrow.j
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
-import { element, formatSeconds, linkTo, pageParts, setText, sayProblem } from "./dom.js";
+import { element, formatSeconds, linkTo, pageParts, setText, sayProblem, closeOnOutside } from "./dom.js";
 import { plural, dateText }                                            from "./format.js";
 import { RUN_STATES, ago, dayOf, outcomeOf }                 from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -76,8 +76,7 @@ function hostsButton(run) {
     event.stopPropagation();
     show(list.hidden);
   });
-  document.addEventListener("click", (event) => { if (!holder.contains(event.target)) show(false); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") show(false); });
+  closeOnOutside(holder, () => show(false));
   holder.append(open, list);
   return holder;
 }

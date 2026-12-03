@@ -22,7 +22,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText, emptyState } from "./dom.js";
+import { element, setText, emptyState, closeOnOutside } from "./dom.js";
 import { plural }           from "./format.js";
 import { pickMany }         from "./pickmany.js";
 
@@ -171,7 +171,7 @@ export function dataTable(holder, rows, options) {
     if (on) drawMenu();
   };
   opener.addEventListener("click", (event) => { event.stopPropagation(); showMenu(menu.hidden); });
-  document.addEventListener("click", (event) => { if (!columnsHolder.contains(event.target)) showMenu(false); });
+  closeOnOutside(columnsHolder, () => showMenu(false));
   columnsHolder.append(opener, menu);
   bar.append(columnsHolder, ...(options.tools ?? []));
 

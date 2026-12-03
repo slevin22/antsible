@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element } from "./dom.js";
+import { element, closeOnOutside } from "./dom.js";
 
 
 // =============================================================================
@@ -45,8 +45,7 @@ export function actionRow({ mark = null, body, actions = [], className = "", lab
     show(!row.classList.contains("open"));
   });
   holder.addEventListener("click", () => show(false));
-  document.addEventListener("click", (event) => { if (!row.contains(event.target)) show(false); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") show(false); });
+  closeOnOutside(row, () => show(false));
   row.append(more, holder);
   return row;
 }

@@ -10,7 +10,7 @@
 import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { dataTable }        from "./datatable.js";
-import { element, setText, sayProblem } from "./dom.js";
+import { element, setText, sayProblem, closeOnOutside } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { plural }           from "./format.js";
 import { send }             from "./session.js";
@@ -82,10 +82,9 @@ export async function drawAccounts(holder) {
       show(menu.hidden);
     });
     menu.addEventListener("click", () => show(false));
-    document.addEventListener("click", (event) => { if (!menu.contains(event.target) && event.target !== more) show(false); });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape") show(false); });
     const buttons = element("span", "account-actions");
     buttons.append(edit, remove, more, menu);
+    closeOnOutside(buttons, () => show(false));
     edit.addEventListener("click", () => {
       const row = edit.closest("tr");
       const line = element("tr", "editing");

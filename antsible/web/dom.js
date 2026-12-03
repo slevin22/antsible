@@ -139,3 +139,24 @@ export function emptyState(text, guide, className = "empty") {
   if (guide) note.append(" ", howLink(guide, "How to make one, in the Guide"));
   return note;
 }
+
+// Pop-ups and menus that close on a click outside them or on Escape. One pair of listeners
+// serves them all, and one whose part has left the page is forgotten, so lists redrawn every
+// few seconds never pile listeners up.
+const closers = new Set();
+
+function closeOutside(event) {
+  for (const entry of [...closers]) {
+    if (!entry.inside.isConnected) closers.delete(entry);
+    else if (event.type === "click" ? !entry.inside.contains(event.target) : event.key === "Escape") entry.close();
+  }
+}
+
+export function closeOnOutside(inside, close) {
+  if (typeof document === "undefined") return;
+  if (!closers.size) {
+    document.addEventListener("click", closeOutside);
+    document.addEventListener("keydown", closeOutside);
+  }
+  closers.add({ inside, close });
+}
