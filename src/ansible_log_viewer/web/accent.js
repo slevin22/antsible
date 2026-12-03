@@ -92,12 +92,12 @@ function swatch(label, value, pressed, color = "") {
 // The accent row for the color menu, for the organization being worked in: its own accent
 // (the default), the color scheme's own, ready-made colors, the person's added colors, and +
 // to add one. ``schemeName()`` names the scheme now shown.
-export function accentRow(org, schemeName) {
+export function accentRow(org, schemeName, title = "Accent") {
   const part = element("div", "accents");
   const row  = element("div", "accent-row");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", `Accent for ${org.name}`);
-  const label = element("p", "label", "Accent");
+  const label = element("p", "label", title);
 
   function draw() {
     const chosen = mine[org.slug] ?? "";
@@ -131,9 +131,13 @@ export function accentRow(org, schemeName) {
     const result = await send("api/preferences/accent", { org: org.slug, accent: value });
     if (!result.ok) return;
     mine = result.body.accents ?? {};
-    current.accent = effectiveAccent(mine[org.slug], org.accent);
-    remember(org.slug, current.accent);
-    apply();
+    const shown = effectiveAccent(mine[org.slug], org.accent);
+    remember(org.slug, shown);
+    // Only the organization being worked in colors this page.
+    if (org.slug === current.org) {
+      current.accent = shown;
+      apply();
+    }
     draw();
   }
 

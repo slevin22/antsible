@@ -10,7 +10,6 @@ import { drawAccounts, emailTest } from "./accounts.js";
 import { drawInstance }     from "./instanceform.js";
 import { readOrganizations } from "./orgs.js";
 import { activeDirectory }  from "./presets.js";
-import { resetPanels }      from "./panels.js";
 import { goToLogin, send }  from "./session.js";
 
 
@@ -197,7 +196,7 @@ async function load() {
   }
   const { values, schema: sections } = await response.json();
   schema = sections;
-  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), panelsNode(), instanceNode(), accountsNode());
+  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), instanceNode(), accountsNode());
   showTab();
 }
 
@@ -222,23 +221,6 @@ function instanceNode() {
     .catch(() => holder.replaceChildren(element("p", "small failed", "The instance could not be read.")));
   return node;
 }
-
-// Your own panel layout, kept in your preferences file rather than the server's settings.
-function panelsNode() {
-  const node   = element("fieldset");
-  node.dataset.section = "display";
-  const button = element("button", "button", "Reset panel sizes and order");
-  button.type  = "button";
-  const said   = element("p", "small muted", "Panels you resized or moved, on every page. Only yours change.");
-  said.setAttribute("role", "status");
-  button.addEventListener("click", async () => {
-    const result = await resetPanels();
-    setText(said, result.ok ? "Done. Each page opens with its usual layout from now on." : "They could not be reset.");
-  });
-  node.append(element("legend", "", "Your panels"), said, button);
-  return node;
-}
-
 
 // =============================================================================
 // Tabs
@@ -291,7 +273,7 @@ async function test(method) {
 // Entry Point
 // =============================================================================
 
-drawNavbar("settings");
+drawNavbar("server");
 drawTabs();
 addEventListener("hashchange", showTab);
 form.addEventListener("input", markChanged);

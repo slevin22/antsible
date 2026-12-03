@@ -37,6 +37,8 @@ const ICONS = {
   config  : "M7 4h10v16H7zM10 8h4M10 12h4M10 16h2",
   colors  : "M9 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10M15 19a5 5 0 1 1 0-10 5 5 0 0 1 0 10",
   signOut : "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
+  profile : "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  server  : "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
   hide    : "M14 6l-6 6 6 6",
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
@@ -51,11 +53,16 @@ const GROUPS = [
    ["keys", "Keys", "keys.html"],
    ["schedules", "Schedules", "schedules.html"]],
   [["people", "People", "people.html"], ["alerts", "Alerts", null, "a later milestone"],
-   ["runners", "Runners", null, "a later milestone"], ["config", "Config", "config.html"],
-   ["activity", "Activity", null, "a later milestone"], ["settings", "Settings", "settings.html"]],
+   ["runners", "Runners", null, "a later milestone"],
+   ["activity", "Activity", null, "a later milestone"]],
 ];
+// Looking after the place, for server administrators (Configurations also for organization
+// administrators), and one's own settings. Short labels fit the bar; tooltips give the names.
+const ADMIN    = [["server", "Server", "settings.html", "", "Server settings"],
+                  ["config", "Configs", "config.html", "", "Configurations"]];
+const PROFILE  = ["profile", "Profile", "profile.html", "", "Your profile: who you are, your accents, editor and password"];
 const GUIDE = ["guide", "Guide", "guide.html"];
-const PAGES = [...GROUPS.flat(), GUIDE].filter(([, , address]) => address);
+const PAGES = [...GROUPS.flat(), ...ADMIN, PROFILE, GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.
 const SCHEMES = [
@@ -178,7 +185,7 @@ function entry(tag, icon, text) {
   return node;
 }
 
-function pageLink([id, text, address, arrives], current) {
+function pageLink([id, text, address, arrives, title], current) {
   if (!address) {
     const later = entry("span", id, text);
     later.classList.add("later");
@@ -189,14 +196,30 @@ function pageLink([id, text, address, arrives], current) {
   const link = entry("a", id, text);
   link.id    = `nav-${id}`;
   link.href  = address;
+  if (title) link.title = title;
   if (id === current) link.setAttribute("aria-current", "page");
   return link;
 }
 
-function groupOf(pages, current) {
+function groupOf(pages, current, label = "") {
   const group = element("div", "bar-group");
+  if (label) {
+    group.classList.add("named");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", label);
+    group.append(element("span", "bar-label", label));
+  }
   group.append(...pages.map((page) => pageLink(page, current)));
   return group;
+}
+
+// The Admin group shows only to those it is for; the pages themselves check access again.
+async function adminEntries(group) {
+  const [session, { organizations, admin }] = await Promise.all([readSession(), readOrganizations()]);
+  const server = Boolean(session.admin || admin);
+  group.querySelector("#nav-server").hidden = !server;
+  group.querySelector("#nav-config").hidden = !(server || organizations.some((organization) => organization.admin));
+  group.hidden = [...group.querySelectorAll(".bar-entry")].every((entry) => entry.hidden);
 }
 
 // A bar button that opens a menu beside the bar; Escape or a click elsewhere closes it.
@@ -282,13 +305,7 @@ function hideButton(bar) {
 }
 
 async function accountEntry(bar) {
-  const { user, required, methods, oidc, method } = await readSession();
-  if (user && method === "local") {
-    const link = entry("a", "keys", "Password");
-    link.href  = "login.html?change=1";
-    link.title = "Change your password";
-    bar.insertBefore(link, bar.querySelector(".hide-bar"));
-  }
+  const { user, required, methods, oidc } = await readSession();
   if (user) {
     const button = entry("button", "signOut", "Sign out");
     button.title = `Signed in as ${user}`;
@@ -306,12 +323,15 @@ export function drawNavbar(current) {
   const menu   = colorMenu();
   const spring = element("span", "spring");
   spring.setAttribute("aria-hidden", "true");
-  bar.append(...GROUPS.map((pages) => groupOf(pages, current)), spring,
-             pageLink(GUIDE, current), colorButton(menu), hideButton(bar));
+  const admin  = groupOf(ADMIN, current, "Admin");
+  admin.hidden = true;
+  const settings = groupOf([PROFILE], current, "Settings");
+  settings.insertBefore(colorButton(menu), settings.querySelector(".bar-entry"));
+  bar.append(...GROUPS.map((pages) => groupOf(pages, current)), spring, admin, settings,
+             pageLink(GUIDE, current), hideButton(bar));
   document.body.append(menu);
   applyFolding();
   accountEntry(bar).catch(() => {});
   organizationEntry(bar).catch(() => {});
+  adminEntries(admin).catch(() => {});
 }
-
-

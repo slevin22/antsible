@@ -15,6 +15,7 @@ import {
   lineNumbers, lintGutter, rectangularSelection, searchKeymap, setDiagnostics, syntaxHighlighting,
   tags, vim, Vim, yaml,
 } from "./vendor/codemirror.js";
+import { send } from "./session.js";
 
 
 // =============================================================================
@@ -174,6 +175,8 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
       vimOn = on;
       view.dispatch({ effects: options.reconfigure(on ? vimKeys() : []) });
       keepFlag(VIM_STORAGE, on);
+      // Kept in the person's preferences too, so every browser opens the editor the same way.
+      send("api/preferences/options", { options: { vim_keys: on || null } }).catch(() => {});
       view.focus();
     },
     text: () => view.state.doc.toString(),

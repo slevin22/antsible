@@ -224,6 +224,9 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    the bar's own padding, so every icon stays centered. */
 .bar-group     { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 8px; }
 .bar-entry > span { white-space: nowrap; }
+/* The Admin and Settings groups are named, in small capitals above their entries. */
+.bar-label     { display: block; padding: 2px 0 2px; color: var(--muted); font-size: 0.625rem; font-weight: 600;
+                 letter-spacing: 0.04em; text-align: center; text-transform: uppercase; }
 .bar-entry     { display: flex; flex-direction: column; align-items: center; justify-content: center;
                  flex: none; gap: 0; width: 100%; height: 40px; border-radius: calc(8px * var(--smooth));
                  color: var(--text); font-size: 0.75rem; text-align: center; text-decoration: none; }
@@ -234,6 +237,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 @media (min-width: 56.2em) and (max-height: 58rem) {
   .bar-entry               { height: 30px; }
   .bar-entry > span:not(.org-badge) { display: none; }
+  .bar-label               { display: none; }
   .bar-entry.org-entry     { min-height: 36px; }
   /* Icons alone hang nowhere outside the bar, so a window too short even for them scrolls
      the bar rather than the page. */
@@ -306,6 +310,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
   .bar-entry   { flex: 1 0 48px; height: 48px; border-radius: calc(4px * var(--smooth)); }
   .bar-entry.later { display: none; }
   .slim-bar .spring { display: none; }
+  .bar-label   { display: none; }
   .color-menu  { left: 8px; right: 8px; bottom: 76px; width: auto; }
   .org-menu    { left: 8px; right: 8px; top: auto; bottom: 76px; width: auto; }
   .bar-entry.org-entry { min-height: 48px; padding: 2px 0; }

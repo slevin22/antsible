@@ -603,3 +603,11 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
                        justify-items: stretch; padding: 8px; background: var(--panel);
                        border: 1px solid var(--line); border-radius: calc(8px * var(--smooth));
                        box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+
+/* Profile: one's own sections, one after another. */
+.profile-part        { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.profile-part:last-child { border-bottom: 0; }
+.profile-part .section-title { margin: 0; }
+.profile-accents     { display: grid; gap: 12px; }
+.profile-accents .accents { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.profile .form-actions { justify-content: start; }

@@ -169,7 +169,9 @@ class OrgRoutes:
         """
         config = self.watcher.config
         admin  = self.is_admin(person)
-        listed = [{"slug": org.slug, "name": org.name, "broken": False, "accent": org.accent}
+        listed = [{"slug": org.slug, "name": org.name, "broken": False, "accent": org.accent,
+                   "admin": admin or self._can(org, person, "organization.admin",
+                                               WHOLE_ORGANIZATION)}
                   for org in self._organizations_for(person)]
         if admin:
             unloaded = {file.organization for file in config.files

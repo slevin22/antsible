@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Profile</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#profile">Skip to your profile</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+    <main class="panel sheet">
+      <div id="profile" class="sheet-inner profile">
+        <div class="sheet-head">
+          <h1 class="grow">Profile</h1>
+        </div>
+
+        <section class="profile-part" aria-labelledby="you-title">
+          <h2 id="you-title" class="section-title">You</h2>
+          <dl id="you" class="facts"></dl>
+          <div class="form-actions">
+            <button id="sign-out" class="button" type="button" hidden>Sign out</button>
+          </div>
+        </section>
+
+        <section id="password-part" class="profile-part" aria-labelledby="password-title" hidden>
+          <h2 id="password-title" class="section-title">Password</h2>
+          <p class="small muted">Your other signed-in browsers are signed out when it changes.</p>
+          <form id="password-form" class="secret-form">
+            <label class="form-field"><span class="name">Current password</span>
+              <input id="current-password" class="field" type="password" autocomplete="current-password" required></label>
+            <label class="form-field"><span class="name">New password</span>
+              <input id="new-password" class="field" type="password" autocomplete="new-password" minlength="15" required>
+              <span class="help">15 characters or more. A few unrelated words make a good one.</span></label>
+            <label class="form-field"><span class="name">New password again</span>
+              <input id="new-password-again" class="field" type="password" autocomplete="new-password" required></label>
+            <p id="password-said" class="small" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="button-primary" type="submit">Change your password</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="profile-part" aria-labelledby="accents-title">
+          <h2 id="accents-title" class="section-title">Accents</h2>
+          <p class="small muted">The color that tells your organizations apart, for each one you are in.
+            The Colors menu in the bar sets it for the one you are in now.</p>
+          <div id="accents" class="profile-accents"></div>
+        </section>
+
+        <section class="profile-part" aria-labelledby="editor-title">
+          <h2 id="editor-title" class="section-title">Editing</h2>
+          <label class="tick"><input id="vim-keys" type="checkbox">
+            <span>Open the code editor with Vim keys (<span class="mono">:w</span> saves)</span></label>
+        </section>
+
+        <section class="profile-part" aria-labelledby="panels-title">
+          <h2 id="panels-title" class="section-title">Panels</h2>
+          <p id="panels-said" class="small muted" role="status">Panels you resized or moved, on every page. Only yours change.</p>
+          <div class="form-actions">
+            <button id="reset-panels" class="button" type="button">Reset panel sizes and order</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="profile.js" type="module"></script>
+</body>
+</html>
