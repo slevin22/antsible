@@ -1,6 +1,6 @@
 // Organization accents: the color that shows which organization a page belongs to. Each
 // organization may set one in its org.yml; each person may choose another for themselves (kept
-// in their preferences file), or the color scheme's own. theme.js applies it before the page
+// in their preferences file, with any colors they added), or the color scheme's own. theme.js applies it before the page
 // draws, from what this module last remembered; this module keeps that up to date and applies
 // it again when the scheme or brightness changes.
 
@@ -19,7 +19,14 @@ import { send }    from "./session.js";
 const STORAGE = "antsible-accents";
 const COLOR   = /^#[0-9a-f]{6}$/i;
 
+// Ready-made colors, after Professional's accents; each is shown in every scheme, its
+// lightness moved until it reads well there.
+export const SWATCHES = [["#5b95ff", "Blue"], ["#8b93ff", "Indigo"], ["#b28cff", "Violet"],
+                         ["#2fc4b2", "Teal"], ["#4cc27a", "Green"], ["#f2994a", "Orange"],
+                         ["#f27aa0", "Rose"], ["#b4bcc8", "Graphite"]];
+
 let mine    = {};
+let added   = [];
 let current = { org: "", accent: "", own: "" };
 
 
@@ -59,43 +66,66 @@ export async function syncAccent(org) {
   if (!org) return;
   try {
     const response = await fetch("api/preferences");
-    mine = response.ok ? (await response.json()).accents ?? {} : {};
+    const found = response.ok ? await response.json() : {};
+    mine  = found.accents ?? {};
+    added = found.options?.own_accents ?? [];
   } catch {
-    mine = {};
+    mine  = {};
+    added = [];
   }
   current = { org: org.slug, own: org.accent ?? "", accent: effectiveAccent(mine[org.slug], org.accent) };
   remember(org.slug, current.accent);
   apply();
 }
 
-// Choices for the color menu: the organization's accent, the scheme's own, or one's own color.
-export function accentMenu(org) {
-  const part = element("div", "org-accent");
+function swatch(label, value, pressed, color = "") {
+  const button = element("button", "accent-choice");
+  button.type  = "button";
+  button.title = label;
+  button.dataset.value = value;
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-pressed", String(pressed));
+  if (color) button.style.setProperty("--swatch", window.antsibleAccent?.brandFor(color) ?? color);
+  return button;
+}
+
+// The accent row for the color menu, for the organization being worked in: its own accent
+// (the default), the color scheme's own, ready-made colors, the person's added colors, and +
+// to add one. ``schemeName()`` names the scheme now shown.
+export function accentRow(org, schemeName) {
+  const part = element("div", "accents");
   const row  = element("div", "accent-row");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", `Accent for ${org.name}`);
-  const chosen = mine[org.slug] ?? "";
-  const option = (label, value, color) => {
-    const button = element("button", "button small-button", label);
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(chosen === value));
-    if (color) {
-      const swatch = element("span", "accent-dot");
-      swatch.style.background = color;
-      button.prepend(swatch);
+  const label = element("p", "label", "Accent");
+
+  function draw() {
+    const chosen = mine[org.slug] ?? "";
+    const own = swatch(org.accent ? `${org.name}'s own (the default)` : `The default: ${org.name} has no accent, so the scheme's`,
+                       "", !chosen, org.accent);
+    own.classList.add("org-default");
+    if (!org.accent) own.classList.add("scheme-own");
+    const scheme = swatch(`${schemeName()}'s own accent`, "scheme", chosen === "scheme");
+    scheme.classList.add("scheme-own");
+    const ready = SWATCHES.map(([color, name]) => swatch(name, color, chosen === color, color));
+    const extra = added.filter((color) => !SWATCHES.some(([ready]) => ready === color))
+      .map((color) => swatch(`Your color ${color}`, color, chosen === color, color));
+    const plus = element("label", "accent-choice accent-add");
+    plus.title = "Add a color of your own";
+    const picker = element("input", "accent-picker");
+    picker.type  = "color";
+    picker.value = COLOR.test(chosen) ? chosen : "#4f7cff";
+    picker.setAttribute("aria-label", "Add a color of your own");
+    plus.append(picker, element("span", "", "+"));
+    picker.addEventListener("change", () => addColor(picker.value.toLowerCase()));
+    // The scheme's own accent is drawn by the scheme's rules, not the organization's color.
+    for (const node of [own, scheme].filter((item) => item.classList.contains("scheme-own"))) {
+      node.dataset.scheme = document.documentElement.dataset.scheme || "indigo";
+      node.dataset.theme  = document.documentElement.dataset.theme || "dark";
     }
-    button.addEventListener("click", () => choose(value));
-    return button;
-  };
-  const picker = element("input", "accent-picker");
-  picker.type = "color";
-  picker.value = COLOR.test(chosen) ? chosen : COLOR.test(org.accent ?? "") ? org.accent : "#4f7cff";
-  picker.setAttribute("aria-label", "Your own color for this organization");
-  picker.title = "Your own color";
-  picker.addEventListener("change", () => choose(picker.value));
-  row.append(...(org.accent ? [option("The organization's", "", org.accent)] : []),
-             option("The scheme's", org.accent ? "scheme" : ""), picker);
-  part.append(element("p", "label", `${org.name}'s accent`), row);
+    row.replaceChildren(own, scheme, ...ready, ...extra, plus);
+    for (const button of row.querySelectorAll("button")) button.addEventListener("click", () => choose(button.dataset.value));
+  }
 
   async function choose(value) {
     const result = await send("api/preferences/accent", { org: org.slug, accent: value });
@@ -104,13 +134,24 @@ export function accentMenu(org) {
     current.accent = effectiveAccent(mine[org.slug], org.accent);
     remember(org.slug, current.accent);
     apply();
-    for (const button of row.querySelectorAll("button")) button.setAttribute("aria-pressed", "false");
-    const pressed = [...row.querySelectorAll("button")].find((button) =>
-      (button.textContent === "The organization's" && !mine[org.slug]) || (button.textContent === "The scheme's" && (mine[org.slug] === "scheme" || (!org.accent && !mine[org.slug]))));
-    pressed?.setAttribute("aria-pressed", "true");
+    draw();
   }
+
+  async function addColor(color) {
+    if (!SWATCHES.some(([ready]) => ready === color) && !added.includes(color)) {
+      const kept = [...added, color].slice(-12);
+      const result = await send("api/preferences/options", { options: { own_accents: kept } });
+      if (result.ok) added = result.body.options.own_accents ?? kept;
+    }
+    await choose(color);
+  }
+
+  draw();
+  part.append(label, row);
+  // Swatches are drawn for the scheme and brightness now shown.
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-scheme"] });
   return part;
 }
 
 // The scheme and brightness change the surfaces an accent must read against.
-new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-scheme", "data-accent"] });
+new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-scheme"] });

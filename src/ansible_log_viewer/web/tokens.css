@@ -514,20 +514,6 @@
 
 /* Professional's accent can be chosen; blue is the default. Each pair reads at 4.7:1 or better
    on every surface, with text on it at 5.8:1 or better. */
-[data-scheme="pro"][data-accent="indigo"]                    { --brand: #8b93ff; }
-[data-scheme="pro"][data-accent="indigo"][data-theme="light"]{ --brand: #4049c8; }
-[data-scheme="pro"][data-accent="violet"]                    { --brand: #b28cff; }
-[data-scheme="pro"][data-accent="violet"][data-theme="light"]{ --brand: #6b3fc4; }
-[data-scheme="pro"][data-accent="teal"]                      { --brand: #2fc4b2; }
-[data-scheme="pro"][data-accent="teal"][data-theme="light"]  { --brand: #0a6e66; }
-[data-scheme="pro"][data-accent="green"]                     { --brand: #4cc27a; }
-[data-scheme="pro"][data-accent="green"][data-theme="light"] { --brand: #1d6b3a; }
-[data-scheme="pro"][data-accent="orange"]                    { --brand: #f2994a; }
-[data-scheme="pro"][data-accent="orange"][data-theme="light"]{ --brand: #a64b00; }
-[data-scheme="pro"][data-accent="rose"]                      { --brand: #f27aa0; }
-[data-scheme="pro"][data-accent="rose"][data-theme="light"]  { --brand: #b0285f; }
-[data-scheme="pro"][data-accent="graphite"]                  { --brand: #b4bcc8; }
-[data-scheme="pro"][data-accent="graphite"][data-theme="light"]{ --brand: #3d4656; }
 
 /* Based on published terminal themes; a color too faint for text has its lightness shifted. */
 

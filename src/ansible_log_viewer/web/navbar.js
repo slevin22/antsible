@@ -4,7 +4,7 @@
 // Imports
 // =============================================================================
 
-import { accentMenu, syncAccent }   from "./accent.js";
+import { accentRow, syncAccent }    from "./accent.js";
 import { element }                  from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
 import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
@@ -87,6 +87,12 @@ const TERMINAL_SCHEMES = [
   ["solarized",  "Solarized",   "soft, precise", ""],
 ];
 const SAMPLES = ["brand", "running", "ok", "changed", "failed"];
+
+// The name of the color scheme now shown.
+function schemeName() {
+  const value = document.documentElement.dataset.scheme ?? "";
+  return [...SCHEMES, ...TERMINAL_SCHEMES].find(([slug]) => slug === value)?.[1] ?? "Indigo";
+}
 const STORAGE = "antsible-colors";
 
 
@@ -95,9 +101,9 @@ const STORAGE = "antsible-colors";
 // =============================================================================
 
 function remember() {
-  const { theme, scheme, accent } = document.documentElement.dataset;
+  const { theme, scheme } = document.documentElement.dataset;
   try {
-    localStorage.setItem(STORAGE, JSON.stringify({ theme, scheme, accent }));
+    localStorage.setItem(STORAGE, JSON.stringify({ theme, scheme }));
   } catch {
     // The choice still applies to this page; it just will not be remembered.
   }
@@ -113,30 +119,6 @@ function choose(menu, colors) {
     const { kind, value } = button.dataset;
     button.setAttribute("aria-pressed", String((document.documentElement.dataset[kind] ?? "") === value));
   }
-  const root = document.documentElement.dataset;
-  for (const swatch of menu.querySelectorAll(".accent-choice")) swatch.dataset.theme = root.theme || "dark";
-  menu.querySelector(".accents").hidden = root.scheme !== "pro";
-}
-
-// Professional's accents, blue first as the default. Each swatch wears its own color.
-const ACCENTS = [["", "Blue"], ["indigo", "Indigo"], ["violet", "Violet"], ["teal", "Teal"],
-                 ["green", "Green"], ["orange", "Orange"], ["rose", "Rose"], ["graphite", "Graphite"]];
-
-function accentChoices(menu) {
-  const group = element("div", "accents");
-  const row   = element("div", "accent-row");
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Accent");
-  row.append(...ACCENTS.map(([value, name]) => {
-    const swatch = choice(menu, "accent", "", value, { accent: value }, "accent-choice");
-    swatch.title = name;
-    swatch.setAttribute("aria-label", name);
-    swatch.dataset.scheme = "pro";
-    swatch.dataset.accent = value;
-    return swatch;
-  }));
-  group.append(element("p", "label", "Accent"), row);
-  return group;
 }
 
 function choice(menu, kind, text, value, colors, className = "") {
@@ -175,7 +157,7 @@ function colorMenu() {
     node.append(...schemes.map((scheme) => schemeChoice(menu, scheme)));
     return node;
   };
-  menu.append(element("p", "label", "Brightness"), themes, accentChoices(menu),
+  menu.append(element("p", "label", "Brightness"), themes,
               element("p", "label", "Colors"), list(SCHEMES),
               element("p", "label", "After terminal themes"), list(TERMINAL_SCHEMES));
   menu.hidden = true;
@@ -269,11 +251,13 @@ async function organizationEntry(bar) {
   for (const [id, , address] of PAGES) {
     document.getElementById(`nav-${id}`).href = inOrganization(address, chosen);
   }
+  const current = organizations.find((organization) => organization.slug === chosen);
+  if (current) {
+    await syncAccent(current);
+    document.querySelector(".color-menu")?.prepend(accentRow(current, schemeName));
+  }
   if (!hasOrganizations(organizations)) return;
 
-  const current = organizations.find((organization) => organization.slug === chosen);
-  await syncAccent(current);
-  document.querySelector(".color-menu")?.prepend(accentMenu(current));
   const button  = element("button", "bar-entry org-entry");
   button.title  = `Organization: ${current.name}`;
   button.append(element("span", "org-badge", initials(current.name)),

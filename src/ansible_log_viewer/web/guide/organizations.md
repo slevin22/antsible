@@ -68,5 +68,9 @@ Editing config is powerful, so Antsible checks what a change would reach:
 
 An organization may set `accent: "#2f9e8f"` in `org.yml` (or in the People form). Antsible shows
 it in every color scheme, adjusting its lightness so text stays readable, so it is plain which
-organization a page belongs to. Each person may choose their own color, or the scheme's, for each
-organization in the **Colors** menu; that choice lives in their preferences file.
+organization a page belongs to.
+
+Each person may choose another for each organization from the **Accent** row at the top of the
+**Colors** menu: the organization's own (the default, a ring), the color scheme's own (half
+filled), eight ready-made colors, or **+** to add a color of their own, which stays in their row.
+The choice, and the colors they added, live in their preferences file.

@@ -9,10 +9,9 @@
 (() => {
   const root = document.documentElement;
   try {
-    const { theme, scheme, accent } = JSON.parse(localStorage.getItem("antsible-colors") ?? "{}");
+    const { theme, scheme } = JSON.parse(localStorage.getItem("antsible-colors") ?? "{}");
     if (["dark", "light"].includes(theme))                  root.dataset.theme  = theme;
     if (/^[a-z]+$/.test(scheme ?? ""))                      root.dataset.scheme = scheme;
-    if (/^[a-z]+$/.test(accent ?? ""))                      root.dataset.accent = accent;
   } catch {
     root.dataset.theme = "dark";
   }
