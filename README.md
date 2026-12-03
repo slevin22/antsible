@@ -220,3 +220,10 @@ node --test tests/web/*.test.mjs
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain
 files with no build step. The look follows `GUI standards.md`, except that desktop controls
 and the slim bar (68 px, room for its longest label) are smaller by request.
+
+## Licence
+
+Antsible is free software under the GNU Affero General Public License, version 3 or (at your
+option) any later version: see `LICENSE`. Running a changed version as a service for others
+means offering them its source too. The bundled fonts (`antsible/web/fonts/OFL.txt`) and
+CodeMirror (`antsible/web/vendor/codemirror-LICENSES.txt`) keep their own licences.
