@@ -119,10 +119,17 @@ class ConfigEdits:
         thing   = Thing("project", found.name) if found is not None else WHOLE_ORGANIZATION
         return self.orgs.allows(organization, person, "config.edit", thing)
 
+    def _record(self, slug: str, person: str, action: str, **details: str) -> None:
+        """Note a change in its organization's activity, or in every one for the instance's."""
+        for each in [slug] if slug else list(self.orgs.watcher.config.organizations):
+            self.orgs.activity.record(each, person, action, **details)
+
     def _target(self, person: Identity | None, body: dict[str, Any]) -> tuple[str, Path] | Reply:
-        place = _split(body.get("path"))
+        # The instance's own file belongs to no organization (slug ""): administrators only.
+        instance = body.get("path") == INSTANCE_FILE and self.orgs.is_admin(person)
+        place = ("", INSTANCE_FILE) if instance else _split(body.get("path"))
         text  = body.get("text")
-        if place is None or not self._may_edit(person, *place):
+        if place is None or (place[0] and not self._may_edit(person, *place)):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_FILE_BYTES:
             return problem(f"The text should be at most {MAX_FILE_BYTES // 1024} KiB.",
@@ -190,9 +197,11 @@ class ConfigEdits:
         """The config as it would load with each path given its text, or removed for ``None``."""
         with tempfile.TemporaryDirectory(prefix="antsible-check-") as folder:
             trial = Path(folder)
-            source = self.root / "orgs" / slug
+            # A change to the instance's file is checked against every organization.
+            source = self.root / "orgs" / slug if slug else self.root / "orgs"
             if source.is_dir():
-                shutil.copytree(source, trial / "orgs" / slug, symlinks=False)
+                shutil.copytree(source, trial / "orgs" / slug if slug else trial / "orgs",
+                                symlinks=False)
             if (self.root / INSTANCE_FILE).is_file():
                 shutil.copy2(self.root / INSTANCE_FILE, trial / INSTANCE_FILE)
             for path, text in changes.items():
@@ -272,7 +281,7 @@ class ConfigEdits:
                 path.unlink()
             else:
                 _write(path, text)
-        self.orgs.activity.record(slug, who(person), "config.save",
+        self._record(slug, who(person), "config.save",
                                   detail=f"{len(changes)} files: "
                                          + ", ".join(os.path.relpath(path, self.root)
                                                      for path in changes)[:500])
@@ -282,7 +291,7 @@ class ConfigEdits:
     @staticmethod
     def _problems(config: Config, slug: str) -> list[dict[str, Any]]:
         return [{"file": problem.file, "line": problem.line, "message": problem.message}
-                for file in config.files if file.organization == slug
+                for file in config.files if (file.organization or "") == slug
                 for problem in file.problems]
 
     def check(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
@@ -312,7 +321,7 @@ class ConfigEdits:
             return Reply({"error": "Saving would leave problems in the config.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
         _write(path, body["text"])
-        self.orgs.activity.record(slug, who(person), "config.save", thing=f"file:{body['path']}",
+        self._record(slug, who(person), "config.save", thing=f"file:{body['path']}",
                                   detail="created" if current is None else "changed")
         self.orgs.watcher.check()
         return Reply({"saved": body["path"], "base": fingerprint(body["text"])})

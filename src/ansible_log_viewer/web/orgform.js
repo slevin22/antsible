@@ -72,6 +72,13 @@ export function openOrgForm(container, organization, people, targets, done) {
   things.append(...targets.map((target) => { const option = element("option"); option.value = target; return option; }));
   lists.append(principals, things);
 
+  const name = input(draft.name, "Web team");
+  name.addEventListener("input", () => { draft.name = name.value; });
+  const about = input(draft.description, "What the organization looks after");
+  about.addEventListener("input", () => { draft.description = about.value; });
+  const head = element("div", "builder-head");
+  head.append(labelled("Name", name), labelled("Description", about));
+
   const members = element("textarea", "field");
   members.rows  = 4;
   members.value = draft.members.join("\n");
@@ -86,7 +93,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   const quit = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(lists,
+  container.replaceChildren(lists, head,
     labelled("Members", members, "One per line: pam:sam, ldap:@admins (a group), or everyone"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);

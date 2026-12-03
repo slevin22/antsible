@@ -437,3 +437,6 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .builder-extras      { display: grid; gap: 8px; margin-top: 12px; }
 .builder-fold > summary { cursor: pointer; }
 .builder-fold > div  { padding-top: 8px; }
+.instance-form       { display: grid; gap: 12px; justify-items: start; }
+.instance-form > .builder-head, .instance-form > .builder { justify-self: stretch; }
+.instance-form > .section-title:not(:first-child) { margin-top: 12px; }

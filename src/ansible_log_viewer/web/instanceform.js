@@ -1,0 +1,133 @@
+// The instance's own settings and its organizations, for instance administrators: the name
+// shown in the bar, the organization runs belong to when they name none, and making a new
+// organization. Each writes its file (instance.yml, orgs/<name>/org.yml) through the code
+// editor, which checks the change against the whole config and shows it before saving.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText } from "./dom.js";
+import { openEditor }       from "./editor.js";
+import { inOrganization }   from "./orgs.js";
+import { toYaml }           from "./yamlout.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+function labelled(text, control, help = "") {
+  const label = element("label", "form-field");
+  label.append(element("span", "name", text), control, element("span", "help", help));
+  return label;
+}
+
+function input(value, placeholder = "") {
+  const box = element("input", "field");
+  box.value = value ?? "";
+  box.placeholder = placeholder;
+  box.spellcheck = false;
+  return box;
+}
+
+export function instanceYaml(instance) {
+  return `${toYaml({ name: instance.name || undefined, default_organization: instance.default_organization || undefined })}\n`;
+}
+
+export function newOrganizationYaml(organization) {
+  return `${toYaml({ name: organization.name, description: organization.description || undefined, members: [] })}\n`;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Draw the instance settings into ``node`` for ``orgs`` (the reply of api/orgs).
+export async function drawInstance(node, orgs) {
+  const anyOrganization = orgs.organizations[0]?.slug ?? "";
+  const read = async (path) => {
+    const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, anyOrganization));
+    return response.ok ? response.json() : { text: "", base: "" };
+  };
+  const current = await read("instance.yml");
+  const defaultLine = current.text.match(/^default_organization:\s*["']?([a-z0-9-]+)/m);
+  const draft = { name: orgs.instance, default_organization: defaultLine?.[1] ?? "" };
+
+  const settings = element("div", "builder-head");
+  const name = input(draft.name, "Antsible");
+  name.addEventListener("input", () => { draft.name = name.value.trim(); });
+  const fallback = element("select", "field");
+  for (const [slug, text] of [["", "None"], ...orgs.organizations.map((item) => [item.slug, item.name])]) {
+    const option = element("option", "", text);
+    option.value = slug;
+    fallback.append(option);
+  }
+  fallback.value = draft.default_organization;
+  fallback.addEventListener("change", () => { draft.default_organization = fallback.value; });
+  settings.append(labelled("Instance name", name, "Shown in the bar and the page titles"),
+                  labelled("Default organization", fallback, "Where runs that name no organization belong"));
+  const saveInstance = element("button", "button", "Review and save instance.yml");
+  saveInstance.type = "button";
+
+  const listing = element("div", "chips");
+  listing.append(...orgs.organizations.map((item) => {
+    const link = element("a", "chip", item.name);
+    link.href  = `people.html${inOrganization("", item.slug)}`;
+    return link;
+  }));
+  const fresh = { slug: "", name: "", description: "" };
+  const newOrg = element("div", "builder-head");
+  const slug = input("", "operations");
+  slug.addEventListener("input", () => { fresh.slug = slug.value.trim(); });
+  const title = input("", "Operations");
+  title.addEventListener("input", () => { fresh.name = title.value.trim(); });
+  const about = input("", "What it looks after");
+  about.addEventListener("input", () => { fresh.description = about.value; });
+  newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits and dashes"), labelled("Name", title), labelled("Description", about));
+  const make = element("button", "button", "Review and create");
+  make.type = "button";
+  const note = element("p", "small failed");
+  note.hidden = true;
+  const editor = element("div", "builder");
+  editor.hidden = true;
+
+  const parts = [element("h3", "section-title", "This instance"), settings, saveInstance,
+                 element("h3", "section-title", "Organizations"), listing,
+                 element("p", "small muted", "Each is a folder under orgs/. Add people and grants on its People page."),
+                 newOrg, make, note, editor];
+  node.replaceChildren(...parts);
+
+  const openFile = (path, file, text, after) => {
+    for (const part of parts.slice(0, -1)) part.hidden = true;
+    editor.hidden = false;
+    openEditor(editor, anyOrganization, { ...file, path }, async (saved) => {
+      if (saved) after();
+      else drawInstance(node, orgs);
+    }, text);
+  };
+  saveInstance.addEventListener("click", () => {
+    openFile("instance.yml", current, instanceYaml(draft), () => location.reload());
+  });
+  make.addEventListener("click", async () => {
+    note.hidden = true;
+    const problem = !SLUG.test(fresh.slug) ? "Give it a folder name of lowercase letters, digits and dashes."
+      : orgs.organizations.some((item) => item.slug === fresh.slug) ? "There is already an organization in that folder."
+      : !fresh.name ? "Give it a name." : "";
+    if (problem) {
+      note.hidden = false;
+      setText(note, problem);
+      return;
+    }
+    openFile(`orgs/${fresh.slug}/org.yml`, { text: "", base: "" }, newOrganizationYaml(fresh),
+             () => { location.href = `people.html${inOrganization("", fresh.slug)}`; });
+  });
+}

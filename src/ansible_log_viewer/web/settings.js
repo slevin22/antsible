@@ -6,6 +6,8 @@
 
 import { element, setText } from "./dom.js";
 import { drawNavbar }       from "./navbar.js";
+import { drawInstance }     from "./instanceform.js";
+import { readOrganizations } from "./orgs.js";
 import { activeDirectory }  from "./presets.js";
 import { resetPanels }      from "./panels.js";
 import { goToLogin, send }  from "./session.js";
@@ -23,6 +25,7 @@ const TABS = [
   ["access",  "Access",          ["access"]],
   ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc"]],
   ["https",   "HTTPS",           ["https"]],
+  ["instance", "Instance",       ["instance"]],
 ];
 
 const page    = { tabs: document.getElementById("tabs") };
@@ -190,8 +193,20 @@ async function load() {
   }
   const { values, schema: sections } = await response.json();
   schema = sections;
-  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), panelsNode());
+  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), panelsNode(), instanceNode());
   showTab();
+}
+
+// The instance's name, default organization and organizations: files, not server settings.
+function instanceNode() {
+  const node = element("fieldset");
+  node.dataset.section = "instance";
+  const holder = element("div", "instance-form");
+  node.append(element("legend", "", "Instance"), holder);
+  readOrganizations().then((orgs) => (orgs.admin ? drawInstance(holder, orgs)
+    : holder.replaceChildren(element("p", "small muted", "Only instance administrators change these."))))
+    .catch(() => holder.replaceChildren(element("p", "small failed", "The instance could not be read.")));
+  return node;
 }
 
 // Your own panel layout, kept in your preferences file rather than the server's settings.

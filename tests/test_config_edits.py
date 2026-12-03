@@ -119,7 +119,7 @@ def test_links_to_shared_pieces_are_edited_where_they_live(edits: ConfigEdits) -
 
 @pytest.mark.parametrize("path", [
     "orgs/web/../../etc/passwd.yml", "orgs/web/projects/site/templates/deploy.txt",
-    "/etc/antsible.yml", "instance.yml", "orgs/web/.hidden.yml", "orgs/Web/org.yml",
+    "/etc/antsible.yml", "orgs/web/.hidden.yml", "orgs/Web/org.yml",
 ])
 def test_only_config_files_inside_an_organization_can_be_written(edits: ConfigEdits,
                                                                   path: str) -> None:
@@ -174,3 +174,19 @@ def test_several_files_are_checked_and_saved_together(edits: ConfigEdits) -> Non
     assert stale.status == HTTPStatus.CONFLICT
     assert edits.check_many(EDITOR, None, {"files": [first], "focus": first["path"]}).status == \
         HTTPStatus.OK
+
+
+def test_only_administrators_change_the_instance_file(edits: ConfigEdits) -> None:
+    body = {"path": "instance.yml", "text": "name: Ops\ndefault_organization: web\n", "base": ""}
+    assert edits.save(EDITOR, 0, body).status == HTTPStatus.NOT_FOUND
+    wrong = edits.check(ROOT, 0, {**body, "text": "default_organization: nowhere\n"})
+    assert any("nowhere" in item["message"] for item in wrong.body["problems"])
+    assert edits.save(ROOT, 0, body).status == HTTPStatus.OK
+    assert edits.orgs.watcher.config.instance.name == "Ops"
+
+
+def test_an_administrator_can_start_a_new_organization(edits: ConfigEdits) -> None:
+    body = {"path": "orgs/ops/org.yml", "text": "name: Ops\nmembers: [pam:root]\n", "base": ""}
+    assert edits.save(EDITOR, 0, body).status == HTTPStatus.NOT_FOUND
+    assert edits.save(ROOT, 0, body).status == HTTPStatus.OK
+    assert "ops" in edits.orgs.watcher.config.organizations
