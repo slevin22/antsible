@@ -21,6 +21,7 @@ from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer.auth.service  import AuthService
+from ansible_log_viewer.config_edits  import ConfigEdits
 from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
@@ -84,6 +85,8 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/runs/cancel"  : ("launches", LaunchRoutes.cancel),
     "/api/runs/again"   : ("launches", LaunchRoutes.again),
     "/api/workflow/launch"      : ("workflows", WorkflowRoutes.launch),
+    "/api/config/check"         : ("config_edits", ConfigEdits.check),
+    "/api/config/save"          : ("config_edits", ConfigEdits.save),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
@@ -397,6 +400,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.launches    = (LaunchRoutes(orgs, runner, SurveyOptions(runner, runner.files,
                                                                      runner.state_dir))
                             if runner is not None else None)
+        self.config_edits = ConfigEdits(orgs)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         self.has_tls     = tls is not None

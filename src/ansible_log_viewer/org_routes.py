@@ -109,7 +109,8 @@ class OrgRoutes:
         """Whether this person's actions are checked against a sign-in (not the single user)."""
         return not self._is_open(person)
 
-    def _is_admin(self, person: Identity | None) -> bool:
+    def is_admin(self, person: Identity | None) -> bool:
+        """Whether a person looks after the whole instance (always, with sign-in off)."""
         return self._is_open(person) or self.auth.is_admin(person)
 
     def _organizations_for(self, person: Identity | None) -> list[Organization]:
@@ -125,7 +126,7 @@ class OrgRoutes:
         """Whether a person may see a run that names this organization and project."""
         found, thing = run_place(self.watcher.config, organization, project)
         if found is None:
-            return self._is_admin(person)
+            return self.is_admin(person)
         return self._can(found, person, "run.view", thing)
 
     def runs_in(self, person: Identity | None, slug: str, runs: list[dict[str, Any]],
@@ -140,7 +141,7 @@ class OrgRoutes:
         shown  = []
         for run in runs:
             found, thing = run_place(config, run.get("organization"), run.get("project"))
-            if found is None and self._is_admin(person):
+            if found is None and self.is_admin(person):
                 shown.append({**run, "organization": None})
             elif (found is not None and found.slug == slug
                   and self._can(found, person, "run.view", thing)):
@@ -157,7 +158,7 @@ class OrgRoutes:
         open them on the Config page and see what is wrong.
         """
         config = self.watcher.config
-        admin  = self._is_admin(person)
+        admin  = self.is_admin(person)
         listed = [{"slug": org.slug, "name": org.name, "broken": False}
                   for org in self._organizations_for(person)]
         if admin:
@@ -170,7 +171,7 @@ class OrgRoutes:
 
     def _visible_files(self, person: Identity | None, slug: str) -> list[ConfigFile]:
         config = self.watcher.config
-        admin  = self._is_admin(person)
+        admin  = self.is_admin(person)
         found  = config.organizations.get(slug)
         files  = []
         for file in config.files:

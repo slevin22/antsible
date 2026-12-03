@@ -1,0 +1,132 @@
+"""Changing config files from the GUI: checks before saving, conflicts, links and permissions."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from http    import HTTPStatus
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer.activity       import ActivityLog
+from ansible_log_viewer.auth.identity  import Identity
+from ansible_log_viewer.config.watcher import ConfigWatcher
+from ansible_log_viewer.config_edits   import ConfigEdits, fingerprint
+from ansible_log_viewer.org_routes     import OrgRoutes
+
+from test_config     import write
+from test_org_routes import FakeAuth
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+ORG = """\
+name: Web
+members: [pam:editor, pam:viewer]
+grants:
+  - to: pam:editor
+    can: edit
+    on: project:Site
+  - to: pam:viewer
+    can: view
+    on: projects
+"""
+
+TEMPLATE = "name: Deploy\nplaybook: site.yml\ninventory: inventory.ini\n"
+WORKFLOW = ("name: Release\nsteps:\n  first: { run: deploy }\n"
+            "  second: { run: deploy, after: first }\n")
+PLACE    = "orgs/web/projects/site/templates/deploy.yml"
+
+ROOT   = Identity("pam", "root")
+EDITOR = Identity("pam", "editor")
+VIEWER = Identity("pam", "viewer")
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+@pytest.fixture
+def edits(tmp_path: Path) -> ConfigEdits:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", ORG)
+    write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
+    write(root, PLACE, TEMPLATE)
+    watcher = ConfigWatcher(root)
+    assert watcher.config.problems == []
+    auth: Any = FakeAuth()
+    return ConfigEdits(OrgRoutes(watcher, ActivityLog(tmp_path / "state"), auth))
+
+
+def save(edits: ConfigEdits, person: Identity, path: str, text: str, base: str | None = None,
+         ) -> Any:
+    current = edits.root / path
+    if base is None:
+        base = fingerprint(current.read_text() if current.is_file() else None)
+    return edits.save(person, None, {"path": path, "text": text, "base": base})
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_a_check_shows_every_problem_without_saving(edits: ConfigEdits) -> None:
+    reply = edits.check(EDITOR, None, {"path": PLACE, "text": "name: Deploy\n"})
+    assert any("playbook" in found["message"] for found in reply.body["problems"])
+    assert (edits.root / PLACE).read_text() == TEMPLATE
+    assert edits.check(EDITOR, None, {"path": PLACE, "text": TEMPLATE}).body["problems"] == []
+
+
+def test_a_check_draws_a_workflow(edits: ConfigEdits) -> None:
+    path  = "orgs/web/projects/site/workflows/release.yml"
+    reply = edits.check(EDITOR, None, {"path": path, "text": WORKFLOW})
+    assert [step["name"] for step in reply.body["workflow"]] == ["first", "second"]
+
+
+def test_saving_writes_the_file_and_reloads(edits: ConfigEdits, tmp_path: Path) -> None:
+    reply = save(edits, EDITOR, PLACE, TEMPLATE.replace("Deploy", "Deploy site"))
+    assert reply.status == HTTPStatus.OK, reply.body
+    config = edits.orgs.watcher.config
+    assert config.organizations["web"].projects["site"].templates["deploy"].name == "Deploy site"
+    assert ActivityLog(tmp_path / "state").latest("web")[0]["action"] == "config.save"
+
+
+def test_new_files_can_be_created(edits: ConfigEdits) -> None:
+    path = "orgs/web/projects/site/workflows/release.yml"
+    assert save(edits, EDITOR, path, WORKFLOW, base="").status == HTTPStatus.OK
+    assert "release" in edits.orgs.watcher.config.organizations["web"].projects["site"].workflows
+
+
+def test_problems_and_conflicts_stop_a_save(edits: ConfigEdits) -> None:
+    assert save(edits, EDITOR, PLACE, "name: Deploy\n").status == HTTPStatus.UNPROCESSABLE_ENTITY
+    stale = save(edits, EDITOR, PLACE, TEMPLATE, base=fingerprint("something older"))
+    assert stale.status == HTTPStatus.CONFLICT
+    assert (edits.root / PLACE).read_text() == TEMPLATE
+
+
+def test_links_to_shared_pieces_are_edited_where_they_live(edits: ConfigEdits) -> None:
+    write(edits.root, "orgs/web/shared/deploy.yml", TEMPLATE)
+    link = edits.root / "orgs/web/projects/site/templates/linked.yml"
+    link.symlink_to(edits.root / "orgs/web/shared/deploy.yml")
+    reply = save(edits, ROOT, "orgs/web/projects/site/templates/linked.yml", TEMPLATE)
+    assert reply.status == HTTPStatus.CONFLICT
+    assert "orgs/web/shared/deploy.yml" in reply.body["error"]
+
+
+@pytest.mark.parametrize("path", [
+    "orgs/web/../../etc/passwd.yml", "orgs/web/projects/site/templates/deploy.txt",
+    "/etc/antsible.yml", "instance.yml", "orgs/web/.hidden.yml", "orgs/Web/org.yml",
+])
+def test_only_config_files_inside_an_organization_can_be_written(edits: ConfigEdits,
+                                                                  path: str) -> None:
+    assert save(edits, ROOT, path, "name: X\n", base="").status == HTTPStatus.NOT_FOUND
+
+
+def test_people_need_edit_on_what_the_file_belongs_to(edits: ConfigEdits) -> None:
+    assert save(edits, VIEWER, PLACE, TEMPLATE).status == HTTPStatus.NOT_FOUND
+    assert save(edits, EDITOR, "orgs/web/org.yml", ORG).status == HTTPStatus.NOT_FOUND
+    assert save(edits, ROOT, "orgs/web/org.yml", ORG).status == HTTPStatus.OK

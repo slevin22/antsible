@@ -29,6 +29,7 @@ ACTIONS = {
     "run.view"         : "view",
     "run.cancel"       : "run",
     "config.view"      : "view",
+    "config.edit"      : "edit",
     "activity.view"    : "admin",
     "key.view"         : "view",
     "key.set"          : "edit",
