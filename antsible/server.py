@@ -438,7 +438,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return None
         try:
             body = json.loads(self.rfile.read(int(length)))
-        except ValueError:
+        except (ValueError, RecursionError):
+            # RecursionError: JSON nested thousands deep, which no page ever sends.
             return None
         return body if isinstance(body, dict) else None
 
@@ -713,7 +714,8 @@ class ViewerServer(ThreadingHTTPServer):
             self.config_edits.org_secrets = lambda slug: runner.secret_values(
                 slug, list(getattr(orgs.watcher.config.organizations.get(slug), "keys", {})))
         self.probes = ProbeRoutes(orgs, self.guard) if self.guard is not None else None
-        self._facts: dict[str, dict[str, Any]] = {}
+        # Each run's launch record, read once (it never changes): who, project and template.
+        self._facts: dict[str, tuple[str, str, str] | None] = {}
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that
@@ -723,24 +725,25 @@ class ViewerServer(ThreadingHTTPServer):
 
     def launch_facts(self, run: dict[str, Any]) -> dict[str, Any]:
         """Who launched a run, its template and inventory, from its launch record (none for a
-        run Antsible did not start). They never change, so each run's are read once."""
-        found = self._facts.get(run["id"])
-        if found is not None:
-            return found
+        run Antsible did not start). The record is read once; the names come from the config
+        as it is now, so a renamed template shows its new name."""
         organization = run.get("organization")
-        record = (self.launches.runner.record(organization, run["id"])
-                  if self.launches is not None and organization else None)
-        facts: dict[str, Any] = {"launched_by": None, "template": None, "inventory": None}
-        if record is not None:
-            config   = self.orgs.watcher.config.organizations.get(organization or "")
-            project  = config.projects.get(record.project) if config else None
-            template = project.templates.get(record.template) if project else None
-            facts = {"launched_by": record.who,
-                     "template": template.name if template else record.template,
-                     "template_slug": record.template,
-                     "inventory": (", ".join(template.inventories) or template.inventory)
-                                  if template else None}
-        if len(self._facts) > MAX_FACTS:
-            self._facts.clear()
-        self._facts[run["id"]] = facts
-        return facts
+        if run["id"] in self._facts:
+            made = self._facts[run["id"]]
+        else:
+            record = (self.launches.runner.record(organization, run["id"])
+                      if self.launches is not None and organization else None)
+            made   = (record.who, record.project, record.template) if record is not None else None
+            if len(self._facts) > MAX_FACTS:
+                self._facts.clear()
+            self._facts[run["id"]] = made
+        if made is None:
+            return {"launched_by": None, "template": None, "inventory": None}
+        who, project_slug, template_slug = made
+        config   = self.orgs.watcher.config.organizations.get(organization or "")
+        project  = config.projects.get(project_slug) if config else None
+        template = project.templates.get(template_slug) if project else None
+        return {"launched_by": who, "template": template.name if template else template_slug,
+                "template_slug": template_slug,
+                "inventory": (", ".join(template.inventories) or template.inventory)
+                             if template else None}

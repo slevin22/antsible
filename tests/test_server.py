@@ -177,6 +177,16 @@ def test_a_refusal_is_sent_as_problem_details(address: str) -> None:
     assert body["help"] == "guide.html#api/signing-your-requests"
 
 
+def test_json_nested_too_deep_gets_an_answer_not_a_dropped_connection(address: str) -> None:
+    body    = b"[" * 30_000 + b"]" * 30_000  # under the size limit, so it reaches the parser
+    request = urllib.request.Request(f"{address}/api/preferences/options", data=body,
+                                     method="POST", headers={"Origin": address,
+                                                             "X-Antsible": "1"})
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=5)
+    assert 400 <= error.value.code < 500
+
+
 def test_a_token_that_does_not_work_is_refused_even_with_sign_in_off(address: str) -> None:
     """With sign-in off everyone is the one person, but a bearer that names no token is a
     script holding a wrong or revoked token: it gets 401, never the open door."""
