@@ -16,7 +16,7 @@ from typing import Any
 
 from ansible_log_viewer.conditions        import expression_problem
 from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, TAG, VARIABLE
-from ansible_log_viewer.config.model      import Preset, Question, Step, Workflow
+from ansible_log_viewer.config.model      import Note, Preset, Question, Step, Workflow
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
                                                   Record, Spec, Text, Whole)
 from ansible_log_viewer.config.survey     import (PRESET, QUESTION, presets_of, questions_of,
@@ -185,6 +185,14 @@ def workflow_fits(value: dict[str, Any], path: Path) -> list[Problem]:
                 problems.append(Problem((*path, "steps", name, "after", before),
                                         f"“{before}” ends with one of {', '.join(allowed)}, "
                                         f"not “{wanted}”."))
+    for name, point in value.get("layout", {}).items():
+        if name not in steps:
+            problems.append(Problem((*path, "layout", name), f"There is no step “{name}”."))
+        elif len(point) != 2:
+            problems.append(Problem((*path, "layout", name), "A place is [x, y]."))
+    problems += [Problem((*path, "notes", name, "at"), "A place is [x, y].")
+                 for name, note in value.get("notes", {}).items()
+                 if "at" in note and len(note["at"]) != 2]
     if not problems:
         loop = _loop_in(waits)
         if loop:
@@ -223,6 +231,14 @@ STEP = Record(
     checks = (one_action,),
 )
 
+# Where a step or note sits in the builder's drawing: [x, y]. Only how it looks, never what runs.
+POINT = ListOf(Whole(-100000, 100000), allow_single=False)
+
+NOTE = Record(
+    fields   = {"text": Text(max_length=2000), "at": POINT},
+    required = frozenset({"text"}),
+)
+
 WORKFLOW_FILE = Record(
     fields   = {
         "name"       : NAME,
@@ -233,6 +249,8 @@ WORKFLOW_FILE = Record(
                              STEP),
         "survey"     : MapOf(VARIABLE, QUESTION),
         "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name"), PRESET),
+        "layout"     : MapOf(Text(STEP_NAME, "a step's name"), POINT),
+        "notes"      : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,40}", "a note's name"), NOTE),
     },
     required = frozenset({"name"}),
 )
@@ -261,6 +279,9 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
              cases   = tuple(step.get("cases", ())))
         for name, step in value.get("steps", {}).items())
     survey, presets = survey_and_presets(value)
+    layout = {name: (point[0], point[1]) for name, point in value.get("layout", {}).items()}
+    notes  = tuple(Note(name, note["text"], tuple(note["at"]) if "at" in note else None)
+                   for name, note in value.get("notes", {}).items())
     return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
-                    group=(), steps=steps, survey=survey, presets=presets, file=relative,
-                    line=1)
+                    group=(), layout=layout, notes=notes, steps=steps, survey=survey,
+                    presets=presets, file=relative, line=1)

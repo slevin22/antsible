@@ -115,3 +115,16 @@ def test_after_and_workflow_answers_are_read() -> None:
     assert after_of(["a", "b"]) == {"a": "succeeded", "b": "succeeded"}
     assert fill_workflow({"x": "{{ workflow.n }}", "y": "v{{ workflow.n }}"}, {"n": 3}) == \
         {"x": 3, "y": "v3"}
+
+
+def test_layout_and_notes_are_kept_and_checked(tmp_path: Path) -> None:
+    extra  = ("layout:\n  web: [120, 40]\n"
+              "notes:\n  why: { text: Rolls back on any failure., at: [400, 0] }\n")
+    config = load(tmp_path, WORKFLOW + extra)
+    assert messages(config) == []
+    workflow = config.organizations["web"].projects["site"].workflows["release"]
+    assert workflow.layout == {"web": (120, 40)}
+    assert workflow.notes[0].text == "Rolls back on any failure."
+    assert workflow.notes[0].at == (400, 0)
+    found = messages(load(tmp_path, WORKFLOW + "layout:\n  nowhere: [1, 2]\n"))
+    assert any("no step “nowhere”" in text for text in found)

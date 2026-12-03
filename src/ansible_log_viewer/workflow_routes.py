@@ -48,6 +48,9 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
                           "cases": list(step.cases), "values": step.values,
                           "answers": step.answers} for step in workflow.steps],
         "file"        : workflow.file,
+        "layout"      : {name: list(point) for name, point in workflow.layout.items()},
+        "notes"       : [{"name": note.name, "text": note.text,
+                          "at": list(note.at) if note.at else None} for note in workflow.notes],
         "split"       : workflow.file.endswith(".d/workflow.yml"),
         "can_launch"  : can_launch,
     }

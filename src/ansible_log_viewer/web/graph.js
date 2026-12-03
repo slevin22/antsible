@@ -19,6 +19,12 @@ const GAP_X   = 32;
 const GAP_Y   = 44;
 const PAD     = 12;
 const MAX_TEXT = 24;
+const SNAP     = 8;
+const NOTE_W   = 224;
+const NOTE_PAD = 10;
+const NOTE_LINE = 16;
+const NOTE_CHARS = 26;
+const NOTE_MAX_LINES = 12;
 
 const STATE_TEXT = {
   waiting: "Waiting", running: "Running", succeeded: "Succeeded", failed: "Failed",
@@ -77,17 +83,27 @@ function orderRows(rows) {
 // Draw ``steps`` ({name, action, target, after, join}) into ``container``. ``states`` maps a
 // step's name to {state, run}; ``choose(step)`` is called when a box is chosen.
 // ``picked`` names a step to outline, as the builder does for the one being edited.
-export function drawGraph(container, steps, states = null, choose = null, picked = null) {
+// ``extras`` may hold ``layout`` (saved places of steps), ``notes``, and, in the builder,
+// ``move(kind, name, x, y)`` for dragging steps and notes, ``chooseNote(note)`` and
+// ``pickedNote``.
+export function drawGraph(container, steps, states = null, choose = null, picked = null, extras = {}) {
   const rows  = orderRows(rowsOf(steps));
-  const width = Math.max(...rows.map((items) => items.length)) * (BOX_W + GAP_X) - GAP_X + 2 * PAD;
-  const height = rows.length * (BOX_H + GAP_Y) - GAP_Y + 2 * PAD;
+  const autoWidth = Math.max(1, ...rows.map((items) => items.length)) * (BOX_W + GAP_X) - GAP_X + 2 * PAD;
   const where = new Map();
   rows.forEach((items, row) => {
     const span = items.length * (BOX_W + GAP_X) - GAP_X;
     items.forEach((step, place) => {
-      where.set(step.name, { x: (width - span) / 2 + place * (BOX_W + GAP_X), y: PAD + row * (BOX_H + GAP_Y) });
+      const saved = extras.layout?.[step.name];
+      where.set(step.name, saved ? { x: saved[0], y: saved[1] }
+        : { x: (autoWidth - span) / 2 + place * (BOX_W + GAP_X), y: PAD + row * (BOX_H + GAP_Y) });
     });
   });
+  const noteBoxes = notePlaces(extras.notes ?? [], where);
+  const all  = [...[...where.values()].map((at) => ({ ...at, w: BOX_W, h: BOX_H })), ...noteBoxes];
+  const left = Math.min(0, ...all.map((box) => box.x - PAD));
+  const top  = Math.min(0, ...all.map((box) => box.y - PAD));
+  const width  = Math.max(autoWidth, ...all.map((box) => box.x + box.w + PAD)) - left;
+  const height = Math.max(PAD * 2, ...all.map((box) => box.y + box.h + PAD)) - top;
 
   const marker = svg("marker", { id: "wf-arrow", viewBox: "0 0 8 8", refX: "7", refY: "4",
                                  markerWidth: "8", markerHeight: "8", orient: "auto-start-reverse" },
@@ -145,7 +161,8 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       group.append(any);
     }
     if (choose) {
-      group.addEventListener("click", () => choose(step));
+      // In the builder a press is a click unless it drags; see draggable().
+      if (!extras.move) group.addEventListener("click", () => choose(step));
       group.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -156,9 +173,83 @@ export function drawGraph(container, steps, states = null, choose = null, picked
     return group;
   });
 
-  const drawing = svg("svg", { viewBox: `0 0 ${width} ${height}`, width: String(width), height: String(height),
+  const notes = noteBoxes.map((box) => drawNote(box, extras));
+  const drawing = svg("svg", { viewBox: `${left} ${top} ${width} ${height}`, width: String(width), height: String(height),
                                class: "wf-graph", role: "group", "aria-label": "Workflow steps" },
-                      svg("defs", {}, marker), ...lines, ...boxes);
+                      svg("defs", {}, marker), ...notes, ...lines, ...boxes);
   drawing.style.setProperty("--graph-width", `${width}px`);
   container.replaceChildren(drawing);
+  if (extras.move) {
+    boxes.forEach((group, index) => draggable(drawing, group, where.get(steps[index].name),
+      (x, y) => extras.move("step", steps[index].name, x, y), () => choose?.(steps[index])));
+    notes.forEach((group, index) => draggable(drawing, group, noteBoxes[index],
+      (x, y) => extras.move("note", noteBoxes[index].note.name, x, y), () => extras.chooseNote?.(noteBoxes[index].note)));
+  }
+}
+
+// Notes go where they were put; the rest stack to the right of the steps.
+function notePlaces(notes, where) {
+  let right = Math.max(0, ...[...where.values()].map((at) => at.x + BOX_W)) + GAP_X;
+  let below = PAD;
+  return notes.map((note) => {
+    const lines = wrap(note.text);
+    const box   = { note, lines, w: NOTE_W, h: lines.length * NOTE_LINE + 2 * NOTE_PAD };
+    if (note.at) return { ...box, x: note.at[0], y: note.at[1] };
+    const placed = { ...box, x: right, y: below };
+    below += box.h + GAP_Y / 2;
+    if (below > 600) { right += NOTE_W + GAP_X; below = PAD; }
+    return placed;
+  });
+}
+
+function wrap(text) {
+  const lines = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      if (line && (line + " " + word).length > NOTE_CHARS) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = line ? `${line} ${word}` : word;
+      }
+    }
+    lines.push(line);
+  }
+  return lines.slice(0, NOTE_MAX_LINES);
+}
+
+function drawNote(box, extras) {
+  const group = svg("g", { class: `wf-note${box.note.name === extras.pickedNote ? " picked" : ""}`,
+                           transform: `translate(${box.x} ${box.y})`, tabindex: extras.move ? "0" : "-1" });
+  group.append(svg("rect", { width: box.w, height: box.h, rx: "4", class: "wf-note-box" }));
+  box.lines.forEach((line, index) => {
+    const text = svg("text", { x: String(NOTE_PAD), y: String(NOTE_PAD + 12 + index * NOTE_LINE), class: "wf-note-text" });
+    text.textContent = line;
+    group.append(text);
+  });
+  return group;
+}
+
+// Drag a box in the drawing; a press without a move is a click.
+function draggable(drawing, group, start, moved, clicked) {
+  group.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    group.setPointerCapture(event.pointerId);
+    const scale = drawing.getScreenCTM()?.a || 1;
+    const from  = { x: event.clientX, y: event.clientY };
+    let shift   = { x: 0, y: 0 };
+    const move  = (next) => {
+      shift = { x: (next.clientX - from.x) / scale, y: (next.clientY - from.y) / scale };
+      group.setAttribute("transform", `translate(${start.x + shift.x} ${start.y + shift.y})`);
+    };
+    const up = () => {
+      group.removeEventListener("pointermove", move);
+      group.removeEventListener("pointerup", up);
+      if (Math.hypot(shift.x, shift.y) < 3) clicked();
+      else moved(Math.round((start.x + shift.x) / SNAP) * SNAP, Math.round((start.y + shift.y) / SNAP) * SNAP);
+    };
+    group.addEventListener("pointermove", move);
+    group.addEventListener("pointerup", up);
+  });
 }

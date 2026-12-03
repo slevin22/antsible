@@ -151,6 +151,15 @@ class Step:
 
 
 @dataclass(frozen=True)
+class Note:
+    """A note on a workflow's drawing, for people reading it. ``at`` is where it sits."""
+
+    name: str
+    text: str
+    at  : tuple[int, ...] | None
+
+
+@dataclass(frozen=True)
 class Workflow:
     """Named steps, run in the order their ``after`` allows, with a survey of its own."""
 
@@ -164,6 +173,8 @@ class Workflow:
     file       : str
     line       : int
     also_in    : tuple[tuple[str, ...], ...] = ()
+    layout     : dict[str, tuple[int, int]]  = field(default_factory=dict)
+    notes      : tuple[Note, ...]            = ()
 
     def step(self, name: str) -> Step | None:
         """The step called ``name``."""

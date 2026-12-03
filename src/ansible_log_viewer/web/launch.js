@@ -417,7 +417,7 @@ function build(workflow) {
 // A workflow's steps as a graph, with its survey and presets; it has no launch values of its own.
 function drawWorkflow(workflow) {
   fact(page["template-facts"], "Steps", workflow.steps.map((step) => step.name).join(", "));
-  drawGraph(page["workflow-graph"], workflow.steps);
+  drawGraph(page["workflow-graph"], workflow.steps, null, null, null, { layout: workflow.layout, notes: workflow.notes });
   page["launch-fields"].replaceChildren();
   page["values-section"].hidden = true;
   page["presets-row"].hidden    = !workflow.presets.length;

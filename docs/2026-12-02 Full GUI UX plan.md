@@ -623,6 +623,9 @@ survey:
   and picks one of its `cases` (or `default`); later steps follow a branch with
   `after: { route: production }`. Expressions run in Jinja's immutable sandbox and see only the
   workflow's answers (`workflow.*`) and its steps' outcomes (`steps.<name>.state`, `.route`).
+- **Drawing.** `layout: { step: [x, y] }` keeps where a step was dragged in the builder, and
+  `notes: { name: { text, at: [x, y] } }` holds notes for readers. Both only change how the
+  workflow looks; steps without a place are laid out automatically, and Tidy up forgets them all.
 - `approve:` will be a step type later, needing no change to the rest.
 - The engine rejects loops and unknown names at load time, with the line.
 

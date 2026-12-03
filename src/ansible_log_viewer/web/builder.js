@@ -86,6 +86,9 @@ export function workflowYaml(workflow) {
     survey: Object.fromEntries(workflow.survey.map((question) => [question.name, questionYaml(question)])),
     presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, { label: preset.label, answers: preset.answers }])),
     steps: Object.fromEntries(workflow.steps.map((step) => [step.name, stepYaml(step)])),
+    layout: Object.fromEntries(Object.entries(workflow.layout ?? {})
+      .filter(([name]) => workflow.steps.some((step) => step.name === name))),
+    notes: Object.fromEntries((workflow.notes ?? []).map((note) => [note.name, note.at ? { text: note.text, at: note.at } : { text: note.text }])),
   })}\n`;
 }
 
@@ -103,7 +106,10 @@ export function openBuilder(container, organization, workflow, templates, projec
     kind: "workflow", project: projects[0]?.slug ?? "", slug: "", name: "", description: "",
     group: [], survey: [], presets: [], steps: [], file: "",
   });
+  draft.layout ??= {};
+  draft.notes  ??= [];
   let chosen = draft.steps[0]?.name ?? null;
+  let chosenNote = null;
 
   const head  = element("div", "builder-head");
   const graph = element("div", "wf-holder builder-graph");
@@ -111,11 +117,14 @@ export function openBuilder(container, organization, workflow, templates, projec
   const note  = element("p", "small failed");
   note.hidden = true;
   const add   = element("button", "button", "Add a step");
+  const addNote = element("button", "button", "Add a note");
+  const tidy  = element("button", "button", "Tidy up");
+  tidy.title  = "Forget where steps were dragged, and lay them out again";
   const save  = element("button", "button-primary", "Review and save");
   const code  = element("button", "button", "Edit the code");
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(add, save, code, quit);
+  actions.append(add, addNote, tidy, save, code, quit);
   code.hidden = !workflow;
   const body = element("div", "builder-body");
   body.append(graph, form);
@@ -149,12 +158,44 @@ export function openBuilder(container, organization, workflow, templates, projec
   function drawSteps() {
     drawGraph(graph, draft.steps, null, (step) => {
       chosen = step.name;
+      chosenNote = null;
       drawSteps();
-    }, chosen);
+    }, chosen, {
+      layout: draft.layout, notes: draft.notes, pickedNote: chosenNote,
+      move(kind, name, x, y) {
+        if (kind === "step") draft.layout[name] = [x, y];
+        else draft.notes.find((note) => note.name === name).at = [x, y];
+        drawSteps();
+      },
+      chooseNote(note) {
+        chosenNote = note.name;
+        chosen = null;
+        drawSteps();
+      },
+    });
     drawForm();
   }
 
+  function drawNoteForm(note) {
+    const text = element("textarea", "field");
+    text.rows  = 6;
+    text.value = note.text;
+    text.addEventListener("change", () => { note.text = text.value.trim() || "Note"; drawSteps(); });
+    const remove = element("button", "button", "Remove this note");
+    remove.addEventListener("click", () => {
+      draft.notes = draft.notes.filter((item) => item !== note);
+      chosenNote = null;
+      drawSteps();
+    });
+    form.replaceChildren(labelled("Note", text, "Notes are for people reading the workflow; they change nothing."), remove);
+  }
+
   function drawForm() {
+    const note = draft.notes.find((item) => item.name === chosenNote);
+    if (note) {
+      drawNoteForm(note);
+      return;
+    }
     const step = draft.steps.find((item) => item.name === chosen);
     if (!step) {
       form.replaceChildren(element("p", "small muted", draft.steps.length ? "Choose a step in the graph." : "Add a first step."));
@@ -173,6 +214,10 @@ export function openBuilder(container, organization, workflow, templates, projec
           other.after[wanted] = other.after[step.name];
           delete other.after[step.name];
         }
+      }
+      if (draft.layout[step.name]) {
+        draft.layout[wanted] = draft.layout[step.name];
+        delete draft.layout[step.name];
       }
       step.name = chosen = wanted;
       drawSteps();
@@ -260,6 +305,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     remove.addEventListener("click", () => {
       draft.steps = draft.steps.filter((item) => item !== step);
       for (const other of draft.steps) delete other.after[step.name];
+      delete draft.layout[step.name];
       chosen = draft.steps[0]?.name ?? null;
       drawSteps();
     });
@@ -278,6 +324,19 @@ export function openBuilder(container, organization, workflow, templates, projec
     drawSteps();
   });
   quit.addEventListener("click", () => done(false));
+  addNote.addEventListener("click", () => {
+    let number = draft.notes.length + 1;
+    while (draft.notes.some((item) => item.name === `note-${number}`)) number += 1;
+    draft.notes.push({ name: `note-${number}`, text: "A note for whoever reads this next.", at: null });
+    chosenNote = `note-${number}`;
+    chosen = null;
+    drawSteps();
+  });
+  tidy.addEventListener("click", () => {
+    draft.layout = {};
+    for (const note of draft.notes) note.at = null;
+    drawSteps();
+  });
 
   // The same file as text: what the builder writes, or the file as it is.
   const path = () => (draft.file ? draft.file

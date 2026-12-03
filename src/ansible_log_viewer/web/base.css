@@ -401,6 +401,10 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-node.failed .wf-box    { stroke: var(--failed); stroke-width: 2.5; }
 .wf-node.not-needed, .wf-node.cancelled { opacity: 0.55; }
 .wf-node.picked .wf-box    { stroke: var(--text); stroke-width: 2.5; }
+.wf-note-box         { fill: color-mix(in oklab, var(--brand) 14%, var(--panel)); stroke: var(--edge); }
+.wf-note-text        { font-size: 12px; fill: var(--text); }
+.wf-note.picked .wf-note-box { stroke: var(--text); stroke-width: 2; }
+.builder-graph .wf-node, .builder-graph .wf-note { cursor: grab; touch-action: none; }
 .wf-node.running .wf-state   { fill: var(--live); }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }

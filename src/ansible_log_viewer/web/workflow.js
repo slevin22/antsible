@@ -110,7 +110,7 @@ function draw(run) {
     drawGraph(page.graph, run.definition.steps, run.steps, (step) => {
       const found = run.steps[step.name];
       if (found?.run) location.href = runAddress(found.run);
-    });
+    }, null, { layout: run.definition.layout, notes: run.definition.notes });
   }
 }
 
