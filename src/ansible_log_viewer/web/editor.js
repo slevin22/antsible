@@ -104,10 +104,12 @@ export function openEditor(container, organization, file, done, draft = null, vi
   const cancel  = element("button", "button", "Cancel");
   const wrap    = element("button", "button", "Wrap lines");
   wrap.setAttribute("aria-pressed", "false");
+  const vimKeys = element("button", "button", "Vim keys");
+  vimKeys.title = "Edit with Vim's keys; :w saves, as Ctrl+S does";
   const back    = element("button", "button", "Visual editor");
   back.hidden   = true;
   const actions = element("div", "form-actions");
-  actions.append(save, back, wrap, cancel);
+  actions.append(save, back, wrap, vimKeys, cancel);
   let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(code, graph);
@@ -120,6 +122,11 @@ export function openEditor(container, organization, file, done, draft = null, vi
   wrap.addEventListener("click", () => {
     editor.setWrap(!editor.wrapped());
     wrap.setAttribute("aria-pressed", String(editor.wrapped()));
+  });
+  vimKeys.setAttribute("aria-pressed", String(editor.vim()));
+  vimKeys.addEventListener("click", () => {
+    editor.setVim(!editor.vim());
+    vimKeys.setAttribute("aria-pressed", String(editor.vim()));
   });
 
   let timer   = null;

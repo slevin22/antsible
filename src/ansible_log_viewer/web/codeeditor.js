@@ -13,7 +13,7 @@ import {
   foldKeymap, highlightActiveLine, highlightActiveLineGutter, highlightSelectionMatches,
   highlightSpecialChars, history, historyKeymap, indentOnInput, indentUnit, indentWithTab, keymap,
   lineNumbers, lintGutter, rectangularSelection, searchKeymap, setDiagnostics, syntaxHighlighting,
-  tags, yaml,
+  tags, vim, Vim, yaml,
 } from "./vendor/codemirror.js";
 
 
@@ -23,6 +23,35 @@ import {
 
 const INDENT       = "  ";
 const WRAP_STORAGE = "antsible-editor-wrap";
+const VIM_STORAGE  = "antsible-editor-vim";
+
+// Vim's :w saves, as Ctrl+S does. Each editor's save is found by its view.
+const SAVES = new WeakMap();
+let vimReady = false;
+
+function readFlag(key) {
+  try {
+    return localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function keepFlag(key, on) {
+  try {
+    localStorage.setItem(key, String(on));
+  } catch {
+    // Not kept, then.
+  }
+}
+
+function vimKeys() {
+  if (!vimReady) {
+    vimReady = true;
+    Vim.defineEx("write", "w", (cm) => SAVES.get(cm.cm6)?.());
+  }
+  return vim({ status: true });
+}
 
 // The same colours as the Config viewer's YAML.
 const COLOURS = HighlightStyle.define([
@@ -93,7 +122,7 @@ const guides = ViewPlugin.fromClass(class {
 // =============================================================================
 
 // Make an editor in ``parent``. ``onChange()`` is called after each change, ``onSave()`` on
-// Ctrl+S. ``extra`` is a Compartment-friendly slot for options added later (such as Vim keys).
+// Ctrl+S (or :w with Vim keys). ``options`` holds Vim keys when they are on.
 export function createCodeEditor(parent, text, { label, onChange, onSave }) {
   const options = new Compartment();
   const view = new EditorView({
@@ -122,13 +151,14 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
 
   // Long lines wrap or scroll sideways; the choice is kept in this browser.
   const wrapping = new Compartment();
-  let wrapped = false;
-  try {
-    wrapped = localStorage.getItem(WRAP_STORAGE) === "true";
-  } catch {
-    // Not kept, then.
-  }
+  let wrapped = readFlag(WRAP_STORAGE);
   view.dispatch({ effects: StateEffect.appendConfig.of(wrapping.of(wrapped ? EditorView.lineWrapping : [])) });
+
+  // Vim keys, for those who want them: also kept in this browser. They come first, so Vim's
+  // own keys win over the editor's.
+  SAVES.set(view, () => onSave?.());
+  let vimOn = readFlag(VIM_STORAGE);
+  if (vimOn) view.dispatch({ effects: options.reconfigure(vimKeys()) });
 
   return {
     view,
@@ -137,11 +167,14 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
     setWrap(on) {
       wrapped = on;
       view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []) });
-      try {
-        localStorage.setItem(WRAP_STORAGE, String(on));
-      } catch {
-        // Not kept, then.
-      }
+      keepFlag(WRAP_STORAGE, on);
+    },
+    vim: () => vimOn,
+    setVim(on) {
+      vimOn = on;
+      view.dispatch({ effects: options.reconfigure(on ? vimKeys() : []) });
+      keepFlag(VIM_STORAGE, on);
+      view.focus();
     },
     text: () => view.state.doc.toString(),
     focus: () => view.focus(),
