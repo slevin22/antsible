@@ -27,7 +27,7 @@ What Sam decided, item by item, when reviewing `2026-12-03 UX review and ideas.m
 **Added after the reviews** (see *Additions* below): more Runs columns (with phase 5); the secret
 probe plan (with phase 3's redaction work, before polish); the `antsible-*` commands, which the
 server also launches through, and adapting existing repositories (a new phase between 5 and 6);
-a release plan for .deb, .rpm and a container image (before the audits); a TUI (after v1).
+a release plan for .deb, .rpm and a container image (after the audits, the last step before release); a TUI (after v1).
 
 ## UX
 
