@@ -19,6 +19,10 @@ a run keeps at most 200 files and 256 MiB.
 
 They are removed with the run.
 
+Files a run leaves are kept **exactly as written**: unlike the log, they are not searched for
+secrets, so anyone who can see the run can download whatever is in them. Leave secrets out of
+them (write a rendered config with its passwords elsewhere, or not at all).
+
 ## Files kept for runs
 
 The Artifacts page keeps named, versioned files for each project: installers, bundles, anything
