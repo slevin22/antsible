@@ -186,7 +186,8 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         "ANTSIBLE_RUN_ID"           : run_id,
         "ANTSIBLE_ORGANIZATION"     : launch.organization,
         "ANTSIBLE_PROJECT"          : launch.project.slug,
-        "ANTSIBLE_SECRET_VARIABLES" : ",".join(sorted(launch.secrets)),
+        "ANTSIBLE_SECRET_VARIABLES" : ",".join(sorted({*launch.secrets,
+                                                       *handoff.secret_variables})),
         **handoff.env,
     }
 
@@ -331,7 +332,7 @@ class Runner:
         private.mkdir(mode=0o700, parents=True)
         (private / "tmp").mkdir(mode=0o700)
         roots   = self._files.roots(launch.organization, launch.project)
-        first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
+        first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}  # built-ins
         handoff = hand_over(private, self._vault.of(launch.organization), self._keys(launch),
                             launch.all_variables(), first, self._keys_of(launch.organization))
         output  = self._launches(launch.organization) / f"{record.run_id}.out"
@@ -373,7 +374,7 @@ class Runner:
         private.mkdir(mode=0o700, parents=True)
         roots   = self._files.roots(launch.organization, launch.project)
         keys    = [key for key in self._keys(launch) if key.kind == "vault"]
-        first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
+        first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}  # built-ins
         try:
             handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first,
                                 self._keys_of(launch.organization))

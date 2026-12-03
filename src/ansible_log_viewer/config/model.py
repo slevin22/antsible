@@ -28,6 +28,22 @@ KEY_KINDS = {
     "token"   : (("token",),       ()),
 }
 
+# The built-in kinds as key types, for listing beside custom ones.
+_LABELS = {"private_key": "Private key", "passphrase": "Passphrase", "username": "Username",
+           "password": "Password", "token": "Token"}
+_KIND_NAMES = {"ssh": "SSH key", "password": "Username and password", "become": "Become password",
+               "vault": "Ansible Vault password", "token": "API token"}
+
+
+def builtin_types() -> dict[str, "KeyType"]:
+    """The built-in kinds, described as key types. Antsible hands these over itself."""
+    return {kind: KeyType(kind, _KIND_NAMES[kind], "Built in", tuple(
+                KeyField(name, _LABELS[name], secret=name != "username",
+                         multiline=name == "private_key", required=name in needed)
+                for name in (*needed, *optional)), builtin=True)
+            for kind, (needed, optional) in KEY_KINDS.items()}
+
+
 # The name of a project's repository when it has only one.
 MAIN_REPOSITORY = "main"
 
@@ -230,6 +246,48 @@ class Project:
 
 
 @dataclass(frozen=True)
+class KeyField:
+    """One field of a key type: what it is called, whether it is secret, and what it offers."""
+
+    name     : str
+    label    : str
+    help     : str                  = ""
+    secret   : bool                 = True
+    multiline: bool                 = False
+    required : bool                 = False
+    choices  : tuple[str, ...]      = ()
+    default  : str                  = ""
+
+
+@dataclass(frozen=True)
+class KeyType:
+    """What a kind of key holds and how a run is given it, as AWX's credential types. Built-in
+    types are handed over by Antsible itself; a custom one says, with templates over its fields
+    (``{{ fields.token }}``) and the files it writes (``{{ files.config }}``), which environment
+    variables, extra variables and files a run gets."""
+
+    slug       : str
+    name       : str
+    description: str
+    fields     : tuple[KeyField, ...]
+    env        : dict[str, str] = field(default_factory=dict)
+    vars       : dict[str, str] = field(default_factory=dict)
+    files      : dict[str, str] = field(default_factory=dict)
+    file       : str            = ""
+    builtin    : bool           = False
+
+    @property
+    def needs(self) -> tuple[str, ...]:
+        """The fields a key of this type must have."""
+        return tuple(item.name for item in self.fields if item.required)
+
+    @property
+    def may_have(self) -> tuple[str, ...]:
+        """The fields a key of this type may have."""
+        return tuple(item.name for item in self.fields if not item.required)
+
+
+@dataclass(frozen=True)
 class Key:
     """A credential: what kind it is and where its secret lives. Never the secret itself.
 
@@ -247,6 +305,22 @@ class Key:
     line       : int
     links      : dict[str, tuple[str, str]] = field(default_factory=dict)
     manages    : str = ""
+    type       : KeyType | None = None
+
+    @property
+    def needs(self) -> tuple[str, ...]:
+        """The fields this key must have, from its type."""
+        return self.type.needs if self.type is not None else KEY_KINDS[self.kind][0]
+
+    @property
+    def may_have(self) -> tuple[str, ...]:
+        """The fields this key may have, from its type."""
+        return self.type.may_have if self.type is not None else KEY_KINDS[self.kind][1]
+
+    @property
+    def first_field(self) -> str:
+        """The field a secret read whole (from a file, a variable or 1Password) fills."""
+        return (*self.needs, *self.may_have, "value")[0]
 
 
 @dataclass(frozen=True)
@@ -263,6 +337,7 @@ class Organization:
     keys       : dict[str, Key]     = field(default_factory=dict)
     file       : str | None         = None
     library    : dict[str, str]     = field(default_factory=dict)
+    key_types  : dict[str, KeyType] = field(default_factory=dict)
 
     @property
     def is_stand_in(self) -> bool:

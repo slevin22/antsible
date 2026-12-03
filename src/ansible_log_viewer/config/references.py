@@ -8,6 +8,7 @@ import difflib
 
 from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Organization, Project,
                                                  Template, Workflow)
+from ansible_log_viewer.config.injection import template_problem
 from ansible_log_viewer.config.survey    import answer_problem
 from ansible_log_viewer.config.workflows import references_to_workflow
 
@@ -188,6 +189,34 @@ def _manager_problems(organization: Organization) -> list[FileProblem]:
             if key.manages == "onepassword" and (key.kind != "token" or key.stored != "vault")]
 
 
+def _kind_problems(organization: Organization) -> list[FileProblem]:
+    """Each key is of a built-in kind or one of the organization's key types, and links only
+    fields its kind has."""
+    problems = []
+    kinds = [*KEY_KINDS, *organization.key_types]
+    for key in organization.keys.values():
+        if key.kind not in KEY_KINDS and key.type is None:
+            problems.append(FileProblem(key.file, key.line, f"There is no key type “{key.kind}”."
+                                        f"{_suggest(key.kind, kinds)}"))
+            continue
+        problems += [FileProblem(key.file, key.line, f"A {key.kind} key has no field “{own}”.")
+                     for own in key.links if own not in (*key.needs, *key.may_have)]
+    return problems
+
+
+def _key_type_problems(organization: Organization) -> list[FileProblem]:
+    """A key type's templates can be read, and name only its own fields and files."""
+    problems = []
+    for kind in organization.key_types.values():
+        known = {"fields": {item.name for item in kind.fields}, "files": set(kind.files)}
+        for part, templates in (("env", kind.env), ("vars", kind.vars), ("files", kind.files)):
+            for name, text in templates.items():
+                wrong = template_problem(text, known)
+                if wrong:
+                    problems.append(FileProblem(kind.file, 1, f"inject.{part}.{name}: {wrong}"))
+    return problems
+
+
 def _link_problems(organization: Organization) -> list[FileProblem]:
     """Each linked field names a key that exists, has that field, and is not itself linked."""
     problems = []
@@ -197,7 +226,9 @@ def _link_problems(organization: Organization) -> list[FileProblem]:
             if other is None or other.name == key.name:
                 message = f"“{own}” links to “{name}”, which is not another key here." \
                           f"{_suggest(name, list(organization.keys))}"
-            elif field not in (*KEY_KINDS[other.kind][0], *KEY_KINDS[other.kind][1]):
+            elif other.kind not in KEY_KINDS and other.type is None:
+                continue
+            elif field not in (*other.needs, *other.may_have):
                 message = f"The key “{name}” has no field “{field}”."
             elif other.links:
                 message = f"“{name}” has linked fields itself; link to the key they come from."
@@ -221,6 +252,8 @@ def check_references(organization: Organization) -> list[FileProblem]:
         problems += [problem for problem in found if problem is not None]
 
     problems += _template_problems(organization)
+    problems += _kind_problems(organization)
+    problems += _key_type_problems(organization)
     problems += _link_problems(organization)
     problems += _manager_problems(organization)
     problems += _step_problems(organization)

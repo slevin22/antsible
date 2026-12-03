@@ -16,11 +16,13 @@ from dataclasses import dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEYS_FILE, LIBRARY_FILE,
-                                                  ORGANIZATION_FILE, PROJECT_FILE, SLUG)
+from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEY_TYPE_FILE, KEYS_FILE,
+                                                  LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
+                                                  SLUG)
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  MAIN_REPOSITORY, Key, Organization, Project,
+                                                  KEY_KINDS, MAIN_REPOSITORY, Key, KeyField,
+                                                  KeyType, Organization, Project,
                                                   Schedule, Template, Workflow,
                                                   stand_in_organization)
 from ansible_log_viewer.config.schedules  import schedule_of
@@ -43,6 +45,7 @@ ORGS_FOLDER       = "orgs"
 ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
 LIBRARY_NAME      = "library.yml"
+KEY_TYPES_FOLDER  = "key-types"
 TEMPLATES_FOLDER  = "templates"
 WORKFLOWS_FOLDER  = "workflows"
 SCHEDULES_FOLDER  = "schedules"
@@ -217,14 +220,16 @@ class _OrgLoad:
         org_read = _read(self.root, org_path, ORGANIZATION_FILE)
         self.reads[org_path] = ("organization", org_read)
         projects = self._projects()
-        keys     = self._keys()
+        types    = self._key_types()
+        keys     = {name: replace(key, type=types.get(key.kind))
+                    for name, key in self._keys().items()}
         library  = self._library()
 
         organization = None
         located      = org_read.clean()
         if located is not None:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
-                                                 keys), library=library)
+                                                 keys), library=library, key_types=types)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
                     if read.relative == problem.file:
@@ -239,6 +244,40 @@ class _OrgLoad:
                   if path not in self.reads and _inside(self.root, path)]
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
+
+    def _key_types(self) -> dict[str, KeyType]:
+        """The organization's own key types, one per file in ``key-types/``."""
+        folder = self.folder / KEY_TYPES_FOLDER
+        types: dict[str, KeyType] = {}
+        for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
+            if not path.is_file() or not _inside(self.root, path):
+                continue
+            read = _read(self.root, path, KEY_TYPE_FILE)
+            self.reads[path] = ("key type", read)
+            slug = path.name.rsplit(".", 1)[0]
+            if not re.fullmatch(SLUG, slug):
+                read.problems.append(FileProblem(read.relative, 1, "A key type's file name must "
+                                                 "be lowercase letters, digits and dashes."))
+                continue
+            if slug in KEY_KINDS:
+                read.problems.append(FileProblem(read.relative, 1, f"“{slug}” is a built-in kind; "
+                                                 f"give this type another file name."))
+                continue
+            located = read.clean()
+            if located is None:
+                continue
+            value  = located.value
+            inject = value.get("inject", {})
+            types[slug] = KeyType(
+                slug=slug, name=value["name"], description=value.get("description", ""),
+                fields=tuple(KeyField(name, spec.get("label", name), spec.get("help", ""),
+                                      spec.get("secret", True), spec.get("multiline", False),
+                                      spec.get("required", False),
+                                      tuple(spec.get("choices", ())), spec.get("default", ""))
+                             for name, spec in value["fields"].items()),
+                env=dict(inject.get("env", {})), vars=dict(inject.get("vars", {})),
+                files=dict(inject.get("files", {})), file=read.relative)
+        return types
 
     def _library(self) -> dict[str, str]:
         """The organization's library: collections by name, with their versions."""

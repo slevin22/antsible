@@ -9,8 +9,9 @@ import re
 from typing import Any
 
 from ansible_log_viewer.auth.identity  import METHODS
-from ansible_log_viewer.config.model   import EVERYONE, KEY_KINDS, LEVELS
-from ansible_log_viewer.config.schema  import Choice, ListOf, MapOf, OneOf, Problem, Record, Text
+from ansible_log_viewer.config.model   import EVERYONE, LEVELS
+from ansible_log_viewer.config.schema  import (Choice, Flag, ListOf, MapOf, OneOf, Problem, Record,
+                                              Text)
 from ansible_log_viewer.config.yaml_lines import Path
 
 
@@ -51,13 +52,6 @@ def one_way_to_name_repositories(value: dict[str, Any], path: Path) -> list[Prob
     if has_many and not value["repositories"]:
         return [Problem((*path, "repositories"), "List at least one repository.")]
     return []
-
-
-def linked_fields_fit(value: dict[str, Any], path: Path) -> list[Problem]:
-    """A key links only fields its kind has, and links none it is stored with."""
-    needed, optional = KEY_KINDS[value["kind"]]
-    return [Problem((*path, "links", name), f"A {value['kind']} key has no field “{name}”.")
-            for name in value.get("links", {}) if name not in (*needed, *optional)]
 
 
 def one_repository(value: dict[str, Any], path: Path) -> list[Problem]:
@@ -122,19 +116,67 @@ REPOSITORY = Record(
 
 KEY_NAME = Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a key name: letters, digits, dots, dashes")
 
+VARIABLE_NAME = Text(r"[A-Za-z_][A-Za-z0-9_]{0,62}", "a variable name")
+KEY_TYPE_SLUG = r"[a-z0-9][a-z0-9-]{0,62}"
+FIELD_NAME    = r"[a-z_][a-z0-9_]{0,39}"
+ENV_NAME      = r"[A-Z_][A-Z0-9_]{0,63}"
+
+# Environment variables a key type may not set: what the run itself depends on, and how Ansible
+# and Python find their code.
+RESERVED_ENV = re.compile(r"^(?:PATH|HOME|LANG|LC_\w*|TMPDIR|USER|SHELL|PWD|SSH_AUTH_SOCK"
+                          r"|PYTHON\w*|LD_\w*|ANSIBLE_\w*|ANTSIBLE_\w*|OP_\w*)$")
+
+
+def env_not_reserved(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A key type sets no environment variable the run depends on."""
+    return [Problem((*path, "inject", "env", name), f"“{name}” is used by Antsible or Ansible "
+                    f"itself, so a key type may not set it.")
+            for name in value.get("inject", {}).get("env", {}) if RESERVED_ENV.match(name)]
+
+
+KEY_FIELD = Record(fields={
+    "label"    : Text(r"[^\n]{1,80}", "one line of text"),
+    "help"     : DESCRIPTION,
+    "secret"   : Flag(),
+    "multiline": Flag(),
+    "required" : Flag(),
+    "choices"  : ListOf(Text(r"[^\n]{1,200}", "one line of text"), allow_single=False),
+    "default"  : Text(max_length=2000),
+})
+
+TEMPLATE_TEXT = Text(max_length=64 * 1024)
+
+KEY_TYPE_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        "fields"     : MapOf(Text(FIELD_NAME, "a field name: lowercase letters, digits and _"),
+                             KEY_FIELD),
+        "inject"     : Record(fields={
+            "env"  : MapOf(Text(ENV_NAME, "an environment variable: capitals, digits and _"),
+                           TEMPLATE_TEXT),
+            "vars" : MapOf(VARIABLE_NAME, TEMPLATE_TEXT),
+            "files": MapOf(Text(FIELD_NAME, "a file name: lowercase letters, digits and _"),
+                           TEMPLATE_TEXT),
+        }),
+    },
+    required = frozenset({"name", "fields"}),
+    checks   = (env_not_reserved,),
+)
+
 KEY = Record(
     fields   = {
-        "kind"       : Choice(tuple(KEY_KINDS)),
+        "kind"       : Text(KEY_TYPE_SLUG, "ssh, password, become, vault, token, or one of "
+                            "the organization's key types"),
         "description": DESCRIPTION,
         "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/]\S*",
                             "vault, file:/path/on/the/server, env:NAME, or a 1Password "
                             "reference such as op://Vault/Item/field"),
-        "links"      : MapOf(Text(r"[a-z_]{1,40}", "a field name such as password"),
+        "links"      : MapOf(Text(FIELD_NAME, "a field name such as password"),
                              Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
                                   "another key, or key.field")),
     },
     required = frozenset({"kind"}),
-    checks   = (linked_fields_fit,),
 )
 
 KEYS_FILE = Record(fields={

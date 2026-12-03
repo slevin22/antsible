@@ -13,7 +13,7 @@ from ansible_log_viewer.access        import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
-from ansible_log_viewer.config.model  import KEY_KINDS, Key, Organization
+from ansible_log_viewer.config.model  import Key, KeyType, Organization, builtin_types
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.vault.store   import SecretInfo, Vault
 
@@ -42,9 +42,19 @@ def _stored_view(info: SecretInfo | None) -> dict[str, Any] | None:
             "by"     : info.set_by,       "at"     : info.set_at}
 
 
+def _type_view(kind: KeyType) -> dict[str, Any]:
+    return {"name": kind.name, "description": kind.description, "builtin": kind.builtin,
+            "file": kind.file, "needs": list(kind.needs), "may_have": list(kind.may_have),
+            "fields": [{"name": item.name, "label": item.label, "help": item.help,
+                        "secret": item.secret, "multiline": item.multiline,
+                        "required": item.required, "choices": list(item.choices),
+                        "default": item.default} for item in kind.fields],
+            "inject": {"env": kind.env, "vars": kind.vars, "files": kind.files}}
+
+
 def _values_problem(key: Key, values: Any) -> str | None:
     """Why a set of values cannot be a secret of this key's kind, or ``None`` when it can."""
-    needed, optional = KEY_KINDS[key.kind]
+    needed, optional = key.needs, key.may_have
     if not isinstance(values, dict) or not all(isinstance(value, str) for value in values.values()):
         return "Values must be text."
     unknown = set(values) - set(needed) - set(optional)
@@ -92,7 +102,7 @@ class KeyRoutes:
             thing = Thing("key", key.name)
             if not self.orgs.allows(organization, person, "key.view", thing):
                 continue
-            needed, optional = KEY_KINDS[key.kind]
+            needed, optional = key.needs, key.may_have
             keys.append({
                 "name"       : key.name,
                 "kind"       : key.kind,
@@ -111,8 +121,9 @@ class KeyRoutes:
             })
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
                       "keys": keys,
-                      "kinds": {kind: {"needs": list(needed), "may_have": list(optional)}
-                                for kind, (needed, optional) in KEY_KINDS.items()},
+                      "kinds": {slug: _type_view(kind)
+                                for slug, kind in {**builtin_types(),
+                                                   **organization.key_types}.items()},
                       "folder": f"orgs/{organization.slug}",
                       "can_create": self._can_edit(organization, person, WHOLE_ORGANIZATION)})
 

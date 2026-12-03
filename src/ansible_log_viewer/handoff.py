@@ -24,7 +24,9 @@ from dataclasses     import dataclass, field
 from pathlib         import Path
 from typing          import Any
 
-from ansible_log_viewer.config.model    import KEY_KINDS, Key
+from ansible_log_viewer.config.injection import (InjectionFailed, fields_used, render,
+                                                  values_view)
+from ansible_log_viewer.config.model    import Key, KeyType
 from ansible_log_viewer.secret_managers import ManagerFailed, OnePassword
 from ansible_log_viewer.vault.sealing   import wipe
 from ansible_log_viewer.vault.store     import OrgVault
@@ -62,6 +64,8 @@ class Handoff:
     variables : dict[str, Any]       = field(default_factory=dict)
     files     : list[Path]           = field(default_factory=list)
     agent     : subprocess.Popen[bytes] | None = None
+    # Extra variables that came from secret fields, so the log hides their values.
+    secret_variables: set[str]       = field(default_factory=set)
 
 
 # =============================================================================
@@ -145,18 +149,19 @@ def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
 
     A key whose needed fields are all linked needs no secret of its own.
     """
-    needed = KEY_KINDS[key.kind][0]
+    needed = key.needs
     if key.links and set(needed) <= set(key.links) and key.stored == "vault" \
             and not any(info.name == key.name for info in vault.list()):
         secret: dict[str, bytearray] = {}
     else:
-        secret = secret_of(vault, key, first_fields[key.kind], outside)
+        secret = secret_of(vault, key, first_fields.get(key.kind, key.first_field), outside)
     try:
         for own, (name, field) in key.links.items():
             other = keys.get(name)
             if other is None:
                 raise HandoffFailed(f"The key {key.name} links to {name}, which is not here.")
-            theirs = secret_of(vault, other, first_fields[other.kind], outside)
+            theirs = secret_of(vault, other, first_fields.get(other.kind, other.first_field),
+                               outside)
             try:
                 if field not in theirs:
                     raise HandoffFailed(f"The key {name} has no {field} stored, which "
@@ -220,9 +225,38 @@ def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, byt
         handoff.arguments += ["--user", secret["username"].decode("utf-8")]
 
 
+def _inject(folder: Path, handoff: Handoff, kind: KeyType, secret: dict[str, bytearray]) -> None:
+    """Give a run a key of a custom type, as its templates say: files first, so environment
+    variables and extra variables can name their paths."""
+    defaults = {item.name: item.default for item in kind.fields if item.default}
+    values   = {**defaults, **values_view(secret)}
+    secret_names = {item.name for item in kind.fields if item.secret}
+    paths: dict[str, str] = {}
+    for name, text in kind.files.items():
+        written = bytearray(render(text, values, paths).encode("utf-8"))
+        try:
+            path = private_file(folder / f"key-{len(handoff.files)}-{name}", written)
+        finally:
+            wipe(written)
+        handoff.files.append(path)
+        paths[name] = str(path)
+    for name, text in kind.env.items():
+        handoff.env[name] = render(text, values, paths)
+    for name, text in kind.vars.items():
+        handoff.variables[name] = render(text, values, paths)
+        if fields_used(text) & secret_names:
+            handoff.secret_variables.add(name)
+    values.clear()
+
+
 def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytearray]) -> None:
     """Give a run one key, by its kind."""
-    if key.kind == "ssh":
+    if key.type is not None:
+        try:
+            _inject(folder, handoff, key.type, secret)
+        except InjectionFailed as failed:
+            raise HandoffFailed(f"The key {key.name}: {failed}") from failed
+    elif key.kind == "ssh":
         _add_ssh_key(folder, handoff, key, secret)
     elif key.kind == "vault":
         path = private_file(folder / f"{VAULT_FILE}-{len(handoff.files)}", secret["password"])
