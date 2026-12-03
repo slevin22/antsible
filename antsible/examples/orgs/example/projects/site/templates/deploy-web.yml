@@ -10,8 +10,9 @@ description: Deploys the website to the web servers
 
 # The playbook's path in the repository. Required.
 playbook: playbooks/deploy.yml
-# Which of the project's repositories it is in. Default: the project's only one (main).
-repository: main
+# Which of the project's repositories it is in, by name. Needed only when the project has
+# several; the default is its only one (main).
+# repository: app
 
 # Where its hosts come from: an inventory file's path in the repository (or on the server,
 # starting with /), or inventories, named inventories of the organization. One of the two.
