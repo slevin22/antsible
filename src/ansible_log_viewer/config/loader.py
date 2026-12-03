@@ -16,12 +16,14 @@ from dataclasses import dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, KEY_TYPE_FILE, KEYS_FILE,
+from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, INVENTORY_FILE, KEY_TYPE_FILE,
+                                                  KEYS_FILE,
                                                   LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
                                                   SLUG)
 from ansible_log_viewer.config.survey     import TEMPLATE_FILE, presets_of, questions_of
 from ansible_log_viewer.config.model      import (Config, ConfigFile, FileProblem, Grant, Instance,
-                                                  KEY_KINDS, MAIN_REPOSITORY, Key, KeyField,
+                                                  KEY_KINDS, MAIN_REPOSITORY, Inventory, Key,
+                                                  KeyField,
                                                   KeyType, Organization, Project,
                                                   Schedule, Template, Workflow,
                                                   stand_in_organization)
@@ -46,6 +48,10 @@ ORG_NAME          = "org.yml"
 KEYS_NAME         = "keys.yml"
 LIBRARY_NAME      = "library.yml"
 KEY_TYPES_FOLDER  = "key-types"
+INVENTORIES_FOLDER = "inventories"
+INVENTORY_NAME    = "inventory.yml"
+HOSTS_FOLDER      = "hosts"
+INVENTORY_PIECE   = "inventory file"
 TEMPLATES_FOLDER  = "templates"
 WORKFLOWS_FOLDER  = "workflows"
 SCHEDULES_FOLDER  = "schedules"
@@ -108,6 +114,12 @@ def _inside(root: Path, path: Path) -> bool:
         return path.resolve().is_relative_to(root.resolve())
     except OSError:
         return False
+
+
+def _in_hosts(org_folder: Path, path: Path) -> bool:
+    """Whether a file is in an inventory's hosts/ folder: Ansible's to read."""
+    parts = path.relative_to(org_folder).parts
+    return len(parts) > 3 and parts[0] == INVENTORIES_FOLDER and parts[2] == HOSTS_FOLDER
 
 
 def _yaml_files(folder: Path) -> list[Path]:
@@ -181,7 +193,8 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         description = value.get("description", ""),
         playbook    = value["playbook"],
         repository  = value.get("repository", only),
-        inventory   = value["inventory"],
+        inventory   = value.get("inventory", ""),
+        inventories = _as_list(value.get("inventories")),
         limit       = value.get("limit", ""),
         tags        = _as_list(value.get("tags")),
         skip_tags   = _as_list(value.get("skip_tags")),
@@ -224,12 +237,14 @@ class _OrgLoad:
         keys     = {name: replace(key, type=types.get(key.kind))
                     for name, key in self._keys().items()}
         library  = self._library()
+        inventories = self._inventories()
 
         organization = None
         located      = org_read.clean()
         if located is not None:
             organization = replace(_organization(self.slug, org_read.relative, located, projects,
-                                                 keys), library=library, key_types=types)
+                                                 keys), library=library, key_types=types,
+                                   inventories=inventories)
             for problem in check_references(organization):
                 for _, read in self.reads.values():
                     if read.relative == problem.file:
@@ -239,11 +254,42 @@ class _OrgLoad:
                  for kind, read in self.reads.values()]
         shared = self.folder / SHARED_FOLDER
         files += [ConfigFile(_relative(self.root, path), self.slug,
-                             SHARED_PIECE if path.is_relative_to(shared) else NOT_USED_YET)
+                             SHARED_PIECE if path.is_relative_to(shared)
+                             else INVENTORY_PIECE if _in_hosts(self.folder, path)
+                             else NOT_USED_YET)
                   for path in _yaml_files(self.folder)
                   if path not in self.reads and _inside(self.root, path)]
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
+
+    def _inventories(self) -> dict[str, Inventory]:
+        """The organization's inventories, one folder each with an ``inventory.yml``. Files in
+        a folder's ``hosts/`` are Ansible's own, read by Ansible, not here."""
+        folder = self.folder / INVENTORIES_FOLDER
+        found: dict[str, Inventory] = {}
+        for place in sorted(folder.iterdir()) if folder.is_dir() else []:
+            path = place / INVENTORY_NAME
+            if not path.is_file() or not _inside(self.root, path):
+                continue
+            read = _read(self.root, path, INVENTORY_FILE)
+            self.reads[path] = ("inventory", read)
+            if not re.fullmatch(SLUG, place.name):
+                read.problems.append(FileProblem(read.relative, 1, "An inventory's folder name "
+                                                 "must be lowercase letters, digits and dashes."))
+                continue
+            located = read.clean()
+            if located is None:
+                continue
+            value = located.value
+            kind = ("source" if "source" in value else "filtered" if "from" in value
+                    else "combined" if "combine" in value else "files")
+            found[place.name] = Inventory(
+                slug=place.name, name=value["name"], description=value.get("description", ""),
+                kind=kind, file=read.relative, folder=_relative(self.root, place),
+                source=dict(value.get("source", {})), base=value.get("from", ""),
+                limit=value.get("limit", ""), combine=_as_list(value.get("combine")),
+                keys=_as_list(value.get("keys")))
+        return found
 
     def _key_types(self) -> dict[str, KeyType]:
         """The organization's own key types, one per file in ``key-types/``."""

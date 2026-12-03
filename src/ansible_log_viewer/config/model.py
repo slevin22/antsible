@@ -138,6 +138,7 @@ class Template:
     also_in    : tuple[tuple[str, ...], ...] = ()
     survey     : tuple[Question, ...] = ()
     presets    : dict[str, Preset]    = field(default_factory=dict)
+    inventories: tuple[str, ...]      = ()
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""
@@ -246,6 +247,25 @@ class Project:
 
 
 @dataclass(frozen=True)
+class Inventory:
+    """Where hosts come from. ``kind`` is ``files`` (its own hosts/ folder, which may hold
+    static hosts, group and host variables, and dynamic source configs), ``source`` (a file in a
+    project), ``filtered`` (another inventory's hosts matching ``limit``) or ``combined``."""
+
+    slug       : str
+    name       : str
+    description: str
+    kind       : str
+    file       : str
+    folder     : str
+    source     : dict[str, str]   = field(default_factory=dict)
+    base       : str              = ""
+    limit      : str              = ""
+    combine    : tuple[str, ...]  = ()
+    keys       : tuple[str, ...]  = ()
+
+
+@dataclass(frozen=True)
 class KeyField:
     """One field of a key type: what it is called, whether it is secret, and what it offers."""
 
@@ -338,6 +358,7 @@ class Organization:
     file       : str | None         = None
     library    : dict[str, str]     = field(default_factory=dict)
     key_types  : dict[str, KeyType] = field(default_factory=dict)
+    inventories: dict[str, Inventory] = field(default_factory=dict)
 
     @property
     def is_stand_in(self) -> bool:

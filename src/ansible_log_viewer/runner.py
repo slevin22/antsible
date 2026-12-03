@@ -30,6 +30,7 @@ from typing      import Any
 from ansible_log_viewer.config.kinds import CONNECTION_VARIABLE
 from ansible_log_viewer.config.model import KEY_KINDS, Key, Project, Template
 from ansible_log_viewer.events       import new_run_id
+from ansible_log_viewer.inventories  import InventoryFailed, InventoryPaths, keys_for
 from ansible_log_viewer.library      import Library
 from ansible_log_viewer.handoff      import HandoffFailed, Handoff, hand_over, shred, take_back
 from ansible_log_viewer.projects     import ProjectFiles
@@ -134,13 +135,21 @@ def asked_of(launch: Launch) -> dict[str, Any]:
             "secret_answers": sorted(launch.secrets), "preset": launch.preset}
 
 
-def command_for(launch: Launch, playbook_root: Path, handoff: Handoff) -> list[str]:
-    """The ansible-playbook command for a launch, as a list. Values come after their options."""
+def inventory_of(template: Template, playbook_root: Path) -> list[str]:
+    """A template's inventory path, from its repository or the server."""
+    inventory = template.inventory
+    return [inventory if inventory.startswith("/") else str(playbook_root / inventory)]
+
+
+def command_for(launch: Launch, playbook_root: Path, handoff: Handoff,
+                inventories: list[str] | None = None) -> list[str]:
+    """The ansible-playbook command for a launch, as a list. Values come after their options.
+    ``inventories`` are the paths of named inventories, which Ansible combines."""
     template  = launch.template
-    inventory = template.inventory if template.inventory.startswith("/") \
-        else str(playbook_root / template.inventory)
     program   = shutil.which("ansible-playbook") or "ansible-playbook"
-    command   = [program, "--inventory", inventory, "--forks", str(template.forks)]
+    paths     = inventories if inventories is not None else inventory_of(template, playbook_root)
+    command   = [program, *(item for path in paths for item in ("--inventory", path)),
+                 "--forks", str(template.forks)]
     if launch.limit:
         command += ["--limit", launch.limit]
     if launch.tags:
@@ -224,7 +233,8 @@ class Runner:
 
     def __init__(self, run_dir: Path, state_dir: Path, vault: Vault, files: ProjectFiles,
                  keys_of: Any, max_parallel: int = MAX_PARALLEL,
-                 library: Library | None = None, library_of: Any = None) -> None:
+                 library: Library | None = None, library_of: Any = None,
+                 organization_of: Any = None, config_root: Path | None = None) -> None:
         self.run_dir   = run_dir
         self.state_dir = state_dir
         self.files     = files
@@ -234,6 +244,8 @@ class Runner:
         self._keys_of  = keys_of
         self.library   = library
         self._library_of: Any = library_of or (lambda _organization: {})
+        self._organization_of: Any = organization_of or (lambda _organization: None)
+        self._inventory_paths = InventoryPaths(config_root, files) if config_root else None
         self._slots    = threading.BoundedSemaphore(max_parallel)
         self._lock     = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
@@ -324,8 +336,23 @@ class Runner:
                 self._save(replace(record, state=FAILED, ended_at=_now(), message=message))
 
     def _keys(self, launch: Launch) -> list[Key]:
-        keys = self._keys_of(launch.organization)
-        return [keys[name] for name in launch.template.keys if name in keys]
+        """The template's keys, then those its inventories' dynamic sources need."""
+        keys  = self._keys_of(launch.organization)
+        found = self._organization_of(launch.organization)
+        extra = keys_for(found, launch.template.inventories) if found is not None else []
+        names = [*launch.template.keys, *(name for name in extra
+                                          if name not in launch.template.keys)]
+        return [keys[name] for name in names if name in keys]
+
+    def _inventories(self, launch: Launch, private: Path, env: dict[str, str],
+                     ) -> list[str] | None:
+        """The paths of the template's named inventories, or None when it names a path."""
+        if not launch.template.inventories:
+            return None
+        found = self._organization_of(launch.organization)
+        if found is None or self._inventory_paths is None:
+            raise InventoryFailed("Named inventories cannot be read on this server.")
+        return self._inventory_paths.paths(found, launch.template.inventories, private, env)
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
         private = self._private_base(launch.organization) / record.run_id
@@ -338,9 +365,9 @@ class Runner:
         output  = self._launches(launch.organization) / f"{record.run_id}.out"
         try:
             root    = roots[launch.template.repository]
-            command = command_for(launch, root, handoff)
             env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
                                       self._collections(launch, private))
+            command = command_for(launch, root, handoff, self._inventories(launch, private, env))
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
                 process = subprocess.Popen(command, cwd=root, env=env,  # noqa: S603 - a list
@@ -373,7 +400,10 @@ class Runner:
         private = self._private_base(launch.organization) / run_id
         private.mkdir(mode=0o700, parents=True)
         roots   = self._files.roots(launch.organization, launch.project)
-        keys    = [key for key in self._keys(launch) if key.kind == "vault"]
+        # Vault passwords, since inventories may need them, and what dynamic sources need.
+        found   = self._organization_of(launch.organization)
+        sources = set(keys_for(found, launch.template.inventories)) if found is not None else set()
+        keys    = [key for key in self._keys(launch) if key.kind == "vault" or key.name in sources]
         first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}  # built-ins
         try:
             handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first,
@@ -383,15 +413,17 @@ class Runner:
             return str(error) or "The vault is closed."
         try:
             root    = roots[launch.template.repository]
-            command = command_of(root, handoff)
             env = environment_for(launch, run_id, self.run_dir, private, roots, handoff,
                                   self._collections(launch, private))
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
+            command = command_of(root, handoff, self._inventories(launch, private, env))
             return subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to answer."
+        except HandoffFailed as error:
+            return str(error)
         finally:
             take_back(handoff)
             shutil.rmtree(private, ignore_errors=True)
@@ -404,8 +436,8 @@ class Runner:
 
     def preview(self, launch: Launch) -> dict[str, Any]:
         """The hosts a launch would run on and the tags its playbook has, from Ansible itself."""
-        def command_of(root: Path, handoff: Handoff) -> list[str]:
-            command = command_for(launch, root, handoff)
+        def command_of(root: Path, handoff: Handoff, paths: list[str] | None) -> list[str]:
+            command = command_for(launch, root, handoff, paths)
             command[-2:-2] = ["--list-hosts", "--list-tags"]
             return command
         done = self._ask_ansible(launch, command_of, PREVIEW_TIMEOUT_S)
@@ -416,11 +448,11 @@ class Runner:
 
     def inventory(self, launch: Launch, seconds: float) -> dict[str, Any] | str:
         """The template's inventory as ``ansible-inventory --list`` gives it, or why not."""
-        def command_of(root: Path, handoff: Handoff) -> list[str]:
-            inventory = launch.template.inventory
-            place     = inventory if inventory.startswith("/") else str(root / inventory)
-            program   = shutil.which("ansible-inventory") or "ansible-inventory"
-            return [program, "--list", "--inventory", place, *handoff.arguments]
+        def command_of(root: Path, handoff: Handoff, paths: list[str] | None) -> list[str]:
+            places  = paths if paths is not None else inventory_of(launch.template, root)
+            program = shutil.which("ansible-inventory") or "ansible-inventory"
+            given   = [item for place in places for item in ("--inventory", place)]
+            return [program, "--list", *given, *handoff.arguments]
         done = self._ask_ansible(launch, command_of, seconds)
         if isinstance(done, str):
             return done

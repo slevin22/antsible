@@ -207,6 +207,46 @@ ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
 COLLECTION = Text(r"[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}", "a collection such as "
                   "community.general")
 
+INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")
+
+
+def one_inventory_kind(value: dict[str, Any], path: Path) -> list[Problem]:
+    """An inventory is its own files, a project's file, a filter of another, or a combination,
+    never two of those at once."""
+    kinds = [name for name in ("source", "from", "combine") if name in value]
+    if len(kinds) > 1:
+        return [Problem(path, f"Give one of source, from or combine, not {' and '.join(kinds)}.")]
+    if "limit" in value and "from" not in value:
+        return [Problem((*path, "limit"), "A limit filters another inventory; name it with from.")]
+    if "from" in value and "limit" not in value:
+        return [Problem((*path, "from"), "A filtered inventory needs a limit, such as web:&prod.")]
+    return []
+
+
+INVENTORY_FILE = Record(
+    fields   = {
+        "name"       : NAME,
+        "description": DESCRIPTION,
+        # Hosts from a file in a project's repository, kept up to date by its sync.
+        "source"     : Record(fields={"project"   : Text(SLUG, "a project's folder name"),
+                                      "repository": Text(r"[a-z0-9][a-z0-9-]{0,30}",
+                                                         "a repository's name"),
+                                      "path"      : Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-]"
+                                                         r"[A-Za-z0-9_./@+-]{0,250}",
+                                                         "a path in the repository")},
+                              required=frozenset({"project", "path"})),
+        # The hosts of another inventory that match an Ansible host pattern.
+        "from"       : INVENTORY_NAME,
+        "limit"      : Text(r"[^\n]{1,500}", "a host pattern such as web:&prod"),
+        # Several inventories as one.
+        "combine"    : ListOf(INVENTORY_NAME, allow_single=False),
+        # Keys a dynamic source needs (a cloud token, say), given to anything that reads it.
+        "keys"       : ListOf(KEY_NAME),
+    },
+    required = frozenset({"name"}),
+    checks   = (one_inventory_kind,),
+)
+
 LIBRARY_FILE = Record(fields={
     "collections": MapOf(COLLECTION, Record(
         fields   = {"version": Text(r"[0-9][0-9A-Za-z.+-]{0,63}", "a version such as 9.5.0"),

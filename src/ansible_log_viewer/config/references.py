@@ -6,8 +6,8 @@
 
 import difflib
 
-from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Organization, Project,
-                                                 Template, Workflow)
+from ansible_log_viewer.config.model     import (KEY_KINDS, FileProblem, Inventory, Organization,
+                                                 Project, Template, Workflow)
 from ansible_log_viewer.config.injection import template_problem
 from ansible_log_viewer.config.survey    import answer_problem
 from ansible_log_viewer.config.workflows import references_to_workflow
@@ -242,6 +242,60 @@ def _link_problems(organization: Organization) -> list[FileProblem]:
 # Core Logic
 # =============================================================================
 
+def _parts_of(inventory: Inventory) -> list[str]:
+    """The inventories one is made from."""
+    return [*inventory.combine, *([inventory.base] if inventory.base else [])]
+
+
+def _inventory_problems(organization: Organization) -> list[FileProblem]:
+    """Inventories name inventories, keys and projects that exist, and never go round in a
+    circle; each template has exactly one way to its hosts."""
+    problems = []
+    inventories = organization.inventories
+    names = list(inventories)
+    for inventory in inventories.values():
+        def problem(message: str, file: str = inventory.file) -> None:
+            problems.append(FileProblem(file, 1, message))
+        for other in (*inventory.combine, *([inventory.base] if inventory.base else [])):
+            if other == inventory.slug:
+                problem("An inventory cannot be made from itself.")
+            elif other not in inventories:
+                problem(f"There is no inventory “{other}” here.{_suggest(other, names)}")
+        for name in inventory.keys:
+            if name not in organization.keys:
+                problem(f"There is no key “{name}” here.{_suggest(name, list(organization.keys))}")
+        if inventory.source:
+            project = organization.projects.get(inventory.source["project"])
+            if project is None:
+                problem(f"There is no project “{inventory.source['project']}” here."
+                        f"{_suggest(inventory.source['project'], list(organization.projects))}")
+            elif inventory.source.get("repository", next(iter(project.repositories))) \
+                    not in project.repositories:
+                problem(f"Project {project.name} has no repository "
+                        f"“{inventory.source['repository']}”.")
+        seen: set[str] = set()
+        waiting = _parts_of(inventory)
+        while waiting:
+            name = waiting.pop()
+            if name == inventory.slug:
+                problem("These inventories are made from each other in a circle.")
+                break
+            if name in seen or name not in inventories:
+                continue
+            seen.add(name)
+            waiting += _parts_of(inventories[name])
+    for project in organization.projects.values():
+        for template in project.templates.values():
+            if bool(template.inventory) == bool(template.inventories):
+                problems.append(FileProblem(template.file, template.line,
+                    "Give either “inventory” (a path) or “inventories” (named inventories)."))
+            for name in template.inventories:
+                if name not in inventories:
+                    problems.append(FileProblem(template.file, template.line,
+                        f"There is no inventory “{name}” here.{_suggest(name, names)}"))
+    return problems
+
+
 def check_references(organization: Organization) -> list[FileProblem]:
     """Return a problem for every team or project an organization's files name but lack."""
     problems: list[FileProblem] = []
@@ -252,6 +306,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
         problems += [problem for problem in found if problem is not None]
 
     problems += _template_problems(organization)
+    problems += _inventory_problems(organization)
     problems += _kind_problems(organization)
     problems += _key_type_problems(organization)
     problems += _link_problems(organization)

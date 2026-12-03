@@ -132,7 +132,9 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     orgs   = OrgRoutes(watcher, activity, auth)
     files  = ProjectFiles(state_dir)
     runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug),
-                    library=Library(state_dir), library_of=lambda slug: library_of(watcher, slug))
+                    library=Library(state_dir), library_of=lambda slug: library_of(watcher, slug),
+                    organization_of=lambda slug: watcher.config.organizations.get(slug),
+                    config_root=watcher.root)
     server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
                           runner)
     if server.scheduler is not None:

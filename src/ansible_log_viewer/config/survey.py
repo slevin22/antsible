@@ -409,6 +409,7 @@ TEMPLATE_FILE = Record(
         "description": DESCRIPTION,
         "playbook"   : Text(rf"{RELATIVE_PATH}\.ya?ml", "a playbook's path in its repository"),
         "repository" : REPOSITORY_NAME,
+        "inventories": ListOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "an inventory's folder name")),
         "inventory"  : Text(rf"{RELATIVE_PATH}|{SERVER_PATH}",
                             "an inventory's path in the repository, or a path on the server"),
         "limit"      : LIMIT,
@@ -429,6 +430,6 @@ TEMPLATE_FILE = Record(
         "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9-]{0,62}", "a preset name: lowercase letters, "
                                   "digits and dashes"), PRESET),
     },
-    required = frozenset({"name", "playbook", "inventory"}),
+    required = frozenset({"name", "playbook"}),
 )
 # Checks across the whole template (survey_fits) run once its pieces are gathered; see folders.py.
