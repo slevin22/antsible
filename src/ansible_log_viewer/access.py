@@ -68,7 +68,9 @@ class Thing:
         if self.kind == "project":
             names.add(f"project:{self.name}")
         elif self.project is not None:
-            names |= {f"project:{self.project}", f"{self.kind}:{self.project}/{self.name}"}
+            # Everything in a project is covered by grants on that project, or on all projects.
+            names |= {"projects", f"project:{self.project}",
+                      f"{self.kind}:{self.project}/{self.name}"}
         elif self.kind in ("inventory", "key"):
             names.add(f"{self.kind}:{self.name}")
         return frozenset(names)

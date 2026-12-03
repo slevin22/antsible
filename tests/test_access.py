@@ -86,3 +86,12 @@ def test_activity_is_private_newest_first_and_one_line_per_entry(tmp_path: Path)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert log.latest("other") == []
     assert json.loads(path.read_text(encoding="utf-8").splitlines()[0])["action"] == "config.loaded"
+
+
+def test_grants_on_all_projects_cover_what_is_inside_them(config_root: Path) -> None:
+    write(config_root, "orgs/web-team/org.yml",
+          "name: Web team\nmembers: [pam:sam]\nteams:\n  web-ops: [pam:other]\n"
+          "grants:\n  - to: pam:sam\n    can: run\n    on: projects\n")
+    organization = load_config(config_root).organizations["web-team"]
+    assert can(organization, SAM, "run", DEPLOY)
+    assert not can(organization, SAM, "view", Thing("key", "deploy"))
