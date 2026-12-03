@@ -58,3 +58,26 @@ def test_accents_are_kept_per_organization(tmp_path: Path) -> None:
     assert preferences.set_accent(person, 0, {"org": "web", "accent": "red"}).status == 422
     assert preferences.set_accent(person, 0, {"org": "web", "accent": ""}).status == 200
     assert preferences.of(person).body["accents"] == {"ops": "scheme"}
+
+
+def test_options_are_checked_kept_and_put_back(tmp_path: Path) -> None:
+    preferences = Preferences(tmp_path)
+    sam = Identity("pam", "sam")
+    chosen = {"vim_keys": True, "own_accents": ["#2f8f7a"],
+              "host_columns": ["tier", "ansible_host"]}
+    reply  = preferences.set_options(sam, None, {"options": chosen})
+    assert reply.status == HTTPStatus.OK
+    assert reply.body["options"] == chosen
+    for wrong in ({"vim_keys": "yes"}, {"own_accents": ["red"]}, {"host_columns": ["a b"]},
+                  {"nonsense": 1}, {}):
+        refused = preferences.set_options(sam, None, {"options": wrong})
+        assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    preferences.set_options(sam, None, {"options": {"vim_keys": None}})
+    assert "vim_keys" not in preferences.of(sam).body["options"]
+
+
+def test_hand_written_options_that_do_not_fit_are_not_sent(tmp_path: Path) -> None:
+    preferences = Preferences(tmp_path)
+    sam = Identity("pam", "sam")
+    preferences.write(sam, {"options": {"vim_keys": "sometimes", "show_diff": True, "other": 1}})
+    assert preferences.of(sam).body["options"] == {"show_diff": True}

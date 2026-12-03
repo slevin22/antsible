@@ -13,9 +13,10 @@ import os
 import re
 import tempfile
 
-from http    import HTTPStatus
-from pathlib import Path
-from typing  import Any
+from collections.abc import Callable
+from http            import HTTPStatus
+from pathlib         import Path
+from typing          import Any
 
 import yaml
 
@@ -36,6 +37,9 @@ SAFE_NAME    = re.compile(r"[^A-Za-z0-9_.@-]")
 PAGE_NAME    = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 ORG_NAME     = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 ACCENT       = re.compile(r"^#[0-9a-fA-F]{6}$")
+VARIABLE     = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,59}$")
+MAX_ACCENTS  = 12
+MAX_COLUMNS  = 8
 
 
 # =============================================================================
@@ -58,6 +62,34 @@ def _panels_problem(panels: Any) -> str | None:
     if len(yaml.safe_dump(panels)) > MAX_BYTES // 2:
         return "These panel layouts are too large to keep."
     return None
+
+
+def _flag(value: Any) -> str | None:
+    return None if isinstance(value, bool) else "This is yes or no."
+
+
+def _colors(value: Any) -> str | None:
+    if not (isinstance(value, list) and len(value) <= MAX_ACCENTS
+            and all(isinstance(item, str) and ACCENT.match(item) for item in value)):
+        return f"Up to {MAX_ACCENTS} colors such as #2f8f7a."
+    return None
+
+
+def _columns(value: Any) -> str | None:
+    if not (isinstance(value, list) and len(value) <= MAX_COLUMNS
+            and all(isinstance(item, str) and VARIABLE.match(item) for item in value)):
+        return f"Up to {MAX_COLUMNS} variable names."
+    return None
+
+
+# The options a person may set, each with what makes a value acceptable. Anything else in a
+# preferences file is left as it is and never sent to pages.
+OPTIONS: dict[str, Callable[[Any], str | None]] = {
+    "vim_keys"     : _flag,      # The code editor starts with Vim keys.
+    "show_diff"    : _flag,      # Reviews open with the file change shown, not only the summary.
+    "own_accents"  : _colors,    # Colors a person added to their accent row.
+    "host_columns" : _columns,   # Variables the host tables show as columns.
+}
 
 
 # =============================================================================
@@ -105,8 +137,40 @@ class Preferences:
         """The preferences the GUI uses."""
         found = self.read(person)
         accents = found.get("accents", {})
+        options = found.get("options", {})
         return Reply({"panels": found.get("panels", {}),
-                      "accents": accents if isinstance(accents, dict) else {}})
+                      "accents": accents if isinstance(accents, dict) else {},
+                      "options": {name: value for name, value in
+                                  (options.items() if isinstance(options, dict) else [])
+                                  if name in OPTIONS and OPTIONS[name](value) is None}})
+
+    def set_options(self, person: Identity | None, _age: float | None,
+                    body: dict[str, Any]) -> Reply:
+        """Change some of a person's options; ``None`` puts one back to its default."""
+        changes = body.get("options")
+        if not isinstance(changes, dict) or not changes:
+            return problem("Say which options change.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        for name, value in changes.items():
+            if name not in OPTIONS:
+                return problem(f"There is no option called {str(name)[:40]}.",
+                               HTTPStatus.UNPROCESSABLE_ENTITY)
+            wrong = None if value is None else OPTIONS[name](value)
+            if wrong:
+                return problem(wrong, HTTPStatus.UNPROCESSABLE_ENTITY)
+        current = self.read(person)
+        kept    = current.get("options")
+        options: dict[str, Any] = kept if isinstance(kept, dict) else {}
+        for name, value in changes.items():
+            if value is None:
+                options.pop(name, None)
+            else:
+                options[name] = value
+        if options:
+            current["options"] = options
+        else:
+            current.pop("options", None)
+        self.write(person, current)
+        return self.of(person)
 
     def set_accent(self, person: Identity | None, _age: float | None,
                    body: dict[str, Any]) -> Reply:

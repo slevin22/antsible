@@ -117,6 +117,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/config/save-many"     : ("config_edits", ConfigEdits.save_many),
     "/api/preferences/panels"   : ("preferences", Preferences.set_panels),
     "/api/preferences/accent"   : ("preferences", Preferences.set_accent),
+    "/api/preferences/options"  : ("preferences", Preferences.set_options),
     "/api/runs/delete"          : ("history", RunHistory.delete),
     "/api/runs/clear"           : ("history", RunHistory.clear),
     "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
