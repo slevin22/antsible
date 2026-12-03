@@ -292,6 +292,16 @@ def test_a_self_signed_certificate_is_made_once_and_names_this_host(tmp_path: Pa
     assert tls_context(merged(defaults(), {"https": {"self_signed": False}}), tmp_path) is None
 
 
+def test_a_new_install_serves_a_self_signed_certificate(tmp_path: Path) -> None:
+    from antsible.auth.settings import schema
+    fresh = AuthService(tmp_path, True)
+    assert fresh.settings["https"]["self_signed"] is True
+    assert not (tmp_path / "settings.json").exists()
+    https = next(section for section in schema() if section["id"] == "https")
+    shown = next(field for field in https["fields"] if field["id"] == "self_signed")
+    assert shown["default"] is True
+
+
 def test_secrets_are_never_sent_back_and_survive_saving(address: str, auth: AuthService) -> None:
     auth.change_settings({"oidc": {"client_secret": "s3cret-value"}}, Identity("setup", "setup"))
     cookie       = cookie_for(address, "root")
