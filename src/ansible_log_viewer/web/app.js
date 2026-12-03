@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
+import { drawBackdrops }                     from "./backdrop.js";
 import { element, flash, setClass, setText }  from "./dom.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
@@ -565,6 +566,7 @@ function connectControls() {
 
 async function start() {
   drawNavbar("run");
+  drawBackdrops();
   applyFolding();
   state.prefersFolded = tasksFoldedLast();
   const { display } = await readSession();

@@ -222,11 +222,15 @@ button.host:hover   { text-decoration: underline; }
 
 .scroller           { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; padding-right: 8px;
                       outline-offset: -2px; }
-.log-group          { position: relative; overflow-x: visible; overflow-y: clip; }
+/* Each group holds its heading's space above, so the gaps between tasks are veiled like the
+   lines and the shapes behind the log look the same between tasks as behind them. */
+.log-group          { display: flow-root; position: relative; overflow-x: visible; overflow-y: clip; }
 
-/* Opaque, with moving lines in front, so that a line sliding over a new one uncovers it. */
-.log-group, .log-line, .lane-row, .latest-line { background: var(--panel); }
-[data-carried]      { position: relative; z-index: 1; }
+/* At rest, lines are mostly see-through, so the shapes behind the panel show faintly through
+   them. While sliding they are opaque and in front, so a line sliding over a new one uncovers
+   it instead of showing through it. */
+.log-group, .log-line, .lane-row, .latest-line { background: var(--veil, var(--panel)); }
+[data-carried]      { position: relative; z-index: 1; background: var(--panel); }
 /* Fixed columns, so that lines of different sizes still line up. The number column fits the
    highest number at the largest digit size the log uses. */
 .log-line           { --numbers: calc(var(--digits, 4) * .49rem);
@@ -297,7 +301,7 @@ button.host:hover   { text-decoration: underline; }
                       height: 3px; border-radius: 0 0 3px 3px; background: var(--page); }
 .queued-ant         { position: absolute; left: 0; bottom: 0; z-index: 1; color: var(--live);
                       transform: translateX(calc(-14px * var(--slot))); }
-.queued-ant.climbing { transform: translate(5px, -8px) rotate(-42deg); }
+.queued-ant.climbing { transform: translate(2px, -10px) rotate(-42deg); }
 .queued-ant .ant    { display: block; width: 10px; height: 10px;
                       animation: walk .5s steps(2, jump-none) infinite alternate; }
 
@@ -431,6 +435,36 @@ button.host:hover   { text-decoration: underline; }
                       min-height: 24px; padding-inline: 4px; align-items: center; font-size: 0.75rem; }
 .time-line:hover    { background: var(--raised); }
 .time-line .mono    { text-align: right; }
+
+
+/* =============================================================================
+   Shapes in the open space (backdrop.js)
+   ============================================================================= */
+
+/* Each panel is its own stacking context, so the shapes sit above its background and below
+   everything in it. Lines, rows and sections have a light veil, so content over the shapes
+   dims them a little further without hiding them. */
+[data-backdrop]     { position: relative; isolation: isolate;
+                      --veil: color-mix(in oklab, var(--panel) 35%, transparent); }
+.backdrop           { position: absolute; z-index: -1; left: 16px; width: calc(100% - 32px);
+                      height: min(38%, 170px); bottom: var(--backdrop-bottom, 16px);
+                      pointer-events: none; opacity: .14; }
+[data-theme="light"] .backdrop { opacity: .2; }
+#log-pane           { --backdrop-bottom: 52px; }
+#summary            { --backdrop-bottom: 34%; }
+#summary-body > *   { background: color-mix(in oklab, var(--raised) 35%, transparent); }
+.backdrop .live     { fill: var(--live); }
+.backdrop .brand    { fill: var(--brand); }
+.backdrop .ignored  { fill: var(--ignored); }
+.backdrop .text     { fill: var(--text); }
+.backdrop .edge     { fill: var(--edge); }
+.backdrop .ring     { fill: none; stroke-width: 5; }
+.backdrop .ring.live    { stroke: var(--live); }
+.backdrop .ring.ignored { stroke: var(--ignored); }
+.backdrop .edge-ring    { stroke: var(--edge); stroke-width: 2; }
+.backdrop .edge-line    { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+[data-folded~="summary"] #summary > .backdrop,
+[data-folded~="map"]     #map > .backdrop { display: none; }
 
 
 /* =============================================================================
