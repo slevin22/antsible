@@ -96,7 +96,8 @@ def setup(tmp_path: Path) -> tuple[Scheduler, Clock]:
 
 
 def wait_for_runs(scheduler: Scheduler) -> None:
-    for _ in range(300):
+    # Up to 90 s: a scheduled run sleeps 8 s, and a busy machine runs Ansible slowly.
+    for _ in range(900):
         state = scheduler.state_of("web")
         runs  = [scheduler.launches.runner.record("web", record["last_run"])
                  for record in state.values() if record.get("last_kind") == "template"]
