@@ -1,0 +1,77 @@
+# Antsible as a container image, laid out by the same packaging/install-tree.sh as the .deb and
+# the .rpm so the three cannot drift apart.
+#
+#   podman build -t antsible:0.9.0 -t antsible:latest -f packaging/container/Containerfile .
+#
+# Run from the source tree's top. Runs inside the image are plain processes (no Podman inside
+# Podman): the container is their boundary, which is why there is no podman here for Antsible
+# to find. The master key arrives as a secret and secrets in memory need --tmpfs /run/antsible;
+# entrypoint.sh says how when either is missing.
+
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim
+
+
+# =============================================================================
+# Builder: compiles python-ldap and fetches the rest as wheels
+# =============================================================================
+
+FROM ${PYTHON_IMAGE} AS builder
+
+# The compilers and headers stay in this stage; only the wheels it makes travel on.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libldap2-dev libsasl2-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY packaging/container/requirements.txt /requirements.txt
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r /requirements.txt
+
+
+# =============================================================================
+# Image
+# =============================================================================
+
+FROM ${PYTHON_IMAGE}
+
+ARG VERSION=0.9.0
+
+LABEL org.opencontainers.image.title="Antsible" \
+      org.opencontainers.image.description="A web front end for Ansible" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+
+# Runtime libraries only: git and ssh for projects and hosts, PAM and LDAP's shared libraries
+# for the logins that use them, sshpass for password-only hosts.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        git openssh-client sshpass libpam0g libldap2 libsasl2-2 \
+ && rm -rf /var/lib/apt/lists/*
+
+# The wheels the builder made go into the interpreter's own site, which the launchers (python -I)
+# still see: the same split the packages make with the distribution's PyYAML and cryptography.
+COPY packaging/container/requirements.txt /requirements.txt
+RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
+    pip install --no-cache-dir --no-index --find-links /wheels -r /requirements.txt \
+ && rm /requirements.txt
+
+COPY . /usr/src/antsible
+RUN cd /usr/src/antsible \
+ && sh packaging/install-tree.sh / /usr/local/bin/python3 \
+ && cd / && rm -rf /usr/src/antsible \
+ && rm -rf /usr/lib/systemd /usr/lib/sysusers.d
+
+# Fixed ids so volumes carry the same owner from one rebuild to the next.
+RUN useradd --uid 10001 --user-group --no-create-home --home-dir /var/lib/antsible \
+        --shell /usr/sbin/nologin antsible \
+ && install -d -o antsible -g antsible -m 0700 /var/lib/antsible /run/antsible \
+ && install -d -o antsible -g antsible -m 0750 /etc/antsible
+
+COPY --chmod=0755 packaging/container/entrypoint.sh /usr/local/bin/antsible-entrypoint
+
+ENV XDG_RUNTIME_DIR=/run/antsible \
+    PYTHONUNBUFFERED=1
+
+USER antsible
+WORKDIR /var/lib/antsible
+VOLUME ["/etc/antsible", "/var/lib/antsible"]
+EXPOSE 8765
+ENTRYPOINT ["/usr/local/bin/antsible-entrypoint"]

@@ -1,0 +1,12 @@
+# What the build context leaves out: nothing the image uses lives here.
+.git
+dist
+tests
+tools
+deploy
+docs
+**/__pycache__
+.venv
+.pytest_cache
+.mypy_cache
+.ruff_cache

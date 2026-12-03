@@ -40,6 +40,27 @@ source instead, with ansible-core installed:
 cd /path/to/antsible && python3 -m antsible serve
 ```
 
+## Container image
+
+The image runs the server as a non-root user (uid 10001), with `/etc/antsible` and
+`/var/lib/antsible` as volumes. Build it from the source with
+`podman build -t antsible:0.9.0 -f packaging/container/Containerfile .`.
+
+The master key comes from a secret, never from the image. Make one, keep a copy somewhere safe,
+and start the server with a tmpfs for credentials in memory (`:U` gives it to the server's user):
+
+```bash
+openssl rand -hex 32 | podman secret create antsible-master-key -
+podman run -d --name antsible --secret antsible-master-key --tmpfs /run/antsible:U \
+    -p 8765:8765 -v antsible-config:/etc/antsible -v antsible-state:/var/lib/antsible \
+    antsible:0.9.0
+```
+
+Without the secret the container stops and says how to make one. With Docker, use
+`--tmpfs /run/antsible:uid=10001,gid=10001,mode=0700` and mount a file holding the key, read-only,
+at `/run/secrets/antsible-master-key`. Runs inside the image are plain processes: the container is
+their boundary.
+
 ## Run
 
 A package starts the service on install. To start, stop or follow it:

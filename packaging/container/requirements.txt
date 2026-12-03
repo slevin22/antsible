@@ -1,0 +1,9 @@
+# The compiled and optional Python packages the image installs, pinned. The ldap and oidc pins
+# match pyproject.toml's optional-dependencies; PyYAML and cryptography (with cffi and pycparser,
+# its runtime needs) are the ones the distribution packages supply in the .deb and .rpm.
+PyYAML==6.0.4
+cryptography==51.0.0
+cffi==2.1.1
+pycparser==3.12
+python-ldap==3.4.8
+PyJWT[crypto]==2.15.1
