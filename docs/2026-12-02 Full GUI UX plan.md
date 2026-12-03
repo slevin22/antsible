@@ -145,9 +145,17 @@ every page.
 **Guide (later):** structured like a documentation wiki: a contents tree beside the page,
 search across every page, short task-based pages ("Add an organization", "Store an SSH key",
 "Write a workflow"), reference pages for each config file with every setting, and links from
-error messages and empty states straight to the page that helps.
+error messages and empty states straight to the page that helps. Lots of diagrams and flow
+charts: how a run moves from launch to log, how a workflow's steps wait on each other, how
+access is decided, where secrets go on their way to a run, how config files relate.
 
 **Settings:** split into tabs by category, with the address naming the tab.
+
+**Keyboard (later):** vim-like bindings everywhere, for people who live in a terminal: `/` to
+search, `j`/`k` (and arrows) to move through lines and lists, `h`/`l` between panels, `gg` and
+`G` for the top and end, `n`/`N` for the next and previous match, `Enter` to open, `Esc` to
+close or go back, `?` for the list of keys. Off inside text fields, shown in the Guide, and
+optional for anyone who prefers plain browser keys.
 
 That is 14 entries against AWX's roughly 25. **Built:** the bar shows all of them in their groups,
 with Settings at the end of Admin and Guide at the bottom; entries not built yet are dimmed, not
