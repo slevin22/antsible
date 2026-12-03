@@ -183,7 +183,7 @@ class Listings:
             vaults  = [item for option, value in pairs if option == "--vault-password-file"
                        for item in (option, value)]
             command = [program, "--list", *(["--export"] if export else []), *given, *vaults]
-            sandbox = prep.inventory_sandbox(organization.slug, private)
+            sandbox = prep.inventory_sandbox(organization.slug, private, slug)
             if sandbox is not None:
                 command, env = wrap(command, env, private, sandbox), podman_environment()
             done = run_bounded(command, cwd=private, env=env, capture_output=True,

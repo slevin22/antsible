@@ -10,7 +10,7 @@ from pathlib import Path
 from typing  import Any
 
 from antsible.artifacts          import ArtifactStore
-from antsible.config.model       import KEY_KINDS, Key
+from antsible.config.model       import KEY_KINDS, Key, Organization
 from antsible.inventories        import InventoryFailed, InventoryPaths, keys_for
 from antsible.library            import Library
 from antsible.projects           import ProjectFiles
@@ -20,6 +20,26 @@ from antsible.running.launches   import Launch
 from antsible.running.private    import PRIVATE_FOLDER, private_base, sweep
 from antsible.running.records    import LaunchRecords
 from antsible.vault.store        import Vault
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def source_projects(organization: Organization, slug: str) -> set[str]:
+    """The projects whose files an inventory reads: its source's, and those of the inventories
+    it filters or combines."""
+    found, seen, waiting = set(), set(), [slug]
+    while waiting:
+        name = waiting.pop()
+        inventory = organization.inventories.get(name)
+        if inventory is None or name in seen:
+            continue
+        seen.add(name)
+        if inventory.kind == "source" and inventory.source.get("project"):
+            found.add(inventory.source["project"])
+        waiting += [inventory.base, *inventory.combine]
+    return found
 
 
 # =============================================================================
@@ -124,9 +144,11 @@ class Preparation:
         writes = [private, *([run_folder] if run_folder is not None else [])]
         return Sandbox(image, reads=tuple(reads), writes=tuple(writes))
 
-    def inventory_sandbox(self, organization: str, private: Path) -> Sandbox | None:
+    def inventory_sandbox(self, organization: str, private: Path,
+                          slug: str = "") -> Sandbox | None:
         """Where reading a named inventory runs: the organization's default environment, seeing
-        only the private folder, its inventories and the projects' files."""
+        only the private folder, its inventories and the files of the projects its sources are
+        in (through the inventories it filters or combines), never every project's."""
         image = self.image_of(organization, None)
         if image is None or podman() is None:
             return None
@@ -134,6 +156,8 @@ class Preparation:
         if self.config_root is not None:
             reads.append(self.config_root / "orgs" / organization / "inventories")
         found = self.organization_of(organization)
-        for project in (found.projects.values() if found is not None else []):
-            reads += list(self.files.roots(organization, project).values())
+        if found is not None:
+            for name in sorted(source_projects(found, slug)):
+                if name in found.projects:
+                    reads += list(self.files.roots(organization, found.projects[name]).values())
         return Sandbox(image, reads=tuple(reads), writes=(private,))

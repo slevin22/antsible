@@ -176,3 +176,24 @@ def test_vault_values_are_hidden() -> None:
 def test_a_hosts_file_that_is_not_yaml_is_reported(tmp_path: Path) -> None:
     config, _ = load(tmp_path, {"orgs/web/inventories/main/hosts/extra.yml": "web: [unclosed\n"})
     assert any("not valid YAML" in problem.message for problem in config.problems)
+
+
+def test_an_inventory_read_sees_only_the_projects_its_sources_are_in(tmp_path: Path) -> None:
+    from antsible.running.preparation import source_projects
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    for name in ("site", "other", "third"):
+        write(root, f"orgs/web/projects/{name}/project.yml",
+              f"name: {name}\nrepository: {{ path: /tmp }}\n")
+    write(root, "orgs/web/inventories/cloud/inventory.yml",
+          "name: Cloud\nsource: { project: site, path: inv.yml }\n")
+    write(root, "orgs/web/inventories/prod/inventory.yml", "name: Prod\nfrom: cloud\nlimit: prod\n")
+    write(root, "orgs/web/inventories/local/inventory.yml", "name: Local\n")
+    write(root, "orgs/web/inventories/local/hosts/hosts.yml", "all:\n  hosts:\n    web1: {}\n")
+    write(root, "orgs/web/inventories/all/inventory.yml", "name: All\ncombine: [prod, local]\n")
+    config = load_config(root)
+    assert config.problems == []
+    organization = config.organizations["web"]
+    assert source_projects(organization, "cloud") == {"site"}
+    assert source_projects(organization, "all") == {"site"}
+    assert source_projects(organization, "local") == set()
