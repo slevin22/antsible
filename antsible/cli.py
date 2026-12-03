@@ -7,6 +7,7 @@
 import argparse
 import logging
 import os
+import signal
 
 from pathlib import Path
 
@@ -160,6 +161,9 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     Retention(lambda: watcher.config, server.store, orgs.activity, runner.forget).start()
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
+    # systemd (and podman) stop the server with SIGTERM: stop as Ctrl+C does, so the runs it
+    # was recording are stopped too rather than left going with nobody watching.
+    signal.signal(signal.SIGTERM, _stop_serving)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -168,6 +172,10 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
         runner.stop_all()
         server.server_close()
     return 0
+
+
+def _stop_serving(_signal: int, _frame: object) -> None:
+    raise KeyboardInterrupt
 
 
 def make_master_key(path: Path) -> int:
