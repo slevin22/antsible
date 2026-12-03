@@ -80,7 +80,37 @@ each holds, how it is built and tested, and what needs deciding first.
 
 `ubuntu:24.04` and `python:3.12-slim` are already here.
 
-## Decisions needed
+## Decisions (made 2026-12-03)
+
+1. **Version:** `0.9.0`, a release candidate; `1.0.0` once it has run for real for a while.
+2. **ansible-core:** bundled and pinned (2.21) in a private environment, `/usr/lib/antsible`,
+   with its pure-Python dependencies (Jinja2, resolvelib, packaging). Its compiled ones
+   (cryptography, PyYAML, MarkupSafe) come from the distribution, which keeps them patched and
+   keeps the packages `noarch`/`all`. The environment sees the system's packages for those.
+3. **Targets:** Ubuntu 24.04 LTS, Debian 13, Fedora 43 and newer, RHEL / Alma / Rocky 9 and 10.
+4. **Publishing:** yes. The container image on a registry (GHCR), the `.rpm` through a Fedora
+   COPR project, the `.deb` through a Launchpad PPA (Ubuntu) and as files on a release page for
+   Debian. Each needs an account of yours, set up by you; nothing is published without your
+   go-ahead.
+5. **Signing:** by the services: COPR and Launchpad sign what they build; the image is pinned
+   by its registry digest. A key of your own can be added later (at 1.0.0, say).
+6. **Master key:** made and sealed with `systemd-creds` on first install when there is none.
+
+### What the decisions change
+
+- **Builds from source, without a network.** Launchpad builds PPAs from a Debian *source*
+  package on machines with no network, and COPR builds without one by default. So the bundled
+  Python packages travel as pinned wheel files inside the source (`packaging/vendor/`, with
+  their hashes and licences), and the package's build installs them from there. That means a
+  real Debian source package (`debian/` with `debhelper`) rather than a folder tree for
+  `dpkg-deb`, and an `.spec` that installs from `vendor/`.
+- **A home for the code.** Publishing needs the source somewhere public that COPR and the
+  release page can read: a GitHub (or other forge) repository. This repository has no remote
+  yet; making one is yours to do, and pushing to it is your go-ahead.
+- **Order of work:** packaging files and local builds first (tested in clean containers),
+  then the image, then each publishing account as you set it up.
+
+## Decisions that were needed
 
 1. **Version of the first release:** `1.0.0`, or a `0.9.0` release candidate first?
 2. **ansible-core:** depend on the distribution's package (smaller, updated by the OS, but
