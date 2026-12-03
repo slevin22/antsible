@@ -1,0 +1,45 @@
+# Antsible as a systemd service, as the packages install it.
+#
+# The vault's master key comes from an encrypted credential the package made on first install
+# (/etc/antsible/master-key.cred, sealed with systemd-creds). The configuration in
+# /etc/antsible and the state in /var/lib/antsible belong to the antsible user.
+
+[Unit]
+Description=Antsible, a web front end for Ansible
+Documentation=file:///usr/share/doc/antsible/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=antsible
+Group=antsible
+WorkingDirectory=/var/lib/antsible
+ExecStart=/usr/bin/antsible-server --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
+
+# The master key, from the encrypted credential.
+LoadCredentialEncrypted=antsible-master-key:/etc/antsible/master-key.cred
+
+# Runs hand their keys over in a folder in memory (tmpfs); Antsible refuses runs with secrets
+# without one. RuntimeDirectory= makes /run/antsible, private to this service.
+RuntimeDirectory=antsible
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/antsible
+StateDirectory=antsible
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening that playbooks still run under. /etc stays read-only but for Antsible's own
+# configuration, which the pages edit. NoNewPrivileges= would stop `become` on this host
+# (sudo), so it is left out; add it if no playbook becomes another user locally.
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/etc/antsible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
