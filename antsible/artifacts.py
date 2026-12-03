@@ -40,6 +40,10 @@ META            = "meta.json"
 RUN_LIMIT       = 256 * 1024 * 1024
 RUN_FILES       = 200
 UPLOAD_LIMIT    = 1024 * 1024 * 1024
+# All of an organization's kept files together, and the room an upload must leave on the disk
+# for everything else (runs, logs, the config's history).
+ORG_LIMIT       = 20 * 1024 * 1024 * 1024
+KEEP_FREE       = 1024 * 1024 * 1024
 CHUNK           = 1024 * 1024
 NAME            = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 VERSION         = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
@@ -103,14 +107,14 @@ class ArtifactStore:
         self._root = state_dir / ORGS_FOLDER
 
     def _base(self, organization: str) -> Path:
-        if not SLUG.match(organization):
+        if not SLUG.fullmatch(organization):
             raise ArtifactProblem("There is no such organization.")
         return self._root / organization / FOLDER
 
     # -- from runs ------------------------------------------------------------
 
     def _run_folder(self, organization: str, run_id: str) -> Path:
-        if not RUN_ID.match(run_id):
+        if not RUN_ID.fullmatch(run_id):
             raise ArtifactProblem("There is no such run.")
         return self._base(organization) / RUNS_FOLDER / run_id
 
@@ -209,9 +213,20 @@ class ArtifactStore:
 
     def library_folder(self, organization: str, project: str) -> Path:
         """Where a project's versioned files are, as runs see it."""
-        if not SLUG.match(project):
+        if not SLUG.fullmatch(project):
             raise ArtifactProblem("There is no such project.")
         return self._base(organization) / LIBRARY_FOLDER / project
+
+    def library_size(self, organization: str) -> int:
+        """The bytes every project of an organization keeps, from each version's record."""
+        total = 0
+        for meta in (self._base(organization) / LIBRARY_FOLDER).glob(f"*/*/*/{META}"):
+            try:
+                size = json.loads(meta.read_text()).get("size", 0)
+            except (OSError, ValueError, AttributeError):
+                continue
+            total += size if isinstance(size, int) and size > 0 else 0
+        return total
 
     def library(self, organization: str, project: str) -> list[dict[str, Any]]:
         """A project's artifacts, each with its versions, newest first."""
@@ -232,17 +247,24 @@ class ArtifactStore:
     def save(self, organization: str, project: str, name: str, version: str, file_name: str,
              stream: Readable, length: int, who: str, note: str = "") -> dict[str, Any]:
         """Keep an uploaded file as a new version. Read from ``stream``, ``length`` bytes."""
-        if not NAME.match(name):
+        if not NAME.fullmatch(name):
             raise ArtifactProblem("A name is letters, digits, dots, dashes and _.")
-        if not VERSION.match(version):
+        if not VERSION.fullmatch(version):
             raise ArtifactProblem("A version is letters, digits and . + - _, such as 1.2.0.")
         file_name = os.path.basename(file_name or name)
-        if not FILE_NAME.match(file_name) or file_name.lower() in RESERVED:
+        if not FILE_NAME.fullmatch(file_name) or file_name.lower() in RESERVED:
             file_name = f"{name}.bin" if file_name.lower() in RESERVED else name
         if not 0 < length <= UPLOAD_LIMIT:
             raise ArtifactProblem(f"A file may be up to {UPLOAD_LIMIT // (1024 * 1024)} MiB.")
         if len(note) > 500:
             raise ArtifactProblem("A note is at most 500 characters.")
+        if self.library_size(organization) + length > ORG_LIMIT:
+            raise ArtifactProblem(f"The organization's kept files would pass "
+                                  f"{ORG_LIMIT // 1024 ** 3} GiB; remove old versions first.")
+        base = self._base(organization)
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(base).free - length < KEEP_FREE:
+            raise ArtifactProblem("The server's disk is nearly full; this file is not kept.")
         folder = self.library_folder(organization, project) / name / version
         if folder.exists():
             raise ArtifactProblem(f"{name} {version} is already kept; give the new one another "
@@ -274,7 +296,7 @@ class ArtifactStore:
     def file_of(self, organization: str, project: str, name: str,
                 version: str) -> tuple[Path, dict[str, Any]] | None:
         """One version's file and what is known of it."""
-        if not NAME.match(name) or not VERSION.match(version):
+        if not NAME.fullmatch(name) or not VERSION.fullmatch(version):
             return None
         folder = self.library_folder(organization, project) / name / version
         try:
@@ -282,7 +304,7 @@ class ArtifactStore:
         except (OSError, ValueError):
             return None
         path = folder / meta.get("file", "")
-        if not FILE_NAME.match(meta.get("file", "")) or path.is_symlink() or not path.is_file():
+        if not FILE_NAME.fullmatch(meta.get("file", "")) or path.is_symlink() or not path.is_file():
             return None
         return path, meta
 

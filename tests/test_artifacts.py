@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+import antsible.artifacts as artifacts_module
+
 from antsible.artifacts import (RUN_FILES, ArtifactProblem, ArtifactStore,
                                 version_key)
 from antsible.running   import LOOKUP_DIR
@@ -68,10 +70,31 @@ def test_uploads_are_versioned_and_never_overwritten(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("name", "version", "message"), [
     ("../escape", "1.0", "A name is"), ("ok", "1.0/../x", "A version is"), ("ok", "", "A version"),
+    # A trailing newline once passed the checks, whose $ allows one.
+    ("ok\n", "1.0", "A name is"), ("ok", "1.0\n", "A version is"),
 ])
 def test_bad_names_are_refused(tmp_path: Path, name: str, version: str, message: str) -> None:
     with pytest.raises(ArtifactProblem, match=message):
         ArtifactStore(tmp_path).save("web", "site", name, version, "f", io.BytesIO(b"x"), 1, "x")
+
+
+def test_an_organization_keeps_files_up_to_its_limit(tmp_path: Path,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(artifacts_module, "ORG_LIMIT", 10)
+    store = ArtifactStore(tmp_path / "state")
+    store.save("web", "site", "a", "1", "a", io.BytesIO(b"123456"), 6, "pam:sam")
+    with pytest.raises(ArtifactProblem, match="would pass"):
+        store.save("web", "other", "b", "1", "b", io.BytesIO(b"12345"), 5, "pam:sam")
+    store.save("other-org", "site", "b", "1", "b", io.BytesIO(b"12345"), 5, "pam:sam")
+    assert store.library_size("web") == 6
+
+
+def test_a_nearly_full_disk_keeps_no_upload(tmp_path: Path,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(artifacts_module, "KEEP_FREE", 1 << 62)
+    with pytest.raises(ArtifactProblem, match="nearly full"):
+        ArtifactStore(tmp_path / "state").save("web", "site", "a", "1", "a", io.BytesIO(b"1"), 1,
+                                               "pam:sam")
 
 
 def test_a_short_upload_leaves_nothing(tmp_path: Path) -> None:
