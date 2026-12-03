@@ -348,8 +348,7 @@ function drawTemplate() {
   const template = chosen();
   closeBuilder();
   page["edit-workflow"].hidden = !isWorkflow(template);
-  page["edit-workflow"].title  = template?.split ? "This workflow is split into files; edit them on the Config page." : "";
-  page["edit-workflow"].disabled = Boolean(template?.split);
+  page["edit-workflow"].title  = template?.split ? "Edits the workflow's own file and its steps' files together" : "";
   markChosen();
   preset = "";
   page["launch-form"].hidden    = !template?.can_launch;
