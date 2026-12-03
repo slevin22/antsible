@@ -65,7 +65,7 @@
    Config page: the files on the left, one file beside them
    ============================================================================= */
 
-#files-panel, #keys-panel, .side-list { flex: none; width: 20rem; display: flex; flex-direction: column; gap: 12px;
+#files-panel, #keys-panel, .side-list { flex: none; width: var(--side-chosen, 20rem); display: flex; flex-direction: column; gap: 12px;
                       min-height: 0; overflow: auto; padding: 16px 12px 24px 16px; background: var(--raised);
                       border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)); }
 #files-panel h1, #keys-panel h1, .side-list h1 { font-size: 1.5rem; }

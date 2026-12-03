@@ -202,7 +202,8 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    Frame: slim bar and floating panels
    ============================================================================= */
 
-.frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--gap); }
+.frame         { position: relative; display: flex; gap: var(--gap); height: 100vh; min-height: 480px;
+                 padding: var(--gap); }
 .panel         { min-width: 0; border-radius: calc(12px * var(--smooth)); background: var(--panel); padding: 16px; }
 .slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 68px;
                  overflow: visible;
@@ -353,3 +354,22 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .page-backdrop .text  { fill: var(--muted); }
 .page-backdrop .edge  { fill: var(--edge); }
 .backdrop .wide     { stroke-width: 10; }
+
+
+/* =============================================================================
+   Resize handles: in the gap between two panels
+   ============================================================================= */
+
+.resize-handle        { position: absolute; z-index: 5; display: flex; justify-content: center;
+                        align-items: center; touch-action: none; }
+.resize-handle.across { width: 8px; cursor: col-resize; }
+.resize-handle.down   { height: 8px; cursor: row-resize; }
+.resize-handle::after { content: ""; border-radius: 2px; background: var(--edge); opacity: 0;
+                        transition: opacity var(--quick, 150ms); }
+.resize-handle.across::after { width: 2px; height: min(48px, 40%); }
+.resize-handle.down::after   { height: 2px; width: min(48px, 40%); }
+.resize-handle:hover::after, .resize-handle:focus-visible::after,
+body.resizing .resize-handle::after { opacity: 1; background: var(--live); }
+.resize-handle:focus-visible { outline: none; }
+.resize-handle[hidden] { display: none; }
+body.resizing         { user-select: none; cursor: grabbing; }

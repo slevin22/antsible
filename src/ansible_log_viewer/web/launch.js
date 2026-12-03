@@ -13,6 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { drawSurvey }                                        from "./survey.js";
+import { resizeSideList }                                    from "./resize.js";
 
 
 // =============================================================================
@@ -376,6 +377,7 @@ async function launch(event) {
 
 async function start() {
   drawNavbar("launch");
+  resizeSideList();
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);

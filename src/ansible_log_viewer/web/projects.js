@@ -12,6 +12,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { resizeSideList }                                    from "./resize.js";
 
 
 // =============================================================================
@@ -178,6 +179,7 @@ async function sync() {
 
 async function start() {
   drawNavbar("projects");
+  resizeSideList();
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);

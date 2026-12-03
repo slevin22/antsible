@@ -2,8 +2,9 @@
    Layout
    ============================================================================= */
 
-#layout { --summary-width: 18.75rem; --map-width: clamp(18rem, 27vw, 25rem);
-          flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--gap);
+#layout { --summary-width: var(--summary-chosen, 18.75rem);
+          --map-width: var(--map-chosen, clamp(18rem, 27vw, 25rem));
+          position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--gap);
           grid-template: "summary log map" minmax(0, 1fr) "summary log time" auto
                          / var(--summary-width) minmax(0, 1fr) var(--map-width); }
 /* Totals is as tall as its rows, with room for one more before it scrolls, and the summary fills
@@ -26,7 +27,8 @@
 #time-content { min-height: 0; overflow: auto; }
 
 [data-map="wide"] #layout, [data-map="bars"] #layout {
-  grid-template: "summary map" minmax(0, 45fr) "summary log" minmax(0, 55fr) / var(--summary-width) minmax(0, 1fr); }
+  grid-template: "summary map" minmax(0, var(--map-rows, 45fr)) "summary log" minmax(0, var(--log-rows, 55fr))
+                 / var(--summary-width) minmax(0, 1fr); }
 [data-map="wide"] #time, [data-map="bars"] #time { display: none; }
 
 @media (max-width: 79.94em) {

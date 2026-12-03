@@ -11,6 +11,7 @@ import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
+import { resizeSideList }                                 from "./resize.js";
 
 
 // =============================================================================
@@ -144,6 +145,7 @@ async function showChosenFile() {
 
 async function start() {
   drawNavbar("config");
+  resizeSideList();
   const { admin, organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
 
