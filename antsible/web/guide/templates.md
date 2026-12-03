@@ -75,7 +75,8 @@ limit: "{{ survey.region }}_web"
 Fields that take `{{ }}` show what it becomes underneath as you type, and a **{ }** button lists
 the names you can use there. A name that does not exist (a typo) is refused rather than left
 empty, and a limit that fills in to nothing is refused rather than reaching every host. What
-`{{ }}` gives is checked again as a typed value would be. It can only read, never run anything.
+`{{ }}` gives is checked again as a typed value would be. It can only read, never run anything,
+and it cannot build anything huge: at most 10,000 characters of text or 1,000 items of a list.
 
 
 **Save as preset** on the Launch page turns what the form holds now into a preset (never

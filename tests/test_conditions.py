@@ -39,3 +39,35 @@ def test_the_sandbox_keeps_expressions_from_reaching_python(expression: str) -> 
     with pytest.raises(ConditionFailed):
         evaluate(expression, context)
     assert context == {"workflow": {"env": "staging"}}
+
+
+@pytest.mark.parametrize("expression", [
+    "3**99999999 > 0", "(9**9)**(9**9)", "'a' * 10**9", "[1] * 10**8", "'a'|center(10**9)",
+    "'a'|indent(10**9)", "lipsum(n=10**6)", "'%999999999s' % 1", "'{:>999999999}'.format(1)",
+    "[1]|slice(10**9)|list", "range(10**6)|list", "'%s'|format('x')|center(10**8)",
+    "[1] * 1000 * 1000",
+])
+def test_an_expression_cannot_eat_the_server(expression: str) -> None:
+    """Anyone in an organization can have an expression worked out (the {{ }} preview), so no
+    expression may build a huge number, text or list: each is refused, quickly."""
+    import time
+    started = time.monotonic()
+    with pytest.raises(ConditionFailed):
+        evaluate(expression, {})
+    assert time.monotonic() - started < 1
+
+
+def test_ordinary_arithmetic_and_text_still_work() -> None:
+    context = {"workflow": {"count": 4, "name": "web"}}
+    assert evaluate("workflow.count * 2", context) == 8
+    assert evaluate("2 ** 10", context) == 1024
+    assert evaluate("'ab' * 3", context) == "ababab"
+    assert evaluate("workflow.name|center(9)", context) == "   web   "
+    assert evaluate("'%s-%02d' % (workflow.name, 7)", context) == "web-07"
+    assert evaluate("range(3)|list", context) == [0, 1, 2]
+    assert evaluate("[workflow.name, 'db']|join(',')", context) == "web,db"
+
+
+def test_a_long_expression_is_refused_when_worked_out_too() -> None:
+    with pytest.raises(ConditionFailed, match="longer than"):
+        evaluate("1 + " * 200 + "1", {})

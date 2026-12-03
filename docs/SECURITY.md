@@ -334,6 +334,11 @@ own.
   `edit` on it, and saving one needs `run` on everything it would start.
 - **An invalid file never replaces a valid one** (**Done**): each organization keeps its last
   good config.
+- **`{{ }}` and workflow conditions** are worked out in Jinja's immutable sandbox, which is also
+  capped in size, because anyone in an organization can have an expression worked out (the
+  preview beside a field): no number over 4096 bits (`**`, `*`), no text over 10,000
+  characters or list over 1,000 items (`*`, `%`, widths and counts given to filters and
+  methods), no `lipsum`, and expressions of at most 500 characters.
 
 ---
 
