@@ -93,7 +93,8 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     name: template.name, description: template.description,
     playbook: template.playbook,
     repository: template.repository && template.repository !== "main" ? template.repository : undefined,
-    inventory: template.inventory,
+    inventory: template.inventories?.length ? undefined : template.inventory,
+    inventories: template.inventories?.length ? template.inventories : undefined,
     limit: defaults.limit || undefined,
     tags: defaults.tags.length ? defaults.tags : undefined,
     skip_tags: defaults.skip_tags.length ? defaults.skip_tags : undefined,
@@ -124,7 +125,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
-    playbook: "", repository: "", inventory: "", forks: 5, become: false, keys: [], ask: [],
+    playbook: "", repository: "", inventory: "", inventories: [], forks: 5, become: false, keys: [], ask: [],
     allow_vars: [], survey: [], presets: [], file: "",
     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
   });
@@ -134,6 +135,8 @@ export function openTemplateForm(container, organization, template, projects, gr
   let step = start;
   let project = null;
   let keys = [];
+  let named = [];
+  draft.inventories ??= [];
 
   const steps = element("ol", "wizard-steps");
   const body  = element("div", "wizard-body");
@@ -156,7 +159,9 @@ export function openTemplateForm(container, organization, template, projects, gr
         .then((reply) => (reply.ok ? reply.json() : null)).catch(() => null),
       keys.length ? null : fetch(inOrganization("api/keys", organization))
         .then((reply) => (reply.ok ? reply.json() : { keys: [] })).catch(() => ({ keys: [] })),
-    ]);
+      named.length ? null : fetch(inOrganization("api/inventories", organization))
+        .then((reply) => (reply.ok ? reply.json() : { inventories: [] })).catch(() => ({ inventories: [] })),
+    ]).then(([a, b, c]) => { if (c) named = c.inventories; return [a, b]; });
     project = found;
     if (held) keys = held.keys.map((key) => key.name);
   }
@@ -220,11 +225,45 @@ export function openTemplateForm(container, organization, template, projects, gr
       playbook = input(draft.playbook, "site.yml");
       playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
     }
-    const inventory = input(draft.inventory, "inventory/production.ini");
-    inventory.addEventListener("input", () => { draft.inventory = inventory.value.trim(); });
-    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list"),
-                labelled("Inventory", inventory, "A path in the repository, or on the server"));
-    body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs);
+    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list"));
+    const usesNamed = draft.inventories.length > 0 || (!draft.inventory && named.length > 0);
+    const from = element("select", "field");
+    for (const [value, text] of [["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]]) {
+      const option = element("option", "", text);
+      option.value = value;
+      from.append(option);
+    }
+    from.value = usesNamed ? "named" : "path";
+    from.addEventListener("change", () => {
+      if (from.value === "path") draft.inventories = [];
+      else draft.inventory = "";
+      drawWhere(from.value);
+    });
+    runs.append(labelled("Hosts from", from));
+    const where = element("div", "template-hosts");
+    function drawWhere(mode) {
+      if (mode === "path") {
+        const inventory = input(draft.inventory, "inventory/production.ini");
+        inventory.addEventListener("input", () => { draft.inventory = inventory.value.trim(); });
+        where.replaceChildren(labelled("Inventory file", inventory, "A path in the repository, or on the server"));
+        return;
+      }
+      const ticks = element("div", "collection-ticks");
+      ticks.append(...(named.length ? named.map((item) => {
+        const box = element("input");
+        box.type = "checkbox";
+        box.checked = draft.inventories.includes(item.slug);
+        box.addEventListener("change", () => {
+          draft.inventories = box.checked ? [...draft.inventories, item.slug] : draft.inventories.filter((slug) => slug !== item.slug);
+        });
+        const label = element("label", "form-field bool");
+        label.append(box, element("span", "name", item.name), element("span", "help", item.kind === "filtered" ? `${item.limit} of ${item.from}` : ""));
+        return label;
+      }) : [element("p", "small muted", "No inventories yet; make one on the Inventory page.")]));
+      where.replaceChildren(element("p", "small muted", "Several are combined, as Ansible does."), ticks);
+    }
+    drawWhere(from.value);
+    body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs, where);
   }
 
   function drawDefaults() {
@@ -317,7 +356,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!draft.name.trim()) return [0, "Give the template a name."];
     if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits and dashes."];
     if (!draft.playbook) return [0, "Choose the playbook it runs."];
-    if (!draft.inventory) return [0, "Say which inventory it runs on."];
+    if (!draft.inventory && !draft.inventories.length) return [0, "Choose the inventories it runs on, or an inventory file."];
     const wrong = surveyProblem(draft.survey);
     if (wrong) return [3, wrong];
     const badPreset = presetsProblem(draft.presets);

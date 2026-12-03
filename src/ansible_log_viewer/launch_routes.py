@@ -164,6 +164,7 @@ class LaunchRoutes:
                     "file"        : template.file,
                     "playbook"    : template.playbook, "repository": template.repository,
                     "inventory"   : template.inventory, "keys": list(template.keys),
+                    "inventories" : list(template.inventories),
                     "ask"         : list(template.ask),
                     "defaults"    : launch_values(template, None),
                     "survey"      : [question_view(question) for question in template.survey],

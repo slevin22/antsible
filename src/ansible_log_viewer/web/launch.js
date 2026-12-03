@@ -424,7 +424,15 @@ function drawTemplate() {
     return;
   }
   fact(facts, "Playbook", template.repository ? `${template.repository} / ${template.playbook}` : template.playbook);
-  fact(facts, "Inventory", template.inventory);
+  if (template.inventories?.length) {
+    const holder = element("dd");
+    holder.append(...template.inventories.flatMap((slug, index) => {
+      const link = element("a", "", slug);
+      link.href  = `inventory.html${inOrganization("", organization)}#${encodeURIComponent(`i:${slug}`)}`;
+      return index ? [", ", link] : [link];
+    }));
+    facts.append(element("dt", "", "Inventories"), holder);
+  } else fact(facts, "Inventory", template.inventory);
   fact(facts, "Keys", template.keys.join(", "));
   for (const [name, value] of Object.entries(template.defaults)) {
     if (template.ask.includes(name)) continue;
