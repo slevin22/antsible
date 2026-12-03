@@ -64,6 +64,7 @@ class PeopleRoutes:
             grid.append({"principal": principal, "cells": cells})
         return Reply({
             "name": organization.name, "description": organization.description,
+            "accent": organization.accent,
             "file": organization.file,
             "targets": ["all", "projects", "templates", "workflows", "schedules", "keys",
                         *(f"project:{project.name}" for project in projects),

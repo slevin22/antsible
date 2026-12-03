@@ -1,8 +1,8 @@
 """Each person's preferences, such as panel sizes and order, kept as a small YAML file.
 
 Preferences follow the project's rule that everything is editable both ways: the GUI writes
-``antsible.d/preferences/<method>/<name>.yml`` and a person may edit it by hand. Only panel
-layouts are kept so far; anything else in the file is left as it is.
+``antsible.d/preferences/<method>/<name>.yml`` and a person may edit it by hand. Panel
+layouts and organization accents are kept; anything else in the file is left as it is.
 """
 
 # =============================================================================
@@ -34,6 +34,8 @@ MAX_BYTES    = 64 * 1024
 LOCAL_PERSON = ("local", "local")
 SAFE_NAME    = re.compile(r"[^A-Za-z0-9_.@-]")
 PAGE_NAME    = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+ORG_NAME     = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+ACCENT       = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 # =============================================================================
@@ -101,7 +103,34 @@ class Preferences:
 
     def of(self, person: Identity | None) -> Reply:
         """The preferences the GUI uses."""
-        return Reply({"panels": self.read(person).get("panels", {})})
+        found = self.read(person)
+        accents = found.get("accents", {})
+        return Reply({"panels": found.get("panels", {}),
+                      "accents": accents if isinstance(accents, dict) else {}})
+
+    def set_accent(self, person: Identity | None, _age: float | None,
+                   body: dict[str, Any]) -> Reply:
+        """Keep the accent a person chose for an organization: a color, ``scheme`` for the
+        color scheme's own, or nothing to follow the organization's."""
+        organization, accent = body.get("org"), body.get("accent")
+        if not isinstance(organization, str) or not ORG_NAME.match(organization):
+            return problem("Name the organization.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        if accent not in (None, "", "scheme") and not (isinstance(accent, str)
+                                                       and ACCENT.match(accent)):
+            return problem("An accent is a color such as #2f8f7a.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        current = self.read(person)
+        kept    = current.get("accents")
+        accents: dict[str, str] = kept if isinstance(kept, dict) else {}
+        if accent:
+            accents[organization] = accent.lower()
+        else:
+            accents.pop(organization, None)
+        if accents:
+            current["accents"] = accents
+        else:
+            current.pop("accents", None)
+        self.write(person, current)
+        return Reply({"accents": accents})
 
     def set_panels(self, person: Identity | None, _age: float | None,
                    body: dict[str, Any]) -> Reply:

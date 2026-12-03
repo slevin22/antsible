@@ -4,6 +4,7 @@
 // Imports
 // =============================================================================
 
+import { accentMenu, syncAccent }   from "./accent.js";
 import { element }                  from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
 import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
@@ -269,6 +270,8 @@ async function organizationEntry(bar) {
   if (!hasOrganizations(organizations)) return;
 
   const current = organizations.find((organization) => organization.slug === chosen);
+  await syncAccent(current);
+  document.querySelector(".color-menu")?.prepend(accentMenu(current));
   const button  = element("button", "bar-entry org-entry");
   button.title  = `Organization: ${current.name}`;
   button.append(element("span", "org-badge", initials(current.name)),

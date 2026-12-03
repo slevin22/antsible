@@ -100,6 +100,9 @@ ORGANIZATION_FILE = Record(
         "teams"      : MapOf(Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", "a team name"),
                              ListOf(PERSON_RULE)),
         "grants"     : ListOf(GRANT, allow_single=False),
+        # The organization's own accent, shown in every color scheme so it is plain which
+        # organization a page belongs to. Each person may choose another for themselves.
+        "accent"     : Text(r"#[0-9a-fA-F]{6}", "a color such as #2f8f7a"),
     },
     required = frozenset({"name"}),
 )

@@ -43,7 +43,7 @@ const words = (text) => text.split(/[,\n]/).map((item) => item.trim()).filter(Bo
 // The organization as the text of its file.
 export function orgYaml(org) {
   return `${toYaml({
-    name: org.name, description: org.description,
+    name: org.name, description: org.description, accent: org.accent || undefined,
     members: org.members,
     teams: Object.fromEntries(org.teams.filter((team) => team.name).map((team) => [team.name, team.members])),
     grants: org.grants.filter((grant) => grant.to && grant.on.length)
@@ -60,7 +60,7 @@ export function orgYaml(org) {
 // a grant may name. ``done(saved)`` closes it.
 export function openOrgForm(container, organization, people, targets, done) {
   const draft = {
-    name: people.name, description: people.description ?? "", members: [...people.members],
+    name: people.name, description: people.description ?? "", accent: people.accent ?? "", members: [...people.members],
     teams: Object.entries(people.teams).map(([name, members]) => ({ name, members: [...members] })),
     grants: people.grants.map((grant) => ({ to: grant.to, can: grant.can, on: [...grant.on] })),
   };
@@ -76,8 +76,21 @@ export function openOrgForm(container, organization, people, targets, done) {
   name.addEventListener("input", () => { draft.name = name.value; });
   const about = input(draft.description, "What the organization looks after");
   about.addEventListener("input", () => { draft.description = about.value; });
+  const accent = element("div", "accent-field");
+  const picker = element("input", "accent-picker");
+  picker.type  = "color";
+  picker.value = draft.accent || "#4f7cff";
+  const none   = element("input");
+  none.type    = "checkbox";
+  none.checked = !draft.accent;
+  const noneLabel = element("label", "tick");
+  noneLabel.append(none, element("span", "", "None: the color scheme's own"));
+  picker.addEventListener("input", () => { draft.accent = picker.value; none.checked = false; });
+  none.addEventListener("change", () => { draft.accent = none.checked ? "" : picker.value; });
+  accent.append(picker, noneLabel);
   const head = element("div", "builder-head");
-  head.append(labelled("Name", name), labelled("Description", about));
+  head.append(labelled("Name", name), labelled("Description", about),
+              labelled("Accent", accent, "Shown in every color scheme, so each organization is easy to tell apart. People may choose their own."));
 
   const members = element("textarea", "field");
   members.rows  = 4;

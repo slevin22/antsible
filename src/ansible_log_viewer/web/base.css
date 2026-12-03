@@ -473,3 +473,9 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .launch-summary pre  { margin: 0; white-space: pre-wrap; }
 .launch-steps        { margin: 0; padding-left: 18px; }
 .confirm-dialog .form-actions { justify-content: flex-end; }
+.org-accent          { display: grid; gap: 6px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.org-accent .accent-row { align-items: center; }
+.accent-dot          { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
+.accent-picker       { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: calc(6px * var(--smooth));
+                       background: none; cursor: pointer; }
+.accent-field        { display: flex; gap: 12px; align-items: center; min-height: 34px; }

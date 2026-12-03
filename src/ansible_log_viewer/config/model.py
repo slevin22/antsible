@@ -359,6 +359,7 @@ class Organization:
     library    : dict[str, str]     = field(default_factory=dict)
     key_types  : dict[str, KeyType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
+    accent     : str = ""
 
     @property
     def is_stand_in(self) -> bool:
