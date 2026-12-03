@@ -234,7 +234,8 @@ class Key:
 
     ``stored`` is ``vault`` (Antsible's own vault), ``file:/path`` or ``env:NAME`` on the server.
     ``links`` maps a field to the key and field it is always read from, so that changing one
-    secret changes every key linked to it.
+    secret changes every key linked to it. ``manages`` is ``onepassword`` for the key holding
+    the organization's 1Password token.
     """
 
     name       : str
@@ -244,6 +245,7 @@ class Key:
     file       : str
     line       : int
     links      : dict[str, tuple[str, str]] = field(default_factory=dict)
+    manages    : str = ""
 
 
 @dataclass(frozen=True)

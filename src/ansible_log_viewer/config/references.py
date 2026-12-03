@@ -180,6 +180,14 @@ def _step_problems(organization: Organization) -> list[FileProblem]:
     return problems
 
 
+def _manager_problems(organization: Organization) -> list[FileProblem]:
+    """The key holding the 1Password token is a token kept in Antsible's own vault."""
+    return [FileProblem(key.file, key.line,
+                        "The key holding the 1Password token should be a token kept in the vault.")
+            for key in organization.keys.values()
+            if key.manages == "onepassword" and (key.kind != "token" or key.stored != "vault")]
+
+
 def _link_problems(organization: Organization) -> list[FileProblem]:
     """Each linked field names a key that exists, has that field, and is not itself linked."""
     problems = []
@@ -214,6 +222,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
 
     problems += _template_problems(organization)
     problems += _link_problems(organization)
+    problems += _manager_problems(organization)
     problems += _step_problems(organization)
     problems += _schedule_problems(organization)
     names: dict[str, str] = {}

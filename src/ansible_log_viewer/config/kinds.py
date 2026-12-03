@@ -126,8 +126,9 @@ KEY = Record(
     fields   = {
         "kind"       : Choice(tuple(KEY_KINDS)),
         "description": DESCRIPTION,
-        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*",
-                            "vault, file:/path/on/the/server, or env:NAME"),
+        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/]\S*",
+                            "vault, file:/path/on/the/server, env:NAME, or a 1Password "
+                            "reference such as op://Vault/Item/field"),
         "links"      : MapOf(Text(r"[a-z_]{1,40}", "a field name such as password"),
                              Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
                                   "another key, or key.field")),
@@ -136,7 +137,11 @@ KEY = Record(
     checks   = (linked_fields_fit,),
 )
 
-KEYS_FILE = Record(fields={"keys": MapOf(KEY_NAME, KEY)})
+KEYS_FILE = Record(fields={
+    "keys"       : MapOf(KEY_NAME, KEY),
+    # Which key holds this organization's 1Password service-account token.
+    "onepassword": Record(fields={"token": KEY_NAME}, required=frozenset({"token"})),
+})
 
 REPOSITORY_NAME = Text(r"[a-z0-9][a-z0-9-]{0,30}",
                        "a short name: lowercase letters, digits and dashes")

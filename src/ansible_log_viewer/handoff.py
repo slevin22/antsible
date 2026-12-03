@@ -19,13 +19,15 @@ import signal
 import subprocess
 import time
 
-from dataclasses import dataclass, field
-from pathlib     import Path
-from typing      import Any
+from collections.abc import Callable
+from dataclasses     import dataclass, field
+from pathlib         import Path
+from typing          import Any
 
-from ansible_log_viewer.config.model  import KEY_KINDS, Key
-from ansible_log_viewer.vault.sealing import wipe
-from ansible_log_viewer.vault.store   import OrgVault
+from ansible_log_viewer.config.model    import KEY_KINDS, Key
+from ansible_log_viewer.secret_managers import ManagerFailed, OnePassword
+from ansible_log_viewer.vault.sealing   import wipe
+from ansible_log_viewer.vault.store     import OrgVault
 
 
 # =============================================================================
@@ -87,9 +89,39 @@ def shred(path: Path) -> None:
         return
 
 
-def secret_of(vault: OrgVault, key: Key, field_name: str) -> dict[str, bytearray]:
+# Reads an outside manager's secret reference (op://…) for one run; see secret_managers.py.
+OutsideReader = Callable[[str], bytearray]
+
+
+def outside_reader(vault: OrgVault, keys: dict[str, Key],
+                   ) -> tuple[OutsideReader | None, Callable[[], None]]:
+    """A reader for 1Password references using the organization's own token, and a function
+    that forgets the token when the run has its secrets."""
+    holder = next((key for key in keys.values() if key.manages == "onepassword"), None)
+    if holder is None:
+        return None, lambda: None
+    secret = secret_of(vault, holder, "token")
+    manager = OnePassword(secret.get("token", bytearray()))
+    for value in secret.values():
+        wipe(value)
+
+    def read(reference: str) -> bytearray:
+        try:
+            return manager.read(reference)
+        except ManagerFailed as failed:
+            raise HandoffFailed(str(failed)) from failed
+    return read, manager.close
+
+
+def secret_of(vault: OrgVault, key: Key, field_name: str,
+              outside: OutsideReader | None = None) -> dict[str, bytearray]:
     """A key's secret fields, from wherever its config says the secret lives."""
     stored = key.stored
+    if stored.startswith("op://"):
+        if outside is None:
+            raise HandoffFailed(f"The key {key.name} is kept in 1Password, but this organization "
+                                f"names no key holding its 1Password token.")
+        return {field_name: outside(stored)}
     if stored == "vault":
         found = vault.reveal(key.name)
         if found is None:
@@ -107,7 +139,8 @@ def secret_of(vault: OrgVault, key: Key, field_name: str) -> dict[str, bytearray
 
 
 def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
-                  keys: dict[str, Key]) -> dict[str, bytearray]:
+                  keys: dict[str, Key], outside: OutsideReader | None = None,
+                  ) -> dict[str, bytearray]:
     """A key's secret with each linked field read from the key it links to.
 
     A key whose needed fields are all linked needs no secret of its own.
@@ -117,13 +150,13 @@ def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
             and not any(info.name == key.name for info in vault.list()):
         secret: dict[str, bytearray] = {}
     else:
-        secret = secret_of(vault, key, first_fields[key.kind])
+        secret = secret_of(vault, key, first_fields[key.kind], outside)
     try:
         for own, (name, field) in key.links.items():
             other = keys.get(name)
             if other is None:
                 raise HandoffFailed(f"The key {key.name} links to {name}, which is not here.")
-            theirs = secret_of(vault, other, first_fields[other.kind])
+            theirs = secret_of(vault, other, first_fields[other.kind], outside)
             try:
                 if field not in theirs:
                     raise HandoffFailed(f"The key {name} has no {field} stored, which "
@@ -218,9 +251,12 @@ def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: 
     variable fills. ``all_keys`` holds the organization's keys, for fields linked to them.
     """
     handoff = Handoff()
+    in_manager = any(key.stored.startswith("op://") for key in (all_keys or {}).values())
+    outside, forget = outside_reader(vault, all_keys or {}) if in_manager \
+        else (None, lambda: None)
     try:
         for key in keys:
-            secret = linked_secret(vault, key, first_fields, all_keys or {})
+            secret = linked_secret(vault, key, first_fields, all_keys or {}, outside)
             try:
                 _hand_one(folder, handoff, key, secret)
             finally:
@@ -236,6 +272,8 @@ def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: 
     except BaseException:
         take_back(handoff)
         raise
+    finally:
+        forget()
     return handoff
 
 

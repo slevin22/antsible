@@ -251,6 +251,13 @@ class _OrgLoad:
             self.reads[path] = ("keys", read)
             located = read.clean()
             keys = _keys(read.relative, located) if located is not None else {}
+            token = located.value.get("onepassword", {}).get("token") if located else None
+            if token in keys:
+                keys[token] = replace(keys[token], manages="onepassword")
+            elif token is not None and located is not None:
+                read.problems.append(FileProblem(read.relative, located.line_of(("onepassword",)),
+                                                 f"There is no key “{token}” here to hold the "
+                                                 f"1Password token."))
         pieces, reads = gather_keys(self.folder, self._reader, self._inside)
         for _, piece_path, piece_read in reads:
             self.reads[piece_path] = ("key", piece_read)

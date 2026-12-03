@@ -57,6 +57,7 @@ function linkedText(key) {
 
 function setDescription(key) {
   const linked = linkedText(key);
+  if (key.stored_in.startsWith("op://")) return `Its secret is kept in 1Password, at ${key.stored_in}, and read once per run.${linked}`;
   if (key.stored_in !== "vault") return `Its secret is kept on the server, in ${key.stored_in}.${linked}`;
   if (!key.set) return (key.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
   const when = new Date(key.set.at).toLocaleString();
