@@ -53,6 +53,13 @@ def one_way_to_name_repositories(value: dict[str, Any], path: Path) -> list[Prob
     return []
 
 
+def linked_fields_fit(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A key links only fields its kind has, and links none it is stored with."""
+    needed, optional = KEY_KINDS[value["kind"]]
+    return [Problem((*path, "links", name), f"A {value['kind']} key has no field “{name}”.")
+            for name in value.get("links", {}) if name not in (*needed, *optional)]
+
+
 def one_repository(value: dict[str, Any], path: Path) -> list[Problem]:
     """A repository is either a Git address or a folder on the server, never both."""
     has_git, has_path = "git" in value, "path" in value
@@ -121,8 +128,12 @@ KEY = Record(
         "description": DESCRIPTION,
         "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*",
                             "vault, file:/path/on/the/server, or env:NAME"),
+        "links"      : MapOf(Text(r"[a-z_]{1,40}", "a field name such as password"),
+                             Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                                  "another key, or key.field")),
     },
     required = frozenset({"kind"}),
+    checks   = (linked_fields_fit,),
 )
 
 KEYS_FILE = Record(fields={"keys": MapOf(KEY_NAME, KEY)})

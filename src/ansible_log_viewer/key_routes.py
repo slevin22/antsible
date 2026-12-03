@@ -50,7 +50,11 @@ def _values_problem(key: Key, values: Any) -> str | None:
     unknown = set(values) - set(needed) - set(optional)
     if unknown:
         return f"A {key.kind} key has no field {', '.join(sorted(unknown))}."
-    missing = [field for field in needed if not values.get(field)]
+    linked = [field for field in values if field in key.links]
+    if linked:
+        name, _ = key.links[linked[0]]
+        return f"“{linked[0]}” always comes from the key {name}; change it there."
+    missing = [field for field in needed if not values.get(field) and field not in key.links]
     if missing:
         return f"A {key.kind} key needs {', '.join(missing)}."
     if any(len(value) > MAX_VALUE_CHARACTERS for value in values.values()):
@@ -94,8 +98,9 @@ class KeyRoutes:
                 "kind"       : key.kind,
                 "description": key.description,
                 "stored_in"  : key.stored,
-                "needs"      : list(needed),
-                "may_have"   : list(optional),
+                "needs"      : [field for field in needed if field not in key.links],
+                "may_have"   : [field for field in optional if field not in key.links],
+                "linked"     : {own: f"{name}.{field}" for own, (name, field) in key.links.items()},
                 "set"        : _stored_view(stored.get(key.name)),
                 "can_change" : (key.stored == IN_VAULT and self.vault.is_open
                                 and self.orgs.allows(organization, person, "key.set", thing)),

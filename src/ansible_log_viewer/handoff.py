@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib     import Path
 from typing      import Any
 
-from ansible_log_viewer.config.model  import Key
+from ansible_log_viewer.config.model  import KEY_KINDS, Key
 from ansible_log_viewer.vault.sealing import wipe
 from ansible_log_viewer.vault.store   import OrgVault
 
@@ -106,6 +106,44 @@ def secret_of(vault: OrgVault, key: Key, field_name: str) -> dict[str, bytearray
         raise HandoffFailed(f"The key {key.name} names {stored}, which cannot be read.") from error
 
 
+def linked_secret(vault: OrgVault, key: Key, first_fields: dict[str, str],
+                  keys: dict[str, Key]) -> dict[str, bytearray]:
+    """A key's secret with each linked field read from the key it links to.
+
+    A key whose needed fields are all linked needs no secret of its own.
+    """
+    needed = KEY_KINDS[key.kind][0]
+    if key.links and set(needed) <= set(key.links) and key.stored == "vault" \
+            and not any(info.name == key.name for info in vault.list()):
+        secret: dict[str, bytearray] = {}
+    else:
+        secret = secret_of(vault, key, first_fields[key.kind])
+    try:
+        for own, (name, field) in key.links.items():
+            other = keys.get(name)
+            if other is None:
+                raise HandoffFailed(f"The key {key.name} links to {name}, which is not here.")
+            theirs = secret_of(vault, other, first_fields[other.kind])
+            try:
+                if field not in theirs:
+                    raise HandoffFailed(f"The key {name} has no {field} stored, which "
+                                        f"{key.name} links to.")
+                if own in secret:
+                    wipe(secret[own])
+                secret[own] = bytearray(theirs[field])
+            finally:
+                for value in theirs.values():
+                    wipe(value)
+        missing = [field for field in needed if field not in secret]
+        if missing:
+            raise HandoffFailed(f"The key {key.name} has no {', '.join(missing)}.")
+    except BaseException:
+        for value in secret.values():
+            wipe(value)
+        raise
+    return secret
+
+
 def _start_agent(folder: Path) -> tuple[subprocess.Popen[bytes], Path]:
     socket  = folder / AGENT_SOCKET
     program = shutil.which("ssh-agent")
@@ -173,16 +211,16 @@ def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytear
 # =============================================================================
 
 def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: dict[str, Any],
-              first_fields: dict[str, str]) -> Handoff:
+              first_fields: dict[str, str], all_keys: dict[str, Key] | None = None) -> Handoff:
     """Prepare a run's keys in ``folder``. Undo with ``take_back`` when the run ends.
 
     ``first_fields`` names, for each kind, the field a secret from a file or environment
-    variable fills.
+    variable fills. ``all_keys`` holds the organization's keys, for fields linked to them.
     """
     handoff = Handoff()
     try:
         for key in keys:
-            secret = secret_of(vault, key, first_fields[key.kind])
+            secret = linked_secret(vault, key, first_fields, all_keys or {})
             try:
                 _hand_one(folder, handoff, key, secret)
             finally:

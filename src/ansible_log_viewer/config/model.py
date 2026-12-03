@@ -149,6 +149,8 @@ class Key:
     """A credential: what kind it is and where its secret lives. Never the secret itself.
 
     ``stored`` is ``vault`` (Antsible's own vault), ``file:/path`` or ``env:NAME`` on the server.
+    ``links`` maps a field to the key and field it is always read from, so that changing one
+    secret changes every key linked to it.
     """
 
     name       : str
@@ -157,6 +159,7 @@ class Key:
     stored     : str
     file       : str
     line       : int
+    links      : dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

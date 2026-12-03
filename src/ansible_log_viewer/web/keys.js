@@ -48,11 +48,18 @@ function chosenKey() {
   return keys.find((key) => key.name === name) ?? null;
 }
 
+function linkedText(key) {
+  const links = Object.entries(key.linked ?? {});
+  if (!links.length) return "";
+  return ` ${links.map(([own, from]) => `Its ${own} is always the one in ${from}`).join("; ")}.`;
+}
+
 function setDescription(key) {
-  if (key.stored_in !== "vault") return `Its secret is kept on the server, in ${key.stored_in}.`;
-  if (!key.set) return "No secret is stored yet.";
+  const linked = linkedText(key);
+  if (key.stored_in !== "vault") return `Its secret is kept on the server, in ${key.stored_in}.${linked}`;
+  if (!key.set) return (key.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
   const when = new Date(key.set.at).toLocaleString();
-  return `Secret stored (${key.set.fields.join(", ")}), set by ${key.set.by} on ${when}.`;
+  return `Secret stored (${key.set.fields.join(", ")}), set by ${key.set.by} on ${when}.${linked}`;
 }
 
 function showProblem(text) {
@@ -110,7 +117,7 @@ function drawKey() {
   setText(page["key-kind"], KIND_NAMES[key.kind] ?? key.kind);
   setText(page["key-about"], key.description);
   setText(page["key-state"], setDescription(key));
-  page["secret-form"].hidden = !key.can_change;
+  page["secret-form"].hidden = !key.can_change || !(key.needs.length + key.may_have.length);
   page["secret-fields"].replaceChildren(...key.needs.map((name) => field(name, true)),
                                         ...key.may_have.map((name) => field(name, false)));
   page.save.textContent = key.set ? "Replace secret" : "Save secret";

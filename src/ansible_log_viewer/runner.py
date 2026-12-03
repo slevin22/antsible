@@ -315,7 +315,7 @@ class Runner:
         roots   = self._files.roots(launch.organization, launch.project)
         first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
         handoff = hand_over(private, self._vault.of(launch.organization), self._keys(launch),
-                            launch.all_variables(), first)
+                            launch.all_variables(), first, self._keys_of(launch.organization))
         output  = self._launches(launch.organization) / f"{record.run_id}.out"
         try:
             root    = roots[launch.template.repository]
@@ -356,7 +356,8 @@ class Runner:
         keys    = [key for key in self._keys(launch) if key.kind == "vault"]
         first   = {kind: needed[0] for kind, (needed, _) in KEY_KINDS.items()}
         try:
-            handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first)
+            handoff = hand_over(private, self._vault.of(launch.organization), keys, {}, first,
+                                self._keys_of(launch.organization))
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
             return str(error) or "The vault is closed."

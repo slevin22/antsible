@@ -6,7 +6,7 @@
 
 import difflib
 
-from ansible_log_viewer.config.model import FileProblem, Organization
+from ansible_log_viewer.config.model import KEY_KINDS, FileProblem, Organization
 
 
 # =============================================================================
@@ -76,6 +76,25 @@ def _template_problems(organization: Organization) -> list[FileProblem]:
     return problems
 
 
+def _link_problems(organization: Organization) -> list[FileProblem]:
+    """Each linked field names a key that exists, has that field, and is not itself linked."""
+    problems = []
+    for key in organization.keys.values():
+        for own, (name, field) in key.links.items():
+            other = organization.keys.get(name)
+            if other is None or other.name == key.name:
+                message = f"“{own}” links to “{name}”, which is not another key here." \
+                          f"{_suggest(name, list(organization.keys))}"
+            elif field not in (*KEY_KINDS[other.kind][0], *KEY_KINDS[other.kind][1]):
+                message = f"The key “{name}” has no field “{field}”."
+            elif other.links:
+                message = f"“{name}” has linked fields itself; link to the key they come from."
+            else:
+                continue
+            problems.append(FileProblem(key.file, key.line, message))
+    return problems
+
+
 # =============================================================================
 # Core Logic
 # =============================================================================
@@ -90,6 +109,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
         problems += [problem for problem in found if problem is not None]
 
     problems += _template_problems(organization)
+    problems += _link_problems(organization)
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:
