@@ -211,6 +211,13 @@ Each item links to its page. Empty areas say why ("Nothing running. Next run: Pa
 
 - **List:** every template and workflow, with its last result as a row of marks (last ten
   runs), its next schedule, and a Launch button on each row.
+- **Search and filter:** a search box above the list matches names, descriptions, projects and
+  playbooks as you type, with filters by project and kind (template or workflow). With vim keys
+  on, `/` focuses it.
+- **Groups:** templates and workflows can be put in nestable groups with one line in their
+  file, `group: Deploys / Web`, each part a level. The list shows groups as folders that fold
+  open and closed (remembered per person), with counts; anything without a group sits under
+  its project. Searching shows matches inside folded groups with their group path.
 - **Template page:** summary (project, playbook, inventory, keys, runner), recent runs, schedules,
   alerts, access, and the survey.
 - **Launch panel** (opens beside the list, never a modal over everything):
@@ -435,6 +442,20 @@ so comments and order stay. When the file is in a git
 repository, saving can also commit. A **read-only mode** turns the GUI's edit actions off for
 teams that only change config through review.
 
+**Creating things.** Every page that lists something has a **New** button: a new project on
+Projects, a key on Keys, a template on Launch, a schedule on Schedules, and so on. Each opens a
+short wizard in the AWX manner, a few steps with only the fields that step needs, choices filled
+from what exists (repositories, playbooks found in them, inventories, keys), and checks as you
+go. The last step always shows **the file it will write, and where** (for example
+`orgs/web-team/projects/website/templates/deploy.yml`), which can be edited as text before
+saving. Nothing is kept anywhere but the files and folders: the wizard is only a way to write
+them, and what it writes reads like a person wrote it.
+
+**Editing surveys.** A template's Survey tab is a form builder: add, reorder and remove
+questions, choose each one's type, limits and options (a fixed list, or a source with a live
+preview of the options it gives), and manage presets. It writes the `survey:` and `presets:`
+parts of the template's file, leaving the rest of the file, comments included, as it was.
+
 ### 5.4 Moving from AWX
 
 An importer reads an AWX export (or the AWX API) and writes `antsible.d/`, one organization per
@@ -579,7 +600,9 @@ survey:
 ### 6.5 Survey format
 
 Surveys work as in AWX (text, long text, password, single and multiple choice, whole and
-decimal numbers, with labels, help, defaults, limits and required answers), but live in the
+decimal numbers, with labels, help, defaults, limits and required answers), plus **list**
+questions (any number of one-line items, each matching the question's pattern, with limits on
+how many), but live in the
 template's or workflow's file, and **a choice's options can be worked out when the launch panel
 opens** instead of being a fixed list.
 
