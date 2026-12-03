@@ -35,7 +35,14 @@ function facts(launch) {
   const add  = (term, value) => value && list.append(element("dt", "", term), element("dd", "", value));
   add("Template", `${launch.project} · ${launch.template}`);
   add("Started by", launch.who);
+  add("Preset", launch.preset_label ?? launch.asked.preset);
   for (const [name, term, show] of ASKED) add(term, show(launch.asked[name]));
+  for (const [name, value] of Object.entries(launch.asked.answers ?? {})) {
+    add(launch.labels?.[name] ?? name, Array.isArray(value) ? value.join(", ") : String(value));
+  }
+  for (const name of launch.asked.secret_answers ?? []) {
+    add(launch.labels?.[name] ?? name, "given, never kept");
+  }
   for (const [name, value] of Object.entries(launch.asked.variables)) {
     add(name, typeof value === "string" ? value : JSON.stringify(value));
   }

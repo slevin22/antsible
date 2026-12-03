@@ -12,6 +12,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { drawSurvey }                                        from "./survey.js";
 
 
 // =============================================================================
@@ -20,11 +21,13 @@ import { statusShape }                                       from "./shapes.js";
 
 const CHECK_DELAY_MS = 500;
 const SHOWN_HOSTS    = 60;
+const CLOSED_STORAGE = "antsible-launch-closed";
 
 const page = Object.fromEntries(
   ["count", "templates", "template-name", "template-project", "template-about", "template-facts",
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
-   "selection-error", "launch-problem", "run", "cannot-launch"]
+   "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
+   "survey-section", "survey", "values-section"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -41,6 +44,9 @@ let organization = "";
 let templates    = [];
 let checking     = null;
 let selected     = { hosts: [], ok: false };
+let survey       = null;
+let preset       = "";
+let closed       = readClosed();
 
 
 // =============================================================================
@@ -57,6 +63,28 @@ async function fetchJson(path) {
 function chosen() {
   const [project, slug] = decodeURIComponent(location.hash.slice(1)).split("/");
   return templates.find((item) => item.project === project && item.slug === slug) ?? null;
+}
+
+function readClosed() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CLOSED_STORAGE) ?? "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberClosed() {
+  try {
+    localStorage.setItem(CLOSED_STORAGE, JSON.stringify([...closed]));
+  } catch {
+    // Remembered only for this page, then.
+  }
+}
+
+function matches(template, text) {
+  if (!text) return true;
+  return [template.name, template.description, template.project_name, template.playbook, ...template.group]
+    .some((part) => part.toLowerCase().includes(text));
 }
 
 function fact(list, term, value) {
@@ -92,15 +120,95 @@ function showVariables(variables) {
 // Drawing
 // =============================================================================
 
-function templateRow(template) {
+function templateRow(template, searching) {
   const row  = element("a", "home-run file-row");
   row.href   = `#${encodeURIComponent(template.project)}/${encodeURIComponent(template.slug)}`;
   row.dataset.key = `${template.project}/${template.slug}`;
   const text = element("span", "home-run-text");
+  const where = searching && template.group.length ? `${template.group.join(" / ")} · ` : "";
   text.append(element("span", "home-run-name", template.name),
-              element("span", "small muted", `${template.project_name} · ${template.playbook}`));
+              element("span", "small muted", `${where}${template.playbook}`));
   row.append(statusShape(template.can_launch ? "ok" : null), text, element("span"));
   return row;
+}
+
+// Projects, then each template's groups, as folders that fold. Searching opens every folder
+// holding a match without changing what is remembered.
+function treeOf(found) {
+  const root = { folders: new Map(), templates: [] };
+  for (const template of found) {
+    let place = root;
+    for (const part of [template.project_name, ...template.group]) {
+      if (!place.folders.has(part)) place.folders.set(part, { folders: new Map(), templates: [] });
+      place = place.folders.get(part);
+    }
+    place.templates.push(template);
+  }
+  return root;
+}
+
+function countIn(folder) {
+  return folder.templates.length + [...folder.folders.values()].reduce((sum, inner) => sum + countIn(inner), 0);
+}
+
+function drawFolder(folder, path, searching) {
+  const nodes = [];
+  for (const [name, inner] of folder.folders) {
+    const key     = [...path, name].join("\u001f");
+    const details = element("details", "tree-group");
+    details.open  = searching || !closed.has(key);
+    const summary = element("summary");
+    summary.append(element("span", "tree-name", name), element("span", "small muted", String(countIn(inner))));
+    const body = element("div", "tree-body");
+    body.append(...drawFolder(inner, [...path, name], searching));
+    details.append(summary, body);
+    details.addEventListener("toggle", () => {
+      if (searching) return;
+      if (details.open) closed.delete(key);
+      else closed.add(key);
+      rememberClosed();
+    });
+    nodes.push(details);
+  }
+  return [...nodes, ...folder.templates.map((template) => templateRow(template, searching))];
+}
+
+function drawList() {
+  const text  = page.find.value.trim().toLowerCase();
+  const found = templates.filter((template) => matches(template, text));
+  setText(page.count, text ? `${found.length} of ${templates.length} templates`
+                           : `${templates.length} template${templates.length === 1 ? "" : "s"}`);
+  if (!templates.length) {
+    page.templates.replaceChildren(element("p", "empty", "No templates yet. Each lives in projects/<name>/templates/."));
+    return;
+  }
+  page.templates.replaceChildren(...(found.length ? drawFolder(treeOf(found), [], Boolean(text))
+    : [element("p", "empty", "No templates match.")]));
+  markChosen();
+}
+
+function markChosen() {
+  const template = chosen();
+  for (const row of page.templates.querySelectorAll("[data-key]")) {
+    row.setAttribute("aria-current", String(row.dataset.key === `${template?.project}/${template?.slug}`));
+  }
+}
+
+function presetChip(template, item) {
+  const chip = element("button", "chip", item.label);
+  chip.type  = "button";
+  chip.setAttribute("aria-pressed", "false");
+  chip.addEventListener("click", () => {
+    preset = item.slug;
+    for (const other of page.presets.children) other.setAttribute("aria-pressed", String(other === chip));
+    survey?.fill(item.answers);
+    for (const [name, value] of Object.entries(item.values)) {
+      const replaced = field(name, value);
+      page["launch-fields"].querySelector(`[name="${name}"]`)?.closest("label").replaceWith(replaced);
+    }
+    checkSoon();
+  });
+  return chip;
 }
 
 function field(name, value) {
@@ -156,9 +264,8 @@ function runLabel(template) {
 
 function drawTemplate() {
   const template = chosen();
-  for (const row of page.templates.querySelectorAll("[data-key]")) {
-    row.setAttribute("aria-current", String(row.dataset.key === `${template?.project}/${template?.slug}`));
-  }
+  markChosen();
+  preset = "";
   page["launch-form"].hidden    = !template?.can_launch;
   page["cannot-launch"].hidden  = !template || template.can_launch;
   if (!template) {
@@ -179,6 +286,14 @@ function drawTemplate() {
     if (shown && shown !== "false" && shown !== "0") fact(facts, FIELDS[name].label, shown);
   }
   page["launch-fields"].replaceChildren(...template.ask.map((name) => field(name, template.defaults[name])));
+  page["values-section"].hidden = !template.ask.length;
+  page["presets-row"].hidden    = !template.presets.length;
+  page.presets.replaceChildren(...template.presets.map((item) => presetChip(template, item)));
+  page["survey-section"].hidden = !template.survey.length;
+  survey = template.can_launch && template.survey.length
+    ? drawSurvey(page.survey, { org: organization, project: template.project, template: template.slug }, template.survey, {})
+    : null;
+  if (!survey) page.survey.replaceChildren();
   page.run.textContent = runLabel(template);
   checkSoon();
 }
@@ -243,7 +358,8 @@ async function launch(event) {
   }
   page.run.disabled = true;
   const result = await send("api/launch", { org: organization, project: template.project,
-                                            template: template.slug, values });
+                                            template: template.slug, values, preset,
+                                            answers: survey?.answers() ?? {} });
   page.run.disabled = false;
   if (!result.ok) {
     page["launch-problem"].hidden = false;
@@ -264,13 +380,12 @@ async function start() {
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
   templates = await fetchJson(inOrganization("api/templates", organization));
-  setText(page.count, `${templates.length} template${templates.length === 1 ? "" : "s"}`);
-  page.templates.replaceChildren(...(templates.length ? templates.map(templateRow)
-    : [element("p", "empty", "No templates yet. Each lives in projects/<name>/templates/.")]));
+  drawList();
+  page.find.addEventListener("input", drawList);
   if (!location.hash && templates.length) {
     history.replaceState(history.state, "", `#${templates[0].project}/${templates[0].slug}`);
   }
-  page["launch-form"].addEventListener("input", checkSoon);
+  page["launch-fields"].addEventListener("input", checkSoon);
   page["launch-form"].addEventListener("submit", launch);
   addEventListener("hashchange", drawTemplate);
   drawTemplate();

@@ -18,7 +18,8 @@
     <section id="templates-panel" class="panel side-list" aria-label="Templates" data-backdrop="summary">
       <h1>Launch</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
-      <div id="templates" class="home-list"></div>
+      <input id="find" class="field" type="search" placeholder="Search templates" aria-label="Search templates">
+      <div id="templates" class="template-tree"></div>
     </section>
 
     <main id="launch-panel" class="panel detail-panel" aria-label="Launch">
@@ -30,7 +31,18 @@
       <dl id="template-facts" class="facts"></dl>
 
       <form id="launch-form" class="secret-form launch-form" hidden>
-        <div id="launch-fields" class="secret-fields"></div>
+        <div id="presets-row" class="presets" hidden>
+          <span class="small muted">Presets</span>
+          <div id="presets" class="chips" role="group" aria-label="Presets"></div>
+        </div>
+        <section id="survey-section" class="form-part" aria-labelledby="survey-title" hidden>
+          <h3 id="survey-title" class="section-title">Questions</h3>
+          <div id="survey" class="secret-fields"></div>
+        </section>
+        <section id="values-section" class="form-part" aria-labelledby="values-title">
+          <h3 id="values-title" class="section-title">Launch values</h3>
+          <div id="launch-fields" class="secret-fields"></div>
+        </section>
 
         <section class="selection" aria-labelledby="selection-title">
           <div class="panel-head">
