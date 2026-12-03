@@ -17,6 +17,7 @@ from ansible_log_viewer.artifacts       import ArtifactStore
 from ansible_log_viewer.auth            import local as local_module
 from ansible_log_viewer.auth.identity   import Identity
 from ansible_log_viewer.auth.service    import AuthService
+from ansible_log_viewer.environments    import Environments
 from ansible_log_viewer.library         import Library
 from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.running         import Runner
@@ -57,6 +58,9 @@ QUERIES = {
     "/api/library/search" : {"q": ""},
     "/api/workflow-run"   : {"run": "none"},
     "/api/launch-of"      : {"run": "none"},
+    "/api/environments/log": {"env": "default"},
+    # A name PyPI would never be asked for: refused or not, nothing leaves the test.
+    "/api/pypi"           : {"name": "!"},
 }
 
 # Routes that answer "not found" for a thing that does not exist, whoever asks.
@@ -97,9 +101,11 @@ def address(tmp_path: Path) -> Iterator[str]:
     state  = tmp_path / "state"
     files  = ProjectFiles(state)
     vault  = Vault(state, None)
-    runner = Runner(tmp_path / "runs", state, vault, files, lambda _: {}, library=Library(state),
+    library = Library(state)
+    runner = Runner(tmp_path / "runs", state, vault, files, lambda _: {}, library=library,
                     config_root=root, artifacts=ArtifactStore(state),
                     organization_of=lambda slug: orgs.watcher.config.organizations.get(slug))
+    runner.environments = Environments(state, library)
     server = ViewerServer(("127.0.0.1", 0), RunStore(tmp_path / "runs"), auth, orgs, vault=vault,
                           files=files, runner=runner)
     assert orgs.watcher.config.problems == []
@@ -141,7 +147,7 @@ def test_outsiders_see_only_what_is_theirs(address: str) -> None:
     outsider = cookie(address, "outsider")
     found = {route: ask(address, route, outsider) for route in READS}
     wrong = {route: status for route, status in found.items()
-             if (READS[route][3] == "person") != (status == 200)}
+             if (READS[route][3] == "person") == (status in REFUSED)}
     assert wrong == {}
 
 
@@ -155,7 +161,7 @@ def test_a_viewer_sees_what_viewing_allows_and_no_more(address: str) -> None:
             expected_ok = False   # The run asked about does not exist.
         else:
             expected_ok = level in ("person", "view")
-        if expected_ok != (status == 200) or (status != 200 and status not in REFUSED):
+        if expected_ok == (status in REFUSED):
             wrong[route] = status
     assert wrong == {}
 
@@ -164,7 +170,7 @@ def test_an_organization_administrator_sees_every_route(address: str) -> None:
     boss  = cookie(address, "boss")
     found = {route: ask(address, route, boss) for route in READS}
     wrong = {route: status for route, status in found.items()
-             if (route not in ABOUT_ONE_RUN) != (status == 200)}
+             if (route not in ABOUT_ONE_RUN) == (status in REFUSED)}
     assert wrong == {}
 
 

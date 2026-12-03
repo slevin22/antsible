@@ -24,7 +24,8 @@ from ansible_log_viewer.inventories         import keys_for
 from ansible_log_viewer.running.commands    import (command_for, environment_for, inventory_of,
                                                     parse_listing)
 from ansible_log_viewer.running.ansible_cfg import ProjectConfig, write_config
-from ansible_log_viewer.running.containers  import podman_environment, remove, wrap
+from ansible_log_viewer.running.containers  import (EnvironmentNotReady, podman_environment,
+                                                    remove, wrap)
 from ansible_log_viewer.running.launches    import Launch
 from ansible_log_viewer.running.preparation import Preparation
 from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
@@ -105,7 +106,7 @@ class Listings:
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to answer."
-        except HandoffFailed as error:
+        except (HandoffFailed, EnvironmentNotReady) as error:
             return str(error)
         finally:
             if sandbox is not None:
@@ -175,7 +176,7 @@ class Listings:
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."
-        except HandoffFailed as error:
+        except (HandoffFailed, EnvironmentNotReady) as error:
             return str(error)
         finally:
             if sandbox is not None:

@@ -27,6 +27,7 @@ from typing      import Any
 
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
+from ansible_log_viewer.environment_routes import EnvironmentRoutes
 from ansible_log_viewer.people_routes import PeopleRoutes
 from ansible_log_viewer.preferences   import Preferences
 from ansible_log_viewer.problems      import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
@@ -128,6 +129,9 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/library/install"      : ("library", LibraryRoutes.install),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync),
+    "/api/environments/build"   : ("environments", EnvironmentRoutes.build),
+    "/api/environments/check"   : ("environments", EnvironmentRoutes.check),
+    "/api/environments/test"    : ("environments", EnvironmentRoutes.test),
 }
 
 # Requests that read an organization's data: which routes answer each, the query values they
@@ -163,6 +167,9 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/workflow-run"   : ("workflows",   "run_of",          ("org", "run"), "view"),
     "/api/launch-of"      : ("launches",    "launch_of_run",   ("org", "run"), "view"),
     "/api/artifacts"      : ("artifacts",   "artifacts_of",    ("org",), "view"),
+    "/api/environments"   : ("environments", "environments_of", ("org",), "view"),
+    "/api/environments/log": ("environments", "log_of",         ("org", "env"), "view"),
+    "/api/pypi"           : ("environments", "package",         ("org", "name"), "view"),
 }
 
 DEFAULT_STATE   = "~/.local/state/antsible"
@@ -589,6 +596,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
                                           and runner.library is not None
                                           else Library(unused_state))
+        self.environments = (EnvironmentRoutes(orgs, runner.environments)
+                             if runner is not None and runner.environments is not None else None)
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)

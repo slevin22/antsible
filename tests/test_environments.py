@@ -1,0 +1,141 @@
+"""Execution environments: what an image is made of, that an unchanged one keeps its name, that
+a run waits for its image rather than run outside a container, and reading pip's conflicts."""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from pathlib import Path
+from typing  import Any
+
+import pytest
+
+from ansible_log_viewer                     import environments as environments_module
+from ansible_log_viewer.config.loader       import load_config
+from ansible_log_viewer.environments        import (Environments, clashes_of,
+                                                    collection_requirements, conflicts_of,
+                                                    environment_of)
+from ansible_log_viewer.library             import Library
+from ansible_log_viewer.running.containers  import EnvironmentNotReady, Sandbox, wrap
+
+from test_config import write
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def organization(tmp_path: Path, environment: str = "", project: str = "") -> tuple[Any, Any]:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/library.yml", "collections:\n  community.general: { version: 9.5.0 }\n")
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {tmp_path} }}\n{project}")
+    if environment:
+        write(root, "orgs/web/environments/tools.yml", environment)
+    config = load_config(root)
+    assert config.problems == [], config.problems
+    return config.organizations["web"], config.instance
+
+
+# =============================================================================
+# Tests
+# =============================================================================
+
+def test_a_recipe_names_everything_and_an_unchanged_one_keeps_its_image(tmp_path: Path) -> None:
+    found, instance = organization(tmp_path, "name: Tools\nansible: '2.20'\n"
+                                   "collections: [community.general]\npython: { boto3: 1.35.0 }\n"
+                                   "system: [rsync]\n", "environment: tools\n")
+    library = Library(tmp_path / "state")
+    collection = (library.folder_of("web") / "community.general" / "9.5.0" / "collections" /
+                  "ansible_collections" / "community" / "general")
+    write(collection, "meta/execution-environment.yml",
+          "dependencies:\n  python: requirements.txt\n")
+    write(collection, "requirements.txt", "jmespath  # for json_query\n\nnetaddr>=0.8\n")
+    environments = Environments(tmp_path / "state", library)
+    tools  = environment_of(found, instance, "tools")
+    recipe = environments.recipe(found, tools)
+    assert recipe["collections"] == {"community.general": "9.5.0"}
+    assert recipe["needed_by_collections"] == {"jmespath": ["community.general"],
+                                               "netaddr>=0.8": ["community.general"]}
+    assert environments.requirements(recipe) == ["ansible-core>=2.20,<2.21", "boto3==1.35.0",
+                                                 "jmespath", "netaddr>=0.8"]
+    first = environments.image("web", tools, recipe)
+    assert first.startswith("localhost/antsible-env-web-tools:")
+    assert environments.image("web", tools, environments.recipe(found, tools)) == first
+    changed = environments.recipe(found, environment_of(found, instance, "default"))
+    assert environments.image("web", tools, changed) != first
+
+
+def test_the_default_environment_is_built_in(tmp_path: Path) -> None:
+    found, instance = organization(tmp_path)
+    default = environment_of(found, instance, "default")
+    assert default.name == "Default" and default.ansible == instance.default_ansible
+
+
+def test_a_project_must_name_an_environment_that_exists(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {tmp_path} }}\nenvironment: missing\n")
+    problems = load_config(root).problems
+    assert any("no environment “missing”" in problem.message for problem in problems)
+
+
+def test_a_run_waits_for_its_image_and_starts_its_build(tmp_path: Path,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    found, instance = organization(tmp_path)
+    environments = Environments(tmp_path / "state", Library(tmp_path / "state"))
+    monkeypatch.setattr(environments_module, "podman", lambda: "/usr/bin/podman")
+    started: list[str] = []
+    monkeypatch.setattr(environments, "image_exists", lambda _image: False)
+    monkeypatch.setattr(environments, "build",
+                        lambda _organization, environment: started.append(environment.slug))
+    project = found.projects["site"]
+    with pytest.raises(EnvironmentNotReady, match="build has started"):
+        environments.image_for(found, instance, project)
+    assert started == ["default"]
+    monkeypatch.setattr(environments, "image_exists", lambda _image: True)
+    assert environments.image_for(found, instance, project).startswith("localhost/antsible-env-")
+    monkeypatch.setattr(environments_module, "podman", lambda: None)
+    assert environments.image_for(found, instance, project) is None
+
+
+def test_a_container_sees_only_what_is_mounted_at_the_same_paths(tmp_path: Path) -> None:
+    private, project = tmp_path / "private", tmp_path / "project"
+    private.mkdir()
+    project.mkdir()
+    command = wrap(["/usr/bin/ansible-playbook", "site.yml"],
+                   {"PATH": "/host/bin", "HOME": str(private), "ANSIBLE_CONFIG": "x"}, project,
+                   Sandbox("localhost/antsible-env-web-default:abc", reads=(project,),
+                           writes=(private, tmp_path / "missing")))
+    assert f"{private}:{private}:rw" in command and f"{project}:{project}:ro" in command
+    assert not any("missing" in part for part in command)
+    assert "--cap-drop" in command and "no-new-privileges" in command
+    assert "PATH=/host/bin" not in command and f"HOME={private}" in command
+    assert command[-3:] == ["localhost/antsible-env-web-default:abc", "ansible-playbook",
+                            "site.yml"]
+
+
+def test_pip_conflicts_are_read_both_before_and_after_building() -> None:
+    assert conflicts_of(["boto3 1.35.0 has requirement botocore<1.36.0,>=1.35.0, but you have "
+                         "botocore 1.29.0."]) == [{"by": "boto3", "by_version": "1.35.0",
+                                                    "package": "botocore",
+                                                    "needs": "<1.36.0,>=1.35.0",
+                                                    "have": "1.29.0"}]
+    said = ("ERROR: Cannot install botocore==1.29.0 and boto3==1.35.0 because these package "
+            "versions have conflicting dependencies.\n\nThe conflict is caused by:\n"
+            "    The user requested botocore==1.29.0\n"
+            "    boto3 1.35.0 depends on botocore<1.36.0 and >=1.35.0\n\nTo fix this you could")
+    assert clashes_of(said) == [{"package": "botocore", "by": [
+        {"by": "you (this environment)", "spec": "==1.29.0"},
+        {"by": "boto3 1.35.0", "spec": "<1.36.0,>=1.35.0"}]}]
+
+
+def test_collection_requirements_stay_inside_the_collection(tmp_path: Path) -> None:
+    write(tmp_path, "meta/execution-environment.yml",
+          "dependencies:\n  python: ../../outside.txt\n")
+    write(tmp_path.parent, "outside.txt", "evil\n")
+    assert collection_requirements(tmp_path) == []
+    write(tmp_path, "meta/execution-environment.yml", "dependencies:\n  python: [requests]\n")
+    assert collection_requirements(tmp_path) == ["requests"]

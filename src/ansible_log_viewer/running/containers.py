@@ -37,6 +37,10 @@ FROM_IMAGE  = frozenset({"PATH", "PYTHONHOME"})
 # Types
 # =============================================================================
 
+class EnvironmentNotReady(Exception):
+    """A run's environment (its image) is not built yet. The message says what is happening."""
+
+
 @dataclass(frozen=True)
 class Sandbox:
     """Where one command runs: an image, and what it may see (each path read-only unless it

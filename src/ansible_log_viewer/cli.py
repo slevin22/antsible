@@ -23,7 +23,9 @@ from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
 from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.retention       import Retention
+from ansible_log_viewer.environments     import Environments
 from ansible_log_viewer.running          import Runner
+from ansible_log_viewer.running.containers import podman
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
 from ansible_log_viewer.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,
@@ -131,12 +133,20 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
         logging.warning("Config %s line %d: %s", found.file, found.line, found.message)
     watcher.start()
 
-    orgs   = OrgRoutes(watcher, activity, auth)
-    files  = ProjectFiles(state_dir)
+    orgs    = OrgRoutes(watcher, activity, auth)
+    files   = ProjectFiles(state_dir)
+    library = Library(state_dir)
+    environments = Environments(state_dir, library)
     runner = Runner(run_dir, state_dir, vault, files, lambda slug: keys_of(watcher, slug),
-                    library=Library(state_dir), library_of=lambda slug: library_of(watcher, slug),
+                    library=library, library_of=lambda slug: library_of(watcher, slug),
                     organization_of=lambda slug: watcher.config.organizations.get(slug),
-                    config_root=watcher.root, artifacts=ArtifactStore(state_dir))
+                    config_root=watcher.root, artifacts=ArtifactStore(state_dir),
+                    image_of=lambda slug, project: environments.image_for(
+                        watcher.config.organizations.get(slug), watcher.config.instance, project))
+    runner.environments = environments
+    if podman() is None:
+        logging.warning("Podman is not installed, so runs are not separated from this server: "
+                        "each runs as a plain process (see docs/SECURITY.md, section 5).")
     server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault, files,
                           runner)
     if server.scheduler is not None:

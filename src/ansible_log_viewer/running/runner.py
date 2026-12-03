@@ -33,7 +33,8 @@ from ansible_log_viewer.handoff             import HandoffFailed, hand_over, tak
 from ansible_log_viewer.library             import Library
 from ansible_log_viewer.projects            import ProjectFiles
 from ansible_log_viewer.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
-from ansible_log_viewer.running.containers  import podman_environment, remove, wrap
+from ansible_log_viewer.running.containers  import (EnvironmentNotReady, podman_environment,
+                                                    remove, wrap)
 from ansible_log_viewer.running.launches    import (CANCELLED, FAILED, FINISHED, QUEUED, RUNNING,
                                                     Launch, LaunchRecord, LaunchRefused, asked_of,
                                                     now, refused_variables)
@@ -80,6 +81,9 @@ class Runner:
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
         self._cancels  : set[str] = set()
         self._prep.sweep()
+        # The organizations' environments, when the server builds them (set by whoever starts
+        # the server; routes use it to list and build them).
+        self.environments: Any = None
 
     # -- records --------------------------------------------------------------
 
@@ -136,11 +140,14 @@ class Runner:
                 return
             try:
                 self._start_and_wait(launch, record)
-            except (HandoffFailed, VaultClosed, OSError) as error:
+            except (HandoffFailed, VaultClosed, OSError, EnvironmentNotReady) as error:
                 LOGGER.warning("Run %s could not start: %s", record.run_id, error)
-                message = str(error) if isinstance(error, HandoffFailed) else (
-                    "The vault is closed." if isinstance(error, VaultClosed)
-                    else f"The run could not start: {error.strerror}.")
+                if isinstance(error, VaultClosed):
+                    message = "The vault is closed."
+                elif isinstance(error, OSError):
+                    message = f"The run could not start: {error.strerror}."
+                else:
+                    message = str(error)
                 self.records.save(replace(record, state=FAILED, ended_at=now(), message=message))
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
