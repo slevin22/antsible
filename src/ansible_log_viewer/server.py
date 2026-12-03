@@ -395,7 +395,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_header("Strict-Transport-Security", f"max-age={HSTS_SECONDS}")
         for name, value in SECURITY_HEADERS.items():
             if name == CSP and nonce is not None:
-                value = value.replace("style-src 'self'", f"style-src 'self' 'nonce-{nonce}'")
+                # The code editor also sets style attributes (sizes, positions); those are
+                # allowed on its pages, while <style> elements still need the nonce.
+                value = value.replace("style-src 'self'", f"style-src 'self' 'nonce-{nonce}'; "
+                                                          "style-src-attr 'unsafe-inline'")
             self.send_header(name, value)
         self.send_header("Content-Type",   content_type)
         self.send_header("Content-Length", str(len(body)))
