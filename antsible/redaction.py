@@ -218,6 +218,12 @@ class Redactor:
 
     # -- masking --------------------------------------------------------------
 
+    def holds_known(self, text: str) -> bool:
+        """Whether a text holds a secret it was told about, in any form it masks (not merely
+        something shaped like a credential)."""
+        regex = self._compiled_known()
+        return regex is not None and regex.search(ANSI_CODE.sub("", text)) is not None
+
     def is_secret(self, text: str) -> bool:
         """Whether this whole text is a secret it was told about (not merely contains one)."""
         return text.strip() in self._known

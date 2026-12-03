@@ -182,7 +182,10 @@ that receives decrypted secrets.
   their run would mask, in every form the redactor masks (as typed, base64, URL and JSON
   escapes); a hit is refused and logged, and three in a day pause the person. Misses are limited
   by an hourly budget of 20,000 characters checked per person and organization, and previewing
-  values other than a template's own needs `template.launch`.
+  values other than a template's own needs `template.launch`. The run itself checks the names
+  of the launcher's typed values (passed as `ANTSIBLE_TYPED_VARIABLES`, never the values) and
+  the limit against every secret it learns before it learns the typed values, and writes only
+  a count; the runner then counts a probe for that person.
 - **The project's `ansible.cfg`:** Ansible reads only a configuration Antsible writes into the
   run's private folder (`ANSIBLE_CONFIG`), holding the repository's settings that are on a
   reviewed allowlist (`running/ansible_cfg.py`). Settings that write files (`log_path`, caches),

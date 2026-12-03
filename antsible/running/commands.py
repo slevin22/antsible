@@ -99,6 +99,9 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         "ANTSIBLE_PROJECT"          : launch.project.slug,
         "ANTSIBLE_SECRET_VARIABLES" : ",".join(sorted({*launch.secrets,
                                                        *handoff.secret_variables})),
+        # The names (never the values) of what the person launching typed, so the run can
+        # tell when one of their values turns out to be a secret it knows: a probe.
+        "ANTSIBLE_TYPED_VARIABLES"  : ",".join(sorted({*launch.variables, *launch.answers})),
         **handoff.env,
     }
 

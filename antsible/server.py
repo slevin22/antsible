@@ -711,6 +711,9 @@ class ViewerServer(ThreadingHTTPServer):
             if self.launches is not None:
                 self.launches.guard = self.guard
             self.config_edits.guard = self.guard
+            guard = self.guard
+            runner.on_probe = lambda organization, person: guard.record(organization, person,
+                                                                        "a run")
             self.config_edits.org_secrets = lambda slug: runner.secret_values(
                 slug, list(getattr(orgs.watcher.config.organizations.get(slug), "keys", {})))
         self.probes = ProbeRoutes(orgs, self.guard) if self.guard is not None else None

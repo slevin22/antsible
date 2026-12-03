@@ -36,7 +36,9 @@ launch's limit, tags, variables and answers (against the secrets its run would h
 workflow's answers, and inventory files changed through Antsible (against the organization's
 secrets). One that holds a secret, as typed or in a form the log would also hide (base64, URL
 or JSON escapes), is refused, as any other wrong value is, and written to the activity log as a
-possible probe, with who and where but never the value.
+possible probe, with who and where but never the value. The run checks again once it starts,
+against every secret it learns (vaulted project values, sensitive inventory variables, the
+keys' secrets): a typed value that holds one counts as a probe too, though the run goes on.
 
 Three in a day pause that person's launches and inventory changes. The organization's
 administrators see who is paused at the top of the People page and can let them go on.

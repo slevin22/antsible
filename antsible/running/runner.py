@@ -104,6 +104,9 @@ class Runner:
         # notifier itself, for the server to wire to workflows.
         self.on_end: Any = None
         self.notifier: Any = None
+        # Told when a run found that a value its launcher typed holds a secret it knows (the
+        # probe guard counts it), when the server sets it.
+        self.on_probe: Any = None
 
     # -- records --------------------------------------------------------------
 
@@ -280,6 +283,7 @@ class Runner:
         message   = (f"Stopped after its time limit of {limit} minute{'s' if limit != 1 else ''}."
                      if timed_out else latest.message)
         final = self._update(record, state=state, ended_at=now(), exit_code=code, message=message)
+        self._note_probe(launch, record.run_id)
         self._timed_out.discard(record.run_id)
         self._tell(launch, final)
 
@@ -309,6 +313,22 @@ class Runner:
             except OSError:
                 pass
             time.sleep(STARTED_POLL_S)
+
+    def _note_probe(self, launch: Launch, run_id: str) -> None:
+        """Count a probe when the run says a typed value held a secret it knows. Schedules and
+        webhooks type nothing, so only people are counted."""
+        if self.on_probe is None or launch.who.startswith(("schedule:", "webhook:")):
+            return
+        try:
+            with (self.run_dir / run_id / "events.jsonl").open("rb") as handle:
+                found = any(b'"type":"probe"' in line for line in handle)
+        except OSError:
+            return
+        if found:
+            try:
+                self.on_probe(launch.organization, launch.who)
+            except Exception:  # Counting never breaks a run's ending.
+                LOGGER.exception("Run %s: its probe could not be counted", run_id)
 
     def _tell(self, launch: Launch, record: LaunchRecord) -> None:
         if self.on_end is None:

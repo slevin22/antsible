@@ -253,3 +253,19 @@ def test_runs_a_stopped_server_left_going_are_marked_interrupted(setup) -> None:
         record = again.record("web", run_id)
         assert record is not None and record.state == "interrupted"
         assert not again.cancel("web", run_id, "pam:sam")
+
+
+def test_a_run_counts_a_typed_value_that_holds_a_secret_it_knows(setup) -> None:
+    runner, organization, tmp_path = setup
+    counted: list[tuple[str, str]] = []
+    runner.on_probe = lambda org, person: counted.append((org, person))
+
+    plain = runner.launch(launch(organization, {"note": "an ordinary value"}))
+    assert wait_for(runner, plain, ("finished", "failed")) == "finished"
+    assert counted == []
+
+    probing = runner.launch(launch(organization, {"note": f"is it {TOKEN}?"}))
+    assert wait_for(runner, probing, ("finished", "failed")) == "finished"
+    assert counted == [("web", "pam:sam")]
+    events = (tmp_path / "runs" / probing / "events.jsonl").read_text()
+    assert '"type":"probe"' in events and TOKEN not in events

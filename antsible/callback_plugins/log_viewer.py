@@ -19,6 +19,7 @@ from typing  import Any
 # being installed into Ansible's own Python environment.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
+from ansible                 import context
 from ansible.plugins.callback import CallbackBase
 from ansible.playbook.handler import Handler
 from ansible.release          import __version__ as ansible_version
@@ -28,7 +29,7 @@ from antsible               import debug_capture
 from antsible.events        import RUN_ID, EventWriter, new_run_id
 from antsible.host_facts    import GATHERING, safe_facts
 from antsible.log_writer    import write_ordered_log
-from antsible.redaction     import MIN_LEARNED_LENGTH, Redactor
+from antsible.redaction     import MIN_KNOWN_LENGTH, MIN_LEARNED_LENGTH, Redactor, leaf_values
 from antsible.vault_secrets import VaultScanner
 
 
@@ -160,6 +161,7 @@ class CallbackModule(CallbackBase):
         self._known_tasks : set[str] = set()
         self._finished    = False
         self._reported    = False
+        self._typed_checked = False
         # Each host's gathered facts, cut to the allowlist, saved when the run ends.
         self._facts       : dict[str, dict[str, Any]] = {}
 
@@ -376,7 +378,6 @@ class CallbackModule(CallbackBase):
         inventory = manager._inventory
 
         self._learn_vaulted(play, inventory)
-        self._redactor.learn_sensitive_keys(dict(manager.extra_vars))
 
         # Survey passwords, whatever they are called. Antsible names them; never their values.
         for name in os.environ.get("ANTSIBLE_SECRET_VARIABLES", "").split(","):
@@ -404,6 +405,27 @@ class CallbackModule(CallbackBase):
             self._redactor.learn_sensitive_keys(variables)
             for name in PASSWORD_VARIABLES:
                 self._redactor.learn(variables.get(name))
+
+        # Before the typed values are learned themselves (a typed api_token is masked too):
+        # does any of them hold a secret this run knows from elsewhere?
+        self._check_typed(manager.extra_vars)
+        self._redactor.learn_sensitive_keys(dict(manager.extra_vars))
+
+    def _check_typed(self, extra_vars: Any) -> None:
+        """Note, once, how many of the launching person's values hold a known secret. Only the
+        count is written, never which values."""
+        if self._typed_checked:
+            return
+        self._typed_checked = True
+        names  = [name for name in os.environ.get("ANTSIBLE_TYPED_VARIABLES", "").split(",")
+                  if name]
+        typed  = [leaf for name in names for leaf in leaf_values(extra_vars.get(name))]
+        typed += [context.CLIARGS.get("subset") or ""]
+        hits   = sum(1 for value in typed if isinstance(value, str)
+                     and len(value.strip()) >= MIN_KNOWN_LENGTH
+                     and self._redactor.holds_known(value))
+        if hits:
+            self._emit("probe", values=hits)
 
     def _learn_vaulted(self, play: Any, inventory: Any) -> None:
         loader = play.get_loader()
