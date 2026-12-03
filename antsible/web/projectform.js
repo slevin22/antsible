@@ -6,13 +6,13 @@
 // Imports
 // =============================================================================
 
-import { element, fillOptions, setText } from "./dom.js";
-import { input, labelled, backBar }  from "./forms.js";
-import { openExample }      from "./examples.js";
-import { openEditor }       from "./editor.js";
-import { inOrganization }   from "./orgs.js";
-import { pickMany }         from "./pickmany.js";
-import { toYaml }           from "./yamlout.js";
+import { element, fillOptions, setText }        from "./dom.js";
+import { backBar, folderName, input, labelled } from "./forms.js";
+import { openExample }                          from "./examples.js";
+import { openEditor }                           from "./editor.js";
+import { inOrganization }                       from "./orgs.js";
+import { pickMany }                             from "./pickmany.js";
+import { toYaml }                               from "./yamlout.js";
 
 
 // =============================================================================
@@ -125,7 +125,7 @@ export function openProjectForm(container, organization, project, done, availabl
                          labelled("Keep runs for (days)", days, "Empty follows the instance's setting; 0: forever"),
                          labelled("Keep at most (runs)", keep, "Empty follows the instance's setting; 0: no limit"));
     if (!project) {
-      const folder = input(draft.slug, "website");
+      const folder = folderName(input(draft.slug, "website"));
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });
       head.append(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores"));
     }
@@ -135,7 +135,7 @@ export function openProjectForm(container, organization, project, done, availabl
     const several = draft.repositories.length > 1;
     repos.replaceChildren(...draft.repositories.map((repository, index) => {
       const row  = element("div", "repo-row");
-      const name = input(repository.name, "main");
+      const name = folderName(input(repository.name, "main"));
       name.disabled = !several;
       name.title = several ? "" : "A project with one repository calls it main";
       name.addEventListener("input", () => { repository.name = name.value.trim(); });

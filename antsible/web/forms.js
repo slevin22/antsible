@@ -48,6 +48,36 @@ export function input(value, placeholder = "", { label = "", list = "", type = "
   return box;
 }
 
+// A box for a new folder or file name. Capitals and spaces are turned, as they are typed, into
+// lowercase and underscores (the names Antsible accepts), and the help line says why. Wrap the
+// box before adding other listeners, so theirs see the changed name.
+export const FOLDER_NAME_NOTE = "Made lowercase, spaces as _: names have no capitals or spaces";
+
+// The name Antsible would accept for what was typed: lowercase, with _ for spaces.
+export const folderNameFor = (text) => text.toLowerCase().replace(/\s/g, "_");
+
+export function folderName(box) {
+  box.autocapitalize = "none";
+  box.addEventListener("input", () => {
+    const help = box.parentElement?.querySelector(":scope > .help");
+    const wanted = folderNameFor(box.value);
+    if (wanted !== box.value) {
+      const at = box.selectionStart;
+      box.value = wanted;
+      box.setSelectionRange(at, at);
+      if (help) {
+        help.dataset.usual ??= help.textContent;
+        help.textContent = FOLDER_NAME_NOTE;
+        help.classList.add("changed");
+      }
+    } else if (help && !box.value && help.dataset.usual !== undefined) {
+      help.textContent = help.dataset.usual;
+      help.classList.remove("changed");
+    }
+  });
+  return box;
+}
+
 // A list to choose from: ``options`` are [value, text] pairs.
 export function choice(options, value, label = "") {
   const box = element("select", "field");

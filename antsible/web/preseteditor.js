@@ -6,8 +6,8 @@
 // Imports
 // =============================================================================
 
-import { element }         from "./dom.js";
-import { input, labelled } from "./forms.js";
+import { element }                     from "./dom.js";
+import { folderName, input, labelled } from "./forms.js";
 
 
 // =============================================================================
@@ -65,7 +65,7 @@ export function drawPresetEditor(container, presets, questions, ask = []) {
     const box   = element("div", "survey-card");
     const grid  = element("div", "survey-fields");
     const label = input(preset.label, "Nightly, EU hosts");
-    const slug  = input(preset.slug, "nightly-eu");
+    const slug  = folderName(input(preset.slug, "nightly-eu"));
     let typedSlug = Boolean(preset.slug) && preset.slug !== slugOf(preset.label);
     label.addEventListener("input", () => {
       preset.label = label.value;

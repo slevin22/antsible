@@ -7,14 +7,14 @@
 // Imports
 // =============================================================================
 
-import { confirmAction }    from "./confirm.js";
+import { confirmAction }                from "./confirm.js";
 import { element, setText, sayProblem } from "./dom.js";
-import { input, labelled }  from "./forms.js";
-import { openEditor }       from "./editor.js";
-import { openExample }      from "./examples.js";
-import { inOrganization }   from "./orgs.js";
-import { send }             from "./session.js";
-import { toYaml }           from "./yamlout.js";
+import { folderName, input, labelled }  from "./forms.js";
+import { openEditor }                   from "./editor.js";
+import { openExample }                  from "./examples.js";
+import { inOrganization }               from "./orgs.js";
+import { send }                         from "./session.js";
+import { toYaml }                       from "./yamlout.js";
 
 
 // =============================================================================
@@ -133,7 +133,7 @@ export async function drawInstance(node, orgs) {
   problem.hidden = true;
   const fresh = { slug: "", name: "", description: "" };
   const newOrg = element("div", "builder-head");
-  const slug = input("", "operations");
+  const slug = folderName(input("", "operations"));
   slug.addEventListener("input", () => { fresh.slug = slug.value.trim(); });
   const title = input("", "Operations");
   title.addEventListener("input", () => { fresh.name = title.value.trim(); });

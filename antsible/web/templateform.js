@@ -7,19 +7,19 @@
 // Imports
 // =============================================================================
 
-import { element, setText }                       from "./dom.js";
-import { checkField, choice, input, labelled, backBar }    from "./forms.js";
-import { openEditor }                             from "./editor.js";
-import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
-import { openExample }                            from "./examples.js";
-import { attachFill }                             from "./fillpreview.js";
-import { inOrganization }                         from "./orgs.js";
-import { pickMany }                               from "./pickmany.js";
-import { pickPeople }                             from "./principals.js";
-import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
-import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
-import { webhookFields, webhookYaml }             from "./webhookfields.js";
-import { toYaml }                                 from "./yamlout.js";
+import { element, setText }                                         from "./dom.js";
+import { backBar, checkField, choice, folderName, input, labelled } from "./forms.js";
+import { openEditor }                                               from "./editor.js";
+import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
+import { openExample }                                              from "./examples.js";
+import { attachFill }                                               from "./fillpreview.js";
+import { inOrganization }                                           from "./orgs.js";
+import { pickMany }                                                 from "./pickmany.js";
+import { pickPeople }                                               from "./principals.js";
+import { drawPresetEditor, presetYaml, presetsProblem }             from "./preseteditor.js";
+import { drawSurveyEditor, questionYaml, surveyProblem }            from "./surveyeditor.js";
+import { webhookFields, webhookYaml }                               from "./webhookfields.js";
+import { toYaml }                                                   from "./yamlout.js";
 
 
 // =============================================================================
@@ -210,7 +210,7 @@ export function openTemplateForm(container, organization, template, projects, gr
         await readProject();
         draw();
       });
-      const file = input(draft.slug, "deploy-web");
+      const file = folderName(input(draft.slug, "deploy-web"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       const known = groups.get(draft.project) ?? [];
       const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));

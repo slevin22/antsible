@@ -7,14 +7,14 @@
 // Imports
 // =============================================================================
 
-import { element, setText }    from "./dom.js";
-import { choice, input, labelled, backBar } from "./forms.js";
-import { openEditor }          from "./editor.js";
-import { openExample, readExample } from "./examples.js";
-import { reviewFiles }         from "./filereview.js";
-import { inOrganization }      from "./orgs.js";
-import { pickMany }            from "./pickmany.js";
-import { toYaml }              from "./yamlout.js";
+import { element, setText }                             from "./dom.js";
+import { backBar, choice, folderName, input, labelled } from "./forms.js";
+import { openEditor }                                   from "./editor.js";
+import { openExample, readExample }                     from "./examples.js";
+import { reviewFiles }                                  from "./filereview.js";
+import { inOrganization }                               from "./orgs.js";
+import { pickMany }                                     from "./pickmany.js";
+import { toYaml }                                       from "./yamlout.js";
 
 
 // =============================================================================
@@ -81,7 +81,7 @@ export async function openInventoryForm(container, organization, inventory, list
     about.addEventListener("input", () => { draft.description = about.value; });
     head.replaceChildren(labelled("Name", name), labelled("Description", about));
     if (!inventory) {
-      const slug = input(draft.slug, "datacenter");
+      const slug = folderName(input(draft.slug, "datacenter"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
       head.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores; templates name it"));
     }

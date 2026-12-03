@@ -6,20 +6,20 @@
 // Imports
 // =============================================================================
 
-import { element, setText, emptyState }     from "./dom.js";
-import { choice, input, labelled, backBar } from "./forms.js";
-import { openEditor }           from "./editor.js";
-import { openExample }          from "./examples.js";
-import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
-import { attachFill }           from "./fillpreview.js";
-import { drawGraph, markNode }  from "./graph.js";
-import { inOrganization }       from "./orgs.js";
-import { pickPeople }           from "./principals.js";
-import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
+import { element, setText, emptyState }                  from "./dom.js";
+import { backBar, choice, folderName, input, labelled }  from "./forms.js";
+import { openEditor }                                    from "./editor.js";
+import { openExample }                                   from "./examples.js";
+import { pieceName, piecesIn, reviewFiles }              from "./filereview.js";
+import { attachFill }                                    from "./fillpreview.js";
+import { drawGraph, markNode }                           from "./graph.js";
+import { inOrganization }                                from "./orgs.js";
+import { pickPeople }                                    from "./principals.js";
+import { drawPresetEditor, presetYaml, presetsProblem }  from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
-import { readValue, showValue }  from "./templateform.js";
-import { webhookFields, webhookYaml } from "./webhookfields.js";
-import { toYaml }               from "./yamlout.js";
+import { readValue, showValue }                          from "./templateform.js";
+import { webhookFields, webhookYaml }                    from "./webhookfields.js";
+import { toYaml }                                        from "./yamlout.js";
 
 
 // =============================================================================
@@ -182,7 +182,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     if (!workflow) {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; });
-      const file = input(draft.slug, "release");
+      const file = folderName(input(draft.slug, "release"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"),
                   labelled("Group", group, "Folders, separated by /"));

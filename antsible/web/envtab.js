@@ -6,20 +6,20 @@
 // Imports
 // =============================================================================
 
-import { actionRow, rowButton }                    from "./actionrow.js";
+import { actionRow, rowButton }                                               from "./actionrow.js";
 import { addFact, element, fillOptions, linkTo, say, sayProblem, emptyState } from "./dom.js";
-import { openEditor }                              from "./editor.js";
-import { openExample }                             from "./examples.js";
-import { reviewFiles }                             from "./filereview.js";
-import { plural, dateText }                                  from "./format.js";
-import { input, labelled }                         from "./forms.js";
-import { listRow, markCurrent }                    from "./listrow.js";
-import { inOrganization }                          from "./orgs.js";
-import { pickMany }                                from "./pickmany.js";
-import { reviewRemoval }                           from "./removal.js";
-import { fetchJson, send }                         from "./session.js";
-import { statusShape }                             from "./shapes.js";
-import { toYaml }                                  from "./yamlout.js";
+import { openEditor }                                                         from "./editor.js";
+import { openExample }                                                        from "./examples.js";
+import { reviewFiles }                                                        from "./filereview.js";
+import { plural, dateText }                                                   from "./format.js";
+import { folderName, input, labelled }                                        from "./forms.js";
+import { listRow, markCurrent }                                               from "./listrow.js";
+import { inOrganization }                                                     from "./orgs.js";
+import { pickMany }                                                           from "./pickmany.js";
+import { reviewRemoval }                                                      from "./removal.js";
+import { fetchJson, send }                                                    from "./session.js";
+import { statusShape }                                                        from "./shapes.js";
+import { toYaml }                                                             from "./yamlout.js";
 
 
 // =============================================================================
@@ -296,7 +296,7 @@ export function openEnvironmentForm(detail, environment, context) {
   const fresh = !environment || environment.builtin;
   const draft = environment ? structuredClone({ ...environment, python: { ...environment.python } })
     : { name: "", description: "", ansible: RELEASES[0], base: context.view.environments[0]?.base ?? "", collections: [], python: {}, system: [], keep_conflicts: [] };
-  const slug  = input(environment?.builtin ? "default" : "", "web-tools");
+  const slug  = folderName(input(environment?.builtin ? "default" : "", "web-tools"));
   slug.disabled = Boolean(environment?.builtin);
   const name  = input(draft.name, "Web tools");
   const about = input(draft.description ?? "", "What it is for");

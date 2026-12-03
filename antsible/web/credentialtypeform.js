@@ -7,12 +7,12 @@
 // Imports
 // =============================================================================
 
-import { element, setText } from "./dom.js";
-import { input, labelled, tick, backBar } from "./forms.js";
-import { openEditor }       from "./editor.js";
-import { openExample }      from "./examples.js";
-import { inOrganization }   from "./orgs.js";
-import { toYaml }           from "./yamlout.js";
+import { element, setText }                           from "./dom.js";
+import { backBar, folderName, input, labelled, tick } from "./forms.js";
+import { openEditor }                                 from "./editor.js";
+import { openExample }                                from "./examples.js";
+import { inOrganization }                             from "./orgs.js";
+import { toYaml }                                     from "./yamlout.js";
 
 
 // =============================================================================
@@ -83,7 +83,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     about.addEventListener("input", () => { draft.description = about.value; });
     head.replaceChildren(labelled("Name", name), labelled("Description", about));
     if (!kind) {
-      const slug = input(draft.slug, "example-cloud");
+      const slug = folderName(input(draft.slug, "example-cloud"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
       head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind"));
     }

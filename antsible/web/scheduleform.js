@@ -6,14 +6,14 @@
 // Imports
 // =============================================================================
 
-import { element, setText, fillOptions } from "./dom.js";
-import { choice, input, labelled, backBar } from "./forms.js";
-import { openEditor }       from "./editor.js";
-import { openExample }      from "./examples.js";
-import { attachFill, NOW_NAMES } from "./fillpreview.js";
-import { inOrganization }   from "./orgs.js";
-import { send }             from "./session.js";
-import { toYaml }           from "./yamlout.js";
+import { element, setText, fillOptions }                from "./dom.js";
+import { backBar, choice, folderName, input, labelled } from "./forms.js";
+import { openEditor }                                   from "./editor.js";
+import { openExample }                                  from "./examples.js";
+import { attachFill, NOW_NAMES }                        from "./fillpreview.js";
+import { inOrganization }                               from "./orgs.js";
+import { send }                                         from "./session.js";
+import { toYaml }                                       from "./yamlout.js";
 
 
 // =============================================================================
@@ -98,11 +98,11 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     if (!schedule && draft.kind !== "read") {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
-      const file = input(draft.slug, "nightly-patch");
+      const file = folderName(input(draft.slug, "nightly-patch"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"));
     } else if (!schedule) {
-      const file = input(draft.slug, "read-datacenter");
+      const file = folderName(input(draft.slug, "read-datacenter"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder"));
     }
