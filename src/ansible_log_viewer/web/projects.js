@@ -14,6 +14,7 @@ import { goToLogin, send }                                   from "./session.js"
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
 import { openProjectForm }                                   from "./projectform.js";
+import { colourLines }                                       from "./editor.js";
 
 
 // =============================================================================
@@ -25,7 +26,7 @@ const SYNC_POLL_MS = 1500;
 const page = Object.fromEntries(
   ["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
    "playbooks-section", "playbooks", "new-project", "edit-project", "project-form", "children-section",
-   "children"].map((id) => [id, document.getElementById(id)]));
+   "children", "playbook-view"].map((id) => [id, document.getElementById(id)]));
 
 // The parts of the detail panel the form takes the place of while it is open.
 const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section"];
@@ -56,8 +57,18 @@ async function fetchJson(path) {
   return response.json();
 }
 
+// The address names a project, and optionally one of its playbooks: #project/repository/path.
+function chosenParts() {
+  const [slug = "", repository, path] = location.hash.slice(1).split("/").map(decodeURIComponent);
+  return { slug, playbook: repository && path ? { repository, path } : null };
+}
+
 function chosenSlug() {
-  return decodeURIComponent(location.hash.slice(1));
+  return chosenParts().slug;
+}
+
+function playbookAddress(slug, book) {
+  return `#${encodeURIComponent(slug)}/${encodeURIComponent(book.repository)}/${encodeURIComponent(book.path)}`;
 }
 
 // Which state speaks for a whole project: the most urgent of its repositories'.
@@ -98,7 +109,9 @@ function projectRow(project) {
 }
 
 function playbookRow(book, named) {
-  const row  = element("div", "home-run");
+  const row  = element("a", "home-run file-row");
+  row.href   = playbookAddress(shownProject.slug, book);
+  row.title  = "Open this playbook";
   const text = element("span", "home-run-text");
   text.append(element("span", "home-run-name mono", named ? `${book.repository} / ${book.path}` : book.path),
               element("span", "small muted", book.plays.filter(Boolean).join(" · ") || "Unnamed play"));
@@ -185,8 +198,49 @@ function drawDetail(project) {
                                      : "No playbooks found at the top or in playbooks/.")]));
 }
 
+// One playbook in place of the project's details: its plays, the templates that run it, and
+// its text, coloured, with line numbers.
+async function showPlaybook(slug, book) {
+  const found = await fetchJson(inOrganization(`api/playbook?project=${encodeURIComponent(slug)}`
+    + `&repository=${encodeURIComponent(book.repository)}&path=${encodeURIComponent(book.path)}`, organization));
+  for (const id of DETAIL) page[id].classList.add("away");
+  page["edit-project"].hidden = true;
+  const view = page["playbook-view"];
+  view.hidden = false;
+  const back = element("a", "", `← ${shownProject?.name ?? slug}`);
+  back.href  = `#${encodeURIComponent(slug)}`;
+  const facts = element("dl", "facts");
+  const add = (term, value) => {
+    const holder = element("dd");
+    holder.append(value);
+    facts.append(element("dt", "", term), holder);
+  };
+  if (found.named) add("Repository", found.repository);
+  add("Plays", found.plays.filter(Boolean).join(" · ") || "Unnamed play");
+  const users = element("span", "link-list");
+  for (const template of found.templates) {
+    const link = element("a", "", template.name);
+    link.href  = `launch.html${inOrganization("", organization)}#${encodeURIComponent(slug)}/${encodeURIComponent(template.slug)}`;
+    users.append(link);
+  }
+  add("Run by", found.templates.length ? users : "No template runs it yet");
+  const code = element("div", "code");
+  const lines = found.text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  code.append(...lines.map((text, index) => {
+    const row = element("div", "code-line");
+    const body = element("span", "code-text");
+    body.append(...colourLines(text));
+    row.append(element("span", "code-number", String(index + 1)), body);
+    return row;
+  }));
+  if (found.cut) code.append(element("p", "small muted", "The playbook is longer than shown here."));
+  view.replaceChildren(back, element("h3", "mono", found.path), facts, code);
+}
+
 async function showChosen() {
   const slug = chosenSlug();
+  page["playbook-view"].hidden = true;
   for (const row of page.projects.querySelectorAll("[data-slug]")) {
     row.setAttribute("aria-current", String(row.dataset.slug === slug));
   }
@@ -196,6 +250,8 @@ async function showChosen() {
   }
   const project = await fetchJson(inOrganization(`api/project?slug=${encodeURIComponent(slug)}`, organization));
   drawDetail(project);
+  const { playbook } = chosenParts();
+  if (playbook) await showPlaybook(slug, playbook);
   if (project.repositories.some((repository) => repository.status.state === "syncing")) {
     setTimeout(refresh, SYNC_POLL_MS);
   }

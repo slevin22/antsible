@@ -304,6 +304,9 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .split-file .diff-line { padding: 0 12px; }
 .split-file .diff-line:last-child { padding-bottom: 6px; }
 .split-file .diff-line:nth-child(2) { padding-top: 6px; }
+.playbook-view       { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
+.playbook-view > .code { flex: 1; min-height: 0; overflow: auto; }
+.link-list           { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .repo-rows           { display: grid; gap: 8px; }
 .repo-row            { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(9rem, 12rem) minmax(12rem, 1fr)
                        minmax(7rem, 11rem) auto; gap: 8px 12px; align-items: start; padding: 10px 12px;

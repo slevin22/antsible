@@ -270,6 +270,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.keys.keys_of(who, org))
             case ["api", "projects"]:
                 self._send_reply(self.server.projects.projects_of(who, org))
+            case ["api", "playbook"]:
+                self._send_reply(self.server.projects.playbook(
+                    who, org, query.get("project", ""), query.get("repository", ""),
+                    query.get("path", "")))
             case ["api", "project"]:
                 self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
             case ["api", "templates"] if self.server.launches is not None:

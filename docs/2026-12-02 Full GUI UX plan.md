@@ -86,6 +86,9 @@ AWX's most common complaints, and our answer to each:
 These apply on every page, on top of the GUI standards.
 
 - **Names, not numbers.** Objects are found and linked by name. IDs only appear in the details.
+- **Lists lead somewhere.** Anything listed that has its own page opens that page when its row
+  is chosen: runs, templates, workflows, projects, playbooks, keys, files, and whatever comes
+  next. A row is a link (so it can be opened in a new tab), not just a label.
 - **Every child links to its parent.** A template links to its project, a run to its template
   and project, a workflow step's run to its workflow run, and a workflow run to its workflow,
   wherever each is shown.

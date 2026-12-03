@@ -104,6 +104,19 @@ def test_folder_projects_are_read_in_place(tmp_path: Path) -> None:
     assert not reply.body["can_sync"]
 
 
+def test_a_playbook_can_be_read_but_no_other_file(tmp_path: Path) -> None:
+    folder = tmp_path / "site"
+    write(folder, "site.yml", PLAYBOOK)
+    write(folder, "vars.yml", "secret: 1\n")
+    found = routes(tmp_path, folder)
+    reply = found.playbook(SAM, "web-team", "local", "main", "site.yml")
+    assert reply.body["plays"][0] == "Configure web servers" and "hosts" in reply.body["text"]
+    for path in ("vars.yml", "../site/site.yml", "/etc/passwd"):
+        assert found.playbook(SAM, "web-team", "local", "main", path).status == HTTPStatus.NOT_FOUND
+    other = found.playbook(SAM, "web-team", "local", "other", "site.yml")
+    assert other.status == HTTPStatus.NOT_FOUND
+
+
 def test_a_project_can_have_several_repositories(tmp_path: Path) -> None:
     write(tmp_path / "app", "site.yml", PLAYBOOK)
     write(tmp_path / "roles", "check.yml", "- hosts: all\n")

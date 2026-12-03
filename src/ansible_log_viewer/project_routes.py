@@ -20,6 +20,13 @@ from ansible_log_viewer.projects      import ProjectFiles, status_view
 
 
 # =============================================================================
+# Constants
+# =============================================================================
+
+MAX_SHOWN_BYTES = 256 * 1024
+
+
+# =============================================================================
 # Helpers
 # =============================================================================
 
@@ -98,6 +105,32 @@ class ProjectRoutes:
                                      "group": list(workflow.group)}
                                     for workflow in sorted(project.workflows.values(),
                                                            key=lambda item: item.name.lower())]})
+
+    def playbook(self, person: Identity | None, slug: str, project_slug: str, repository: str,
+                 path: str) -> Reply:
+        """One playbook's text and plays, and the templates that run it. Only playbooks the
+        project's scan found can be read, so no request can name another file."""
+        found = self._found(person, slug, "project.view", project_slug)
+        if found is None or not found[1]:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        book = next((item for item in self.files.playbooks(organization.slug, project)
+                     if item.repository == repository and item.path == path), None)
+        if book is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        file = self.files.files_of(organization.slug, project, repository) / path
+        try:
+            with file.open("rb") as handle:
+                data = handle.read(MAX_SHOWN_BYTES + 1)
+        except OSError:
+            return problem("This playbook can no longer be read.", HTTPStatus.NOT_FOUND)
+        templates = sorted(project.templates.values(), key=lambda item: item.name.lower())
+        users = [{"slug": template.slug, "name": template.name} for template in templates
+                 if template.playbook == path and template.repository == repository]
+        return Reply({"repository": repository, "path": path, "plays": list(book.plays),
+                      "text": data[:MAX_SHOWN_BYTES].decode("utf-8", "replace"),
+                      "cut": len(data) > MAX_SHOWN_BYTES, "templates": users,
+                      "named": len(project.repositories) > 1})
 
     def sync(self, person: Identity | None, _signed_in_for: float | None,
              body: dict[str, Any]) -> Reply:
