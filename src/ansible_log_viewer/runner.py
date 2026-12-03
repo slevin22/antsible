@@ -28,7 +28,7 @@ from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer.config.kinds import CONNECTION_VARIABLE
-from ansible_log_viewer.config.model import KEY_KINDS, Key, Project, Template
+from ansible_log_viewer.config.model import KEY_KINDS, Key, Organization, Project, Template
 from ansible_log_viewer.events       import new_run_id
 from ansible_log_viewer.inventories  import InventoryFailed, InventoryPaths, keys_for
 from ansible_log_viewer.library      import Library
@@ -49,6 +49,7 @@ PRIVATE_FOLDER    = "private"
 MAX_PARALLEL      = 4
 CANCEL_GRACE_S    = 10
 PREVIEW_TIMEOUT_S = 30
+INVENTORY_TIMEOUT_S = 120
 
 QUEUED    = "queued"
 RUNNING   = "running"
@@ -456,6 +457,52 @@ class Runner:
         done = self._ask_ansible(launch, command_of, seconds)
         if isinstance(done, str):
             return done
+        if done.returncode != 0:
+            return self._last_error(done)
+        try:
+            listing = json.loads(done.stdout)
+        except ValueError:
+            return "Ansible's inventory listing could not be read."
+        return listing if isinstance(listing, dict) else "Ansible's inventory listing was empty."
+
+    def list_inventory(self, organization: Organization, slug: str, export: bool,
+                       seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
+        """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
+        group variables on their groups), with the keys its sources need, or why not."""
+        if self._inventory_paths is None:
+            return "Named inventories cannot be read on this server."
+        private = self._private_base(organization.slug) / f"inventory-{secrets.token_hex(4)}"
+        private.mkdir(mode=0o700, parents=True)
+        (private / "home").mkdir(mode=0o700)
+        keys = [organization.keys[name] for name in keys_for(organization, [slug])
+                if name in organization.keys]
+        try:
+            handoff = hand_over(private, self._vault.of(organization.slug), keys, {}, {},
+                                organization.keys)
+        except (HandoffFailed, VaultClosed) as error:
+            shutil.rmtree(private, ignore_errors=True)
+            return str(error) or "The vault is closed."
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(private / "home"),
+               "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCAL_TEMP": str(private),
+               "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False", **handoff.env}
+        try:
+            paths   = self._inventory_paths.paths(organization, [slug], private, env)
+            program = shutil.which("ansible-inventory") or "ansible-inventory"
+            given   = [item for path in paths for item in ("--inventory", path)]
+            # Of the handoff's arguments, ansible-inventory takes only vault password files.
+            pairs   = zip(handoff.arguments, handoff.arguments[1:], strict=False)
+            vaults  = [item for option, value in pairs if option == "--vault-password-file"
+                       for item in (option, value)]
+            done = subprocess.run([program, "--list", *(["--export"] if export else []),  # noqa: S603
+                                   *given, *vaults], cwd=private, env=env, capture_output=True,
+                                  text=True, timeout=seconds, check=False)
+        except subprocess.TimeoutExpired:
+            return "Ansible took too long to read the inventory."
+        except HandoffFailed as error:
+            return str(error)
+        finally:
+            take_back(handoff)
+            shutil.rmtree(private, ignore_errors=True)
         if done.returncode != 0:
             return self._last_error(done)
         try:

@@ -32,6 +32,8 @@ from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.key_routes    import KeyRoutes
+from ansible_log_viewer.inventory_routes import InventoryRoutes
+from ansible_log_viewer.inventory_store  import InventoryStore
 from ansible_log_viewer.library       import Library
 from ansible_log_viewer.library_routes import LibraryRoutes
 from ansible_log_viewer.launch_routes import LaunchRoutes
@@ -112,6 +114,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
     "/api/library/install"      : ("library", LibraryRoutes.install),
+    "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync),
 }
 
 DEFAULT_STATE   = "~/.local/state/antsible"
@@ -290,6 +293,14 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.launches.templates_of(who, org))
             case ["api", "schedules"] if self.server.schedules is not None:
                 self._send_reply(self.server.schedules.schedules_of(who, org))
+            case ["api", "inventories"] if self.server.inventories is not None:
+                self._send_reply(self.server.inventories.inventories_of(who, org))
+            case ["api", "inventory"] if self.server.inventories is not None:
+                self._send_reply(self.server.inventories.inventory(who, org, query.get("slug", "")))
+            case ["api", "inventory", "files"] if self.server.inventories is not None:
+                self._send_reply(self.server.inventories.files(who, org, query.get("slug", "")))
+            case ["api", "hosts"] if self.server.inventories is not None:
+                self._send_reply(self.server.inventories.hosts(who, org))
             case ["api", "library"]:
                 self._send_reply(self.server.library.library_of(who, org))
             case ["api", "library", "search"]:
@@ -453,6 +464,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
         self.people       = PeopleRoutes(orgs)
+        self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner))
+                             if runner is not None else None)
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
                                           and runner.library is not None
                                           else Library(unused_state))

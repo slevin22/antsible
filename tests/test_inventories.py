@@ -16,6 +16,7 @@ import pytest
 from ansible_log_viewer.config.loader import load_config
 from ansible_log_viewer.config.model  import Config
 from ansible_log_viewer.inventories   import InventoryFailed, InventoryPaths, keys_for
+from ansible_log_viewer.inventory_store import HIDDEN, hosts_of, shown_vars
 from ansible_log_viewer.projects      import ProjectFiles
 
 from test_config import write
@@ -151,3 +152,27 @@ def test_an_inventory_with_no_hosts_says_so(tmp_path: Path) -> None:
     resolver = InventoryPaths(root, ProjectFiles(tmp_path / "state"))
     with pytest.raises(InventoryFailed, match="no hosts"):
         resolver.paths(config.organizations["web"], ["empty"], tmp_path, {})
+
+
+def test_listings_show_groups_effective_vars_and_hide_secrets() -> None:
+    effective = {"_meta": {"hostvars": {"web1": {"http_port": 8080, "db_password": "x"}}},
+                 "all": {"children": ["ungrouped", "web"]}, "web": {"hosts": ["web1", "web2"]},
+                 "prod": {"children": ["web"]}}
+    exported = {"all": {"children": ["prod", "ungrouped"]},
+                "prod": {"children": ["web"], "vars": {"tier": "prod", "api_token": "y"}},
+                "web": {"hosts": ["web1", "web2"], "vars": {"http_port": 8080}}}
+    found = hosts_of(effective, exported)
+    web1 = next(host for host in found["hosts"] if host["name"] == "web1")
+    assert web1["groups"] == ["web", "prod"]
+    assert web1["vars"] == {"http_port": 8080, "db_password": HIDDEN}
+    assert found["groups"]["prod"]["vars"] == {"tier": "prod", "api_token": HIDDEN}
+    assert {host["name"] for host in found["hosts"]} == {"web1", "web2"}
+
+
+def test_vault_values_are_hidden() -> None:
+    assert shown_vars({"x": {"__ansible_vault": "$ANSIBLE_VAULT;1.1"}}) == {"x": HIDDEN}
+
+
+def test_a_hosts_file_that_is_not_yaml_is_reported(tmp_path: Path) -> None:
+    config, _ = load(tmp_path, {"orgs/web/inventories/main/hosts/extra.yml": "web: [unclosed\n"})
+    assert any("not valid YAML" in problem.message for problem in config.problems)

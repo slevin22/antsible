@@ -45,6 +45,8 @@ ACTIONS = {
     "people.view"      : "view",
     "library.view"     : "view",
     "library.install"  : "edit",
+    "inventory.view"   : "view",
+    "inventory.sync"   : "run",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.

@@ -16,6 +16,8 @@ from dataclasses import dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
+import yaml
+
 from ansible_log_viewer.config.kinds      import (INSTANCE_FILE, INVENTORY_FILE, KEY_TYPE_FILE,
                                                   KEYS_FILE,
                                                   LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE,
@@ -114,6 +116,19 @@ def _inside(root: Path, path: Path) -> bool:
         return path.resolve().is_relative_to(root.resolve())
     except OSError:
         return False
+
+
+def _yaml_syntax(relative: str, path: Path) -> tuple[FileProblem, ...]:
+    """An Ansible file's YAML problem, if it cannot be read at all. Ansible checks the rest."""
+    try:
+        yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return (FileProblem(relative, 1, "This file cannot be read."),)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        return (FileProblem(relative, (mark.line + 1) if mark else 1,
+                            f"This is not valid YAML: {getattr(error, 'problem', error)}."),)
+    return ()
 
 
 def _in_hosts(org_folder: Path, path: Path) -> bool:
@@ -253,12 +268,16 @@ class _OrgLoad:
         files = [ConfigFile(read.relative, self.slug, kind, tuple(read.problems))
                  for kind, read in self.reads.values()]
         shared = self.folder / SHARED_FOLDER
-        files += [ConfigFile(_relative(self.root, path), self.slug,
-                             SHARED_PIECE if path.is_relative_to(shared)
-                             else INVENTORY_PIECE if _in_hosts(self.folder, path)
-                             else NOT_USED_YET)
-                  for path in _yaml_files(self.folder)
-                  if path not in self.reads and _inside(self.root, path)]
+        for path in _yaml_files(self.folder):
+            if path in self.reads or not _inside(self.root, path):
+                continue
+            relative = _relative(self.root, path)
+            if _in_hosts(self.folder, path):
+                files.append(ConfigFile(relative, self.slug, INVENTORY_PIECE,
+                                        _yaml_syntax(relative, path)))
+            else:
+                files.append(ConfigFile(relative, self.slug, SHARED_PIECE
+                                        if path.is_relative_to(shared) else NOT_USED_YET))
         clean = all(not file.problems for file in files)
         return (organization if clean else None), sorted(files, key=lambda file: file.path)
 
