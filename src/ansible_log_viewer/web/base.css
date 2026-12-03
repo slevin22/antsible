@@ -200,7 +200,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 
 .frame         { display: flex; gap: var(--gap); height: 100vh; min-height: 480px; padding: var(--gap); }
 .panel         { min-width: 0; border-radius: calc(12px * var(--smooth)); background: var(--panel); padding: 16px; }
-.slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 60px;
+.slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 68px;
                  overflow: visible;
                  padding: 8px 6px 28px; border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth));
                  --wash: 12%;
@@ -210,7 +210,10 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    accent, labelled in the surface with the most contrast against it (5.3:1 or better). */
 [data-theme="light"] .slim-bar { --wash: 18%; }
 /* Groups of entries are set apart by space alone: work, things, and looking after the place. */
-.bar-group     { display: grid; gap: 2px; padding-bottom: 8px; }
+/* Groups keep to the bar's width; a long label overflows its tile evenly on both sides, into
+   the bar's own padding, so every icon stays centered. */
+.bar-group     { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 8px; }
+.bar-entry > span { white-space: nowrap; }
 .bar-entry     { display: flex; flex-direction: column; align-items: center; justify-content: center;
                  flex: none; gap: 0; width: 100%; height: 40px; border-radius: calc(8px * var(--smooth));
                  color: var(--text); font-size: 0.75rem; text-align: center; text-decoration: none; }
@@ -238,7 +241,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 .slim-bar svg                { width: 17px; height: 17px; fill: none; stroke: currentColor;
                                stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.color-menu    { position: absolute; left: 80px; bottom: 24px; z-index: 12; width: 290px; max-height: calc(100vh - 48px); overflow: auto;
+.color-menu    { position: absolute; left: 92px; bottom: 24px; z-index: 12; width: 290px; max-height: calc(100vh - 48px); overflow: auto;
                  padding: 12px 16px; border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(4px * var(--smooth));
                  border: 1px solid var(--edge); background: var(--panel);
                  display: grid; gap: 8px; }
@@ -257,7 +260,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
                  border-radius: calc(8px * var(--smooth)); background: var(--brand); color: var(--on-brand);
                  font-size: 0.75rem; font-weight: 600; line-height: 1; }
 .org-name      { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.org-menu      { position: absolute; left: 80px; top: 16px; z-index: 12; width: 260px;
+.org-menu      { position: absolute; left: 92px; top: 16px; z-index: 12; width: 260px;
                  max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 4px; padding: 12px 16px;
                  border-radius: calc(4px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth));
                  border: 1px solid var(--edge); background: var(--panel); }

@@ -187,4 +187,4 @@ node --test tests/web/*.test.mjs
 
 Style: PEP 8 with aligned columns (no formatter), Ruff, mypy; JavaScript and CSS are plain
 files with no build step. The look follows `GUI standards.md`, except that desktop controls
-and the slim bar (60 px) are smaller by request.
+and the slim bar (68 px, room for its longest label) are smaller by request.
