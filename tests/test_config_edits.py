@@ -150,3 +150,27 @@ def test_moves_stay_inside_one_project_and_kind(edits: ConfigEdits) -> None:
         assert edits.move(EDITOR, None, {"from": PLACE, "to": to}).status == HTTPStatus.NOT_FOUND
     assert edits.move(VIEWER, None, {"from": PLACE, "to": "orgs/web/projects/site/templates/A"}) \
         .status == HTTPStatus.NOT_FOUND
+
+
+def test_several_files_are_checked_and_saved_together(edits: ConfigEdits) -> None:
+    folder = "orgs/web/projects/site/workflows/release.d"
+    first  = {"path": f"{folder}/workflow.yml", "text": "name: Release\n", "base": ""}
+    step   = {"path": f"{folder}/steps.d/first.yml", "text": "run: deploy\n", "base": ""}
+    alone  = edits.save_many(EDITOR, None, {"files": [first]})
+    assert alone.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert not (edits.root / folder).exists()
+    both = edits.save_many(EDITOR, None, {"files": [first, step]})
+    assert both.status == HTTPStatus.OK, both.body
+    workflow = edits.orgs.watcher.config.organizations["web"].projects["site"].workflows["release"]
+    assert [item.name for item in workflow.steps] == ["first"]
+    piece = edits.root / folder / "steps.d/first.yml"
+    second = {"path": f"{folder}/steps.d/second.yml", "text": "run: deploy\n", "base": ""}
+    swap = edits.save_many(EDITOR, None, {"files": [second], "remove": [
+        {"path": f"{folder}/steps.d/first.yml", "base": fingerprint(piece.read_text())}]})
+    assert swap.status == HTTPStatus.OK, swap.body
+    assert not piece.exists()
+    changed = {**second, "text": "run: deploy\nafter: x\n"}
+    stale   = edits.save_many(EDITOR, None, {"files": [changed]})
+    assert stale.status == HTTPStatus.CONFLICT
+    assert edits.check_many(EDITOR, None, {"files": [first], "focus": first["path"]}).status == \
+        HTTPStatus.OK

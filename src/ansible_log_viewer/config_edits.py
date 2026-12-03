@@ -42,6 +42,7 @@ EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Z
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
 PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
 INSTANCE_FILE = "instance.yml"
+MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.
 GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
                      r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
@@ -183,6 +184,10 @@ class ConfigEdits:
 
     def _trial(self, slug: str, path: Path, text: str) -> Config:
         """The config as it would load with ``text`` in ``path``, from a private copy."""
+        return self._trial_all(slug, {path: text})
+
+    def _trial_all(self, slug: str, changes: dict[Path, str | None]) -> Config:
+        """The config as it would load with each path given its text, or removed for ``None``."""
         with tempfile.TemporaryDirectory(prefix="antsible-check-") as folder:
             trial = Path(folder)
             source = self.root / "orgs" / slug
@@ -190,10 +195,89 @@ class ConfigEdits:
                 shutil.copytree(source, trial / "orgs" / slug, symlinks=False)
             if (self.root / INSTANCE_FILE).is_file():
                 shutil.copy2(self.root / INSTANCE_FILE, trial / INSTANCE_FILE)
-            written = trial / path.relative_to(self.root)
-            written.parent.mkdir(parents=True, exist_ok=True)
-            written.write_text(text, encoding="utf-8")
+            for path, text in changes.items():
+                written = trial / path.relative_to(self.root)
+                if text is None:
+                    written.unlink(missing_ok=True)
+                    continue
+                written.parent.mkdir(parents=True, exist_ok=True)
+                written.write_text(text, encoding="utf-8")
             return load_config(trial)
+
+    def _changes(self, person: Identity | None, body: dict[str, Any],
+                 ) -> tuple[str, dict[Path, str | None], dict[Path, str]] | Reply:
+        """The files a request writes (path to text) or removes (path to None), with the
+        fingerprint each was opened at, all in one organization the person may edit."""
+        files  = body.get("files", [])
+        remove = body.get("remove", [])
+        if not isinstance(files, list) or not isinstance(remove, list) \
+                or len(files) + len(remove) > MAX_FILES_AT_ONCE or not files + remove:
+            return problem("Name up to 200 files to write or remove.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        changes: dict[Path, str | None] = {}
+        bases  : dict[Path, str] = {}
+        slugs  = set()
+        entries = [*((item, False) for item in files), *((item, True) for item in remove)]
+        for entry, removing in entries:
+            if not isinstance(entry, dict):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            target = self._target(person, {"path": entry.get("path"),
+                                           "text": "" if removing else entry.get("text")})
+            if isinstance(target, Reply):
+                return target
+            slug, path = target
+            if removing and not path.is_file():
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            slugs.add(slug)
+            changes[path] = None if removing else entry["text"]
+            bases[path]   = entry.get("base", "")
+        if len(slugs) != 1:
+            return problem("All files must belong to one organization.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        return slugs.pop(), changes, bases
+
+    def check_many(self, person: Identity | None, _age: float | None,
+                   body: dict[str, Any]) -> Reply:
+        """Every problem a set of changes would cause, without saving them."""
+        found = self._changes(person, body)
+        if isinstance(found, Reply):
+            return found
+        slug, changes, _ = found
+        trial = self._trial_all(slug, changes)
+        focus = body.get("focus", "")
+        return Reply({"problems": self._problems(trial, slug), "loads": slug in trial.organizations,
+                      "workflow": _workflow_steps(trial.organizations.get(slug), focus)
+                                  if isinstance(focus, str) else None})
+
+    def save_many(self, person: Identity | None, _age: float | None,
+                  body: dict[str, Any]) -> Reply:
+        """Write and remove several files together, if none changed since they were opened and
+        the result has no problems."""
+        found = self._changes(person, body)
+        if isinstance(found, Reply):
+            return found
+        slug, changes, bases = found
+        for path in changes:
+            current = path.read_text(encoding="utf-8") if path.is_file() else None
+            if bases[path] != fingerprint(current):
+                return problem(f"{os.path.relpath(path, self.root)} changed since you opened it. "
+                               f"Open it again to see the change, then make yours.",
+                               HTTPStatus.CONFLICT)
+        problems = self._problems(self._trial_all(slug, changes), slug)
+        if problems:
+            return Reply({"error": "Saving would leave problems in the config.",
+                          "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        for path, text in changes.items():
+            if text is None:
+                path.unlink()
+            else:
+                _write(path, text)
+        self.orgs.activity.record(slug, who(person), "config.save",
+                                  detail=f"{len(changes)} files: "
+                                         + ", ".join(os.path.relpath(path, self.root)
+                                                     for path in changes)[:500])
+        self.orgs.watcher.check()
+        return Reply({"saved": len(changes)})
 
     @staticmethod
     def _problems(config: Config, slug: str) -> list[dict[str, Any]]:
