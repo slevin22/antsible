@@ -291,6 +291,9 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .builder-head        { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 12px 16px;
                        align-items: start; }
 .builder-head .form-field { align-content: start; grid-template-rows: auto 34px auto; }
+/* A group of ticks takes the rows it needs; its boxes are the size of every other tick's. */
+.builder-head .form-field.grouped, .repo-row .form-field.grouped { grid-template-rows: auto auto auto; }
+.form-field .tick input[type="checkbox"] { width: auto; height: auto; }
 .builder-head .field { height: 34px; min-height: 34px; }
 .builder-body        { display: flex; gap: 16px; flex: 1 0 auto; min-height: min(26rem, 60vh); }
 /* With the survey and presets open, the builder scrolls as a whole rather than squeezing the

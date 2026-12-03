@@ -28,7 +28,7 @@ export const NOW_NAMES = ["now.date", "now.time", "now.weekday", "now.iso"];
 // gives what the server fills it for: {org, project?, template?, answers?}; ``names`` (a list)
 // replaces the server's list where the server does not fill the text itself.
 export function attachFill(field, ask, names = null) {
-  const holder = field.closest("label") ?? field.parentElement;
+  const holder = field.closest(".form-field") ?? field.parentElement;
   const line   = element("span", "small fill-preview");
   line.hidden  = true;
   line.setAttribute("aria-live", "polite");

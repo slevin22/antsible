@@ -15,10 +15,24 @@ import { element } from "./dom.js";
 
 // A field: its name, the control, and a line of help (empty when there is none, so fields in
 // a row stay level).
+// A control that is itself several (a list of ticks, a picker beside a tick) is named by a
+// group instead: a label around other labels would send every click to its first box.
+const ONE_CONTROL = new Set(["INPUT", "SELECT", "TEXTAREA", "BUTTON"]);
+let groups = 0;
+
 export function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
+  if (ONE_CONTROL.has(control.tagName)) {
+    const label = element("label", "form-field");
+    label.append(element("span", "name", text), control, element("span", "help", help));
+    return label;
+  }
+  const group = element("div", "form-field grouped");
+  const name  = element("span", "name", text);
+  name.id     = `field-group-${++groups}`;
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-labelledby", name.id);
+  group.append(name, control, element("span", "help", help));
+  return group;
 }
 
 // A text box. ``options`` may give an accessible ``label``, a ``list`` (datalist id) and a

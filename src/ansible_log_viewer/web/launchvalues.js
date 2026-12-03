@@ -94,7 +94,7 @@ export function field(name, value) {
 
 // Put a value's field in place of the one the form shows.
 export function replaceField(container, name, value) {
-  container.querySelector(`[name="${name}"]`)?.closest("label").replaceWith(field(name, value));
+  container.querySelector(`[name="${name}"]`)?.closest(".form-field").replaceWith(field(name, value));
 }
 
 // The values the form holds for the names the template asks. Throws on unreadable variables.
