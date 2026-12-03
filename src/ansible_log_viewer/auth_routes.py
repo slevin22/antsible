@@ -139,7 +139,10 @@ class AuthRoutes:
         except MethodUnavailable:
             return problem("That sign-in method is not working right now.",
                            HTTPStatus.SERVICE_UNAVAILABLE)
-        return self._signed_in(token, info)
+        reply = self._signed_in(token, info)
+        reply.body = {"mustChangePassword": self._auth.needs_new_password(
+            self._auth.identify(token))}
+        return reply
 
     def _setup(self, body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
         return self._signed_in(self._auth.use_setup_code(text_field(body, "code"), info.client),

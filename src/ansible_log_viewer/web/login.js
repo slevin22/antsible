@@ -20,7 +20,9 @@ const PROBLEMS = {
 
 const page = Object.fromEntries(
   ["problem", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
-   "setup-form", "code"].map((id) => [id, document.getElementById(id)]));
+   "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
+   "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
+   "new-password", "new-password-again", "current-label"].map((id) => [id, document.getElementById(id)]));
 
 
 // =============================================================================
@@ -52,9 +54,51 @@ function showMethods(session) {
   page.setup.open = !session.oidc && !session.methods.length;
 }
 
+// Choosing a new password: after a temporary one (``current`` is asked), or from an emailed
+// link (``token``). Either way the form is the only thing shown.
+function newPasswordForm(token) {
+  for (const id of ["oidc", "password-form", "forgot-form", "setup"]) page[id].hidden = true;
+  page["new-password-form"].hidden = false;
+  page["current-row"].hidden = Boolean(token);
+  page["current-password"].required = !token;
+  setText(page["new-password-about"], token ? "Choose the password for your account. This link works once."
+    : "You signed in with a temporary password. Choose your own before going on.");
+  setText(page["current-label"], "Temporary password");
+  page[token ? "new-password" : "current-password"].focus();
+  page["new-password-form"].addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (page["new-password"].value !== page["new-password-again"].value) {
+      showProblem("The two new passwords are not the same.");
+      return;
+    }
+    const body = token ? { token, password: page["new-password"].value }
+      : { current: page["current-password"].value, password: page["new-password"].value };
+    showProblem(null);
+    const result = await send(token ? "api/password/reset" : "api/account/password", body);
+    for (const id of ["current-password", "new-password", "new-password-again"]) page[id].value = "";
+    if (!result.ok) {
+      showProblem(result.body.error);
+      return;
+    }
+    if (token) {
+      history.replaceState(null, "", "login.html");
+      location.reload();
+    } else location.href = returnAddress();
+  });
+}
+
 async function start() {
   const session = await readSession();
   showMethods(session);
+  page["forgot-open"].hidden = !session.canResetPassword;
+  const reset = new URLSearchParams(location.hash.slice(1)).get("reset");
+  if (reset) newPasswordForm(reset);
+  else if (session.mustChangePassword) newPasswordForm(null);
+  else if (new URLSearchParams(location.search).has("change") && session.method === "local") {
+    newPasswordForm(null);
+    setText(page["new-password-about"], "Choose a new password for your account. Your other signed-in browsers are signed out.");
+    setText(page["current-label"], "Current password");
+  }
   const problem = new URLSearchParams(location.search).get("problem");
   if (!session.secure) {
     showProblem("Signing in needs HTTPS. This page was opened over an unencrypted connection.");
@@ -68,12 +112,33 @@ async function start() {
 // Entry Point
 // =============================================================================
 
-page["password-form"].addEventListener("submit", (event) => {
+page["password-form"].addEventListener("submit", async (event) => {
   event.preventDefault();
   const { method, username, password } = page;
-  submit("api/login", { method: method.value, username: username.value, password: password.value },
-         returnAddress())
-    .finally(() => { password.value = ""; });
+  showProblem(null);
+  const result = await send("api/login", { method: method.value, username: username.value, password: password.value });
+  password.value = "";
+  if (!result.ok) showProblem(result.body.error);
+  // A temporary password leads straight to choosing one's own.
+  else if (result.body.mustChangePassword) newPasswordForm(null);
+  else location.href = returnAddress();
+});
+page["forgot-open"].addEventListener("click", () => {
+  page["password-form"].hidden = true;
+  page["forgot-form"].hidden = false;
+  page["forgot-username"].value = page.username.value;
+  page["forgot-username"].focus();
+});
+page["forgot-close"].addEventListener("click", () => {
+  page["forgot-form"].hidden = true;
+  page["password-form"].hidden = false;
+});
+page["forgot-form"].addEventListener("submit", async (event) => {
+  event.preventDefault();
+  showProblem(null);
+  const result = await send("api/password/forgot", { username: page["forgot-username"].value });
+  if (result.ok) setText(page["forgot-said"], result.body.message);
+  else showProblem(result.body.error);
 });
 page["setup-form"].addEventListener("submit", (event) => {
   event.preventDefault();

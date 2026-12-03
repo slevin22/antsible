@@ -293,7 +293,13 @@ function hideButton(bar) {
 }
 
 async function accountEntry(bar) {
-  const { user, required, methods, oidc } = await readSession();
+  const { user, required, methods, oidc, method } = await readSession();
+  if (user && method === "local") {
+    const link = entry("a", "keys", "Password");
+    link.href  = "login.html?change=1";
+    link.title = "Change your password";
+    bar.insertBefore(link, bar.querySelector(".hide-bar"));
+  }
   if (user) {
     const button = entry("button", "signOut", "Sign out");
     button.title = `Signed in as ${user}`;

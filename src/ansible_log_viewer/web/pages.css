@@ -519,3 +519,19 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 @media (max-width: 70em) { .inventory-page .frame { overflow: auto; } .host-panel { width: auto; } }
 .fold-caret          { width: 0; height: 0; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
 .edit-host[open] .fold-caret { transform: rotate(90deg); }
+.link-button-plain   { justify-self: start; padding: 0; border: 0; background: none; color: var(--link, var(--brand));
+                       text-decoration: underline; cursor: pointer; font: inherit; }
+.sign-in h2          { margin: 0; font-size: 1.125rem; }
+.accounts-form       { display: grid; gap: 12px; justify-items: start; }
+.accounts-form > .account-list, .accounts-form > .account-form, .accounts-form > .note { justify-self: stretch; }
+.account-list        { display: grid; gap: 8px; }
+.account-row         { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center;
+                       padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(8px * var(--smooth)); }
+.account-row .home-run-text { display: grid; gap: 2px; }
+.account-form        { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.temporary-password  { display: grid; gap: 6px; }
+.temporary-password code { font-size: 1rem; user-select: all; }
+.email-test          { display: grid; gap: 6px; margin-top: 8px; }
+@media (max-width: 48em) { .account-row { grid-template-columns: 1fr; } }
+.account-state:empty { display: none; }
