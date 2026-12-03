@@ -10,6 +10,7 @@
 import { element, setText }                       from "./dom.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
+import { EXAMPLES }                               from "./examples.js";
 import { inOrganization }                         from "./orgs.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
@@ -142,7 +143,7 @@ export function openTemplateForm(container, organization, template, projects, gr
   const next  = element("button", "button-primary", "Next");
   const save  = element("button", "button", "Review and save");
   const text  = element("button", "button", split ? "Edit the files as text" : "Edit the file as text");
-  text.hidden = !template;
+  if (!template) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
   for (const button of [back, next, save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
@@ -330,7 +331,8 @@ export function openTemplateForm(container, organization, template, projects, gr
   const closed = (saved) => done(saved, template ? null : `${draft.project}/${draft.slug}`);
 
   async function review(fromForm) {
-    const found = fromForm ? problem() : null;
+    const found = fromForm ? problem()
+      : !template && !SLUG.test(draft.slug) ? [0, "Give the template a file name of lowercase letters, digits and dashes."] : null;
     if (found) {
       step = found[0];
       draw();
@@ -350,7 +352,8 @@ export function openTemplateForm(container, organization, template, projects, gr
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, closed,
-               fromForm ? templateYaml(finished()) : null);
+               fromForm ? templateYaml(finished())
+                 : template ? null : EXAMPLES.template({ name: draft.name, playbook: draft.playbook, inventory: draft.inventory }));
   }
 
   // A template split into a .d folder: its own file, and one file per survey question kept in

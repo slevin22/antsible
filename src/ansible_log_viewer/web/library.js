@@ -8,6 +8,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { EXAMPLES }                                          from "./examples.js";
 import { openEditor }                                        from "./editor.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -178,7 +179,7 @@ async function openText(changes) {
     setText(page.heading, "Find on Galaxy");
     await refresh();
     if (page.results.children.length) page["search-form"].requestSubmit();
-  }, changes ? libraryYaml(library.collections, changes) : null);
+  }, changes ? libraryYaml(library.collections, changes) : file.text ? null : EXAMPLES.library());
 }
 
 

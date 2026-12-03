@@ -9,6 +9,7 @@
 
 import { element, setText } from "./dom.js";
 import { openEditor }       from "./editor.js";
+import { EXAMPLES }         from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -95,6 +96,10 @@ export async function drawInstance(node, orgs) {
   newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits and dashes"), labelled("Name", title), labelled("Description", about));
   const make = element("button", "button", "Review and create");
   make.type = "button";
+  const example = element("button", "button", "Start from an example");
+  example.type = "button";
+  const makeActions = element("div", "form-actions");
+  makeActions.append(make, example);
   const note = element("p", "small failed");
   note.hidden = true;
   const editor = element("div", "builder");
@@ -103,7 +108,7 @@ export async function drawInstance(node, orgs) {
   const parts = [element("h3", "section-title", "This instance"), settings, saveInstance,
                  element("h3", "section-title", "Organizations"), listing,
                  element("p", "small muted", "Each is a folder under orgs/. Add people and grants on its People page."),
-                 newOrg, make, note, editor];
+                 newOrg, makeActions, note, editor];
   node.replaceChildren(...parts);
 
   const openFile = (path, file, text, after) => {
@@ -117,7 +122,7 @@ export async function drawInstance(node, orgs) {
   saveInstance.addEventListener("click", () => {
     openFile("instance.yml", current, instanceYaml(draft), () => location.reload());
   });
-  make.addEventListener("click", async () => {
+  const create = (fromExample) => {
     note.hidden = true;
     const problem = !SLUG.test(fresh.slug) ? "Give it a folder name of lowercase letters, digits and dashes."
       : orgs.organizations.some((item) => item.slug === fresh.slug) ? "There is already an organization in that folder."
@@ -127,7 +132,10 @@ export async function drawInstance(node, orgs) {
       setText(note, problem);
       return;
     }
-    openFile(`orgs/${fresh.slug}/org.yml`, { text: "", base: "" }, newOrganizationYaml(fresh),
+    openFile(`orgs/${fresh.slug}/org.yml`, { text: "", base: "" },
+             fromExample ? EXAMPLES.organization({ name: fresh.name }) : newOrganizationYaml(fresh),
              () => { location.href = `people.html${inOrganization("", fresh.slug)}`; });
-  });
+  };
+  make.addEventListener("click", () => create(false));
+  example.addEventListener("click", () => create(true));
 }

@@ -8,6 +8,7 @@
 
 import { element, setText }     from "./dom.js";
 import { openEditor }           from "./editor.js";
+import { EXAMPLES }             from "./examples.js";
 import { pieceName, piecesIn, reviewFiles } from "./filereview.js";
 import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
@@ -142,7 +143,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(add, addNote, tidy, save, code, quit);
-  code.hidden = !workflow;
+  if (!workflow) code.textContent = "Start from an example";
   const body = element("div", "builder-body");
   body.append(graph, form);
   // The survey and presets, folded away until wanted.
@@ -452,8 +453,9 @@ export function openBuilder(container, organization, workflow, templates, projec
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
     // A workflow not saved yet has no file: the editor creates it.
     const file = response.ok ? await response.json() : { text: "", base: "" };
+    const example = () => EXAMPLES.workflow({ name: draft.name, target: targets()[0]?.[0] });
     openEditor(container, organization, { ...file, path: place }, done,
-               fromBuilder ? workflowYaml(finished()) : null, (parsed) => reopen(parsed));
+               fromBuilder ? workflowYaml(finished()) : workflow ? null : example(), (parsed) => reopen(parsed));
   }
 
 

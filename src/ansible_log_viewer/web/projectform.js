@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
+import { EXAMPLES }       from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
@@ -76,7 +77,7 @@ export function openProjectForm(container, organization, project, done, availabl
   const add   = element("button", "button", "Add a repository");
   const save  = element("button", "button-primary", "Review and save");
   const text  = element("button", "button", "Edit the file as text");
-  text.hidden = !project;
+  if (!project) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, add, text, quit);
@@ -190,7 +191,7 @@ export function openProjectForm(container, organization, project, done, availabl
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? projectYaml(draft) : null);
+               fromForm ? projectYaml(draft) : project ? null : EXAMPLES.project({ name: draft.name }));
   }
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));

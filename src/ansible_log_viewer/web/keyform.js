@@ -9,6 +9,7 @@
 
 import { element, setText } from "./dom.js";
 import { openEditor }       from "./editor.js";
+import { EXAMPLES }         from "./examples.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -102,7 +103,7 @@ export function openKeyForm(container, organization, key, view, done) {
   note.hidden = true;
   const save  = element("button", "button-primary", "Review and save");
   const text  = element("button", "button", "Edit the file as text");
-  text.hidden = !key;
+  if (!key) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
   for (const button of [save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
@@ -194,7 +195,7 @@ export function openKeyForm(container, organization, key, view, done) {
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     const definition = keyDefinition(draft);
-    const written = !fromForm ? null
+    const written = !fromForm ? (key ? null : EXAMPLES.key({ kind: draft.kind }))
       : inKeysFile ? spliceEntry(file.text, key.line, key.name, definition)
       : `${toYaml(definition)}\n`;
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written);

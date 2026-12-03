@@ -114,6 +114,11 @@ These apply on every page, on top of the GUI standards.
   Groupings follow the folders, and personal preferences (panel sizes and order, folded areas)
   are a small per-person file too. Nothing lives only in a database or only in a form; the
   exceptions are run history and the vault, which are records and secrets, not settings.
+  Local accounts are a third: password hashes stay in the server's state, never in files that
+  are edited, synced or shared.
+- **Examples on create.** Anything made new in the GUI offers "Start from an example": a file
+  with the bare basics, ready to save, and every other setting commented out with a word on
+  what it does, so the file teaches its own format.
 - **Config shows through.** Every object says whether it is defined in the config file, and
   editing it shows the change to that file before saving (section 5).
 - **Shapes in the empty space.** Empty areas hold quiet Kandinsky-style compositions (circles,

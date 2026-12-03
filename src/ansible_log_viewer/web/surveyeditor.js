@@ -96,7 +96,7 @@ export function drawSurveyEditor(container, questions) {
     if (CHOOSING.has(question.type)) {
       if (question.source) {
         fields.push(labelled("Options", element("span", "small muted",
-          `Worked out at launch from ${question.source.from ?? "elsewhere"}`), "Change this in the file as text"));
+          `Worked out at launch from ${["inventory", "git", "file"].find((kind) => kind in question.source) ?? "elsewhere"}`), "Change this in the file as text"));
       } else {
         const options = element("textarea", "field");
         options.rows  = 3;
