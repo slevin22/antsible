@@ -158,6 +158,8 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | GET | `/api/activity` | `org` | An organization's latest activity, for its administrators. |
 | GET | `/api/orgs` | — | The organizations a person may enter, and whether they look after the instance. |
 | POST | `/api/orgs/delete` | `confirm`, `org` | Delete the organization `org` once `confirm` is its name (or, for one whose files do not load, its folder name). |
+| GET | `/api/probes` | `org` | Who is paused after values that matched secrets, for the organization's administrators. |
+| POST | `/api/probes/release` | `org`, `person` | Let a paused person launch and change inventories again. |
 | GET | `/api/people` | `org` | Members, teams, grants and the who-can-do-what grid of an organization. |
 | GET | `/api/preferences` | — | The preferences the GUI uses. |
 | POST | `/api/preferences/accent` | `accent`, `org` | Keep the accent a person chose for an organization: a color, `scheme` for the color scheme's own, or nothing to follow the organization's. |

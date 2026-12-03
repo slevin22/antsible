@@ -279,6 +279,31 @@ class Runner:
         except Exception:  # Telling people never breaks a run's ending.
             LOGGER.exception("Run %s: its notifications failed", record.run_id)
 
+    def secret_values(self, organization: str, names: list[str]) -> list[str]:
+        """The secrets of the named keys, as text, for checking values against what the log
+        would mask; never kept or logged. Keys whose secret cannot be read are left out."""
+        keys, found = self._prep.keys_of(organization), []
+        for name in names:
+            key = keys.get(name)
+            if key is None:
+                continue
+            try:
+                secret = secret_of(self._prep.vault.of(organization), key, "secret")
+            except (HandoffFailed, VaultClosed, OSError):
+                continue
+            try:
+                found += [bytes(value).decode("utf-8", errors="replace")
+                          for value in secret.values() if value]
+            finally:
+                for value in secret.values():
+                    wipe(value)
+        return found
+
+    def launch_secrets(self, launch: Launch) -> list[str]:
+        """The secrets a launch's run would mask: its template's keys and its sources'."""
+        return self.secret_values(launch.organization,
+                                  [key.name for key in self._prep.keys(launch)])
+
     def token_of(self, organization: str, name: str) -> str | None:
         """A token key's secret, for a workflow's webhook step; None when there is no such
         token key or no secret for it."""

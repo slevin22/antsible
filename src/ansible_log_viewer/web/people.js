@@ -6,13 +6,14 @@
 // =============================================================================
 
 import { drawAccounts }                                      from "./accounts.js";
+import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText, pageParts }                       from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { openOrgForm }                                       from "./orgform.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { fetchJson, readSession }                            from "./session.js";
+import { fetchJson, readSession, send }                      from "./session.js";
 import { plural }                                            from "./format.js";
 
 
@@ -20,7 +21,7 @@ import { plural }                                            from "./format.js";
 // Constants
 // =============================================================================
 
-const page = pageParts(["count", "members", "teams", "edit-people", "grid-holder", "why", "people-form",
+const page = pageParts(["paused", "paused-list", "count", "members", "teams", "edit-people", "grid-holder", "why", "people-form",
                         "people-tabs", "organization-view", "accounts-view", "accounts"]);
 
 const LEVEL_TEXT = { view: "View", use: "Use", run: "Run", edit: "Edit", admin: "Admin" };
@@ -150,7 +151,24 @@ function openForm() {
   });
 }
 
+// For the organization's administrators: who is paused, each with a way to let them go on.
+async function drawPaused() {
+  const reply = await fetch(inOrganization("api/probes", organization));
+  const found = reply.ok ? (await reply.json()).paused : [];
+  page.paused.hidden = !found.length;
+  page["paused-list"].replaceChildren(...found.map((item) => {
+    const release = rowButton("Let them go on", `${item.person} may launch and change inventories again`);
+    release.addEventListener("click", async () => {
+      const result = await send("api/probes/release", { org: organization, person: item.person });
+      if (result.ok) await drawPaused();
+    });
+    return actionRow({ label: item.person, actions: [release], body: [element("span", "home-run-name mono", item.person),
+      element("span", "small muted", `${plural(item.probes, "matching value")} · since ${new Date(item.since * 1000).toLocaleString()}`)] });
+  }));
+}
+
 async function refresh() {
+  drawPaused().catch(() => {});
   people = await fetchJson(inOrganization("api/people", organization));
   page["edit-people"].hidden = !people.can_edit;
   drawPeople();

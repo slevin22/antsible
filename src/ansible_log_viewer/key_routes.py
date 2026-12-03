@@ -26,9 +26,16 @@ from ansible_log_viewer.vault.store   import SecretInfo, Vault
 
 RECENT_SIGN_IN_SECONDS = 15 * 60
 MAX_VALUE_CHARACTERS   = 64 * 1024
-# The log hides known secrets of this length and more (redaction.MIN_KNOWN_LENGTH), so shorter
-# ones are refused rather than left showing.
-MIN_SECRET_LENGTH      = MIN_KNOWN_LENGTH
+# A new secret is long enough that guessing it, a few tries a day before the guesser is paused,
+# is hopeless; and is not one of the passwords everyone tries first.
+MIN_SECRET_LENGTH      = 8
+COMMON_SECRETS = frozenset({
+    "password", "password1", "password123", "passw0rd", "p@ssw0rd", "12345678", "123456789",
+    "1234567890", "qwertyuiop", "qwerty123", "iloveyou", "sunshine", "princess", "football",
+    "baseball", "welcome1", "welcome123", "changeme", "changeme123", "letmein1", "admin123",
+    "administrator", "trustno1", "abc12345", "abcd1234", "11111111", "00000000", "secret123",
+    "superman", "dragon123", "monkey123", "master123", "computer", "internet", "starwars",
+})
 IN_VAULT               = "vault"
 
 SIGN_IN_AGAIN = "Sign in again to change secrets; your sign-in is more than 15 minutes old."
@@ -65,8 +72,13 @@ def _short_secret(key: Key, kind: KeyType | None, values: dict[str, str]) -> str
                     if name in secret and value and len(value.strip()) < MIN_SECRET_LENGTH)
     if short:
         return (f"{', '.join(short)} must be {MIN_SECRET_LENGTH} characters or more: a shorter "
-                f"secret cannot be hidden in run logs without hiding ordinary words, and is easy "
-                f"to guess.")
+                f"secret is easy to guess. Generate makes a strong one.")
+    weak = sorted(name for name, value in values.items()
+                  if name in secret and value and (value.strip().lower() in COMMON_SECRETS
+                                                   or len(set(value.strip())) <= 2))
+    if weak:
+        return (f"{', '.join(weak)} is one of the passwords everyone tries first. Choose another, "
+                f"or let Generate make one.")
     return None
 
 
@@ -211,7 +223,7 @@ class KeyRoutes:
         secret = {item.name for item in kind.fields if item.secret} if kind is not None \
             else set(values)
         found  = [value.strip().lower() for name, value in values.items()
-                  if name in secret and len(value.strip()) >= MIN_SECRET_LENGTH
+                  if name in secret and len(value.strip()) >= MIN_KNOWN_LENGTH
                   and "\n" not in value.strip()]
         if not found:
             return False

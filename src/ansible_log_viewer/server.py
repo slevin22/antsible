@@ -52,6 +52,8 @@ from ansible_log_viewer.project_routes import ProjectRoutes
 from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_removal   import OrgRemoval
+from ansible_log_viewer.probe_routes  import ProbeRoutes
+from ansible_log_viewer.probes        import ProbeGuard
 from ansible_log_viewer.token_routes  import TokenRoutes
 from ansible_log_viewer.webhook_routes import MAX_BODY as HOOK_BODY, WebhookRoutes
 from ansible_log_viewer.org_routes   import OrgRoutes
@@ -138,6 +140,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete),
     "/api/tokens/create"        : ("token_routes", TokenRoutes.create),
     "/api/webhooks/secret"      : ("webhooks", WebhookRoutes.make_secret),
+    "/api/probes/release"       : ("probes", ProbeRoutes.release),
     "/api/tokens/revoke"        : ("token_routes", TokenRoutes.revoke),
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
     "/api/library/install"      : ("library", LibraryRoutes.install),
@@ -158,6 +161,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
 READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/orgs"           : ("orgs",        "organizations",   (), "person"),
     "/api/tokens"         : ("token_routes", "tokens_of",      (), "person"),
+    "/api/probes"         : ("probes",      "paused_of",       ("org",), "admin"),
     "/api/webhook"        : ("webhooks",    "address_of",
                              ("org", "project", "template", "workflow"), "edit"),
     "/api/preferences"    : ("preferences", "of",              (), "person"),
@@ -684,6 +688,16 @@ class ViewerServer(ThreadingHTTPServer):
             self.scheduler.inventories = self.inventories.store
         self.schedules   = (ScheduleRoutes(self.scheduler, self.config_edits)
                             if self.scheduler is not None else None)
+        # Values that match secrets are refused and counted; a few pause the person.
+        self.guard: ProbeGuard | None = None
+        if runner is not None:
+            self.guard = ProbeGuard(runner.state_dir, orgs.activity)
+            if self.launches is not None:
+                self.launches.guard = self.guard
+            self.config_edits.guard = self.guard
+            self.config_edits.org_secrets = lambda slug: runner.secret_values(
+                slug, list(getattr(orgs.watcher.config.organizations.get(slug), "keys", {})))
+        self.probes = ProbeRoutes(orgs, self.guard) if self.guard is not None else None
         self._facts: dict[str, dict[str, Any]] = {}
         self.has_tls     = tls is not None
         if tls is not None:

@@ -16,6 +16,7 @@ from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.auth_routes       import Reply, problem
 from ansible_log_viewer.config.model      import Organization, Project, Workflow
 from ansible_log_viewer.config.references import find_template
+from ansible_log_viewer.inventories       import keys_for
 from ansible_log_viewer.config.survey     import answers_problem, with_defaults
 from ansible_log_viewer.config.workflows  import fill_workflow
 from ansible_log_viewer.launch_routes     import LaunchRoutes, fill_values, launch_values, \
@@ -133,6 +134,21 @@ class WorkflowRoutes:
                    if (question := workflow.question(name)) is not None
                    and question.type == "password"}
         kept    = {name: value for name, value in answers.items() if name not in secrets}
+
+        # The answers typed, checked against the secrets the steps' runs would mask.
+        def step_secrets() -> list[str]:
+            names: list[str] = []
+            for step in workflow.steps:
+                target = find_template(organization, project, step.target) \
+                    if step.action == "run" else None
+                if target is not None:
+                    names += [*target[1].keys, *keys_for(organization, target[1].inventories)]
+            return self.launches.runner.secret_values(organization.slug, sorted(set(names)))
+        refused = self.launches.probe_check(
+            organization.slug, person, {name: given[name] for name in given if name in kept},
+            step_secrets, f"workflow:{project.name}/{workflow.name}")
+        if refused is not None:
+            return refused
         run_id  = self.engine.start(organization.slug, project, workflow, who(person), kept,
                                     secrets, preset)
         self.orgs.activity.record(organization.slug, who(person), "workflow.launch",

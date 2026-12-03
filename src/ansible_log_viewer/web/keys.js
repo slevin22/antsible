@@ -113,7 +113,24 @@ function field(spec, needed) {
   input.required = needed;
   label.append(element("span", "name", `${spec.label || spec.name}${needed ? "" : " (optional)"}`), input);
   if (spec.help) label.append(element("span", "help", spec.help));
+  if (spec.secret && !spec.multiline && !spec.choices?.length) return withGenerate(label, input);
   return label;
+}
+
+// A secret field with Generate: a strong random value, shown so it can be copied before saving.
+function withGenerate(label, input) {
+  const holder = element("div", "generate-field");
+  const make = element("button", "button", "Generate");
+  make.type = "button";
+  make.title = "Fill in a strong random secret (24 characters)";
+  make.addEventListener("click", () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(18));
+    input.value = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
+    input.type = "text";
+    input.select();
+  });
+  holder.append(label, make);
+  return holder;
 }
 
 // A field and, for those who may change the key, a way to link it to another key's field.

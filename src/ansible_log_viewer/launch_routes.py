@@ -24,6 +24,7 @@ from ansible_log_viewer.config.model  import Organization, Project, Question, Te
 from ansible_log_viewer.config.schema import Plain
 from ansible_log_viewer.config.survey import answers_problem, references_in, with_defaults
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.probes        import PAUSED, REFUSED, ProbeGuard, matches_secret
 from ansible_log_viewer.running.ansible_cfg import read_project_config
 from ansible_log_viewer.templating        import ConditionFailed, launch_context, names_of, render
 from ansible_log_viewer.running        import Launch, LaunchRefused, Runner
@@ -158,6 +159,8 @@ class LaunchRoutes:
         self.orgs    = orgs
         self.runner  = runner
         self.options = options
+        # Set by the server: what notes possible probes and pauses people.
+        self.guard: ProbeGuard | None = None
         if options is not None:
             # Option sources on the web may reach only public hosts and those the
             # organization allows (org.yml, outbound: hosts).
@@ -297,10 +300,33 @@ class LaunchRoutes:
         if isinstance(filled, str):
             return problem(filled, HTTPStatus.UNPROCESSABLE_ENTITY)
         values = filled
-        return Launch(organization.slug, project, template, who(person), values["limit"],
-                      tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
-                      values["diff"], values["verbosity"], values["vars"], answers, secrets,
-                      preset)
+        launch = Launch(organization.slug, project, template, who(person), values["limit"],
+                        tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
+                        values["diff"], values["verbosity"], values["vars"], answers, secrets,
+                        preset)
+        # What the person typed (not the template's own defaults), checked against the secrets
+        # its run would mask, so the mask cannot be used to guess them.
+        given = {"values": body.get("values"),
+                 "answers": answers if with_answers else _plain_answers(template,
+                                                                        body.get("answers"))}
+        refused = self.probe_check(organization.slug, person, given,
+                                   lambda: self.runner.launch_secrets(launch),
+                                   f"template:{project.name}/{template.name}")
+        return refused if refused is not None else launch
+
+    def probe_check(self, organization: str, person: Identity | None, given: Any,
+                    secrets: Any, where: str) -> Reply | None:
+        """A refusal when the person is paused, or when what they typed matches a secret
+        (which is noted as a possible probe); None otherwise."""
+        if self.guard is None or person is None:
+            return None
+        name = who(person)
+        if self.guard.is_paused(organization, name):
+            return problem(PAUSED, HTTPStatus.FORBIDDEN)
+        if matches_secret(given, secrets()):
+            self.guard.record(organization, name, where)
+            return problem(REFUSED, HTTPStatus.UNPROCESSABLE_ENTITY)
+        return None
 
     def fill_preview(self, person: Identity | None, _age: float | None,
                      body: dict[str, Any]) -> Reply:

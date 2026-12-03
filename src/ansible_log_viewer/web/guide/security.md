@@ -27,3 +27,19 @@ capability dropped and cannot gain privileges.
 Without Podman, runs are plain processes of Antsible's own user, as before, and can read what that
 user can, the master key included; the Configurations page tells administrators so, and the
 server says so when it starts. Let only people you trust with the server write playbooks then.
+
+## Guessing secrets by their masks
+
+The log hides every secret it knows as `********`, the same mask whatever the secret. That
+tells whoever chose a value it was a secret, so values people give are checked first: a
+launch's limit, tags, variables and answers (against the secrets its run would hide), a
+workflow's answers, and inventory files changed through Antsible (against the organization's
+secrets). One that holds a secret is refused, as any other wrong value is, and written to the
+activity log as a possible probe, with who and where but never the value.
+
+Three in a day pause that person's launches and inventory changes. The organization's
+administrators see who is paused at the top of the People page and can let them go on.
+
+New secrets must be 8 characters or more and not one of the passwords everyone tries first;
+**Generate** beside a secret field makes a strong one. The warning that a secret appears in a
+host name goes only to the person saving it, who may change the key anyway.

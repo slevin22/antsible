@@ -31,6 +31,13 @@
         <a href="#accounts" data-tab="accounts" title="Every account on this server, and who is signed in now">Accounts</a>
       </nav>
       <div id="organization-view" class="people-view">
+      <section id="paused" class="note paused-people" aria-labelledby="paused-title" hidden>
+        <h2 id="paused-title" class="section-title">Paused after possible secret guessing</h2>
+        <p class="small">Values these people gave matched secrets their runs would hide, more than
+          once in a day, so their launches and inventory changes wait for you. The activity log says
+          where (never the values).</p>
+        <div id="paused-list" class="action-list"></div>
+      </section>
       <div class="file-head">
         <h2>Who can do what</h2>
         <span class="small muted grow">Choose a cell to see why.</span>

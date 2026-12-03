@@ -31,6 +31,7 @@ from ansible_log_viewer.config.loader     import load_config
 from ansible_log_viewer.config.model      import Config, Organization
 from ansible_log_viewer.config.yaml_lines import MAX_FILE_BYTES
 from ansible_log_viewer.org_routes        import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.probes            import PAUSED, REFUSED, ProbeGuard, matches_secret
 from ansible_log_viewer.reach             import refusals
 from ansible_log_viewer.workflow_routes   import workflow_view
 
@@ -136,6 +137,9 @@ class ConfigEdits:
 
     def __init__(self, orgs: OrgRoutes) -> None:
         self.orgs = orgs
+        # Set by the server: what notes possible probes, and an organization's secrets.
+        self.guard: ProbeGuard | None = None
+        self.org_secrets: Any = lambda _slug: []
 
     @property
     def root(self) -> Path:
@@ -477,6 +481,9 @@ class ConfigEdits:
         if isinstance(found, Reply):
             return found
         slug, changes, bases, folders = found
+        refused = self._probe(person, slug, changes)
+        if refused is not None:
+            return refused
         for path in changes:
             if any(path.is_relative_to(folder) for folder in folders):
                 continue  # Removed as it is now, with its folder.
@@ -502,6 +509,24 @@ class ConfigEdits:
                      paths=touched, identity=person)
         self.orgs.watcher.check()
         return Reply({"saved": len(changes)})
+
+    def _probe(self, person: Identity | None, slug: str,
+               changes: dict[Path, str | None]) -> Reply | None:
+        """Inventory files are where host names come from, and a host name that is a secret is
+        masked in the log: a change to one that holds a secret is refused, and noted as a
+        possible probe; a paused person changes no inventory."""
+        inventories = self.root / "orgs" / slug / "inventories"
+        texts = [text for path, text in changes.items()
+                 if path.is_relative_to(inventories) and text]
+        if not texts or self.guard is None or person is None:
+            return None
+        name = who(person)
+        if self.guard.is_paused(slug, name):
+            return problem(PAUSED, HTTPStatus.FORBIDDEN)
+        if matches_secret(texts, self.org_secrets(slug)):
+            self.guard.record(slug, name, "inventory files")
+            return problem(REFUSED, HTTPStatus.UNPROCESSABLE_ENTITY)
+        return None
 
     def _checked(self, person: Identity | None, slug: str, trial: Config,
                  changes: dict[Path, Any]) -> list[dict[str, Any]]:
@@ -536,6 +561,9 @@ class ConfigEdits:
         if isinstance(target, Reply):
             return target
         slug, path = target
+        refused = self._probe(person, slug, {path: body["text"]})
+        if refused is not None:
+            return refused
         current = path.read_text(encoding="utf-8") if path.is_file() else None
         if body.get("base", "") != fingerprint(current):
             return problem("This file changed since you opened it. Open it again to see the "

@@ -148,11 +148,14 @@ def test_the_activity_log_records_changes_without_values(tmp_path: Path) -> None
     assert vault.of("web-team").list() == []
 
 
-def test_secrets_too_short_to_hide_in_a_log_are_refused(tmp_path: Path) -> None:
+def test_short_or_common_secrets_are_refused(tmp_path: Path) -> None:
     keys, _ = routes(tmp_path)
     refused = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET, "passphrase": "abc"}))
     assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
-    assert "4 characters" in refused.body["error"] and "passphrase" in refused.body["error"]
+    assert "8 characters" in refused.body["error"] and "passphrase" in refused.body["error"]
+    for weak in ("Password123", "aaaaaaaaaa", "abababab"):
+        common = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET, "passphrase": weak}))
+        assert "everyone tries first" in common.body["error"], weak
     # A user name is not a secret, so a short one is fine.
     kept = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET, "username": "bob"}))
     assert kept.status == HTTPStatus.OK, kept.body
