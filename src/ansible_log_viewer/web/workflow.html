@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Workflow</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="workflow-page">
+  <a class="skip-link" href="#graph-panel">Skip to the steps</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="workflow-panel" class="panel side-list" aria-label="Workflow run" data-backdrop="summary">
+      <p id="state-line" class="small"><b id="run-state"></b> <span id="elapsed" class="muted"></span></p>
+      <h1 id="workflow-name">Workflow</h1>
+      <p id="headline" role="status"></p>
+      <div class="form-actions">
+        <button id="cancel" class="button" hidden>Cancel</button>
+        <a id="again" class="button" hidden>Launch again</a>
+      </div>
+      <p id="problem" class="failed small" role="alert" hidden></p>
+      <section>
+        <h2 class="section-title">Steps</h2>
+        <div id="steps" class="home-list"></div>
+      </section>
+      <section>
+        <h2 class="section-title">What was asked</h2>
+        <dl id="asked" class="facts"></dl>
+      </section>
+      <section>
+        <h2 class="section-title">Other runs of workflows</h2>
+        <div id="others" class="home-list"></div>
+      </section>
+    </section>
+
+    <main id="graph-panel" class="panel detail-panel" aria-label="Steps" data-backdrop="log">
+      <div class="file-head">
+        <h2>Steps</h2>
+        <span class="small muted">Choose a step to open its run.</span>
+      </div>
+      <div id="graph" class="wf-holder wide"></div>
+    </main>
+  </div>
+  <script src="workflow.js" type="module"></script>
+</body>
+</html>

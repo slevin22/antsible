@@ -67,6 +67,15 @@ export function setStatusShape(node, status) {
 }
 
 // Two states that are both true overlap; a problem is pierced or crossed by a fine line.
+// Three steps joined: marks a workflow in lists.
+export function workflowShape() {
+  return drawing(12, 12, { class: "shape", ...hidden },
+                 svg("path", { d: "M3 3L9 6L3 9", class: "stroke text" }),
+                 svg("circle", { cx: 3, cy: 3, r: 2.2, class: "fill brand" }),
+                 svg("circle", { cx: 9, cy: 6, r: 2.2, class: "fill brand" }),
+                 svg("circle", { cx: 3, cy: 9, r: 2.2, class: "fill brand" }));
+}
+
 export function attentionShape(kind) {
   const parts = {
     failed     : [svg("rect",   { x: 1, y: 5, width: 12, height: 12, class: "fill failed" }),

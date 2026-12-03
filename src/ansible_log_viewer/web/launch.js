@@ -11,7 +11,8 @@ import { element, setText }                                  from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
-import { statusShape }                                       from "./shapes.js";
+import { statusShape, workflowShape }                        from "./shapes.js";
+import { drawGraph }                                         from "./graph.js";
 import { drawSurvey }                                        from "./survey.js";
 import { resizeSideList }                                    from "./resize.js";
 
@@ -28,7 +29,7 @@ const page = Object.fromEntries(
   ["count", "templates", "template-name", "template-project", "template-about", "template-facts",
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
-   "survey-section", "survey", "values-section"]
+   "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -61,10 +62,17 @@ async function fetchJson(path) {
   return response.json();
 }
 
-function chosen() {
-  const [project, slug] = decodeURIComponent(location.hash.slice(1)).split("/");
-  return templates.find((item) => item.project === project && item.slug === slug) ?? null;
+// Workflows are marked ``w:`` in the address, since a template and a workflow may share a name.
+function keyOf(item) {
+  return `${item.kind === "workflow" ? "w:" : ""}${item.project}/${item.slug}`;
 }
+
+function chosen() {
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  return templates.find((item) => keyOf(item) === wanted) ?? null;
+}
+
+const isWorkflow = (item) => item?.kind === "workflow";
 
 function readClosed() {
   try {
@@ -123,13 +131,15 @@ function showVariables(variables) {
 
 function templateRow(template, searching) {
   const row  = element("a", "home-run file-row");
-  row.href   = `#${encodeURIComponent(template.project)}/${encodeURIComponent(template.slug)}`;
-  row.dataset.key = `${template.project}/${template.slug}`;
+  row.href   = `#${keyOf(template)}`;
+  row.dataset.key = keyOf(template);
   const text = element("span", "home-run-text");
   const where = searching && template.group.length ? `${template.group.join(" / ")} · ` : "";
+  const what  = isWorkflow(template) ? `Workflow · ${template.steps.length} steps` : template.playbook;
   text.append(element("span", "home-run-name", template.name),
-              element("span", "small muted", `${where}${template.playbook}`));
-  row.append(statusShape(template.can_launch ? "ok" : null), text, element("span"));
+              element("span", "small muted", `${where}${what}`));
+  const mark = isWorkflow(template) ? workflowShape() : statusShape(template.can_launch ? "ok" : null);
+  row.append(mark, text, element("span"));
   return row;
 }
 
@@ -177,8 +187,10 @@ function drawFolder(folder, path, searching) {
 function drawList() {
   const text  = page.find.value.trim().toLowerCase();
   const found = templates.filter((template) => matches(template, text));
-  setText(page.count, text ? `${found.length} of ${templates.length} templates`
-                           : `${templates.length} template${templates.length === 1 ? "" : "s"}`);
+  const kind  = page.kinds.querySelector("[aria-pressed=true]")?.dataset.kind ?? "";
+  const shown = kind ? found.filter((item) => (item.kind ?? "template") === kind) : found;
+  found.splice(0, found.length, ...shown);
+  setText(page.count, `${found.length} of ${templates.length} to launch`);
   if (!templates.length) {
     page.templates.replaceChildren(element("p", "empty", "No templates yet. Each lives in projects/<name>/templates/."));
     return;
@@ -191,7 +203,7 @@ function drawList() {
 function markChosen() {
   const template = chosen();
   for (const row of page.templates.querySelectorAll("[data-key]")) {
-    row.setAttribute("aria-current", String(row.dataset.key === `${template?.project}/${template?.slug}`));
+    row.setAttribute("aria-current", String(Boolean(template) && row.dataset.key === keyOf(template)));
   }
 }
 
@@ -258,6 +270,7 @@ function valuesOf(template) {
 }
 
 function runLabel(template) {
+  if (isWorkflow(template)) return `Run ${template.name}, ${template.steps.length} steps`;
   if (!selected.ok) return `Run ${template.name}`;
   const count = selected.hosts.length;
   return `Run ${template.name} on ${count} host${count === 1 ? "" : "s"}`;
@@ -278,6 +291,12 @@ function drawTemplate() {
   setText(page["template-about"], template.description);
   const facts = page["template-facts"];
   facts.replaceChildren();
+  page["workflow-graph"].hidden = !isWorkflow(template);
+  page.selection.hidden         = isWorkflow(template);
+  if (isWorkflow(template)) {
+    drawWorkflow(template);
+    return;
+  }
   fact(facts, "Playbook", template.repository ? `${template.repository} / ${template.playbook}` : template.playbook);
   fact(facts, "Inventory", template.inventory);
   fact(facts, "Keys", template.keys.join(", "));
@@ -297,6 +316,37 @@ function drawTemplate() {
   if (!survey) page.survey.replaceChildren();
   page.run.textContent = runLabel(template);
   checkSoon();
+}
+
+
+// A workflow's steps as a graph, with its survey and presets; it has no launch values of its own.
+function drawWorkflow(workflow) {
+  fact(page["template-facts"], "Steps", workflow.steps.map((step) => step.name).join(", "));
+  drawGraph(page["workflow-graph"], workflow.steps);
+  page["launch-fields"].replaceChildren();
+  page["values-section"].hidden = true;
+  page["presets-row"].hidden    = !workflow.presets.length;
+  page.presets.replaceChildren(...workflow.presets.map((item) => presetChip(workflow, item)));
+  page["survey-section"].hidden = !workflow.survey.length;
+  survey = workflow.can_launch && workflow.survey.length
+    ? drawSurvey(page.survey, { org: organization, project: workflow.project, template: workflow.slug }, workflow.survey, {})
+    : null;
+  if (!survey) page.survey.replaceChildren();
+  page.run.textContent = runLabel(workflow);
+}
+
+async function launchWorkflow(workflow) {
+  page.run.disabled = true;
+  const result = await send("api/workflow/launch", { org: organization, project: workflow.project,
+                                                     workflow: workflow.slug, preset,
+                                                     answers: survey?.answers() ?? {} });
+  page.run.disabled = false;
+  if (!result.ok) {
+    page["launch-problem"].hidden = false;
+    setText(page["launch-problem"], result.body.error ?? `The server said ${result.status}.`);
+    return;
+  }
+  location.href = `workflow.html${inOrganization("", organization)}#${encodeURIComponent(result.body.run)}`;
 }
 
 
@@ -320,7 +370,7 @@ function drawSelection(template, result) {
 
 async function check() {
   const template = chosen();
-  if (!template?.can_launch) return;
+  if (!template?.can_launch || isWorkflow(template)) return;
   let values;
   try {
     values = valuesOf(template);
@@ -349,6 +399,10 @@ async function launch(event) {
   event.preventDefault();
   const template = chosen();
   page["launch-problem"].hidden = true;
+  if (isWorkflow(template)) {
+    await launchWorkflow(template);
+    return;
+  }
   let values;
   try {
     values = valuesOf(template);
@@ -381,12 +435,20 @@ async function start() {
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
-  templates = await fetchJson(inOrganization("api/templates", organization));
+  const [found, workflows] = await Promise.all([
+    fetchJson(inOrganization("api/templates", organization)),
+    fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
+  ]);
+  templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
   drawList();
   page.find.addEventListener("input", drawList);
-  if (!location.hash && templates.length) {
-    history.replaceState(history.state, "", `#${templates[0].project}/${templates[0].slug}`);
+  for (const button of page.kinds.querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      for (const other of page.kinds.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
+      drawList();
+    });
   }
+  if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", checkSoon);
   page["launch-form"].addEventListener("submit", launch);
   addEventListener("hashchange", drawTemplate);

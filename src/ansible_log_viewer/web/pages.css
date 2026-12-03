@@ -237,3 +237,8 @@
                        font-size: 0.75rem; }
 .choice[hidden]      { display: none; }
 .option-state        { display: flex; gap: 8px; align-items: center; }
+.wf-holder.wide      { flex: 1; min-height: 0; max-height: none; }
+.workflow-page #run-state.running   { color: var(--live); }
+.workflow-page #run-state.succeeded { color: var(--ok); }
+.workflow-page #run-state.failed, .workflow-page #run-state.interrupted { color: var(--failed); }
+.wf-holder.wide .wf-graph { width: 100%; max-width: calc(var(--graph-width) * 1.5); height: auto; }

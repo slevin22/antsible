@@ -373,3 +373,30 @@ body.resizing .resize-handle::after { opacity: 1; background: var(--live); }
 .resize-handle:focus-visible { outline: none; }
 .resize-handle[hidden] { display: none; }
 body.resizing         { user-select: none; cursor: grabbing; }
+
+
+/* =============================================================================
+   Workflow graphs
+   ============================================================================= */
+
+.wf-holder           { overflow: auto; max-height: 60vh; padding: 8px 0; }
+.wf-graph            { display: block; margin: 0 auto; font-family: var(--sans); }
+.wf-box              { fill: var(--panel); stroke: var(--edge); stroke-width: 1.5; }
+.wf-name             { font: 600 13px var(--mono); fill: var(--text); }
+.wf-what, .wf-state  { font-size: 11px; fill: var(--muted); }
+.wf-line             { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.wf-line.failed      { stroke: var(--failed); stroke-dasharray: 5 4; }
+.wf-line.finished    { stroke-dasharray: 2 4; }
+.wf-line-label       { font-size: 10px; fill: var(--muted); paint-order: stroke; stroke: var(--panel);
+                       stroke-width: 4px; stroke-linejoin: round; }
+.wf-line-label.failed{ fill: var(--failed); }
+.wf-arrowhead        { fill: var(--muted); }
+.wf-node[role="button"] { cursor: pointer; }
+.wf-node:focus-visible .wf-box, .wf-node[role="button"]:hover .wf-box { stroke: var(--text); }
+.wf-node.running .wf-box   { stroke: var(--running, var(--live)); stroke-width: 2.5; }
+.wf-node.succeeded .wf-box { stroke: var(--ok); stroke-width: 2.5; }
+.wf-node.failed .wf-box    { stroke: var(--failed); stroke-width: 2.5; }
+.wf-node.not-needed, .wf-node.cancelled { opacity: 0.55; }
+.wf-node.running .wf-state   { fill: var(--live); }
+.wf-node.succeeded .wf-state { fill: var(--ok); }
+.wf-node.failed .wf-state    { fill: var(--failed); }

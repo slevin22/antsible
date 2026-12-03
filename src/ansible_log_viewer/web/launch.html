@@ -18,7 +18,12 @@
     <section id="templates-panel" class="panel side-list" aria-label="Templates" data-backdrop="summary">
       <h1>Launch</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
-      <input id="find" class="field" type="search" placeholder="Search templates" aria-label="Search templates">
+      <input id="find" class="field" type="search" placeholder="Search templates and workflows" aria-label="Search">
+      <div id="kinds" class="group toggles" role="group" aria-label="Kind">
+        <button type="button" data-kind="" aria-pressed="true">All</button>
+        <button type="button" data-kind="template" aria-pressed="false">Templates</button>
+        <button type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
+      </div>
       <div id="templates" class="template-tree"></div>
     </section>
 
@@ -29,6 +34,7 @@
       </div>
       <p id="template-about" class="small muted"></p>
       <dl id="template-facts" class="facts"></dl>
+      <div id="workflow-graph" class="wf-holder" hidden></div>
 
       <form id="launch-form" class="secret-form launch-form" hidden>
         <div id="presets-row" class="presets" hidden>
@@ -44,7 +50,7 @@
           <div id="launch-fields" class="secret-fields"></div>
         </section>
 
-        <section class="selection" aria-labelledby="selection-title">
+        <section id="selection" class="selection" aria-labelledby="selection-title">
           <div class="panel-head">
             <h3 id="selection-title" class="section-title grow">Selection check</h3>
             <span id="selection-state" class="small muted" role="status"></span>
