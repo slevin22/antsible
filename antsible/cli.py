@@ -17,7 +17,7 @@ from antsible.auth.service       import AuthService
 from antsible.auth.settings      import InvalidSettings, tls_context
 from antsible.config.model       import Credential
 from antsible.config.watcher     import ConfigWatcher
-from antsible.events             import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
+from antsible.events             import EVENTS_FILE, RUN_ID
 from antsible.hardening          import harden_process
 from antsible.library            import Library
 from antsible.log_writer         import write_ordered_log
@@ -42,8 +42,11 @@ from antsible.vault.store        import Vault
 
 DEFAULT_HOST   = "0.0.0.0"
 DEFAULT_PORT   = 8765
-DEFAULT_CONFIG = "~/.config/antsible"
-DEFAULT_STATE  = "~/.local/state/antsible"
+# Where a server keeps its configuration and state: the system's places, as the packages install
+# it (a person trying it out may pass folders of their own).
+DEFAULT_CONFIG = "/etc/antsible"
+DEFAULT_STATE  = "/var/lib/antsible"
+DEFAULT_RUNS   = "/var/lib/antsible/runs"
 CONFIG_FOLDER  = "antsible.d"
 LOOPBACK       = frozenset({"localhost", "127.0.0.1", "::1"})
 PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
@@ -56,7 +59,7 @@ PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser."""
     parser  = argparse.ArgumentParser(prog="antsible-server", description=__doc__)
-    default = os.environ.get("ANTSIBLE_RUN_DIR", DEFAULT_RUN_DIR)
+    default = os.environ.get("ANTSIBLE_RUN_DIR", DEFAULT_RUNS)
     parser.add_argument("--run-dir", type=Path, default=Path(default), help="folder of runs")
 
     commands = parser.add_subparsers(dest="command", required=True)
@@ -118,7 +121,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     """Serve runs until interrupted."""
     try:
         auth    = AuthService(config_dir, loopback_only=host in LOOPBACK, state_dir=state_dir)
-        context = tls_context(auth.settings)
+        context = tls_context(auth.settings, config_dir)
     except InvalidSettings as error:
         for problem in error.problems:
             logging.error("%s", problem)

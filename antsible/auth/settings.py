@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib     import Path
 from typing      import Any
 
+from antsible.auth.tls      import self_signed
 from antsible.auth.identity import METHODS, RULE
 
 
@@ -90,7 +91,7 @@ FIELDS: dict[str, dict[str, Field]] = {
         "refresh_ms"  : Field("Refresh during a run (ms)", 800, limits=(250, 60000)),
     },
     "access": {
-        "require_sign_in": Field("Require sign-in", False,
+        "require_sign_in": Field("Require sign-in", True,
                                  "Off means anyone who can reach this page can read runs."),
         "session_hours"  : Field("Sign-in lasts (hours)", 8, limits=(1, 720)),
         "idle_minutes"   : Field("Signed out after no use for (minutes)", 120, limits=(0, 10080),
@@ -98,15 +99,20 @@ FIELDS: dict[str, dict[str, Field]] = {
                                       "for no limit. An open page that refreshes itself counts "
                                       "as use."),
         "allow"          : Field("Who may view", [], RULE_HELP),
-        "admins"         : Field("Who may view and change settings", [],
+        "admins"         : Field("Who may view and change settings", ["local:admin"],
                                  "Same format, but * is not accepted here."),
     },
     "https": {
         "public_url"     : Field("Public address", "",
                                  "As typed in a browser, such as https://antsible.example.com. "
                                  "Required for OpenID Connect."),
-        "certificate"    : Field("Certificate file", "", "PEM file on the server."),
+        "certificate"    : Field("Certificate file", "", "PEM file on the server. Empty: a "
+                                 "self-signed one Antsible makes (see below)."),
         "key"            : Field("Key file", "", "PEM file on the server."),
+        "self_signed"    : Field("Self-signed when no certificate is set", True,
+                                 "Antsible makes a certificate for this host and serves HTTPS "
+                                 "with it; browsers warn until a real one is set above. Turn "
+                                 "off only behind a reverse proxy that terminates HTTPS."),
         "trusted_proxies": Field("Trusted reverse proxies", [],
                                  "One IP address per line. Only these may say a request "
                                  "arrived over HTTPS."),
@@ -135,7 +141,7 @@ FIELDS: dict[str, dict[str, Field]] = {
                                       "filter finds, as sAMAccountName is in a domain."),
     },
     "local": {
-        "enabled": Field("Enabled", False, "Accounts kept by Antsible itself, made under "
+        "enabled": Field("Enabled", True, "Accounts kept by Antsible itself, made under "
                          "Settings, Accounts. Their passwords are hashed, never stored."),
     },
     "smtp": {
@@ -242,7 +248,8 @@ def check_access(settings: Settings, loopback_only: bool) -> list[str]:
         problems.append("Access: requiring sign-in needs an admin who uses an enabled method")
 
     https     = settings["https"]
-    encrypted = (https["certificate"] and https["key"]) or https["trusted_proxies"]
+    encrypted = (https["certificate"] and https["key"]) or https["self_signed"] \
+        or https["trusted_proxies"]
     if not encrypted and not loopback_only:
         problems.append("HTTPS: requiring sign-in needs a certificate and key, or a trusted "
                         "reverse proxy, unless the server listens on localhost only")
@@ -336,14 +343,20 @@ def validate(settings: Settings, loopback_only: bool) -> None:
         raise InvalidSettings(problems)
 
 
-def tls_context(settings: Settings) -> ssl.SSLContext | None:
-    """Return the TLS configuration for the built-in HTTPS server, if one is configured."""
+def tls_context(settings: Settings, folder: Path | None = None) -> ssl.SSLContext | None:
+    """Return the TLS configuration for the built-in HTTPS server: the certificate set, or else
+    (given the configuration ``folder``) a self-signed one, made the first time; None for plain
+    HTTP (behind a proxy that terminates HTTPS)."""
     https = settings["https"]
-    if not https["certificate"]:
+    if https["certificate"]:
+        certificate, key = https["certificate"], https["key"]
+    elif https["self_signed"] and folder is not None:
+        certificate, key = (str(path) for path in self_signed(folder))
+    else:
         return None
     context                 = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(https["certificate"], https["key"])
+    context.load_cert_chain(certificate, key)
     return context
 
 

@@ -8,14 +8,17 @@ person may see; a run is shown only to people who may view its organization or p
 # Imports
 # =============================================================================
 
+import contextlib
 import functools
 import ipaddress
 import json
 import logging
+import os
 import secrets
 import shutil
 import socket
 import ssl
+import sys
 import time
 import urllib.parse
 
@@ -108,6 +111,11 @@ PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.
 # Requests that change something in an organization: which routes answer each, and how. Each
 # answer takes the routes, the person, how long ago they signed in, and the request's body.
 Change  = Callable[[Any, Identity | None, float | None, dict[str, Any]], Reply]
+# The answer to plain HTTP sent to the HTTPS port, written as is (not through TLS).
+PLAIN_HTTP_ANSWER = (b"HTTP/1.0 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                     b"Connection: close\r\n\r\nThis is Antsible, which speaks HTTPS: open this "
+                     b"address again starting with https:// instead of http://.\n")
+
 # How often one person may launch runs, and write to the vault, in one organization.
 LAUNCHES_PER_WINDOW     = 30
 VAULT_WRITES_PER_WINDOW = 20
@@ -761,6 +769,20 @@ class AntsibleServer(ThreadingHTTPServer):
             # stalls cannot hold up everyone else.
             self.socket = tls.wrap_socket(self.socket, server_side=True,
                                           do_handshake_on_connect=False)
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """A connection that failed before it made a request. Plain HTTP sent to the HTTPS
+        port is told to use https://, in plain text the browser can show; clients that went
+        away or spoke TLS wrongly are noted quietly, never as a traceback."""
+        error = sys.exc_info()[1]
+        if isinstance(error, ssl.SSLError) and getattr(error, "reason", "") == "HTTP_REQUEST":
+            with contextlib.suppress(OSError):
+                os.write(request.fileno(), PLAIN_HTTP_ANSWER)
+            return
+        if isinstance(error, (ssl.SSLError, ConnectionError, TimeoutError)):
+            LOGGER.debug("a connection from %s failed: %s", client_address[0], error)
+            return
+        super().handle_error(request, client_address)
 
     def launch_facts(self, run: dict[str, Any]) -> dict[str, Any]:
         """Who launched a run, its template and inventory, from its launch record (none for a

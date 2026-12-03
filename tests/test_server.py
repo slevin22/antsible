@@ -19,11 +19,12 @@ import antsible.server as server_module
 
 from conftest import org_routes
 
-from antsible.auth.service import AuthService
-from antsible.events       import EventWriter
-from antsible.redaction    import Redactor
-from antsible.runs         import RunStore
-from antsible.server       import AntsibleServer
+from antsible.auth.identity import Identity
+from antsible.auth.service  import AuthService
+from antsible.events        import EventWriter
+from antsible.redaction     import Redactor
+from antsible.runs          import RunStore
+from antsible.server        import AntsibleServer
 
 
 # =============================================================================
@@ -44,6 +45,8 @@ def writer(tmp_path: Path) -> EventWriter:
 @pytest.fixture
 def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
     auth   = AuthService(tmp_path / "config", loopback_only=True)
+    # These tests are about serving runs; signing in (on by default) is tested in test_auth.
+    auth.change_settings({"access": {"require_sign_in": False}}, Identity("setup", "setup"))
     server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

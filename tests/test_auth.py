@@ -245,12 +245,13 @@ def test_passwords_are_never_logged(auth: AuthService, caplog: pytest.LogCapture
 # Tests: settings
 # =============================================================================
 
-LOGIN_ONLY = {"access": {"require_sign_in": True}}
+# Sign-in is required by default, with local accounts and local:admin; these undo that.
+LOGIN_ONLY = {"access": {"require_sign_in": True}, "local": {"enabled": False}}
 
 
 @pytest.mark.parametrize(("update", "expected"), [
     (LOGIN_ONLY,                                                      "enabled sign-in method"),
-    ({**SIGN_IN, "access": {"require_sign_in": True}},                "needs an admin"),
+    ({**SIGN_IN, "access": {"require_sign_in": True, "admins": []}},  "needs an admin"),
     ({"access": {"admins": ["pam:*"]}},                               "everyone an admin"),
     ({"access": {"allow": ["sam"]}},                                  "not a rule"),
     ({"https": {"trusted_proxies": ["proxy"]}},                       "not an IP address"),
@@ -271,8 +272,24 @@ def test_unsafe_or_unusable_settings_are_refused(update: Any, expected: str) -> 
 
 
 def test_sign_in_on_the_network_needs_https() -> None:
+    plain = {**SIGN_IN, "https": {"self_signed": False}}
     with pytest.raises(InvalidSettings, match="certificate"):
-        validate(merged(defaults(), SIGN_IN), loopback_only=False)
+        validate(merged(defaults(), plain), loopback_only=False)
+    # By default a self-signed certificate is made, so the defaults need nothing more.
+    validate(merged(defaults(), SIGN_IN), loopback_only=False)
+
+
+def test_a_self_signed_certificate_is_made_once_and_names_this_host(tmp_path: Path) -> None:
+    import ssl
+    from antsible.auth.settings import tls_context
+    context = tls_context(defaults(), tmp_path)
+    assert isinstance(context, ssl.SSLContext)
+    certificate = (tmp_path / "tls" / "self-signed-certificate.pem").read_text()
+    key         = tmp_path / "tls" / "self-signed-key.pem"
+    assert "BEGIN CERTIFICATE" in certificate and oct(key.stat().st_mode & 0o777) == "0o600"
+    tls_context(defaults(), tmp_path)
+    assert (tmp_path / "tls" / "self-signed-certificate.pem").read_text() == certificate
+    assert tls_context(merged(defaults(), {"https": {"self_signed": False}}), tmp_path) is None
 
 
 def test_secrets_are_never_sent_back_and_survive_saving(address: str, auth: AuthService) -> None:
