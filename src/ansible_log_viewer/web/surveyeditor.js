@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { element } from "./dom.js";
+import { input, labelled } from "./forms.js";
 
 
 // =============================================================================
@@ -24,20 +25,6 @@ const TEXTS    = new Set(["text", "long text", "password"]);
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
 
 const number = (text) => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
 

@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
+import { input, labelled } from "./forms.js";
 import { EXAMPLES }       from "./examples.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
@@ -25,20 +26,6 @@ const MAIN      = "main";
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
 
 // The project as the text of its file: one repository as ``repository``, several by name.
 export function projectYaml(project) {

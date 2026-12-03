@@ -8,6 +8,7 @@
 // =============================================================================
 
 import { element, setText }                       from "./dom.js";
+import { checkField, choice, input, labelled } from "./forms.js";
 import { openEditor }                             from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { EXAMPLES }                               from "./examples.js";
@@ -31,41 +32,6 @@ const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "K
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
-
-function choice(options, value) {
-  const box = element("select", "field");
-  box.append(...options.map(([key, text]) => {
-    const option = element("option", "", text);
-    option.value = key;
-    return option;
-  }));
-  box.value = value;
-  return box;
-}
-
-function tick(text, checked, change, help = "") {
-  const box = element("input");
-  box.type = "checkbox";
-  box.checked = Boolean(checked);
-  box.addEventListener("change", () => change(box.checked));
-  const label = element("label", "form-field bool");
-  label.append(box, element("span", "name", text), element("span", "help", help));
-  return label;
-}
 
 const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
 
@@ -284,9 +250,9 @@ export function openTemplateForm(container, organization, template, projects, gr
                 labelled("Skipped tags", skip, "Separated by commas"), labelled("Forks", forks, "Hosts worked on at once"),
                 labelled("Verbosity", verbosity));
     const flags = element("div", "builder-head");
-    flags.append(tick("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),
-                 tick("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"),
-                 tick("Become", draft.become, (on) => { draft.become = on; }, "Runs tasks with sudo or similar"));
+    flags.append(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),
+                 checkField("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"),
+                 checkField("Become", draft.become, (on) => { draft.become = on; }, "Runs tasks with sudo or similar"));
     const vars = element("div", "repo-rows");
     const add = element("button", "button", "Add a variable");
     add.type = "button";
@@ -314,12 +280,12 @@ export function openTemplateForm(container, organization, template, projects, gr
   function drawAccess() {
     const owned = element("div", "collection-ticks");
     const names = [...new Set([...keys, ...draft.keys])].sort();
-    owned.append(...(names.length ? names.map((name) => tick(name, draft.keys.includes(name), (on) => {
+    owned.append(...(names.length ? names.map((name) => checkField(name, draft.keys.includes(name), (on) => {
       draft.keys = on ? [...draft.keys, name] : draft.keys.filter((item) => item !== name);
     }, keys.includes(name) ? "" : "Not a key in this organization"))
       : [element("p", "small muted", "This organization has no keys yet.")]));
     const asks = element("div", "collection-ticks");
-    asks.append(...ASK.map(([name, label]) => tick(label, draft.ask.includes(name), (on) => {
+    asks.append(...ASK.map(([name, label]) => checkField(label, draft.ask.includes(name), (on) => {
       draft.ask = on ? [...draft.ask, name] : draft.ask.filter((item) => item !== name);
       drawAccess();
     })));

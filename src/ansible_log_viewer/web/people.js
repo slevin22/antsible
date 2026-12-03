@@ -11,7 +11,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { openOrgForm }                                       from "./orgform.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { goToLogin }                                         from "./session.js";
+import { fetchJson }                                         from "./session.js";
 
 
 // =============================================================================
@@ -31,13 +31,6 @@ let people       = null;
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin(`people.html${location.search}`);
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-}
 
 function sayPrincipal(principal) {
   if (principal === "everyone") return "Everyone who may sign in";

@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element } from "./dom.js";
+import { input, labelled } from "./forms.js";
 
 
 // =============================================================================
@@ -21,20 +22,6 @@ const VALUES = { limit: "Limit", tags: "Tags", skip_tags: "Skipped tags", check:
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
 
 const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
 

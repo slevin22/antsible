@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element }        from "./dom.js";
+import { input, labelled } from "./forms.js";
 import { openEditor }     from "./editor.js";
 import { inOrganization } from "./orgs.js";
 import { toYaml }         from "./yamlout.js";
@@ -22,21 +23,6 @@ const LEVELS = [["view", "View"], ["use", "Use"], ["run", "Run"], ["edit", "Edit
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "", list = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  if (list) box.setAttribute("list", list);
-  return box;
-}
 
 const words = (text) => text.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
 
@@ -134,13 +120,13 @@ export function openOrgForm(container, organization, people, targets, done) {
   function drawGrants() {
     grants.replaceChildren(...draft.grants.map((grant, index) => {
       const row = element("div", "repo-row grant-row");
-      const to  = input(grant.to, "team:web-ops", principals.id);
+      const to  = input(grant.to, "team:web-ops", { list: principals.id });
       to.addEventListener("input", () => { grant.to = to.value.trim(); });
       const level = element("select", "field");
       level.append(...LEVELS.map(([value, label]) => { const option = element("option", "", label); option.value = value; return option; }));
       level.value = grant.can;
       level.addEventListener("change", () => { grant.can = level.value; });
-      const on = input(grant.on.join(", "), "projects, project:Website", things.id);
+      const on = input(grant.on.join(", "), "projects, project:Website", { list: things.id });
       on.addEventListener("input", () => { grant.on = words(on.value); });
       const remove = element("button", "button", "Remove");
       remove.type = "button";

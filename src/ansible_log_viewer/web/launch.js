@@ -10,7 +10,7 @@ import { drawBackdrops }                                     from "./backdrop.js
 import { element, setText }                                  from "./dom.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
-import { goToLogin, send }                                   from "./session.js";
+import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { drawGraph }                                         from "./graph.js";
 import { openTemplateForm }                                  from "./templateform.js";
@@ -61,13 +61,6 @@ const madeGroups = [];
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin(`launch.html${location.search}`);
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-}
 
 // Workflows are marked ``w:`` in the address, since a template and a workflow may share a name.
 function keyOf(item) {

@@ -11,7 +11,7 @@ import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { openScheduleForm }                                  from "./scheduleform.js";
-import { goToLogin, send }                                   from "./session.js";
+import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 
 
@@ -38,13 +38,6 @@ let targets      = [];
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin(`schedules.html${location.search}`);
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-}
 
 const keyOf  = (item) => `${item.project}/${item.slug}`;
 const chosen = () => schedules.find((item) => keyOf(item) === decodeURIComponent(location.hash.slice(1))) ?? null;

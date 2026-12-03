@@ -9,6 +9,7 @@
 // =============================================================================
 
 import { element, setText }                 from "./dom.js";
+import { input } from "./forms.js";
 import { openEditor }                       from "./editor.js";
 import { reviewFiles }                      from "./filereview.js";
 import { inOrganization }                   from "./orgs.js";
@@ -49,15 +50,6 @@ keyed_groups:
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function input(value, placeholder = "", label = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  if (label) box.setAttribute("aria-label", label);
-  return box;
-}
 
 const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
 
@@ -129,9 +121,9 @@ function variableRows(container, vars, changed) {
   };
   const draw = () => list.replaceChildren(...rows.map((row, index) => {
     const line  = element("div", "var-row-line");
-    const name  = input(row.name, "http_port", "Variable name");
+    const name  = input(row.name, "http_port", { label: "Variable name" });
     name.addEventListener("input", () => { row.name = name.value.trim(); sync(); });
-    const value = input(row.value, "8080", `Value of ${row.name || "the variable"}`);
+    const value = input(row.value, "8080", { label: `Value of ${row.name || "the variable"}` });
     value.addEventListener("input", () => { row.value = value.value; sync(); });
     const remove = element("button", "button small-button", "Remove");
     remove.type = "button";
@@ -218,10 +210,10 @@ export async function openHostsEditor(container, organization, inventory, done) 
     hostList.replaceChildren(...hosts.map((host, index) => {
       const row  = element("details", "edit-host");
       const head = element("summary");
-      const name = input(host.name, "web01", "Host name");
+      const name = input(host.name, "web01", { label: "Host name" });
       name.addEventListener("input", () => { host.name = name.value.trim(); });
       name.addEventListener("click", (event) => event.preventDefault());
-      const groupsBox = input(host.groups.join(", "), "web, prod", `Groups of ${host.name}`);
+      const groupsBox = input(host.groups.join(", "), "web, prod", { label: `Groups of ${host.name}` });
       groupsBox.setAttribute("list", names.id);
       groupsBox.addEventListener("click", (event) => event.preventDefault());
       groupsBox.addEventListener("keydown", (event) => { if (event.key === " ") event.stopPropagation(); });
@@ -243,7 +235,7 @@ export async function openHostsEditor(container, organization, inventory, done) 
     groupList.replaceChildren(...groups.map((group, index) => {
       const card = element("div", "survey-card");
       const line = element("div", "edit-group-head");
-      const name = input(group.name, "web", "Group name");
+      const name = input(group.name, "web", { label: "Group name" });
       name.addEventListener("input", () => {
         const before = group.name;
         group.name = name.value.trim();
@@ -251,7 +243,7 @@ export async function openHostsEditor(container, organization, inventory, done) 
         for (const other of groups) other.children = other.children.map((item) => (item === before ? group.name : item));
         drawNames();
       });
-      const children = input(group.children.join(", "), "Groups inside it", `Groups inside ${group.name}`);
+      const children = input(group.children.join(", "), "Groups inside it", { label: `Groups inside ${group.name}` });
       children.setAttribute("list", names.id);
       children.addEventListener("input", () => { group.children = words(children.value); });
       const members = element("span", "small muted", `${hosts.filter((host) => host.groups.includes(group.name)).length} hosts`);
@@ -364,7 +356,7 @@ export async function openHostsEditor(container, organization, inventory, done) 
   });
   save.addEventListener("click", () => review());
   source.addEventListener("click", () => {
-    const name = input("", "constructed", "Source file name");
+    const name = input("", "constructed", { label: "Source file name" });
     const open = element("button", "button", "Start it");
     open.type = "button";
     const part = element("div", "add-many");

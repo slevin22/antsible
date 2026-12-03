@@ -48,6 +48,9 @@ ACTIONS = {
     "inventory.view"   : "view",
     "inventory.sync"   : "run",
     "artifact.upload"  : "edit",
+    "key.use"          : "use",
+    "inventory.use"    : "use",
+    "organization.admin": "admin",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.

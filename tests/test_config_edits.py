@@ -204,3 +204,34 @@ def test_an_item_can_be_linked_into_another_group_and_taken_out(edits: ConfigEdi
     assert edits.unlink(EDITOR, 0, {"path": f"{group}/deploy.yml"}).status == HTTPStatus.OK
     assert not (edits.root / group).exists()
     assert (edits.root / PLACE).is_file()
+
+
+def test_org_wide_files_need_the_organizations_admins(edits: ConfigEdits) -> None:
+    text = (edits.root / "orgs/web/org.yml").read_text() + "\n"
+    assert save(edits, EDITOR, "orgs/web/org.yml", text).status == HTTPStatus.NOT_FOUND
+    assert save(edits, EDITOR, "orgs/web/keys.yml", "keys: {}\n").status == HTTPStatus.NOT_FOUND
+    assert save(edits, ROOT, "orgs/web/keys.yml", "keys: {}\n").status == HTTPStatus.OK
+
+
+def test_an_editor_cannot_reach_beyond_their_own_rights(edits: ConfigEdits) -> None:
+    save(edits, ROOT, "orgs/web/keys.yml",
+         "keys:\n  deploy: { kind: token }\n  local: { kind: token, stored: env:HOME }\n")
+    reply = save(edits, EDITOR, PLACE, TEMPLATE + "keys: [deploy]\n")
+    assert reply.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert any("may not use the key" in item["message"] for item in reply.body["problems"])
+    reply = save(edits, EDITOR, PLACE, TEMPLATE.replace("inventory.ini", "/etc/hosts"))
+    assert any("path on the server" in item["message"] for item in reply.body["problems"])
+    project = "name: Site\nrepository: { path: /var/lib }\n"
+    reply = save(edits, EDITOR, "orgs/web/projects/site/project.yml", project)
+    assert any("folder on the server" in item["message"] for item in reply.body["problems"])
+    # What was already there keeps working for those who edit something else.
+    assert save(edits, EDITOR, PLACE, TEMPLATE + "description: Changed\n").status == HTTPStatus.OK
+
+
+def test_a_link_cannot_be_made_to_reach_outside_its_folder(edits: ConfigEdits) -> None:
+    kind = edits.root / "orgs/web/projects/site/templates"
+    (kind / "g").mkdir()
+    (kind / "x").symlink_to("..", target_is_directory=True)
+    reply = edits.link(EDITOR, 0, {"from": PLACE, "to": "orgs/web/projects/site/templates/x/g"})
+    assert reply.status == HTTPStatus.NOT_FOUND
+    assert not (kind / "g" / "deploy.yml").exists()

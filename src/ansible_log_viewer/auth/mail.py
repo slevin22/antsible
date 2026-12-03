@@ -41,9 +41,13 @@ def send(settings: dict[str, Any], to: str, subject: str, text: str) -> None:
     if not is_ready(settings):
         raise MethodUnavailable("Email is not set up; see Settings, Email.")
     message = EmailMessage()
-    message["From"], message["To"], message["Subject"] = settings["sender"], to, subject
-    message["Date"], message["Message-ID"] = formatdate(localtime=True), make_msgid()
-    message.set_content(text)
+    try:
+        message["From"], message["To"], message["Subject"] = settings["sender"], to, subject
+        message["Date"], message["Message-ID"] = formatdate(localtime=True), make_msgid()
+        message.set_content(text)
+    except ValueError as error:
+        raise MethodUnavailable("The From address or recipient cannot be used in an email.") \
+            from error
     host, port, security = settings["host"], settings["port"], settings["security"]
     context = ssl.create_default_context()
     try:

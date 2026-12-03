@@ -80,10 +80,8 @@ function newPasswordForm(token) {
       showProblem(result.body.error);
       return;
     }
-    if (token) {
-      history.replaceState(null, "", "login.html");
-      location.reload();
-    } else location.href = returnAddress();
+    if (token) location.reload();
+    else location.href = returnAddress();
   });
 }
 
@@ -92,6 +90,8 @@ async function start() {
   showMethods(session);
   page["forgot-open"].hidden = !session.canResetPassword;
   const reset = new URLSearchParams(location.hash.slice(1)).get("reset");
+  // The token leaves the address (and the history) at once; the form keeps it.
+  if (reset) history.replaceState(null, "", "login.html");
   if (reset) newPasswordForm(reset);
   else if (session.mustChangePassword) newPasswordForm(null);
   else if (new URLSearchParams(location.search).has("change") && session.method === "local") {

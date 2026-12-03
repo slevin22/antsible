@@ -10,7 +10,7 @@ import { element, formatSeconds, setText }                   from "./dom.js";
 import { ago, finishedOrder, homeHeadline, outcomeOf, progressText } from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
-import { goToLogin }                                         from "./session.js";
+import { fetchJson }                                         from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
 
@@ -32,13 +32,6 @@ let organization = "";
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin();
-  if (!response.ok) throw new Error(`${response.status} for ${path}`);
-  return response.json();
-}
 
 function runAddress(run) {
   return `run.html${inOrganization("", organization)}#${encodeURIComponent(run.id)}`;

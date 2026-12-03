@@ -10,8 +10,10 @@ person may see; a run is shown only to people who may view its organization or p
 
 import json
 import logging
+import ipaddress
 import secrets
 import shutil
+import socket
 import ssl
 import time
 import urllib.parse
@@ -185,6 +187,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def _guarded(self, answer: Callable[[], None]) -> None:
         try:
+            if not known_host(self.headers.get("Host", ""),
+                              self.server.auth.settings["https"]["public_url"]):
+                # A name this server does not answer to: perhaps a web page that rebound its
+                # own name to this address, to reach Antsible from the person's browser.
+                self._send(HTTPStatus.MISDIRECTED_REQUEST, b"unknown host\n", "text/plain")
+                return
             answer()
         except NotFound:
             self._send(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
@@ -241,6 +249,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if not from_here or not self.headers.get(OWN_PAGE_HEADER):
             self._send_reply(Reply({"error": "Cross-site request refused."}, HTTPStatus.FORBIDDEN))
             return
+        who = self.server.auth.identify(info.session_token)
+        if (path in CHANGES or path == UPLOAD_PATH) and not self.server.auth.session_valid(who):
+            # A temporary password not yet changed, or access the rules no longer give.
+            self._send_reply(Reply({"error": "Sign in again.", "sign_in_again": True},
+                                   HTTPStatus.UNAUTHORIZED))
+            return
         if path == UPLOAD_PATH:
             self._upload(info, query or {})
             return
@@ -249,7 +263,6 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if body is None:
             self._send_reply(Reply({"error": "Malformed request."}, HTTPStatus.BAD_REQUEST))
             return
-        who = self.server.auth.identify(info.session_token)
         if path in CHANGES:
             routes, change = CHANGES[path]
             answering = getattr(self.server, routes)
@@ -506,6 +519,24 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def known_host(host: str, public_url: str) -> bool:
+    """Whether a request's Host names this server: a loopback name, an IP address (as on a
+    LAN), this machine's own names, or the public address in the settings. A name a web page
+    rebound to this address is none of those."""
+    name = urllib.parse.urlsplit(f"//{host}").hostname or ""
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    own = {"localhost", socket.gethostname().lower(), socket.getfqdn().lower()}
+    public = urllib.parse.urlsplit(public_url).hostname if public_url else None
+    return name.lower() in own or name.lower().endswith(".localhost") \
+        or (public is not None and name.lower() == public.lower())
 
 
 class ViewerServer(ThreadingHTTPServer):

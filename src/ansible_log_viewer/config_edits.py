@@ -30,6 +30,7 @@ from ansible_log_viewer.config.loader     import load_config
 from ansible_log_viewer.config.model      import Config, Organization
 from ansible_log_viewer.config.yaml_lines import MAX_FILE_BYTES
 from ansible_log_viewer.org_routes        import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.reach             import refusals
 from ansible_log_viewer.workflow_routes   import workflow_view
 
 
@@ -41,6 +42,7 @@ from ansible_log_viewer.workflow_routes   import workflow_view
 EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]*/)*"
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
 PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
+ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|keys\.ya?ml|library\.ya?ml|keys\.d/|key-types/)")
 INSTANCE_FILE = "instance.yml"
 MAX_FILES_AT_ONCE = 200
 # Templates and workflows live in group folders under these; a move stays inside one of them.
@@ -67,7 +69,7 @@ def _split(path: Any) -> tuple[str, str] | None:
     return (found.group(1), found.group(2)) if found else None
 
 
-def _link_in(root: Path, path: Path) -> Path | None:
+def link_in(root: Path, path: Path) -> Path | None:
     """The first part of ``path`` below ``root`` that is a link, if any."""
     current = root
     for part in path.relative_to(root).parts:
@@ -116,6 +118,9 @@ class ConfigEdits:
             return False
         project = PROJECT_PATH.match(inside)
         found   = organization.projects.get(project.group(1)) if project else None
+        if found is None and ORG_WIDE.match(inside):
+            # Who belongs and may do what, and where secrets live: the organization's admins'.
+            return self.orgs.allows(organization, person, "organization.admin", WHOLE_ORGANIZATION)
         thing   = Thing("project", found.name) if found is not None else WHOLE_ORGANIZATION
         return self.orgs.allows(organization, person, "config.edit", thing)
 
@@ -135,11 +140,15 @@ class ConfigEdits:
             return problem(f"The text should be at most {MAX_FILE_BYTES // 1024} KiB.",
                            HTTPStatus.UNPROCESSABLE_ENTITY)
         path = self.root / body["path"]
-        link = _link_in(self.root, path)
+        link = link_in(self.root, path)
         if link is not None:
-            target = os.path.relpath(link.resolve(), self.root)
-            return problem(f"This is a link to {target}, which other things may share. Edit "
-                           f"that file instead.", HTTPStatus.CONFLICT)
+            # Where it lives is said only when that is inside the same organization.
+            target = link.resolve()
+            own = (self.root / "orgs" / place[0]).resolve() if place[0] else None
+            where = os.path.relpath(target, self.root) if own and target.is_relative_to(own) \
+                else "the organization's shared folder"
+            return problem(f"This file is shared through a link, so other things may use it. "
+                           f"Edit it where it lives: {where}.", HTTPStatus.CONFLICT)
         return place[0], path
 
     def move(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
@@ -155,11 +164,18 @@ class ConfigEdits:
         slug, moving = source.group(1), self.root / body["from"]
         folder = self.root / body["to"]
         landing = folder / moving.name
-        if not (moving.is_symlink() or moving.exists()) or _link_in(self.root, moving.parent):
+        if not (moving.is_symlink() or moving.exists()) or link_in(self.root, moving.parent) \
+                or link_in(self.root, folder):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if landing.exists() or landing.is_symlink():
             return problem("Something with that name is already in that group.",
                            HTTPStatus.CONFLICT)
+        kind_root = (self.root / "/".join(body["from"].split("/")[:5])).resolve()
+        if moving.is_symlink() and not (folder.resolve() / os.readlink(moving)).resolve() \
+                .is_relative_to(kind_root):
+            # A link keeps its relative target, so in a new folder it may point elsewhere.
+            return problem("A link cannot be moved there; link the item into that group "
+                           "instead.", HTTPStatus.CONFLICT)
         problems = self._problems(self._trial_move(slug, moving, landing), slug)
         if problems:
             return Reply({"error": "Moving it would leave problems in the config.",
@@ -187,17 +203,24 @@ class ConfigEdits:
                 or not self._may_edit(person, source.group(1), f"projects/{source.group(2)}/")):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         slug, item = source.group(1), self.root / body["from"]
-        if item.is_symlink() or not item.exists() or _link_in(self.root, item):
+        if item.is_symlink() or not item.exists() or link_in(self.root, item):
             return problem("Only the item itself can be linked, not a link to it.",
                            HTTPStatus.NOT_FOUND)
         folder  = self.root / body["to"]
         landing = folder / item.name
+        if link_in(self.root, folder):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if folder == item.parent or landing.exists() or landing.is_symlink():
             return problem("It is already in that group, or something there has its name.",
                            HTTPStatus.CONFLICT)
         before = {problem["message"] for problem in self._problems(self.orgs.watcher.config, slug)}
         folder.mkdir(parents=True, exist_ok=True)
         landing.symlink_to(os.path.relpath(item, folder), target_is_directory=item.is_dir())
+        kind_root = (self.root / "/".join(body["from"].split("/")[:5])).resolve()
+        if not landing.resolve().is_relative_to(kind_root):
+            landing.unlink()
+            self._remove_emptied(folder, body["to"])
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         self.orgs.watcher.check()
         added = [problem for problem in self._problems(self.orgs.watcher.config, slug)
                  if problem["message"] not in before]
@@ -219,7 +242,7 @@ class ConfigEdits:
                 or not self._may_edit(person, place.group(1), f"projects/{place.group(2)}/")):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         link = self.root / body["path"]
-        if not link.is_symlink() or _link_in(self.root, link.parent):
+        if not link.is_symlink() or link_in(self.root, link.parent):
             return problem("Only a link can be taken out of a group this way.",
                            HTTPStatus.NOT_FOUND)
         link.unlink()
@@ -313,7 +336,8 @@ class ConfigEdits:
         slug, changes, _ = found
         trial = self._trial_all(slug, changes)
         focus = body.get("focus", "")
-        return Reply({"problems": self._problems(trial, slug), "loads": slug in trial.organizations,
+        return Reply({"problems": self._checked(person, slug, trial, changes),
+                      "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), focus)
                                   if isinstance(focus, str) else None})
 
@@ -331,7 +355,7 @@ class ConfigEdits:
                 return problem(f"{os.path.relpath(path, self.root)} changed since you opened it. "
                                f"Open it again to see the change, then make yours.",
                                HTTPStatus.CONFLICT)
-        problems = self._problems(self._trial_all(slug, changes), slug)
+        problems = self._checked(person, slug, self._trial_all(slug, changes), changes)
         if problems:
             return Reply({"error": "Saving would leave problems in the config.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
@@ -347,6 +371,15 @@ class ConfigEdits:
         self.orgs.watcher.check()
         return Reply({"saved": len(changes)})
 
+    def _checked(self, person: Identity | None, slug: str, trial: Config,
+                 changes: dict[Path, Any]) -> list[dict[str, Any]]:
+        """The trial's problems, and anything the change would let its editor reach that they
+        may not reach themselves."""
+        changed = {os.path.relpath(path, self.root) for path in changes}
+        return [*self._problems(trial, slug),
+                *refusals(self.orgs, person, self.orgs.watcher.config.organizations.get(slug),
+                          trial.organizations.get(slug), changed)]
+
     @staticmethod
     def _problems(config: Config, slug: str) -> list[dict[str, Any]]:
         return [{"file": problem.file, "line": problem.line, "message": problem.message}
@@ -360,7 +393,7 @@ class ConfigEdits:
             return target
         slug, path = target
         trial = self._trial(slug, path, body["text"])
-        return Reply({"problems": self._problems(trial, slug),
+        return Reply({"problems": self._checked(person, slug, trial, {path: body["text"]}),
                       "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), body["path"])})
 
@@ -375,7 +408,8 @@ class ConfigEdits:
         if body.get("base", "") != fingerprint(current):
             return problem("This file changed since you opened it. Open it again to see the "
                            "change, then make yours.", HTTPStatus.CONFLICT)
-        problems = self._problems(self._trial(slug, path, body["text"]), slug)
+        problems = self._checked(person, slug, self._trial(slug, path, body["text"]),
+                                 {path: body["text"]})
         if problems:
             return Reply({"error": "Saving would leave problems in the config.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)

@@ -10,7 +10,7 @@ import { groupFiles, shortName, withGuides, yamlParts }  from "./configview.js";
 import { element, setText }                               from "./dom.js";
 import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
-import { goToLogin }                                      from "./session.js";
+import { fetchJson }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
 import { startPanels }                                    from "./panels.js";
 import { openEditor }                                     from "./editor.js";
@@ -35,13 +35,6 @@ let shown        = null;
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin();
-  if (!response.ok) throw new Error(`${response.status} for ${path}`);
-  return response.json();
-}
 
 function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;

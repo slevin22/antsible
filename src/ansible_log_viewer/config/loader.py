@@ -101,9 +101,14 @@ def _read(root: Path, path: Path, spec: Record) -> _Read:
         located = read_yaml(path.read_text(encoding="utf-8"))
     except YamlProblem as problem:
         return _Read(relative, None, [FileProblem(relative, problem.line, problem.message)])
-    except (OSError, UnicodeDecodeError) as error:
-        message = f"This file cannot be read: {error}."
-        return _Read(relative, None, [FileProblem(relative, 1, message)])
+    except UnicodeDecodeError:
+        return _Read(relative, None, [FileProblem(relative, 1, "This file is not UTF-8 text.")])
+    except OSError as error:
+        # Said without the path or the system's words, which would name folders on the server.
+        reason = "it is too large or not a plain file" if isinstance(error, IsADirectoryError) \
+            else "the server cannot open it"
+        return _Read(relative, None,
+                     [FileProblem(relative, 1, f"This file cannot be read: {reason}.")])
 
     problems = [FileProblem(relative, located.line_of(problem.path), problem.message)
                 for problem in spec.check(located.value, ())]
@@ -120,6 +125,8 @@ def _inside(root: Path, path: Path) -> bool:
 
 def _yaml_syntax(relative: str, path: Path) -> tuple[FileProblem, ...]:
     """An Ansible file's YAML problem, if it cannot be read at all. Ansible checks the rest."""
+    # Ansible's own files may use anchors, so the plain safe loader checks them; nothing here
+    # turns what it reads into text again, which is where aliases could grow huge.
     try:
         yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
@@ -270,7 +277,7 @@ class _OrgLoad:
                  for kind, read in self.reads.values()]
         shared = self.folder / SHARED_FOLDER
         for path in _yaml_files(self.folder):
-            if path in self.reads or not _inside(self.root, path):
+            if path in self.reads or not _inside(self.folder, path):
                 continue
             relative = _relative(self.root, path)
             if _in_hosts(self.folder, path):
@@ -289,7 +296,7 @@ class _OrgLoad:
         found: dict[str, Inventory] = {}
         for place in sorted(folder.iterdir()) if folder.is_dir() else []:
             path = place / INVENTORY_NAME
-            if not path.is_file() or not _inside(self.root, path):
+            if not path.is_file() or not _inside(self.folder, path):
                 continue
             read = _read(self.root, path, INVENTORY_FILE)
             self.reads[path] = ("inventory", read)
@@ -316,7 +323,7 @@ class _OrgLoad:
         folder = self.folder / KEY_TYPES_FOLDER
         types: dict[str, KeyType] = {}
         for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
-            if not path.is_file() or not _inside(self.root, path):
+            if not path.is_file() or not _inside(self.folder, path):
                 continue
             read = _read(self.root, path, KEY_TYPE_FILE)
             self.reads[path] = ("key type", read)
@@ -348,7 +355,7 @@ class _OrgLoad:
     def _library(self) -> dict[str, str]:
         """The organization's library: collections by name, with their versions."""
         path = self.folder / LIBRARY_NAME
-        if not path.is_file() or not _inside(self.root, path):
+        if not path.is_file() or not _inside(self.folder, path):
             return {}
         read = _read(self.root, path, LIBRARY_FILE)
         self.reads[path] = ("library", read)
@@ -359,7 +366,7 @@ class _OrgLoad:
         return {name: entry["version"] for name, entry in entries.items()}
 
     def _inside(self, path: Path) -> bool:
-        return _inside(self.root, path)
+        return _inside(self.folder, path)
 
     def _reader(self, path: Path, spec: Record) -> _Read:
         return _read(self.root, path, spec)
@@ -368,7 +375,7 @@ class _OrgLoad:
         """Keys from ``keys.yml``, then one per file from ``keys.d/``."""
         keys: dict[str, Key] = {}
         path = self.folder / KEYS_NAME
-        if path.is_file() and _inside(self.root, path):
+        if path.is_file() and _inside(self.folder, path):
             read = _read(self.root, path, KEYS_FILE)
             self.reads[path] = ("keys", read)
             located = read.clean()
@@ -396,7 +403,7 @@ class _OrgLoad:
         folder = self.folder / PROJECTS_FOLDER
         for project_folder in sorted(folder.iterdir()) if folder.is_dir() else []:
             path = project_folder / PROJECT_NAME
-            if not path.is_file() or not _inside(self.root, path):
+            if not path.is_file() or not _inside(self.folder, path):
                 continue
             read = _read(self.root, path, PROJECT_FILE)
             self.reads[path] = ("project", read)
@@ -417,10 +424,10 @@ class _OrgLoad:
         """Each thing below a folder: its group (the folders it sits in), name, file and, for a
         ``.d`` folder, the folder. Other folders are groups, nested up to MAX_GROUP_DEPTH."""
         found: list[tuple[tuple[str, ...], str, Path, Path | None]] = []
-        if not folder.is_dir() or not _inside(self.root, folder):
+        if not folder.is_dir() or not _inside(self.folder, folder):
             return found
         for path in sorted(folder.iterdir()):
-            if path.name.startswith(".") or not _inside(self.root, path):
+            if path.name.startswith(".") or not _inside(self.folder, path):
                 continue
             if path.is_dir() and path.name.endswith(FOLDER_SUFFIX):
                 found.append((group, path.name.removesuffix(FOLDER_SUFFIX), path, path))

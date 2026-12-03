@@ -13,7 +13,7 @@ import { openEditor }                                        from "./editor.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { goToLogin, send }                                   from "./session.js";
+import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { toYaml }                                            from "./yamlout.js";
 
@@ -37,13 +37,6 @@ let poller       = null;
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin(`library.html${location.search}`);
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-}
 
 // The library as the text of its file, with ``changes`` (name → version, or null to drop).
 export function libraryYaml(collections, changes = {}) {

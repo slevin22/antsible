@@ -114,14 +114,22 @@ class AttemptLimiter:
         self._attempts : OrderedDict[str, deque[float]] = OrderedDict()
 
     def begin(self, *keys: str) -> bool:
-        """Count an attempt, or return False when one of the keys has had too many."""
+        """Count an attempt, or return False when one of the keys has had too many.
+
+        A refused attempt counts nowhere and makes no entry, so floods of refused attempts
+        cannot push out the counts of the accounts they target. When the table is full only
+        spent entries make way; if none are spent, the attempt is refused.
+        """
         now = time.monotonic()
         with self._lock:
-            recent = [self._recent(key, now) for key in keys]
-            if any(len(times) >= MAX_FAILURES for times in recent):
+            if any(len(self._recent(key, now)) >= MAX_FAILURES for key in keys):
                 return False
-            for times in recent:
-                times.append(now)
+            missing = [key for key in keys if key not in self._attempts]
+            if missing and not self._room(len(missing), now):
+                return False
+            for key in keys:
+                self._attempts.setdefault(key, deque()).append(now)
+                self._attempts.move_to_end(key)
         return True
 
     def succeeded(self, *keys: str) -> None:
@@ -132,10 +140,21 @@ class AttemptLimiter:
                     self._attempts[key].pop()
 
     def _recent(self, key: str, now: float) -> deque[float]:
-        times = self._attempts.setdefault(key, deque())
-        self._attempts.move_to_end(key)
+        """A key's attempts in the window, without making an entry for it."""
+        times = self._attempts.get(key)
+        if times is None:
+            return deque()
         while times and times[0] < now - WINDOW_SECONDS:
             times.popleft()
-        while len(self._attempts) > MAX_TRACKED:
-            self._attempts.popitem(last=False)
         return times
+
+    def _room(self, needed: int, now: float) -> bool:
+        """Make room for new entries by dropping spent ones, oldest first."""
+        if len(self._attempts) + needed <= MAX_TRACKED:
+            return True
+        for key in list(self._attempts):
+            if not self._recent(key, now):
+                del self._attempts[key]
+                if len(self._attempts) + needed <= MAX_TRACKED:
+                    return True
+        return False

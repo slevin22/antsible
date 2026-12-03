@@ -8,6 +8,7 @@
 // =============================================================================
 
 import { element, setText }    from "./dom.js";
+import { choice, input, labelled, tick } from "./forms.js";
 import { openEditor }          from "./editor.js";
 import { reviewFiles }         from "./filereview.js";
 import { inOrganization }      from "./orgs.js";
@@ -59,41 +60,6 @@ all:
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
-
-function choice(options, value) {
-  const box = element("select", "field");
-  for (const [key, text] of options) {
-    const option = element("option", "", text);
-    option.value = key;
-    box.append(option);
-  }
-  box.value = value;
-  return box;
-}
-
-function tick(text, checked, change) {
-  const box = element("input");
-  box.type = "checkbox";
-  box.checked = checked;
-  box.addEventListener("change", () => change(box.checked));
-  const label = element("label", "tick");
-  label.append(box, element("span", "", text));
-  return label;
-}
 
 // The inventory's settings as the text of its inventory.yml.
 export function inventoryYaml(inventory) {

@@ -24,6 +24,17 @@ export function goToLogin(next = "") {
   location.href = next ? `login.html?next=${encodeURIComponent(next)}` : "login.html";
 }
 
+// Read JSON from the server. Signed out, it goes to sign in and comes back to this page.
+export async function fetchJson(path) {
+  const response = await fetch(path);
+  if (response.status === 401) {
+    const page = location.pathname.split("/").pop();
+    goToLogin(page.endsWith(".html") ? `${page}${location.search}` : "");
+  }
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
 const OWN_PAGE = /^[a-z][a-z-]*\.html(?:\?[\w=&%.-]*)?$/;
 
 export function returnAddress() {

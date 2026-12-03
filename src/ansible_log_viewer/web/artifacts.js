@@ -12,7 +12,7 @@ import { sizeText }                                          from "./format.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { goToLogin, send }                                   from "./session.js";
+import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 
 
@@ -32,13 +32,6 @@ let projects     = [];
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin(`artifacts.html${location.search}`);
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-}
 
 const chosen = () => projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null;
 

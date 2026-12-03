@@ -89,16 +89,27 @@ class AuthService:
 
     def may_view(self, identity: Identity | None) -> bool:
         """Return whether someone may read runs. Rules apply afresh to every request."""
+        if self.needs_new_password(identity):
+            return False
         if not self.settings["access"]["require_sign_in"]:
             return True
         if identity is None:
-            return False
-        if self.needs_new_password(identity):
             return False
         if self.is_admin(identity):
             return True
         return self._method_on(identity) and any_rule_matches(
             self.settings["access"]["allow"], identity)
+
+    def session_valid(self, identity: Identity | None) -> bool:
+        """Whether a signed-in person may still act at all: under the rules as they are now
+        (a method switched off, or a rule removed, takes effect at once), and not while a
+        temporary password waits to be changed. Signed out is a matter for each route."""
+        if identity is None or identity.method == SETUP_METHOD:
+            return True
+        if self.needs_new_password(identity):
+            return False
+        return self.is_admin(identity) or (self._method_on(identity) and any_rule_matches(
+            self.settings["access"]["allow"], identity))
 
     def needs_new_password(self, identity: Identity | None) -> bool:
         """Whether someone signed in with a temporary password that must be changed first.
@@ -128,7 +139,7 @@ class AuthService:
         if method not in self._passwords or method not in self.enabled_methods():
             raise SignInFailed("method not enabled")
 
-        keys = (f"client {client}", f"account {method}:{username.lower()}")
+        keys = (f"client {client}", f"account {method}:{username.strip().lower()}")
         if not self._limiter.begin(*keys):
             LOGGER.warning("Sign-in paused after too many attempts from %s", client)
             raise TooManyAttempts
@@ -142,7 +153,11 @@ class AuthService:
 
     def start_session(self, identity: Identity, client: str) -> str:
         """Return a session token for someone who has proved who they are."""
-        if not (self.is_admin(identity) or (self._method_on(identity) and any_rule_matches(
+        # The admin rule is read directly: an administrator with a temporary password must be
+        # able to sign in to choose a new one.
+        admin = self._method_on(identity) and any_rule_matches(
+            self.settings["access"]["admins"], identity)
+        if not (admin or (self._method_on(identity) and any_rule_matches(
                 self.settings["access"]["allow"], identity))):
             LOGGER.warning("Sign-in refused by the access rules: %s:%r from %s",
                            identity.method, identity.username, client)
@@ -186,7 +201,11 @@ class AuthService:
         """A local account changes its own password; its other sessions end."""
         if identity.method != METHOD:
             raise AccountProblem("Only local accounts have a password here.")
+        key = f"change {identity.username}"
+        if not self._limiter.begin(key):
+            raise TooManyAttempts
         self.accounts.change_own(identity.username, current, new)
+        self._limiter.succeeded(key)
         self._sessions.end_for(identity, keep=token)
         LOGGER.info("Password changed by local:%r", identity.username)
 
@@ -233,10 +252,15 @@ class AuthService:
             raise TooManyAttempts
         if METHOD not in self.enabled_methods():
             return
-        try:
-            self.email_reset(name)
-        except (AccountProblem, MethodUnavailable) as error:
-            LOGGER.info("No reset link for %r: %s", name, error)
+
+        # Sent in the background, so the reply takes as long whether or not the account
+        # exists: the time an email takes would otherwise tell.
+        def send() -> None:
+            try:
+                self.email_reset(name)
+            except (AccountProblem, MethodUnavailable) as error:
+                LOGGER.info("No reset link for %r: %s", name, error)
+        threading.Thread(target=send, daemon=True, name="reset-email").start()
 
     def finish_reset(self, token: str, password: str, client: str) -> None:
         """Choose a new password with an emailed link; every session of the account ends."""

@@ -16,7 +16,7 @@ import { drawNavbar }                         from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { applyFolding, rememberTasksFolded, tasksFoldedLast, toggleArea } from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
-import { goToLogin, readSession }             from "./session.js";
+import { fetchJson, readSession }             from "./session.js";
 import { statusShape }                        from "./shapes.js";
 import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
          skippedTaskCount, state } from "./state.js";
@@ -80,13 +80,6 @@ let organization = "";
 // =============================================================================
 // Helpers
 // =============================================================================
-
-async function fetchJson(path) {
-  const response = await fetch(path);
-  if (response.status === 401) goToLogin();
-  if (!response.ok) throw new Error(`${response.status} for ${path}`);
-  return response.json();
-}
 
 function showMessage(text) {
   page.message.hidden = !text;

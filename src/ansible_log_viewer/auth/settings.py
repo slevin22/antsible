@@ -208,7 +208,7 @@ def check_value(field: Field, value: Any) -> str | None:
     if isinstance(value, list):
         if not all(isinstance(item, str) and len(item) <= MAX_TEXT for item in value):
             return "must be a list of short lines"
-    if isinstance(value, str) and (len(value) > MAX_TEXT or "\n" in value or "\0" in value):
+    if isinstance(value, str) and (len(value) > MAX_TEXT or any(c in value for c in "\n\r\0")):
         return "must be one short line"
     if field.choices and value not in field.choices:
         return f"must be one of {', '.join(field.choices)}"
@@ -347,6 +347,10 @@ def tls_context(settings: Settings) -> ssl.SSLContext | None:
 # Core Logic
 # =============================================================================
 
+# For each section with a secret, the setting that says where the secret is sent.
+SECRET_PLACES = {"ldap": "url", "oidc": "issuer", "smtp": "host"}
+
+
 def merged(current: Settings, update: Any) -> Settings:
     """Return current settings with an update applied.
 
@@ -358,6 +362,16 @@ def merged(current: Settings, update: Any) -> Settings:
 
     result   = copy.deepcopy(current)
     problems = []
+    # A secret is kept only while it goes to the same place: when a section's server changes,
+    # its stored secret is dropped unless a new one comes with the change, so nobody can send
+    # the old one to a server of their choosing.
+    for section, address in SECRET_PLACES.items():
+        given = update.get(section)
+        values: dict[str, Any] = given if isinstance(given, dict) else {}
+        moved = address in values and values[address] != current[section][address]
+        for name, spec in FIELDS[section].items():
+            if spec.secret and moved and not (isinstance(values.get(name), str) and values[name]):
+                result[section][name] = ""
     for section, values in update.items():
         if section not in FIELDS or not isinstance(values, dict):
             problems.append(f"Unknown section {section!r}")

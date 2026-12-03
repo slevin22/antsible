@@ -8,6 +8,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
+import { input, labelled, tick } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
@@ -49,30 +50,6 @@ fields:
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
-
-function tick(text, checked, change) {
-  const box = element("input");
-  box.type = "checkbox";
-  box.checked = Boolean(checked);
-  box.addEventListener("change", () => change(box.checked));
-  const label = element("label", "tick");
-  label.append(box, element("span", "", text));
-  return label;
-}
 
 // The key type as the text of its file.
 export function keyTypeYaml(kind) {

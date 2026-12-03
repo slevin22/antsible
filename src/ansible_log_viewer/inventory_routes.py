@@ -13,13 +13,14 @@ from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-import yaml
 
 from ansible_log_viewer.access          import WHOLE_ORGANIZATION, Thing
 from ansible_log_viewer.activity        import who
 from ansible_log_viewer.auth.identity   import Identity
 from ansible_log_viewer.auth_routes     import Reply, problem
 from ansible_log_viewer.config.model    import Inventory, Organization
+from ansible_log_viewer.config.yaml_lines import YamlProblem, read_yaml
+from ansible_log_viewer.config_edits    import link_in
 from ansible_log_viewer.inventory_store import InventoryStore
 from ansible_log_viewer.org_routes      import NOT_FOUND, OrgRoutes
 
@@ -112,12 +113,14 @@ class InventoryRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         hosts = self.orgs.watcher.root / found.folder / HOSTS_FOLDER
 
+        # Files are read with the config reader's limits (no anchors or aliases, which could
+        # grow without bound once sent as JSON), and never through a link.
         def read(path: Path) -> Any:
+            if link_in(self.orgs.watcher.root, path):
+                return None
             try:
-                if path.is_symlink() or path.stat().st_size > MAX_FILE_BYTES:
-                    return None
-                return yaml.safe_load(path.read_text(encoding="utf-8"))
-            except (OSError, yaml.YAMLError, UnicodeDecodeError):
+                return read_yaml(path.read_text(encoding="utf-8")).value
+            except (OSError, YamlProblem, UnicodeDecodeError):
                 return None
 
         def variables(folder: str) -> dict[str, Any]:

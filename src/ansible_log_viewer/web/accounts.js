@@ -8,27 +8,13 @@
 
 import { confirmAction }    from "./confirm.js";
 import { element, setText } from "./dom.js";
+import { input, labelled } from "./forms.js";
 import { send }             from "./session.js";
 
 
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "", type = "text") {
-  const box = element("input", "field");
-  box.type = type;
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
 
 function button(text, primary = false) {
   const node = element("button", primary ? "button-primary" : "button", text);
@@ -118,7 +104,7 @@ export async function drawAccounts(holder) {
     const username = input(account?.username, "sam");
     username.disabled = Boolean(account);
     const name = input(account?.name, "Sam Levine");
-    const email = input(account?.email, "sam@example.com", "email");
+    const email = input(account?.email, "sam@example.com", { type: "email" });
     const off = element("input");
     off.type = "checkbox";
     off.checked = Boolean(account?.disabled);
@@ -145,7 +131,7 @@ export async function drawAccounts(holder) {
 
 // A field and button that send a test email to an address.
 export function emailTest() {
-  const box = input("", "you@example.com", "email");
+  const box = input("", "you@example.com", { type: "email" });
   box.setAttribute("aria-label", "Send a test to");
   const go = button("Send a test email");
   const said = element("p", "small");

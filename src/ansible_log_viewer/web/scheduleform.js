@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { element, setText } from "./dom.js";
+import { choice, input, labelled } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES }         from "./examples.js";
 import { inOrganization }   from "./orgs.js";
@@ -28,31 +29,6 @@ const EXAMPLES      = "Such as: day at 02:00 · weekday at 02:00 · monday and t
 // =============================================================================
 // Helpers
 // =============================================================================
-
-function labelled(text, control, help = "") {
-  const label = element("label", "form-field");
-  label.append(element("span", "name", text), control, element("span", "help", help));
-  return label;
-}
-
-function input(value, placeholder = "") {
-  const box = element("input", "field");
-  box.value = value ?? "";
-  box.placeholder = placeholder;
-  box.spellcheck = false;
-  return box;
-}
-
-function choice(options, value) {
-  const box = element("select", "field");
-  box.append(...options.map(([key, text]) => {
-    const option = element("option", "", text);
-    option.value = key;
-    return option;
-  }));
-  box.value = value;
-  return box;
-}
 
 function zones() {
   try {
