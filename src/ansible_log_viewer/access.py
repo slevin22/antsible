@@ -112,6 +112,13 @@ def _principal_covers(organization: Organization, principal: str, identity: Iden
 # Core Logic
 # =============================================================================
 
+def is_named(organization: Organization, principals: tuple[str, ...],
+             identity: Identity | None) -> bool:
+    """Whether a person is one of ``principals``: a person or group rule, a team, everyone."""
+    return identity is not None and any(_principal_covers(organization, principal, identity)
+                                        for principal in principals)
+
+
 def is_member(organization: Organization, identity: Identity | None) -> bool:
     """Whether a person may enter an organization at all. Team members count as members."""
     if identity is None:

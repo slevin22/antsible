@@ -177,7 +177,8 @@ def _organization(slug: str, relative: str, located: Located,
     return Organization(slug=slug, name=value["name"], description=value.get("description", ""),
                         members=_as_list(value.get("members")), teams=teams,
                         grants=_grants(relative, located), projects=projects, keys=keys,
-                        file=relative, accent=value.get("accent", "").lower())
+                        file=relative, accent=value.get("accent", "").lower(),
+                        self_approval=value.get("self_approval") is True)
 
 
 def _key(name: str, spec: dict[str, Any], relative: str, line: int) -> Key:

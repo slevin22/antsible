@@ -48,6 +48,8 @@ FAILED     = "failed"
 NOT_NEEDED = "not needed"
 STOPPED    = "cancelled"
 SKIPPED    = "skipped"
+ASKING     = "waiting for approval"
+SYSTEM_WHO = "antsible"
 ENDED      = (SUCCEEDED, FAILED, NOT_NEEDED, STOPPED, SKIPPED)
 
 # Workflow run states.
@@ -70,6 +72,9 @@ class StepState:
     started: str = ""
     ended  : str = ""
     route  : str = ""
+    # For an approval: who may answer, what they are asked, and the answer once given
+    # (decision approved or denied, who, why, when, and whether they approved their own run).
+    approval: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -160,6 +165,8 @@ class WorkflowEngine:
         self._launch = launch_step
         self._lock   = threading.Lock()
         self._cancel : dict[str, str] = {}
+        # Workflow runs in progress, by id, so approvals can be answered.
+        self._live   : dict[str, WorkflowRecord] = {}
         self._sweep()
 
     # -- records --------------------------------------------------------------
@@ -231,6 +238,8 @@ class WorkflowEngine:
 
     def _follow(self, record: WorkflowRecord, project: Project, workflow: Workflow,
                 answers: dict[str, Any]) -> None:
+        with self._lock:
+            self._live[record.run_id] = record
         try:
             self._loop(record, project, workflow, answers)
         except Exception:
@@ -241,6 +250,7 @@ class WorkflowEngine:
         finally:
             with self._lock:
                 self._cancel.pop(record.run_id, None)
+                self._live.pop(record.run_id, None)
 
     def _loop(self, record: WorkflowRecord, project: Project, workflow: Workflow,
               answers: dict[str, Any]) -> None:
@@ -251,7 +261,7 @@ class WorkflowEngine:
             if cancelled_by is not None:
                 self._stop_all(record, cancelled_by)
                 return
-            changed = self._update_running(record)
+            changed = self._update_running(record) | self._update_approvals(record)
             states  = {name: step.state for name, step in steps.items()}
             routes  = {name: step.route for name, step in steps.items()}
             for step in workflow.steps:
@@ -295,6 +305,13 @@ class WorkflowEngine:
         except ConditionFailed as unreadable:
             state.state, state.message, state.ended = FAILED, str(unreadable), _now()
             return
+        if step.action == "approve":
+            state.state = ASKING
+            state.approval = {"by": list(step.approvers), "message": step.message,
+                              "asked_at": time.time(), "wait": step.wait,
+                              "when_late": step.when_late}
+            state.message = f"Waiting for {', '.join(step.approvers)} to approve."
+            return
         if step.action == "sync":
             state.state = RUNNING
             self._save(record)
@@ -323,12 +340,58 @@ class WorkflowEngine:
             changed = True
         return changed
 
+    def _update_approvals(self, record: WorkflowRecord) -> bool:
+        """Settle approval steps that were answered, or whose time ran out."""
+        changed = False
+        with self._lock:
+            for state in record.steps.values():
+                if state.state != ASKING:
+                    continue
+                asked = state.approval
+                decision = asked.get("decision")
+                if decision is None and asked.get("wait") and asked.get("when_late") == "deny" \
+                        and time.time() - asked["asked_at"] > asked["wait"] * 60:
+                    asked.update(decision="denied", who=SYSTEM_WHO, at=_now(),
+                                 reason=f"Nobody answered within {asked['wait']} minutes.")
+                    decision = "denied"
+                if decision is None:
+                    continue
+                own = " (their own run)" if asked.get("own") else ""
+                if decision == "approved":
+                    state.state, state.message = SUCCEEDED, f"Approved by {asked['who']}{own}."
+                else:
+                    reason = f": {asked['reason']}" if asked.get("reason") else "."
+                    state.state, state.message = FAILED, f"Denied by {asked['who']}{reason}"
+                state.ended = _now()
+                changed = True
+        return changed
+
+    def pending(self, organization: str) -> list[tuple[WorkflowRecord, str]]:
+        """Approval steps waiting for an answer in an organization's running workflows."""
+        with self._lock:
+            live = dict(self._live)
+        return [(record, name) for record in live.values() if record.organization == organization
+                for name, state in record.steps.items() if state.state == ASKING]
+
+    def decide(self, organization: str, run_id: str, step: str, who: str, approved: bool,
+               reason: str, own: bool) -> bool:
+        """Answer an approval step. False when there is no such step waiting."""
+        with self._lock:
+            record = self._live.get(run_id)
+            state  = record.steps.get(step) if record and record.organization == organization \
+                else None
+            if state is None or state.state != ASKING or state.approval.get("decision"):
+                return False
+            state.approval.update(decision="approved" if approved else "denied", who=who,
+                                  reason=reason[:500], at=_now(), own=own)
+        return True
+
     def _stop_all(self, record: WorkflowRecord, who: str) -> None:
         for state in record.steps.values():
             if state.state == RUNNING and state.run:
                 self._runner.cancel(record.organization, state.run, who)
                 state.state, state.ended = STOPPED, _now()
-            elif state.state == WAITING:
+            elif state.state in (WAITING, ASKING):
                 state.state = NOT_NEEDED
         record.state, record.ended_at, record.cancelled_by = STOPPED, _now(), who
         self._save(record)

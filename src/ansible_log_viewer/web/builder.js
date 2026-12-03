@@ -22,7 +22,8 @@ import { toYaml }               from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["switch", "Choose a branch"]];
+const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["switch", "Choose a branch"],
+                  ["approve", "Wait for approval"]];
 const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
 const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const SLUG     = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -39,6 +40,12 @@ function stepYaml(step) {
   if (step.action === "switch") {
     out.switch = step.target;
     out.cases  = step.cases;
+  }
+  if (step.action === "approve") {
+    out.approve = step.approvers?.length ? step.approvers : ["team:"];
+    if (step.message) out.message = step.message;
+    if (step.wait) out.wait = step.wait;
+    if (step.wait && step.when_late === "wait") out.when_late = "wait";
   }
   const after = Object.entries(step.after);
   if (after.length) out.after = after.every(([, wanted]) => wanted === "succeeded") && after.length === 1
@@ -303,6 +310,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       step.action = does.value;
       step.target = does.value === "run" ? targets()[0]?.[0] ?? "" : does.value === "switch" ? "workflow." : "";
       step.cases  = does.value === "switch" ? ["a", "b"] : [];
+      if (does.value === "approve") step.approvers ??= [];
       drawSteps();
     });
     parts.push(labelled("Does", does));
@@ -338,6 +346,25 @@ export function openBuilder(container, organization, workflow, templates, projec
       });
       parts.push(labelled("Choose by", expression, "An expression, as in Ansible's when"),
                  labelled("Cases", cases, "Separated by commas; default is always one too"));
+    }
+
+    if (step.action === "approve") {
+      const who = input((step.approvers ?? []).join(", "), "team:release-leads, pam:sam");
+      who.addEventListener("change", () => {
+        step.approvers = who.value.split(",").map((item) => item.trim()).filter(Boolean);
+        drawSteps();
+      });
+      const asked = input(step.message ?? "", "Ship it to production?");
+      asked.addEventListener("input", () => { step.message = asked.value; });
+      const wait = input(step.wait ?? "", "For ever");
+      wait.inputMode = "numeric";
+      wait.addEventListener("input", () => { step.wait = Number.parseInt(wait.value, 10) || undefined; });
+      const late = choice([["deny", "Deny it"], ["wait", "Keep waiting"]], step.when_late ?? "deny");
+      late.addEventListener("change", () => { step.when_late = late.value; });
+      parts.push(labelled("Who may approve", who, "People, groups or teams, separated by commas"),
+                 labelled("Asks", asked, "Shown on the Approvals page"),
+                 labelled("Waits (minutes)", wait, "Empty waits for ever"),
+                 labelled("When nobody answers in time", late));
     }
 
     const waits = element("div", "builder-waits");

@@ -10,7 +10,7 @@ may launch its steps, with only what each step's file sets and the template allo
 from http   import HTTPStatus
 from typing import Any
 
-from ansible_log_viewer.access            import Thing
+from ansible_log_viewer.access            import WHOLE_ORGANIZATION, Thing, is_named
 from ansible_log_viewer.activity          import who
 from ansible_log_viewer.auth.identity     import Identity
 from ansible_log_viewer.auth_routes       import Reply, problem
@@ -46,7 +46,9 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
         "steps"       : [{"name": step.name, "action": step.action, "target": step.target,
                           "after": step.after, "join": step.join, "when": step.when,
                           "cases": list(step.cases), "values": step.values,
-                          "answers": step.answers} for step in workflow.steps],
+                          "answers": step.answers, "approvers": list(step.approvers),
+                          "message": step.message, "wait": step.wait,
+                          "when_late": step.when_late} for step in workflow.steps],
         "file"        : workflow.file,
         "layout"      : {name: list(point) for name, point in workflow.layout.items()},
         "notes"       : [{"name": note.name, "text": note.text,
@@ -189,6 +191,78 @@ class WorkflowRoutes:
         return Reply({**record_view(record),
                       "definition": workflow_view(project, workflow, False),
                       "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing)})
+
+    # -- approvals ------------------------------------------------------------
+
+    def _may_answer(self, organization: Organization, person: Identity | None,
+                    record: WorkflowRecord, step: str) -> tuple[bool, bool]:
+        """Whether a person may answer an approval step, and whether it is their own run.
+        Approvers are named on the step; nobody approves a run they started unless they are
+        an administrator or the organization allows it."""
+        asked = record.steps[step].approval
+        if person is None and not self.orgs.requires_sign_in(person):
+            return True, False   # With sign-in off there is one user, who answers everything.
+        if not is_named(organization, tuple(asked.get("by", ())), person):
+            return False, False
+        own   = record.who == who(person)
+        admin = self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "organization.admin", WHOLE_ORGANIZATION)
+        return (not own or admin or organization.self_approval), own
+
+    def approvals_of(self, person: Identity | None, slug: str) -> Reply:
+        """The approvals waiting in an organization's running workflows that a person may see,
+        each saying whether they may answer it."""
+        organization = self._organization(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        listed = []
+        for record, step in self.engine.pending(organization.slug):
+            project  = organization.projects.get(record.project)
+            workflow = project.workflows.get(record.workflow) if project else None
+            if project is None or workflow is None or not self.orgs.allows(
+                    organization, person, "workflow.view", thing_of(project, workflow)):
+                continue
+            asked = record.steps[step].approval
+            may, own = self._may_answer(organization, person, record, step)
+            listed.append({"run": record.run_id, "step": step, "workflow": workflow.name,
+                           "project": project.name, "who": record.who,
+                           "message": asked.get("message", ""), "by": asked.get("by", []),
+                           "asked_at": asked.get("asked_at"), "wait": asked.get("wait"),
+                           "when_late": asked.get("when_late"), "can_answer": may,
+                           "own": own})
+        return Reply({"approvals": listed})
+
+    def decide(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Approve or deny an approval step, with an optional reason."""
+        organization = self._organization(person, body.get("org"))
+        run_id, step = body.get("run"), body.get("step")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None or not isinstance(step, str) \
+                or step not in record.steps or not isinstance(body.get("approve"), bool):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        live = next((found for found, name in self.engine.pending(organization.slug)
+                     if found.run_id == run_id and name == step), None)
+        if live is None:
+            return problem("That approval is no longer waiting.", HTTPStatus.CONFLICT)
+        may, own = self._may_answer(organization, person, live, step)
+        if not may:
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"approval:{record.workflow}/{step}")
+            return problem("You may not answer this approval." if not own else
+                           "You started this run, so someone else must approve it.",
+                           HTTPStatus.FORBIDDEN)
+        given  = body.get("reason")
+        reason = given if isinstance(given, str) else ""
+        if not self.engine.decide(organization.slug, record.run_id, step, who(person),
+                                  body["approve"], reason, own):
+            return problem("That approval is no longer waiting.", HTTPStatus.CONFLICT)
+        action = "approval.approved" if body["approve"] else "approval.denied"
+        self.orgs.activity.record(organization.slug, who(person), action,
+                                  thing=f"workflow:{record.project}/{record.workflow}",
+                                  detail=f"step {step}{' (approved own run)' if own else ''}"
+                                         f"{': ' + reason[:300] if reason else ''}")
+        return Reply({"decided": step})
 
     def cancel(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Stop a workflow run and its running steps."""

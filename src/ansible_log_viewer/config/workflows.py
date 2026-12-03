@@ -15,7 +15,7 @@ import re
 from typing import Any
 
 from ansible_log_viewer.conditions        import expression_problem
-from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, TAG, VARIABLE
+from ansible_log_viewer.config.kinds      import DESCRIPTION, NAME, PRINCIPAL, TAG, VARIABLE
 from ansible_log_viewer.config.model      import Note, Preset, Question, Step, Workflow
 from ansible_log_viewer.config.schema     import (Choice, Flag, ListOf, MapOf, Plain, Problem,
                                                   Record, Spec, Text, Whole)
@@ -30,7 +30,9 @@ from ansible_log_viewer.config.yaml_lines import Path
 
 STEP_NAME   = r"[a-z0-9][a-z0-9_-]{0,40}"
 OUTCOMES    = ("succeeded", "failed", "finished")
-ACTIONS     = ("run", "sync", "switch")
+ACTIONS     = ("run", "sync", "switch", "approve")
+# What an approval that nobody answers in time does.
+WHEN_LATE   = ("deny", "wait")
 DEFAULT_CASE = "default"
 JOINS       = ("all", "any")
 MAX_STEPS   = 100
@@ -80,12 +82,15 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
     """A step runs a template, syncs the project, or chooses a branch with ``switch``."""
     actions = [name for name in ACTIONS if name in value]
     if len(actions) != 1:
-        return [Problem(path, "Give a step one of “run” (a template), “sync: project” or "
-                              "“switch” (an expression with “cases”).")]
+        return [Problem(path, "Give a step one of “run” (a template), “sync: project”, "
+                              "“switch” (an expression with “cases”) or “approve” (who may "
+                              "approve it).")]
     if actions != ["run"] and any(name in value for name in (*STEP_VALUES, "answers")):
         return [Problem(path, "Only a step that runs a template takes launch values or answers.")]
     if (actions == ["switch"]) != ("cases" in value):
         return [Problem(path, "A switch needs “cases”, and only a switch has them.")]
+    if actions != ["approve"] and any(name in value for name in ("message", "wait", "when_late")):
+        return [Problem(path, "Only an approval takes “message”, “wait” and “when_late”.")]
     if "default" in value.get("cases", []):
         return [Problem((*path, "cases"), "“default” is always a case; leave it out.")]
     return []
@@ -227,6 +232,12 @@ STEP = Record(
         "verbosity": Whole(0, 4),
         "vars"     : MapOf(VARIABLE, Plain()),
         "answers"  : MapOf(VARIABLE, Plain()),
+        # An approval: who may answer it (people, groups or teams), what they are asked, and
+        # how long it waits.
+        "approve"  : ListOf(PRINCIPAL),
+        "message"  : Text(max_length=1000),
+        "wait"     : Whole(1, 43200),
+        "when_late": Choice(WHEN_LATE),
     },
     checks = (one_action,),
 )
@@ -276,7 +287,12 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
              values  = {key: step[key] for key in STEP_VALUES if key in step},
              answers = dict(step.get("answers", {})),
              when    = step.get("when", ""),
-             cases   = tuple(step.get("cases", ())))
+             cases   = tuple(step.get("cases", ())),
+             approvers = tuple(step.get("approve", ()) if isinstance(step.get("approve"), list)
+                               else ([step["approve"]] if "approve" in step else [])),
+             message   = step.get("message", ""),
+             wait      = step.get("wait"),
+             when_late = step.get("when_late", "deny"))
         for name, step in value.get("steps", {}).items())
     survey, presets = survey_and_presets(value)
     layout = {name: (point[0], point[1]) for name, point in value.get("layout", {}).items()}

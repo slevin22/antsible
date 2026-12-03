@@ -123,6 +123,9 @@ ORGANIZATION_FILE = Record(
         # The organization's own accent, shown in every color scheme so it is plain which
         # organization a page belongs to. Each person may choose another for themselves.
         "accent"     : Text(r"#[0-9a-fA-F]{6}", "a color such as #2f8f7a"),
+        # Whether people may approve workflow runs they started themselves (administrators
+        # always may).
+        "self_approval": Flag(),
     },
     required = frozenset({"name"}),
 )

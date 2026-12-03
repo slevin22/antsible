@@ -173,6 +173,12 @@ class Step:
     answers: dict[str, Any]
     when   : str             = ""
     cases  : tuple[str, ...] = ()
+    # An approval step: who may answer, what they are asked, minutes it waits (None: for
+    # ever), and what happens when nobody answers in time (deny, or keep waiting).
+    approvers: tuple[str, ...] = ()
+    message  : str             = ""
+    wait     : int | None      = None
+    when_late: str             = "deny"
 
 
 @dataclass(frozen=True)
@@ -393,6 +399,7 @@ class Organization:
     key_types  : dict[str, KeyType] = field(default_factory=dict)
     inventories: dict[str, Inventory] = field(default_factory=dict)
     accent     : str = ""
+    self_approval: bool = False
 
     @property
     def is_stand_in(self) -> bool:

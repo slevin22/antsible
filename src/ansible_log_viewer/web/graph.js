@@ -34,6 +34,7 @@ const NOTE_MAX_LINES = 12;
 const STATE_TEXT = {
   waiting: "Waiting", running: "Running", succeeded: "Succeeded", failed: "Failed",
   "not needed": "Not needed", cancelled: "Cancelled", skipped: "Skipped",
+  "waiting for approval": "Waiting for approval",
 };
 
 

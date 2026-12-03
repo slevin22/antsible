@@ -28,3 +28,22 @@ use **Tidy up** to lay the graph out again. The survey and presets are in folds 
 
 A workflow run's page shows the graph with each step's state, and follows the step that is
 running; its runs open as ordinary run pages, each linking back to the workflow run.
+
+## Approvals
+
+A step can wait for someone to approve the run before it goes on:
+
+```yaml
+go-ahead:
+  approve: [team:release-leads, pam:sam]
+  message: Deploy to production now?
+  wait: 120          # minutes; leave it out to wait for ever
+  when_late: deny    # or wait
+  after: check
+```
+
+The **Approvals** page lists the approvals waiting in the organization's running workflows.
+Those named may **Approve** or **Deny**, with a reason kept in the activity log; a denied
+approval fails its step, so the steps after it do not run. Nobody approves a run they started,
+unless they are an administrator (logged as *approved own run*) or the organization sets
+`self_approval: true` in its `org.yml`. In the builder it is **Wait for approval**.

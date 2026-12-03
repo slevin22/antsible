@@ -131,6 +131,17 @@ steps:
     run: step
     after: { notify: finished }
 """,
+    "gated": """\
+name: Gated
+steps:
+  ask:
+    approve: [pam:sam, pam:viewer]
+    message: Ship it?
+    wait: 60
+  ship:
+    run: step
+    after: ask
+""",
     "slow": """\
 name: Slow
 steps:
@@ -256,3 +267,50 @@ def test_a_switch_picks_a_branch_and_a_false_condition_skips(routes: WorkflowRou
     assert body["state"] == "succeeded"
     other = ended(routes, launch(routes, "branches", {"env": "production"}))
     assert states(other)["prod"] == "succeeded" and states(other)["notify"] == "succeeded"
+
+
+def waiting_for(routes: WorkflowRoutes, person: Identity, run_id: str) -> dict[str, Any]:
+    for _ in range(100):
+        found = [item for item in routes.approvals_of(person, "web").body["approvals"]
+                 if item["run"] == run_id]
+        if found:
+            return found[0]
+        time.sleep(0.1)
+    raise AssertionError("the approval never came")
+
+
+def test_an_approval_waits_and_only_someone_else_may_give_it(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "gated")
+    mine   = waiting_for(routes, SAM, run_id)
+    assert mine["message"] == "Ship it?" and mine["own"] and not mine["can_answer"]
+    refused = routes.decide(SAM, None, {"org": "web", "run": run_id, "step": "ask",
+                                        "approve": True})
+    assert refused.status == HTTPStatus.FORBIDDEN and "someone else" in refused.body["error"]
+    assert waiting_for(routes, VIEWER, run_id)["can_answer"]
+    given = routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask",
+                                         "approve": True})
+    assert given.status == HTTPStatus.OK
+    body = ended(routes, run_id)
+    assert states(body) == {"ask": "succeeded", "ship": "succeeded"}
+    assert body["steps"]["ask"]["message"] == "Approved by pam:viewer."
+    entries = routes.orgs.activity.latest("web")
+    assert any(entry["action"] == "approval.approved" for entry in entries)
+
+
+def test_a_denied_approval_fails_with_its_reason(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "gated")
+    waiting_for(routes, VIEWER, run_id)
+    routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask", "approve": False,
+                                 "reason": "Not on a Friday"})
+    body = ended(routes, run_id)
+    assert body["state"] == "failed" and states(body)["ship"] == "not needed"
+    assert body["steps"]["ask"]["message"] == "Denied by pam:viewer: Not on a Friday"
+
+
+def test_an_unanswered_approval_is_denied_when_its_time_runs_out(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "gated")
+    waiting_for(routes, VIEWER, run_id)
+    live = routes.engine._live[run_id]
+    live.steps["ask"].approval["asked_at"] -= 61 * 60
+    body = ended(routes, run_id)
+    assert body["steps"]["ask"]["message"].startswith("Denied by antsible: Nobody answered")
