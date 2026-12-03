@@ -1,0 +1,213 @@
+"""Handing a run its keys without putting secrets on the command line or in the environment
+(docs/SECURITY.md section 3).
+
+Each run gets a private folder (0700). SSH keys go into a separate ``ssh-agent`` for the run,
+added through standard input with a lifetime. Vault passwords go into a file only the run can
+read. Become passwords, SSH passwords and tokens go into a variables file only the run can
+read. Buffers holding secrets are wiped as soon as they are written, and every file is
+overwritten and removed when the run ends, whatever its outcome.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+
+from dataclasses import dataclass, field
+from pathlib     import Path
+from typing      import Any
+
+from ansible_log_viewer.config.model  import Key
+from ansible_log_viewer.vault.sealing import wipe
+from ansible_log_viewer.vault.store   import OrgVault
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+PRIVATE_DIR   = 0o700
+PRIVATE_FILE  = 0o600
+AGENT_WAIT_S  = 5.0
+KEY_LIFETIME  = 12 * 3600
+VARIABLES     = "vars.json"
+VAULT_FILE    = "vault-password"
+AGENT_SOCKET  = "agent.sock"
+ASKPASS_FILE  = "askpass"
+PHRASE_FILE   = "passphrase"
+
+
+# =============================================================================
+# Types
+# =============================================================================
+
+class HandoffFailed(Exception):
+    """A key could not be handed to a run. The message names the key, never its secret."""
+
+
+@dataclass
+class Handoff:
+    """What a run is given: arguments, environment additions, variables, and what to undo."""
+
+    arguments : list[str]            = field(default_factory=list)
+    env       : dict[str, str]       = field(default_factory=dict)
+    variables : dict[str, Any]       = field(default_factory=dict)
+    files     : list[Path]           = field(default_factory=list)
+    agent     : subprocess.Popen[bytes] | None = None
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def private_file(path: Path, data: bytes | bytearray) -> Path:
+    """Write ``data`` to a new file only its owner can read."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE_FILE)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(data)
+    return path
+
+
+def shred(path: Path) -> None:
+    """Overwrite a file with zeros, then remove it. Best effort on copy-on-write filesystems."""
+    try:
+        size = path.stat().st_size
+        with path.open("r+b") as handle:
+            handle.write(b"\0" * size)
+            handle.flush()
+            os.fsync(handle.fileno())
+        path.unlink()
+    except FileNotFoundError:
+        return
+
+
+def secret_of(vault: OrgVault, key: Key, field_name: str) -> dict[str, bytearray]:
+    """A key's secret fields, from wherever its config says the secret lives."""
+    stored = key.stored
+    if stored == "vault":
+        found = vault.reveal(key.name)
+        if found is None:
+            raise HandoffFailed(f"No secret is stored for the key {key.name}.")
+        return found
+    if stored.startswith("env:"):
+        value = os.environ.get(stored.removeprefix("env:"))
+        if value is None:
+            raise HandoffFailed(f"The key {key.name} names {stored}, which is not set.")
+        return {field_name: bytearray(value.encode("utf-8"))}
+    try:
+        return {field_name: bytearray(Path(stored.removeprefix("file:")).read_bytes())}
+    except OSError as error:
+        raise HandoffFailed(f"The key {key.name} names {stored}, which cannot be read.") from error
+
+
+def _start_agent(folder: Path) -> tuple[subprocess.Popen[bytes], Path]:
+    socket  = folder / AGENT_SOCKET
+    program = shutil.which("ssh-agent")
+    if program is None:
+        raise HandoffFailed("ssh-agent is not installed on this server, so SSH keys cannot be "
+                            "used.")
+    agent = subprocess.Popen([program, "-D", "-a", str(socket)],  # noqa: S603 - fixed program
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+    deadline = time.monotonic() + AGENT_WAIT_S
+    while not socket.exists():
+        if time.monotonic() > deadline or agent.poll() is not None:
+            agent.kill()
+            raise HandoffFailed("The run's ssh-agent did not start.")
+        time.sleep(0.05)
+    return agent, socket
+
+
+def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytearray]) -> None:
+    if handoff.agent is None:
+        handoff.agent, socket = _start_agent(folder)
+        handoff.env["SSH_AUTH_SOCK"] = str(socket)
+    environment = {"SSH_AUTH_SOCK": handoff.env["SSH_AUTH_SOCK"],
+                   "PATH"         : os.environ.get("PATH", "")}
+    phrase = secret.get("passphrase")
+    if phrase:
+        # ssh-add asks for a passphrase through a helper program; this one reads a private file.
+        phrase_file = private_file(folder / PHRASE_FILE, phrase)
+        helper      = folder / ASKPASS_FILE
+        private_file(helper, f"#!/bin/sh\ncat '{phrase_file}'\n".encode())
+        helper.chmod(PRIVATE_DIR)
+        handoff.files += [phrase_file, helper]
+        environment |= {"SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": ":0"}
+    program = shutil.which("ssh-add") or "ssh-add"
+    added   = subprocess.run([program, "-t", str(KEY_LIFETIME), "-"],  # noqa: S603 - fixed program
+                             input=bytes(secret["private_key"]), env=environment,
+                             capture_output=True, timeout=30, check=False)
+    if added.returncode != 0:
+        raise HandoffFailed(f"The SSH key {key.name} could not be loaded; check its passphrase.")
+    if secret.get("username"):
+        handoff.arguments += ["--user", secret["username"].decode("utf-8")]
+
+
+def _hand_one(folder: Path, handoff: Handoff, key: Key, secret: dict[str, bytearray]) -> None:
+    """Give a run one key, by its kind."""
+    if key.kind == "ssh":
+        _add_ssh_key(folder, handoff, key, secret)
+    elif key.kind == "vault":
+        path = private_file(folder / f"{VAULT_FILE}-{len(handoff.files)}", secret["password"])
+        handoff.files.append(path)
+        handoff.arguments += ["--vault-password-file", str(path)]
+    elif key.kind == "become":
+        handoff.variables["ansible_become_password"] = secret["password"].decode("utf-8")
+    elif key.kind == "password":
+        handoff.variables["ansible_password"] = secret["password"].decode("utf-8")
+        if secret.get("username"):
+            handoff.variables["ansible_user"] = secret["username"].decode("utf-8")
+    elif key.kind == "token":
+        tokens = handoff.variables.setdefault("antsible_tokens", {})
+        tokens[key.name] = secret["token"].decode("utf-8")
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+def hand_over(folder: Path, vault: OrgVault, keys: list[Key], launch_variables: dict[str, Any],
+              first_fields: dict[str, str]) -> Handoff:
+    """Prepare a run's keys in ``folder``. Undo with ``take_back`` when the run ends.
+
+    ``first_fields`` names, for each kind, the field a secret from a file or environment
+    variable fills.
+    """
+    handoff = Handoff()
+    try:
+        for key in keys:
+            secret = secret_of(vault, key, first_fields[key.kind])
+            try:
+                _hand_one(folder, handoff, key, secret)
+            finally:
+                for value in secret.values():
+                    wipe(value)
+        payload = bytearray(json.dumps({**launch_variables, **handoff.variables}).encode("utf-8"))
+        handoff.variables.clear()
+        try:
+            handoff.files.append(private_file(folder / VARIABLES, payload))
+        finally:
+            wipe(payload)
+        handoff.arguments += ["--extra-vars", f"@{folder / VARIABLES}"]
+    except BaseException:
+        take_back(handoff)
+        raise
+    return handoff
+
+
+def take_back(handoff: Handoff) -> None:
+    """Remove everything a run was given: overwrite its files and stop its agent."""
+    for path in handoff.files:
+        shred(path)
+    if handoff.agent is not None and handoff.agent.poll() is None:
+        handoff.agent.send_signal(signal.SIGTERM)
+        try:
+            handoff.agent.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            handoff.agent.kill()
