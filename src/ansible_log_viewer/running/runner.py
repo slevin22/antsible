@@ -127,6 +127,11 @@ class Runner:
         """The template's inventory as Ansible lists it, or why not."""
         return self._listings.inventory(launch, seconds)
 
+    def option_command(self, launch: Launch, path: str, arguments: list[str],
+                       seconds: float) -> subprocess.CompletedProcess[str] | str:
+        """A project script's output, for a survey question's options, or why not."""
+        return self._listings.command(launch, path, arguments, seconds)
+
     def list_inventory(self, organization: Organization, slug: str, export: bool,
                        seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
         """One named inventory as Ansible lists it, or why not."""

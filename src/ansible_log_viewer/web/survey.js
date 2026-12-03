@@ -185,7 +185,8 @@ export function drawSurvey(container, place, survey, answers) {
           state.className = "small failed option-state";
           const retry = element("button", "chip", "Retry");
           retry.type = "button";
-          retry.addEventListener("click", () => workOut(question));
+          retry.title = "Ask the source again now";
+          retry.addEventListener("click", () => workOut(question, true));
           state.append(element("span", "", result.error), retry);
         } else setText(state, `${plural(result.options.length, "option")}`);
       }
@@ -194,14 +195,14 @@ export function drawSurvey(container, place, survey, answers) {
     }));
   }
 
-  async function workOut(question) {
+  async function workOut(question, fresh = false) {
     const used = Object.fromEntries(question.depends_on.map((name) => [name, current[name] ?? ""]));
     const key  = JSON.stringify(used);
     asking.set(question.name, key);
     current = read();
     worked.delete(question.name);
     draw();
-    const reply = await send("api/survey/options", { ...place, question: question.name, answers: used });
+    const reply = await send("api/survey/options", { ...place, question: question.name, answers: used, ...(fresh ? { fresh } : {}) });
     if (asking.get(question.name) !== key) return;
     current = read();
     worked.set(question.name, reply.ok ? reply.body : { options: [], error: reply.body.error ?? "Could not be worked out." });

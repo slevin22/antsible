@@ -1,6 +1,7 @@
 """Work out a survey question's options when someone opens the launch form, and again when they
-launch: from the template's inventory, the project's Git branches or tags, or a file in the
-project.
+launch: from the template's inventory, the project's Git branches or tags, a file in the
+project, a web address (through the checked fetcher), or a script in the project (in its
+environment, without the template's secrets).
 
 Every source has a time limit and a short cache, and fails with a message instead of raising,
 so one slow source never holds up the rest of the form.
@@ -14,12 +15,14 @@ import fnmatch
 import json
 import threading
 import time
+import urllib.parse
 
 from dataclasses import dataclass
 from pathlib     import Path
 from typing      import Any
 
 from ansible_log_viewer                   import git_sync
+from ansible_log_viewer.fetcher           import FetchRefused, fetch
 from ansible_log_viewer.config.model      import Project, Question, Template
 from ansible_log_viewer.config.survey     import fill_references
 from ansible_log_viewer.config.yaml_lines import YamlProblem, read_yaml
@@ -32,6 +35,7 @@ from ansible_log_viewer.running            import Launch, Runner
 # =============================================================================
 
 TIME_LIMIT_S    = 5
+COMMAND_LIMIT_S = 15
 CACHE_SECONDS   = 30
 CACHE_ENTRIES   = 500
 MAX_OPTIONS     = 2000
@@ -93,6 +97,27 @@ def _dig(value: Any, key: str) -> Any:
     return value
 
 
+def _listed(text: str, key: str, where: str) -> Worked:
+    """Options from what a web address or script gave: a JSON list (or a list inside it, at
+    ``key``), a JSON mapping's names, or one option per line."""
+    stripped = text.strip()
+    if stripped[:1] in ("[", "{"):
+        try:
+            data = json.loads(stripped)
+        except ValueError:
+            return Worked((), f"{where} gave something that looks like JSON but is not.")
+        found = _dig(data, key)
+        if isinstance(found, dict):
+            found = list(found)
+        if not isinstance(found, list):
+            return Worked((), f"{where} gave no list{f' at {key}' if key else ''}.")
+        items = [str(item) for item in found if isinstance(item, (str, int, float))]
+    else:
+        items = [line.strip() for line in stripped.splitlines()]
+    return Worked(tuple(dict.fromkeys(item[:200] for item in items if item and "\n" not in item))
+                  [:MAX_OPTIONS])
+
+
 def _file_options(root: Path, source: dict[str, Any]) -> Worked:
     """Lines of a text file, or a list inside a YAML or JSON file, in the project."""
     path = (root / source["file"]).resolve()
@@ -119,6 +144,18 @@ def _file_options(root: Path, source: dict[str, Any]) -> Worked:
                   [:MAX_OPTIONS])
 
 
+def _filled(source: dict[str, Any], answers: dict[str, Any]) -> dict[str, Any]:
+    """An option source with earlier answers put in; in a web address, escaped."""
+    def fill(name: str, value: Any) -> Any:
+        if isinstance(value, list):
+            return [fill(name, item) for item in value]
+        if not isinstance(value, str):
+            return value
+        quote = (lambda text: urllib.parse.quote(text, safe="")) if name == "url" else None
+        return fill_references(value, answers, quote)
+    return {name: fill(name, value) for name, value in source.items()}
+
+
 # =============================================================================
 # Core Logic
 # =============================================================================
@@ -132,14 +169,16 @@ class SurveyOptions:
         self._home   = state_dir / GIT_HOME
         self._cache  : dict[tuple[Any, ...], tuple[float, Worked]] = {}
         self._lock   = threading.Lock()
+        # The hosts an organization lets Antsible reach that are not public; set by the
+        # launch routes, which know the config.
+        self.allowed_hosts: Any = lambda _organization: frozenset()
 
     def options(self, organization: str, project: Project, template: Template,
                 question: Question, answers: dict[str, Any], fresh: bool = False) -> Worked:
         """The question's options now. ``fresh`` skips the cache, as launching does."""
         if question.source is None:
             return Worked(question.options or ())
-        filled = {name: fill_references(str(value), answers) if isinstance(value, str) else value
-                  for name, value in question.source.items()}
+        filled = _filled(question.source, answers)
         key    = (organization, project.slug, template.slug, question.name,
                   json.dumps(filled, sort_keys=True))
         now    = time.monotonic()
@@ -147,15 +186,51 @@ class SurveyOptions:
             cached = self._cache.get(key)
         if cached is not None and not fresh and now - cached[0] < CACHE_SECONDS:
             return cached[1]
-        worked = self._work_out(organization, project, template, question.source, answers)
+        worked = self._work_out(organization, project, template, filled, answers)
         with self._lock:
             if len(self._cache) >= CACHE_ENTRIES:
                 self._cache.clear()
             self._cache[key] = (now, worked)
         return worked
 
+    def _from_url(self, organization: str, template: Template, source: dict[str, Any]) -> Worked:
+        """Options from a web address, through the checked fetcher, with one of the template's
+        token keys as the bearer when named."""
+        headers = {"Accept": "application/json, text/plain"}
+        token_name = source.get("token")
+        if token_name:
+            if token_name not in template.keys:
+                return Worked((), f"“{token_name}” is not one of the template's keys.")
+            token = self._runner.token_of(organization, token_name)
+            if token is None:
+                return Worked((), f"“{token_name}” is not a token key with a secret stored.")
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            answer = fetch(source["url"], headers=headers,
+                           allowed=self.allowed_hosts(organization))
+        except FetchRefused as refused:
+            return Worked((), str(refused))
+        if not 200 <= answer.status < 300:
+            return Worked((), f"The address answered {answer.status}.")
+        return _listed(answer.body[:MAX_FILE_BYTES].decode("utf-8", errors="replace"),
+                       source.get("key", ""), "The address")
+
     def _work_out(self, organization: str, project: Project, template: Template,
                   source: dict[str, Any], answers: dict[str, Any]) -> Worked:
+        if "url" in source:
+            return self._from_url(organization, template, source)
+        if "command" in source:
+            launch = Launch(organization, project, template, "", "", (), (), False, False, 0, {})
+            done   = self._runner.option_command(launch, source["command"],
+                                                 list(source.get("args", [])), COMMAND_LIMIT_S)
+            if isinstance(done, str):
+                return Worked((), done)
+            if done.returncode != 0:
+                said = (done.stderr or "").strip().splitlines()
+                return Worked((), f"“{source['command']}” failed"
+                                  f"{f': {said[-1][:300]}' if said else ''}.")
+            return _listed(done.stdout[:MAX_FILE_BYTES], source.get("key", ""),
+                           f"“{source['command']}”")
         if "inventory" in source:
             launch  = Launch(organization, project, template, "", "", (), (), False, False, 0, {})
             listing = self._runner.inventory(launch, TIME_LIMIT_S)

@@ -48,10 +48,16 @@ MAX_QUESTIONS     = 50
 ANSWER_REFERENCE = re.compile(r"\{\{\s*answers\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 
 # Fields in an option source that may refer to earlier answers.
-REFERRING_FIELDS = ("of", "matching")
+REFERRING_FIELDS = ("of", "matching", "url", "args")
 
-SOURCE_KINDS = ("inventory", "git", "file")
+SOURCE_KINDS = ("inventory", "git", "file", "url", "command")
 
+DOTTED = Text(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*",
+              "names separated by dots, such as sites.names")
+
+
+# A web address for options, which may hold earlier answers.
+WEB_ADDRESS = r"https?://(?:[^\s{}]|\{\{ *answers\.[A-Za-z_][A-Za-z0-9_]* *\}\})+"
 
 # Where a choice's options may come from, each with its own fields.
 SOURCES = {
@@ -72,6 +78,22 @@ SOURCES = {
                     "key"       : Text(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*",
                                        "names separated by dots, such as sites.names")},
         required = frozenset({"file"})),
+    # A list from a web address (JSON, or one option per line), through Antsible's checked
+    # fetcher; ``token`` names one of the template's token keys, sent as the bearer.
+    "url": Record(
+        fields   = {"url"  : Text(WEB_ADDRESS,
+                                  "an https:// address, which may hold {{ answers.name }}", 500),
+                    "key"  : DOTTED,
+                    "token": Text(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}",
+                                  "one of the template's token keys")},
+        required = frozenset({"url"})),
+    # A list a script in the template's repository prints (JSON, or one option per line), run
+    # in the project's environment with a time limit and none of the template's secrets.
+    "command": Record(
+        fields   = {"command"   : Text(RELATIVE_PATH, "a script's path in the repository"),
+                    "args"      : ListOf(Text(r"[^\n]{0,200}", "one argument")),
+                    "key"       : DOTTED},
+        required = frozenset({"command"})),
 }
 
 
@@ -93,7 +115,7 @@ class Options(Spec):
         return [Problem(path, f"This should be {self.describe()}.")]
 
     def describe(self) -> str:
-        return "a list of options, or where they come from: inventory, git or file"
+        return "a list of options, or where they come from: inventory, git, file, url or command"
 
 
 # =============================================================================
@@ -228,11 +250,13 @@ def references_in(question: Question) -> list[str]:
             for match in ANSWER_REFERENCE.findall(str(question.source.get(field, "")))]
 
 
-def fill_references(text: str, answers: dict[str, Any]) -> str:
-    """Put earlier answers into ``{{ answers.name }}``. A list answer is joined with commas."""
+def fill_references(text: str, answers: dict[str, Any], quote: Any = None) -> str:
+    """Put earlier answers into ``{{ answers.name }}``. A list answer is joined with commas;
+    ``quote`` (for a web address) escapes each answer first."""
     def answer(match: re.Match[str]) -> str:
         value = answers.get(match.group(1), "")
-        return ",".join(map(str, value)) if isinstance(value, list) else str(value)
+        text  = ",".join(map(str, value)) if isinstance(value, list) else str(value)
+        return quote(text) if quote else text
     return ANSWER_REFERENCE.sub(answer, text)
 
 

@@ -30,9 +30,22 @@ example file instead.
 | choice, multiple choice | one or more of a list of options |
 | whole number, decimal | a number, with optional limits |
 
-Options may be written out, or worked out at launch: `{ inventory: hosts, of: web }`,
-`{ git: tags, newest_first: true }`, or `{ file: versions.yml, key: releases }`. A question can
-depend on an earlier answer (`{{ answers.environment }}`).
+Options may be written out, or worked out at launch:
+
+| Source | Gives |
+|---|---|
+| `{ inventory: hosts, of: web }` | hosts or groups of the template's inventory |
+| `{ git: tags, newest_first: true }` | the repository's branches or tags |
+| `{ file: versions.yml, key: releases }` | a list in a file of the project |
+| `{ url: "https://cmdb.example.com/sites", key: items, token: cmdb-token }` | a list from a web address: JSON, or one option per line |
+| `{ command: scripts/sites.sh, args: [eu] }` | what a script in the template's repository prints |
+
+A question can depend on an earlier answer (`{{ answers.environment }}`); in a web address the
+answer is escaped. Addresses go through Antsible's checked fetcher: public hosts, or ones the
+organization allows in org.yml (`outbound: hosts`), with a size cap and a time limit. `token`
+must be one of the template's own token keys, sent as the bearer. A script runs as a run would
+(in the project's environment, in a container when Podman is there), with a 15-second limit and
+none of the template's secrets. Options are kept for 30 seconds; **Retry** asks again at once.
 
 ## Launching
 

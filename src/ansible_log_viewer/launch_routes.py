@@ -158,6 +158,13 @@ class LaunchRoutes:
         self.orgs    = orgs
         self.runner  = runner
         self.options = options
+        if options is not None:
+            # Option sources on the web may reach only public hosts and those the
+            # organization allows (org.yml, outbound: hosts).
+            def allowed(slug: str) -> frozenset[str]:
+                found = orgs.watcher.config.organizations.get(slug)
+                return frozenset(found.outbound_hosts) if found is not None else frozenset()
+            options.allowed_hosts = allowed
 
     def organization_for(self, person: Identity | None, slug: Any) -> Organization | None:
         return self.orgs.member_of(person, slug) if isinstance(slug, str) else None
@@ -345,8 +352,9 @@ class LaunchRoutes:
         # Only answers the question refers to reach the source, and only as plain text.
         used = {name: answers.get(name) for name in references_in(question)
                 if isinstance(answers.get(name), (str, list))}
+        # Retry asks again rather than taking the cached answer.
         return Reply(self.options.options(organization.slug, project, template, question,
-                                          used).view())
+                                          used, fresh=body.get("fresh") is True).view())
 
     def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Start a run of a template."""

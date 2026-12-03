@@ -75,12 +75,14 @@ class Listings:
         self.run_dir = run_dir
 
     def _ask_ansible(self, launch: Launch, command_of: Any, seconds: float,
-                     ) -> subprocess.CompletedProcess[str] | str:
-        """Run a listing command for a launch without starting a run, or say why it failed."""
+                     with_keys: bool = True) -> subprocess.CompletedProcess[str] | str:
+        """Run a listing command for a launch without starting a run, or say why it failed.
+        Without ``with_keys``, none of the template's secrets are handed over."""
         prep    = self._prep
         run_id  = f"preview-{secrets.token_hex(4)}"
         sources = prep.source_keys(launch)
-        keys    = [key for key in prep.keys(launch) if key.kind == "vault" or key.name in sources]
+        keys    = [key for key in prep.keys(launch) if key.kind == "vault" or key.name in sources] \
+            if with_keys else []
         base    = prep.private_base(launch.organization)
         if keys and not in_memory(base):
             return NOT_IN_MEMORY
@@ -136,6 +138,17 @@ class Listings:
             return [program, "--list", *given, *handoff.arguments]
         done = self._ask_ansible(launch, command_of, seconds)
         return done if isinstance(done, str) else read_listing(done)
+
+    def command(self, launch: Launch, path: str, arguments: list[str], seconds: float,
+                ) -> subprocess.CompletedProcess[str] | str:
+        """A script in the template's repository, run as a run would be (in the project's
+        environment) but with none of its secrets, for a survey question's options."""
+        def command_of(root: Path, _handoff: Handoff, _paths: list[str] | None) -> list[str]:
+            script = (root / path).resolve()
+            if not script.is_relative_to(root.resolve()) or not script.is_file():
+                raise HandoffFailed(f"There is no script “{path}” in the repository.")
+            return [str(script), *arguments]
+        return self._ask_ansible(launch, command_of, seconds, with_keys=False)
 
     def list_inventory(self, organization: Organization, slug: str, export: bool,
                        seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
