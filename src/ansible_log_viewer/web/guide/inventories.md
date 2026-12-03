@@ -57,3 +57,11 @@ In a template, choose *Inventories from the Inventory page* and tick one or more
 ```yaml
 inventories: [prod-web]
 ```
+
+## A host's page
+
+**Open its page** (beside a host chosen on the Inventory page, or **Host page** on a result in a
+run) shows one host: its latest result per template, the runs that reached it, the facts last
+gathered from it, and each inventory it is in with its groups and variables (likely secrets
+hidden). Only a few facts are kept (system, kernel, addresses, memory, processors and the like);
+facts that can hold secrets, such as the environment, are never saved.
