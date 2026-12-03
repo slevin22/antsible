@@ -20,6 +20,7 @@ const GAP_Y   = 44;
 const PAD     = 12;
 const MAX_TEXT = 24;
 const SNAP     = 8;
+const WAYPOINT_W = 24;
 const MAX_PLACE = 20000;
 const NOTE_W   = 224;
 const NOTE_PAD = 10;
@@ -66,8 +67,29 @@ function rowsOf(steps) {
   steps.forEach((step) => place(step.name));
   const rows = [];
   for (const step of steps) (rows[row.get(step.name)] ??= []).push(step);
-  return rows;
+  // A line that skips rows gets a waypoint in each row it passes through. Waypoints take a
+  // place in their row like steps do, so steps move aside and the line never runs behind one.
+  const waypoints = new Map();
+  for (const step of steps) {
+    for (const before of Object.keys(step.after)) {
+      if (!byName.has(before)) continue;
+      const from = row.get(before), to = row.get(step.name);
+      if (to - from < 2) continue;
+      let previous = before;
+      const names  = [];
+      for (let middle = from + 1; middle < to; middle += 1) {
+        const name = `\u0000${before}>${step.name}#${middle}`;
+        (rows[middle] ??= []).push({ name, dummy: true, after: { [previous]: "succeeded" } });
+        names.push(name);
+        previous = name;
+      }
+      waypoints.set(`${before}>${step.name}`, names);
+    }
+  }
+  return { rows, waypoints };
 }
+
+const widthOf = (item) => (item.dummy ? WAYPOINT_W : BOX_W);
 
 // Order each row by where the steps it waits for sit, so lines cross less.
 function orderRows(rows) {
@@ -97,17 +119,35 @@ function orderRows(rows) {
 // ``move(kind, name, x, y)`` for dragging steps and notes, ``chooseNote(note)`` and
 // ``pickedNote``.
 export function drawGraph(container, steps, states = null, choose = null, picked = null, extras = {}) {
-  const rows  = orderRows(rowsOf(steps));
-  const autoWidth = Math.max(1, ...rows.map((items) => items.length)) * (BOX_W + GAP_X) - GAP_X + 2 * PAD;
+  const laid  = rowsOf(steps);
+  const rows  = orderRows(laid.rows);
+  const spanOf = (items) => items.reduce((sum, item) => sum + widthOf(item), 0) + (items.length - 1) * GAP_X;
+  const autoWidth = Math.max(BOX_W, ...rows.map(spanOf)) + 2 * PAD;
   const where = new Map();
+  const auto  = new Set();
   rows.forEach((items, row) => {
-    const span = items.length * (BOX_W + GAP_X) - GAP_X;
-    items.forEach((step, place) => {
-      const saved = extras.layout?.[step.name];
-      where.set(step.name, saved ? { x: saved[0], y: saved[1] }
-        : { x: (autoWidth - span) / 2 + place * (BOX_W + GAP_X), y: PAD + row * (BOX_H + GAP_Y) });
-    });
+    let x = (autoWidth - spanOf(items)) / 2;
+    for (const item of items) {
+      const saved = extras.layout?.[item.name];
+      if (saved && !item.dummy) where.set(item.name, { x: saved[0], y: saved[1] });
+      else {
+        where.set(item.name, { x, y: PAD + row * (BOX_H + GAP_Y) });
+        auto.add(item.name);
+      }
+      x += widthOf(item) + GAP_X;
+    }
   });
+  for (const item of rows.flat()) if (item.dummy) where.delete(item.name);
+  const waypointAt = new Map(rows.flat().filter((item) => item.dummy).map((item) => {
+    const index = rows.findIndex((items) => items.includes(item));
+    const span  = spanOf(rows[index]);
+    let x = (autoWidth - span) / 2;
+    for (const other of rows[index]) {
+      if (other === item) break;
+      x += widthOf(other) + GAP_X;
+    }
+    return [item.name, { x: x + WAYPOINT_W / 2, y: PAD + index * (BOX_H + GAP_Y) }];
+  }));
   const noteBoxes = notePlaces(extras.notes ?? [], where);
   const all  = [...[...where.values()].map((at) => ({ ...at, w: BOX_W, h: BOX_H })), ...noteBoxes];
   const left = Math.min(0, ...all.map((box) => box.x - PAD));
@@ -126,7 +166,10 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       if (!from) continue;
       const x1 = from.x + BOX_W / 2, y1 = from.y + BOX_H, x2 = to.x + BOX_W / 2, y2 = to.y - 2;
       const bend = (y2 - y1) / 2;
-      const curve  = `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+      const through = auto.has(name) && auto.has(step.name)
+        ? (laid.waypoints.get(`${name}>${step.name}`) ?? []).map((point) => waypointAt.get(point)) : [];
+      const curve  = through.length ? routed(x1, y1, through, x2, y2)
+        : `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
       const picked = extras.pickedLine === `${name}>${step.name}` ? " picked" : "";
       const kind   = ["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case";
       lines.push(svg("path", { d: curve, class: `wf-line ${kind}${picked}`, "marker-end": "url(#wf-arrow)" }));
@@ -146,9 +189,12 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       }
       if (wanted !== "succeeded") {
         // Three quarters along the curve, near the step it leads to and clear of boxes passed on the way.
-        const t = 0.75, u = 1 - t;
+        const t = through.length ? 0.35 : 0.75, u = 1 - t;
         const at = (p0, p1, p2, p3) => u ** 3 * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t ** 3 * p3;
-        const label = svg("text", { x: at(x1, x1, x2, x2) + 6, y: at(y1, y1 + bend, y2 - bend, y2),
+        const last = through.at(-1);
+        const [lx, ly] = last ? [last.x, last.y + BOX_H] : [x1, y1];
+        const lbend = (y2 - ly) / 2;
+        const label = svg("text", { x: at(lx, lx, x2, x2) + 6, y: at(ly, ly + lbend, y2 - lbend, y2),
                                     class: `wf-line-label ${wanted}` });
         label.textContent = wanted === "failed" ? "on failure" : wanted === "finished" ? "either way" : wanted;
         lines.push(label);
@@ -392,6 +438,25 @@ function addZoom(container, drawing, width, height) {
   }
   bar.addEventListener("zoom", (event) => step(event.detail));
   set(Number(container.dataset.zoom || 0));
+}
+
+// A line down through waypoints: a curve into each waypoint's row, straight down through it,
+// then a curve on to the next.
+function routed(x1, y1, points, x2, y2) {
+  let path = `M${x1} ${y1}`;
+  let at   = { x: x1, y: y1 };
+  const curveTo = (x, y) => {
+    const bend = (y - at.y) / 2;
+    path += ` C${at.x} ${at.y + bend} ${x} ${y - bend} ${x} ${y}`;
+    at = { x, y };
+  };
+  for (const point of points) {
+    curveTo(point.x, point.y);
+    path += ` L${point.x} ${point.y + BOX_H}`;
+    at = { x: point.x, y: point.y + BOX_H };
+  }
+  curveTo(x2, y2);
+  return path;
 }
 
 function snap(value) {
