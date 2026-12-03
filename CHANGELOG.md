@@ -8,6 +8,7 @@ All notable changes to Antsible are recorded here.
 
 - The packages add the `antsible` user to `dialout`, so runs outside containers can open serial
   devices; the container image does the same for devices passed in with `--device`.
+- The packages say, after installing, where to open Antsible and where to find the setup code.
 
 ## [0.9.0] - 2026-12-03
 

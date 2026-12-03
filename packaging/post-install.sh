@@ -22,6 +22,7 @@ SYSUSERS=/usr/lib/sysusers.d/antsible.conf
 SUBID_COUNT=65536
 SUBID_FLOOR=100000
 SERIAL_GROUP=dialout
+PORT=8765
 
 
 # =============================================================================
@@ -94,3 +95,5 @@ own_folders
 give_subids
 compile_python
 "$HOME_DIR/first-install"
+echo "antsible: open https://$(hostname -f 2>/dev/null || uname -n):$PORT/ and sign in with the setup code"
+echo "antsible: the server writes to its log: sudo journalctl -u antsible | grep 'Setup code'"
