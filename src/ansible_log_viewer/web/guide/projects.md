@@ -1,0 +1,37 @@
+# Projects
+
+A project is a folder `projects/<name>/` with a `project.yml` that says where its playbooks come
+from. Make one with **New project** on the Projects page; change it with **Edit project**.
+
+```yaml
+name: Website
+description: Public web servers and their database.
+owner: team:web-ops
+repository:
+  git: https://git.example.com/web/website.git
+  branch: main
+```
+
+## Repositories
+
+- `git:` an `https://`, `ssh://` or `git@host:` address, and optionally a `branch`. **Sync** fetches
+  it; the page shows the commit and, if it failed, git's reason.
+- `path:` a folder on the server, read in place (only instance administrators may set one).
+
+A project may have several, by name, under `repositories:`; a template then says which one its
+playbook is in.
+
+## Playbooks
+
+After a sync, the project page lists every playbook it found, with its plays. Choose one to read
+it, and to see which templates run it.
+
+## Collections
+
+`collections: [community.general]` ticks collections from the organization's [library](library.md);
+runs of this project get those, and only those.
+
+## How long runs are kept
+
+`retention: { days: 30, keep: 100 }` keeps this project's runs for 30 days, and at most the newest
+100, instead of the instance's setting. See [Settings and retention](settings.md).

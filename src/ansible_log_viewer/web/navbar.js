@@ -54,7 +54,7 @@ const GROUPS = [
    ["runners", "Runners", null, "a later milestone"], ["config", "Config", "config.html"],
    ["activity", "Activity", null, "a later milestone"], ["settings", "Settings", "settings.html"]],
 ];
-const GUIDE = ["guide", "Guide", "help.html"];
+const GUIDE = ["guide", "Guide", "guide.html"];
 const PAGES = [...GROUPS.flat(), GUIDE].filter(([, , address]) => address);
 
 // Contrast and saturation, then the brightness each scheme was designed around.

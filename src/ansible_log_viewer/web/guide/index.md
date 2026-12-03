@@ -1,0 +1,36 @@
+# Welcome to Antsible
+
+Antsible runs Ansible playbooks for a team, and shows every run as it happens: which hosts
+are doing what, what changed, what failed and why. It is in the spirit of AWX, built to stay
+small, readable and safe.
+
+Everything in Antsible can be changed in two ways that never disagree: in the pages here, and in
+plain text files and folders on the server (the **config**). The pages only write those files,
+always showing the change before saving it. A hand edit appears in the pages without a restart.
+
+![How a run moves from launch to log](run-flow.svg)
+
+## Where to start
+
+- New here? Read [How Antsible fits together](concepts.md).
+- To run something: open **Launch**, choose a template, and press Run. [Templates and launching](templates.md) says more.
+- To set up a team: [Organizations and people](organizations.md), then [Projects](projects.md).
+- To store a password or SSH key: [Keys and key types](keys.md).
+- To set up signing in: [Signing in and accounts](accounts.md).
+
+## The pages
+
+| Page | What it is for |
+|---|---|
+| Home | What is running, what needs you, what is coming up |
+| Runs | Every run, to open, follow, run again or delete |
+| Launch | Templates and workflows to run, in their groups; make and edit them |
+| Projects | Where playbooks come from, and syncing them |
+| Inventory | Every host, in each inventory and all together |
+| Library | Collections from Galaxy that projects may use |
+| Artifacts | Files kept for runs, by name and version |
+| Keys | Credentials, and the kinds of credential there are |
+| Schedules | What runs when, with a week ahead |
+| People | Who belongs and who can do what, and why |
+| Config | Every config file, to read and edit as text |
+| Settings | Signing in, accounts, email, HTTPS and the instance |

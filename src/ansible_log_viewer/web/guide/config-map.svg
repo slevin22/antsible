@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330">
+  <title>How the config files fit together</title>
+  <rect class="dg-accent" x="10" y="10" width="150" height="40" rx="8"/>
+  <text class="dg-text" x="85" y="35" text-anchor="middle">antsible.d/</text>
+  <rect class="dg-box" x="200" y="10" width="160" height="40" rx="8"/>
+  <text class="dg-text" x="280" y="35" text-anchor="middle">instance.yml</text>
+  <rect class="dg-box" x="390" y="10" width="170" height="40" rx="8"/>
+  <text class="dg-text" x="475" y="35" text-anchor="middle">preferences/</text>
+  <path class="dg-line" d="M160 30H196M360 30H386"/>
+  <path class="dg-line" d="M85 50V80"/>
+  <rect class="dg-accent" x="10" y="80" width="150" height="40" rx="8"/>
+  <text class="dg-text" x="85" y="105" text-anchor="middle">orgs/&lt;org&gt;/</text>
+  <path class="dg-line" d="M160 100H186V300M186 100H200M186 150H200M186 200H200M186 250H200M186 300H200"/>
+  <rect class="dg-box" x="200" y="80" width="220" height="40" rx="8"/>
+  <text class="dg-text" x="215" y="100">org.yml</text><text class="dg-small" x="215" y="114">people, teams, grants, accent</text>
+  <rect class="dg-box" x="200" y="130" width="220" height="40" rx="8"/>
+  <text class="dg-text" x="215" y="150">keys.yml, keys.d/, key-types/</text><text class="dg-small" x="215" y="164">where secrets live, never them</text>
+  <rect class="dg-box" x="200" y="180" width="220" height="40" rx="8"/>
+  <text class="dg-text" x="215" y="200">library.yml</text><text class="dg-small" x="215" y="214">collections from Galaxy</text>
+  <rect class="dg-box" x="200" y="230" width="220" height="40" rx="8"/>
+  <text class="dg-text" x="215" y="250">inventories/&lt;name&gt;/</text><text class="dg-small" x="215" y="264">inventory.yml + hosts/ (Ansible's own)</text>
+  <rect class="dg-accent" x="200" y="280" width="220" height="40" rx="8"/>
+  <text class="dg-text" x="215" y="305">projects/&lt;project&gt;/</text>
+  <path class="dg-line" d="M420 300H446V170M446 170H460M446 215H460M446 260H460M446 300H460"/>
+  <rect class="dg-box" x="460" y="150" width="250" height="40" rx="8"/>
+  <text class="dg-text" x="475" y="170">project.yml</text><text class="dg-small" x="475" y="184">repositories, collections, retention</text>
+  <rect class="dg-box" x="460" y="195" width="250" height="40" rx="8"/>
+  <text class="dg-text" x="475" y="215">templates/ (groups are folders)</text><text class="dg-small" x="475" y="229">one file, or a .d folder of pieces</text>
+  <rect class="dg-box" x="460" y="240" width="250" height="40" rx="8"/>
+  <text class="dg-text" x="475" y="260">workflows/</text><text class="dg-small" x="475" y="274">steps, survey, presets, layout</text>
+  <rect class="dg-box" x="460" y="285" width="250" height="40" rx="8"/>
+  <text class="dg-text" x="475" y="305">schedules/</text><text class="dg-small" x="475" y="319">what runs when</text>
+</svg>

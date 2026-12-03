@@ -1,0 +1,38 @@
+# Artifacts
+
+Artifacts are files, in two directions.
+
+## Files runs leave
+
+Every run gets a private folder named in the environment variable `ANTSIBLE_ARTIFACTS`. Files a
+playbook writes there are kept with the run when it ends, each with its size and SHA-256, and
+listed under **Files it left** on the run page to download. Links and hidden files are not kept;
+a run keeps at most 200 files and 256 MiB.
+
+```yaml
+- name: Keep a report
+  ansible.builtin.copy:
+    content: "{{ report }}"
+    dest: "{{ lookup('env', 'ANTSIBLE_ARTIFACTS') }}/report.txt"
+  delegate_to: localhost
+```
+
+They are removed with the run.
+
+## Files kept for runs
+
+The Artifacts page keeps named, versioned files for each project: installers, bundles, anything
+a playbook needs. **Upload a version** takes a name, a version and a file (up to 1 GiB); its
+SHA-256 is worked out as it arrives, and a version, once kept, is never replaced. Uploading and
+removing need **edit** on the project.
+
+A run of that project reads them with the `antsible_artifact` lookup, which gives the file's
+path on the server:
+
+```yaml
+- ansible.builtin.copy:
+    src: "{{ lookup('antsible_artifact', 'installer', version='1.2.0') }}"
+    dest: /opt/installer.sh
+```
+
+Leave out the version for the newest.

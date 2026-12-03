@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antsible Guide</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="guide-page">
+  <a class="skip-link" href="#guide-page">Skip to the page</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <nav id="contents-panel" class="panel side-list" aria-label="Guide contents" data-backdrop="summary">
+      <h1>Guide</h1>
+      <input id="find" class="field" type="search" placeholder="Search the guide" aria-label="Search the guide">
+      <div id="results" class="guide-results" hidden></div>
+      <div id="contents" class="guide-contents"></div>
+    </nav>
+
+    <main id="guide-page" class="panel detail-panel guide-sheet" aria-label="Guide page">
+      <article id="article" class="guide-article"></article>
+    </main>
+  </div>
+  <script src="guide.js" type="module"></script>
+</body>
+</html>

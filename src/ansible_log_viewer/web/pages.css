@@ -541,3 +541,49 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .artifact-table td   { vertical-align: middle; }
 .upload-form         { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: calc(8px * var(--smooth)); }
 .upload-form progress { width: 100%; }
+
+
+/* =============================================================================
+   Guide: a documentation wiki, with diagrams drawn in the scheme's colors
+   ============================================================================= */
+
+.guide-contents ul   { list-style: none; margin: 0; padding: 0 0 0 12px; display: grid; gap: 2px; }
+.guide-contents > div > ul { padding-left: 0; }
+.guide-contents li   { color: var(--muted); font-size: 0.875rem; }
+.guide-contents li > ul { margin: 4px 0 8px; }
+.guide-contents a    { display: block; padding: 3px 8px; border-radius: calc(6px * var(--smooth)); color: var(--text);
+                       text-decoration: none; }
+.guide-contents a:hover { background: color-mix(in oklab, var(--text) 6%, transparent); }
+.guide-contents a[aria-current="page"] { background: color-mix(in oklab, var(--brand) 16%, transparent); font-weight: 600; }
+.guide-results       { display: grid; gap: 6px; }
+.guide-result        { display: grid; gap: 2px; padding: 6px 8px; border-radius: calc(6px * var(--smooth));
+                       color: var(--text); text-decoration: none; }
+.guide-result:hover  { background: color-mix(in oklab, var(--text) 6%, transparent); }
+.guide-sheet         { overflow: auto; }
+.guide-article       { max-width: 46rem; padding: 4px 8px 48px; line-height: 1.6; }
+.guide-article h1    { font-size: 1.75rem; margin: 0 0 12px; }
+.guide-article h2    { font-size: 1.25rem; margin: 28px 0 8px; }
+.guide-article h3    { font-size: 1.05rem; margin: 20px 0 6px; }
+.guide-article p, .guide-article ul, .guide-article ol { margin: 0 0 12px; }
+.guide-article li    { margin: 2px 0; }
+.guide-article code  { font-size: 0.875em; padding: 1px 4px; border-radius: 4px;
+                       background: color-mix(in oklab, var(--text) 8%, transparent); }
+.md-code             { margin: 0 0 14px; padding: 12px 14px; overflow: auto; border-radius: calc(8px * var(--smooth));
+                       background: var(--raised); border: 1px solid var(--line); line-height: 1.5; }
+.md-code code        { padding: 0; background: none; font-size: 0.8125rem; }
+.md-table-holder     { overflow-x: auto; margin: 0 0 14px; }
+.md-table            { border-collapse: collapse; font-size: 0.875rem; min-width: 60%; }
+.md-table th, .md-table td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md-note             { margin: 0 0 14px; }
+.md-note > :last-child { margin-bottom: 0; }
+.guide-figure        { margin: 8px 0 20px; display: grid; gap: 6px; }
+.guide-figure svg    { width: 100%; height: auto; max-height: 420px; }
+.dg-box              { fill: var(--raised); stroke: var(--edge); stroke-width: 1.5; }
+.dg-accent           { fill: color-mix(in oklab, var(--brand) 18%, var(--raised)); stroke: var(--brand); stroke-width: 1.5; }
+.dg-secret           { fill: color-mix(in oklab, var(--failed) 14%, var(--raised)); stroke: var(--failed); stroke-width: 1.5; }
+.dg-text             { fill: var(--text); font: 13px system-ui, sans-serif; }
+.dg-small            { fill: var(--muted); font: 11px system-ui, sans-serif; }
+.dg-line             { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.dg-flow             { fill: none; stroke: var(--brand); stroke-width: 2; }
+.dg-head             { fill: var(--edge); }
+.dg-head-flow        { fill: var(--brand); }

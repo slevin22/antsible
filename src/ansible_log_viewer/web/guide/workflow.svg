@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220">
+  <title>How a workflow's steps wait on each other</title>
+  <defs>
+    <marker id="arrow-workflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="dg-head-flow" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  <rect class="dg-box" x="10" y="85" width="100" height="50" rx="10"/><text class="dg-text" x="60" y="115" text-anchor="middle">sync</text>
+  <rect class="dg-box" x="150" y="85" width="100" height="50" rx="10"/><text class="dg-text" x="200" y="115" text-anchor="middle">check</text>
+  <rect class="dg-accent" x="290" y="85" width="120" height="50" rx="10"/><text class="dg-text" x="350" y="108" text-anchor="middle">choose size</text><text class="dg-small" x="350" y="124" text-anchor="middle">switch</text>
+  <rect class="dg-box" x="460" y="25" width="110" height="50" rx="10"/><text class="dg-text" x="515" y="55" text-anchor="middle">canary</text>
+  <rect class="dg-box" x="460" y="145" width="110" height="50" rx="10"/><text class="dg-text" x="515" y="175" text-anchor="middle">everything</text>
+  <rect class="dg-box" x="610" y="85" width="100" height="50" rx="10"/><text class="dg-text" x="660" y="108" text-anchor="middle">notify</text><text class="dg-small" x="660" y="124" text-anchor="middle">join: any</text>
+  <path class="dg-flow" d="M110 110H146" marker-end="url(#arrow-workflow)"/>
+  <path class="dg-flow" d="M250 110H286" marker-end="url(#arrow-workflow)"/>
+  <path class="dg-flow" d="M410 100H435V50H456" marker-end="url(#arrow-workflow)"/>
+  <path class="dg-flow" d="M410 120H435V170H456" marker-end="url(#arrow-workflow)"/>
+  <path class="dg-flow" d="M570 50H590V100H606" marker-end="url(#arrow-workflow)"/>
+  <path class="dg-flow" d="M570 170H590V120H606" marker-end="url(#arrow-workflow)"/>
+  <text class="dg-small" x="128" y="102" text-anchor="middle">succeeded</text>
+  <text class="dg-small" x="268" y="102" text-anchor="middle">succeeded</text>
+  <text class="dg-small" x="440" y="40">canary</text>
+  <text class="dg-small" x="440" y="190">everything</text>
+</svg>

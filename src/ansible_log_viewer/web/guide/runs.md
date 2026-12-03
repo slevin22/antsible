@@ -1,0 +1,32 @@
+# Reading a run
+
+A run's page shows it live, and stays the same afterwards.
+
+## The summary
+
+At the left: how the run went, **Now** (what each host is doing, or did last), **Needs
+attention** (failures and unreachable hosts), the workflow it belongs to, the files it left, and
+**What was asked**: the template, project, preset, answers (never passwords) and who started it.
+**Run again**, **Cancel** and **Replay** are at the top.
+
+## The log
+
+The middle panel is the log, in playbook order or as it happened. **Expand all** opens every
+task; **Follow** keeps the newest line in view; **Filters** narrow to hosts, outcomes or words.
+Results open where they happened. Secrets are masked before anything is written.
+
+## The map and the time
+
+At the right, a grid of tasks by host shows the whole run at a glance; below it, **Where the
+time went** shows the slowest tasks.
+
+## Panels
+
+Every page with several panels lets you drag the gap between two to resize them, drag a panel's
+corner grip onto another to swap them, and fold one away. Your layout is kept in your
+preferences file; **Settings, Display, Reset panel sizes and order** puts everything back.
+
+## Deleting runs
+
+On the Runs page, choose runs and **Delete**, or **Clear history**; a confirmation comes first.
+How long runs are kept otherwise is a setting: see [Settings and retention](settings.md).
