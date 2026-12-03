@@ -12,7 +12,7 @@ the level asked for on that object. Nothing here reaches across organizations.
 from dataclasses import dataclass
 
 from ansible_log_viewer.auth.identity import Identity, rule_matches
-from ansible_log_viewer.config.model  import EVERYONE, LEVELS, Config, Organization
+from ansible_log_viewer.config.model  import EVERYONE, LEVELS, Config, Grant, Organization
 
 
 # =============================================================================
@@ -42,6 +42,7 @@ ACTIONS = {
     "workflow.view"    : "view",
     "workflow.launch"  : "run",
     "schedule.view"    : "view",
+    "people.view"      : "view",
 }
 
 # The plural each kind is granted by, as in ``can: view, on: templates``.
@@ -131,6 +132,21 @@ def can(organization: Organization, identity: Identity | None, level: str, thing
 def may(organization: Organization, identity: Identity | None, action: str, thing: Thing) -> bool:
     """Whether a person may take ``action`` (a name in ``ACTIONS``) on a thing."""
     return can(organization, identity, ACTIONS[action], thing)
+
+
+def explain(organization: Organization, principal: str, thing: Thing,
+            ) -> tuple[str | None, list[Grant]]:
+    """What a principal (a person rule, ``team:name`` or ``everyone``) holds on a thing, and the
+    grants that give it: its own, its teams' (for a person rule), and everyone's."""
+    teams = {f"team:{name}" for name, rules in organization.teams.items() if principal in rules}
+    holders = {principal, EVERYONE, *teams}
+    targets = thing.target_names()
+    found = [grant for grant in organization.grants
+             if grant.to in holders and targets.intersection(grant.targets)]
+    if not found:
+        return None, []
+    best = max(LEVELS.index(grant.level) for grant in found)
+    return LEVELS[best], found
 
 
 def organizations_for(config: Config, identity: Identity | None) -> list[Organization]:

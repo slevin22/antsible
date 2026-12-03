@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <title>Antsible People</title>
+  <link rel="icon" href="ant.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="pages.css">
+  <script src="theme.js"></script>
+</head>
+<body class="people-page">
+  <a class="skip-link" href="#access-panel">Skip to who can do what</a>
+  <div class="frame">
+    <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
+
+    <section id="people-panel" class="panel side-list" aria-label="People and teams" data-backdrop="summary">
+      <h1>People</h1>
+      <p id="count" class="small muted" role="status">Reading…</p>
+      <h2 class="section-title">Members</h2>
+      <div id="members" class="chips"></div>
+      <h2 class="section-title">Teams</h2>
+      <div id="teams" class="people-teams"></div>
+    </section>
+
+    <main id="access-panel" class="panel detail-panel" aria-label="Who can do what" data-backdrop="map">
+      <div class="file-head">
+        <h2>Who can do what</h2>
+        <span class="small muted grow">Choose a cell to see why.</span>
+        <button id="edit-people" class="button" type="button" hidden>Edit people and access</button>
+      </div>
+      <div id="grid-holder" class="access-grid-holder"></div>
+      <section id="why" class="access-why" aria-live="polite"></section>
+      <div id="people-form" class="builder" hidden></div>
+    </main>
+  </div>
+  <script src="people.js" type="module"></script>
+</body>
+</html>

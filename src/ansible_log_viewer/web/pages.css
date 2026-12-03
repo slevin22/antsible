@@ -354,3 +354,30 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 #schedule-panel      { gap: 12px; }
 .schedules-page #schedules .section-title { margin-top: 8px; }
 @media (max-width: 56.19em) { .schedules-page .frame { overflow: auto; } }
+
+
+/* =============================================================================
+   People: members, teams and who can do what
+   ============================================================================= */
+
+.people-teams        { display: grid; gap: 8px; }
+.people-team         { display: grid; gap: 4px; }
+.people-page .chips .chip { padding: 0 8px; }
+.access-grid-holder  { overflow: auto; min-height: 0; flex: 0 1 auto; max-height: 65vh; }
+.access-grid         { border-collapse: separate; border-spacing: 4px; font-size: 0.8125rem; }
+.access-grid th      { padding: 4px 8px; text-align: left; font-weight: 600; white-space: nowrap; }
+.access-grid thead th { position: sticky; top: 0; background: var(--panel); }
+.access-grid tbody th { position: sticky; left: 0; background: var(--panel); }
+.access-cell         { min-width: 72px; min-height: 28px; padding: 0 10px; border: 1px solid transparent;
+                       border-radius: calc(6px * var(--smooth)); cursor: pointer; font-weight: 600; }
+.access-cell.none    { color: var(--muted); background: transparent; border-color: var(--line); font-weight: 400; }
+.access-cell.view    { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.access-cell.use     { background: color-mix(in oklab, var(--ok) 18%, transparent); }
+.access-cell.run     { background: color-mix(in oklab, var(--live) 22%, transparent); }
+.access-cell.edit    { background: color-mix(in oklab, var(--brand) 26%, transparent); }
+.access-cell.admin   { background: color-mix(in oklab, var(--failed) 24%, transparent); }
+.access-cell[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+.access-why          { padding: 10px 12px; border-radius: calc(8px * var(--smooth)); background: var(--raised); }
+.access-reasons      { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.team-row            { grid-template-columns: minmax(8rem, 12rem) minmax(12rem, 1fr) auto; }
+.grant-row           { grid-template-columns: minmax(10rem, 1fr) minmax(7rem, 9rem) minmax(12rem, 1.4fr) auto; }

@@ -47,7 +47,7 @@ const GROUPS = [
   [["projects", "Projects", "projects.html"], ["inventory", "Inventory", null, "a later milestone"],
    ["library", "Library", null, "milestone 2"], ["keys", "Keys", "keys.html"],
    ["schedules", "Schedules", "schedules.html"]],
-  [["people", "People", null, "milestone 5"], ["alerts", "Alerts", null, "a later milestone"],
+  [["people", "People", "people.html"], ["alerts", "Alerts", null, "a later milestone"],
    ["runners", "Runners", null, "a later milestone"], ["config", "Config", "config.html"],
    ["activity", "Activity", null, "a later milestone"], ["settings", "Settings", "settings.html"]],
 ];

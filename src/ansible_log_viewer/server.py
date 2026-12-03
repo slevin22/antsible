@@ -23,6 +23,7 @@ from typing      import Any
 
 from ansible_log_viewer.auth.service  import AuthService
 from ansible_log_viewer.config_edits  import ConfigEdits
+from ansible_log_viewer.people_routes import PeopleRoutes
 from ansible_log_viewer.preferences   import Preferences
 from ansible_log_viewer.run_history   import RunHistory
 from ansible_log_viewer.schedule_routes import ScheduleRoutes
@@ -284,6 +285,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(self.server.launches.templates_of(who, org))
             case ["api", "schedules"] if self.server.schedules is not None:
                 self._send_reply(self.server.schedules.schedules_of(who, org))
+            case ["api", "people"]:
+                self._send_reply(self.server.people.people_of(who, org))
             case ["api", "preferences"]:
                 self._send_reply(self.server.preferences.of(who))
             case ["api", "workflows"] if self.server.workflows is not None:
@@ -440,6 +443,7 @@ class ViewerServer(ThreadingHTTPServer):
                             if runner is not None else None)
         self.config_edits = ConfigEdits(orgs)
         self.preferences  = Preferences(orgs.watcher.root)
+        self.people       = PeopleRoutes(orgs)
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
