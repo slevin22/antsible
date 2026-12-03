@@ -12,8 +12,11 @@ follows a link out of the repository.
 # =============================================================================
 
 import configparser
+import copy
 import os
 import shlex
+import threading
+import time
 
 from pathlib import Path
 from typing  import Any
@@ -33,6 +36,13 @@ SKIPPED       = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox",
 INVENTORY_NAMES = {"hosts", "hosts.ini", "hosts.yml", "hosts.yaml", "inventory", "inventory.ini",
                    "inventory.yml", "inventory.yaml"}
 TOP_PLAYBOOKS = ("", "playbooks")
+# A repository's scan is kept this long, and only while its top folder and its Git index (which
+# every sync rewrites) are unchanged, so the Layout panel asked again and again reads the
+# repository once. A hand edit deep in a folder on the server shows within SCAN_KEPT_S.
+SCAN_KEPT_S   = 30
+SCANS_KEPT    = 64
+_scans: dict[str, tuple[float, tuple[int, ...], dict[str, Any]]] = {}
+_scans_lock   = threading.Lock()
 
 
 # =============================================================================
@@ -87,6 +97,27 @@ def _cfg(root: Path) -> dict[str, list[str]]:
 # =============================================================================
 
 def scan(root: Path) -> dict[str, Any]:
+    """``scan_now``'s answer, kept a short while for a repository whose top folder is unchanged."""
+    try:
+        index   = root / ".git" / "index"
+        changed = (root.stat().st_mtime_ns,
+                   index.stat().st_mtime_ns if index.is_file() else 0)
+    except OSError:
+        return scan_now(root)
+    key, now = str(root), time.monotonic()
+    with _scans_lock:
+        kept = _scans.get(key)
+        if kept is not None and kept[1] == changed and now - kept[0] < SCAN_KEPT_S:
+            return copy.deepcopy(kept[2])
+    found = scan_now(root)
+    with _scans_lock:
+        if len(_scans) >= SCANS_KEPT:
+            _scans.pop(min(_scans, key=lambda name: _scans[name][0]))
+        _scans[key] = (now, changed, copy.deepcopy(found))
+    return found
+
+
+def scan_now(root: Path) -> dict[str, Any]:
     """What a repository holds and where: playbook folders, role folders, collection folders,
     inventory files, what its ansible.cfg says; the mapping that would use it as it is; and the
     moves that would put it in Antsible's layout."""
@@ -172,11 +203,12 @@ def adapt_commands(found: list[dict[str, str]], branch: str) -> str:
     review. Playbooks that moved may need their relative paths (vars_files, includes) checked."""
     lines = [f"git switch -c {branch}"]
     parents = sorted({str(Path(item["to"]).parent) for item in found} - {"."})
-    lines += [f"mkdir -p {shlex.quote(parent)}" for parent in parents]
+    lines += [f"mkdir -p -- {shlex.quote(parent)}" for parent in parents]
     for item in found:
-        lines.append(f"git mv {shlex.quote(item['from'])} {shlex.quote(item['to'])}")
+        # -- so a path that starts with a dash is a path, never an option.
+        lines.append(f"git mv -- {shlex.quote(item['from'])} {shlex.quote(item['to'])}")
     lines += ['git commit -m "Move into the layout Antsible reads"', f"git push -u origin {branch}"]
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["adapt_commands", "moves", "scan"]
+__all__ = ["adapt_commands", "moves", "scan", "scan_now"]

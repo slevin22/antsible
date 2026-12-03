@@ -33,7 +33,7 @@ def test_a_common_layout_is_recognized(tmp_path: Path) -> None:
     assert {"from": "ansible/group_vars", "to": "playbooks/group_vars"} in found["moves"]
     commands = adapt_commands(found["moves"], "antsible-layout")
     assert commands.startswith("git switch -c antsible-layout\n")
-    assert "git mv ansible/roles roles" in commands
+    assert "git mv -- ansible/roles roles" in commands
 
 
 def test_a_repository_in_antsibles_layout_fits(tmp_path: Path) -> None:
@@ -66,3 +66,12 @@ def test_a_mapped_folder_is_searched_for_playbooks(tmp_path: Path) -> None:
     project = config.organizations["web"].projects["site"]
     found = ProjectFiles(tmp_path / "state").playbooks("web", project)
     assert [book.path for book in found] == ["ansible/site.yml"]
+
+
+def test_a_scan_is_kept_while_the_repository_is_unchanged(tmp_path: Path) -> None:
+    write(tmp_path, "site.yml", PLAY)
+    first = scan(tmp_path)
+    first["playbooks"].clear()               # A caller changing its answer changes no other.
+    assert scan(tmp_path)["playbooks"]
+    write(tmp_path, "deploy.yml", PLAY)      # A new file at the top is seen at once.
+    assert len(scan(tmp_path)["playbooks"][0]["files"]) == 2
