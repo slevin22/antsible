@@ -110,6 +110,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   draft.notes  ??= [];
   let chosen = draft.steps[0]?.name ?? null;
   let chosenNote = null;
+  let chosenLine = null;
 
   const head  = element("div", "builder-head");
   const graph = element("div", "wf-holder builder-graph");
@@ -163,10 +164,30 @@ export function openBuilder(container, organization, workflow, templates, projec
     }
     drawGraph(graph, draft.steps, null, (step) => {
       chosen = step.name;
-      chosenNote = null;
+      chosenNote = chosenLine = null;
       drawSteps();
     }, chosen, {
       layout: draft.layout, notes: draft.notes, pickedNote: chosenNote,
+      pickedLine: chosenLine ? `${chosenLine.from}>${chosenLine.to}` : null,
+      connect(from, to) {
+        const target = draft.steps.find((item) => item.name === to);
+        if (!target || from === to) return;
+        if (waitsOn(from, to)) {
+          note.hidden = false;
+          setText(note, `${to} already comes before ${from}; joining them would make a loop.`);
+          return;
+        }
+        note.hidden = true;
+        target.after[from] ??= "succeeded";
+        chosenLine = { from, to };
+        chosen = chosenNote = null;
+        drawSteps();
+      },
+      chooseLine(from, to) {
+        chosenLine = { from, to };
+        chosen = chosenNote = null;
+        drawSteps();
+      },
       move(kind, name, x, y) {
         if (kind === "step") draft.layout[name] = [x, y];
         else draft.notes.find((note) => note.name === name).at = [x, y];
@@ -174,7 +195,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       },
       chooseNote(note) {
         chosenNote = note.name;
-        chosen = null;
+        chosen = chosenLine = null;
         drawSteps();
       },
     });
@@ -195,7 +216,46 @@ export function openBuilder(container, organization, workflow, templates, projec
     form.replaceChildren(labelled("Note", text, "Notes are for people reading the workflow; they change nothing."), remove);
   }
 
+  // Whether ``step`` waits, directly or through others, on ``other``.
+  function waitsOn(step, other, seen = new Set()) {
+    if (seen.has(step)) return false;
+    seen.add(step);
+    const found = draft.steps.find((item) => item.name === step);
+    return Object.keys(found?.after ?? {}).some((before) => before === other || waitsOn(before, other, seen));
+  }
+
+  function removeLine(line) {
+    const target = draft.steps.find((item) => item.name === line.to);
+    if (target) delete target.after[line.from];
+    chosenLine = null;
+    drawSteps();
+  }
+
+  function drawLineForm(line) {
+    const from = draft.steps.find((item) => item.name === line.from);
+    const to   = draft.steps.find((item) => item.name === line.to);
+    if (!from || !to || !(line.from in to.after)) {
+      chosenLine = null;
+      drawForm();
+      return;
+    }
+    const outcomes = from.action === "switch"
+      ? [...from.cases, "default"].map((item) => [item, `chooses ${item}`]).concat([["finished", "finishes"]])
+      : OUTCOMES;
+    const when = choice(outcomes, to.after[line.from]);
+    when.addEventListener("change", () => { to.after[line.from] = when.value; drawSteps(); });
+    const remove = element("button", "button", "Remove this connection");
+    remove.addEventListener("click", () => removeLine(line));
+    form.replaceChildren(element("p", "", `From ${line.from} to ${line.to}`),
+                         labelled(`${line.to} starts when ${line.from}`, when),
+                         element("p", "small muted", "Delete or Backspace removes the chosen connection."), remove);
+  }
+
   function drawForm() {
+    if (chosenLine) {
+      drawLineForm(chosenLine);
+      return;
+    }
     const note = draft.notes.find((item) => item.name === chosenNote);
     if (note) {
       drawNoteForm(note);
@@ -366,6 +426,14 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   save.addEventListener("click", () => openCode(true));
   code.addEventListener("click", () => openCode(false));
+
+  // Delete or Backspace removes the chosen connection, unless typing in a field.
+  container.addEventListener("keydown", (event) => {
+    if (!chosenLine || !["Delete", "Backspace"].includes(event.key)) return;
+    if (event.target.closest("input, textarea, select")) return;
+    event.preventDefault();
+    removeLine(chosenLine);
+  });
 
   drawHead();
   drawSteps();

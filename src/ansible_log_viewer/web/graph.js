@@ -126,9 +126,24 @@ export function drawGraph(container, steps, states = null, choose = null, picked
       if (!from) continue;
       const x1 = from.x + BOX_W / 2, y1 = from.y + BOX_H, x2 = to.x + BOX_W / 2, y2 = to.y - 2;
       const bend = (y2 - y1) / 2;
-      lines.push(svg("path", { d: `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`,
-                               class: `wf-line ${["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case"}`,
-                               "marker-end": "url(#wf-arrow)" }));
+      const curve  = `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+      const picked = extras.pickedLine === `${name}>${step.name}` ? " picked" : "";
+      const kind   = ["failed", "finished"].includes(wanted) ? wanted : wanted === "succeeded" ? "" : "case";
+      lines.push(svg("path", { d: curve, class: `wf-line ${kind}${picked}`, "marker-end": "url(#wf-arrow)" }));
+      if (extras.chooseLine) {
+        // A wide, see-through copy of the line, so it is easy to point at.
+        const hit = svg("path", { d: curve, class: "wf-line-hit", tabindex: "0", role: "button",
+                                  "aria-label": `Connection from ${name} to ${step.name}` });
+        const pick = () => extras.chooseLine(name, step.name);
+        hit.addEventListener("click", pick);
+        hit.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            pick();
+          }
+        });
+        lines.push(hit);
+      }
       if (wanted !== "succeeded") {
         // Three quarters along the curve, near the step it leads to and clear of boxes passed on the way.
         const t = 0.75, u = 1 - t;
@@ -189,6 +204,8 @@ export function drawGraph(container, steps, states = null, choose = null, picked
                       svg("defs", {}, marker), ...notes, ...lines, ...boxes);
   drawing.style.setProperty("--graph-width", `${width}px`);
   container.replaceChildren(drawing);
+  if (extras.connect) boxes.forEach((group, index) => addPort(drawing, group, steps[index].name, extras.connect));
+  addZoom(container, drawing, width, height);
   if (extras.move) {
     boxes.forEach((group, index) => draggable(drawing, group, where.get(steps[index].name),
       (x, y) => extras.move("step", steps[index].name, x, y), () => choose?.(steps[index])));
@@ -277,6 +294,104 @@ function draggable(drawing, group, start, moved, clicked) {
     group.addEventListener("pointerup", up);
     group.addEventListener("pointercancel", cancel);
   });
+}
+
+// A handle at the bottom of a step: drag from it onto another step to connect them.
+function addPort(drawing, group, name, connect) {
+  group.dataset.step = name;
+  const port = svg("g", { class: "wf-port", transform: `translate(${BOX_W / 2} ${BOX_H})`,
+                          tabindex: "-1", "aria-hidden": "true" },
+                   svg("circle", { r: "11", class: "wf-port-hit" }), svg("circle", { r: "5", class: "wf-port-dot" }));
+  group.append(port);
+  port.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    capture(port, event);
+    const toDrawing = (x, y) => {
+      const point = drawing.createSVGPoint();
+      point.x = x;
+      point.y = y;
+      return point.matrixTransform(drawing.getScreenCTM().inverse());
+    };
+    const start = toDrawing(event.clientX, event.clientY);
+    const line  = svg("path", { class: "wf-line wf-line-drawing" });
+    drawing.style.overflow = "visible";
+    drawing.append(line);
+    const move = (next) => {
+      const end = toDrawing(next.clientX, next.clientY);
+      line.setAttribute("d", `M${start.x} ${start.y} L${end.x} ${end.y}`);
+      for (const node of drawing.querySelectorAll(".wf-node.drop-target")) node.classList.remove("drop-target");
+      targetAt(next)?.classList.add("drop-target");
+    };
+    const targetAt = (at) => document.elementsFromPoint(at.clientX, at.clientY)
+      .map((node) => node.closest?.(".wf-node")).find((node) => node && node !== group) ?? null;
+    const up = (done) => {
+      port.removeEventListener("pointermove", move);
+      port.removeEventListener("pointerup", up);
+      line.remove();
+      drawing.style.overflow = "";
+      for (const node of drawing.querySelectorAll(".wf-node.drop-target")) node.classList.remove("drop-target");
+      const target = targetAt(done);
+      if (target?.dataset.step) connect(name, target.dataset.step);
+    };
+    port.addEventListener("pointermove", move);
+    port.addEventListener("pointerup", up);
+  });
+}
+
+// Zoom buttons over a drawing, and Ctrl+scroll. The zoom is kept on the holder between redraws.
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
+
+function addZoom(container, drawing, width, height) {
+  const apply = () => {
+    const zoom = Number(container.dataset.zoom || 0);
+    if (!zoom) {
+      drawing.style.removeProperty("width");
+      drawing.style.removeProperty("height");
+      drawing.style.removeProperty("max-width");
+      return;
+    }
+    Object.assign(drawing.style, { width: `${width * zoom}px`, height: `${height * zoom}px`, maxWidth: "none" });
+  };
+  const current = () => Number(container.dataset.zoom || 0) || drawing.getBoundingClientRect().width / width || 1;
+  const set = (zoom) => {
+    container.dataset.zoom = zoom ? String(zoom) : "";
+    apply();
+    label.textContent = zoom ? `${Math.round(zoom * 100)}%` : "Fit";
+  };
+  const step = (direction) => {
+    const now  = current();
+    const next = direction > 0 ? ZOOMS.find((zoom) => zoom > now + 0.01) ?? ZOOMS.at(-1)
+                               : [...ZOOMS].reverse().find((zoom) => zoom < now - 0.01) ?? ZOOMS[0];
+    set(next);
+  };
+  const bar   = document.createElement("div");
+  bar.className = "zoom-bar";
+  const button = (text, title, act) => {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = "chip";
+    node.textContent = text;
+    node.title = title;
+    node.setAttribute("aria-label", title);
+    node.addEventListener("click", act);
+    return node;
+  };
+  const label = button("Fit", "Fit the drawing to its space", () => set(0));
+  bar.append(button("−", "Zoom out", () => step(-1)), label, button("+", "Zoom in", () => step(1)),
+             button("100%", "Actual size", () => set(1)));
+  container.querySelector(".zoom-bar")?.remove();
+  container.prepend(bar);
+  if (!container.dataset.zoomWheel) {
+    container.dataset.zoomWheel = "1";
+    container.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      container.querySelector(".zoom-bar")?.dispatchEvent(new CustomEvent("zoom", { detail: Math.sign(-event.deltaY) }));
+    }, { passive: false });
+  }
+  bar.addEventListener("zoom", (event) => step(event.detail));
+  set(Number(container.dataset.zoom || 0));
 }
 
 function snap(value) {

@@ -408,6 +408,19 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-note.picked .wf-note-box { stroke: var(--text); stroke-width: 2; }
 .builder-graph .wf-node, .builder-graph .wf-note { cursor: grab; touch-action: none; }
 .wf-node.dragging, .wf-note.dragging { cursor: grabbing; opacity: 0.85; }
+.wf-line-hit         { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.wf-line-hit:focus-visible { outline: none; stroke: color-mix(in oklab, var(--live) 30%, transparent); }
+.wf-line.picked      { stroke: var(--text); stroke-width: 3; }
+.wf-line-drawing     { stroke: var(--live); stroke-dasharray: 4 3; pointer-events: none; }
+.wf-port             { cursor: crosshair; }
+.wf-port-hit         { fill: transparent; }
+.wf-port-dot         { fill: var(--panel); stroke: var(--live); stroke-width: 2; }
+.wf-port:hover .wf-port-dot { fill: var(--live); }
+.wf-node.drop-target .wf-box { stroke: var(--live); stroke-width: 3; }
+.wf-holder           { position: relative; }
+.zoom-bar            { position: sticky; float: right; top: 4px; right: 4px; z-index: 3; display: flex; gap: 4px;
+                       padding: 4px; border-radius: calc(8px * var(--smooth)); background: var(--raised); }
+.zoom-bar .chip      { min-width: 30px; justify-content: center; padding: 0 8px; }
 .wf-node.running .wf-state   { fill: var(--live); }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }
