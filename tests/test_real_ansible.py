@@ -224,3 +224,21 @@ def test_gathered_facts_are_kept_only_from_the_allowlist(tmp_path: Path) -> None
     for result in results:
         assert set(result["ansible_facts"]) <= set(facts["web1"]) | {"default_ipv6"}
         assert "plain-env-value" not in json.dumps(result)
+
+
+def test_a_result_registered_under_a_secret_name_is_masked_from_then_on(tmp_path: Path) -> None:
+    prepare(tmp_path / "work")
+    (tmp_path / "work/made.yml").write_text(
+        "- hosts: web1\n  gather_facts: false\n  tasks:\n"
+        "    - { ansible.builtin.command: echo made-on-the-fly-77, register: db_password,"
+        " changed_when: false }\n"
+        "    - { ansible.builtin.debug: { msg: 'it is {{ db_password.stdout }}' } }\n",
+        encoding="utf-8")
+    subprocess.run(["ansible-playbook", "-i", "inventory.ini", "made.yml",
+                    "--vault-password-file", "vault-pass"],
+                   cwd=tmp_path / "work", env=settings(tmp_path / "runs"), check=True,
+                   capture_output=True)
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    events = (run_dir / "events.jsonl").read_text(encoding="utf-8")
+    assert "made-on-the-fly-77" not in events
+    assert "it is ********" in events

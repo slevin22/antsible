@@ -107,8 +107,8 @@ def base64_forms(secret: str) -> set[str]:
     raw, found = secret.encode("utf-8", "surrogateescape"), set()
     for offset in range(3):
         encoded = base64.b64encode(b"\0" * offset + raw).decode("ascii")
-        whole   = (offset + len(raw)) // 3 * 4
-        stable  = encoded[4 if offset else 0:whole]
+        ends    = (offset + len(raw)) // 3 * 4
+        stable  = encoded[4 if offset else 0:ends]
         if len(stable) >= MIN_BASE64_FRAGMENT:
             found.add(stable)
     whole = base64.b64encode(raw).decode("ascii")

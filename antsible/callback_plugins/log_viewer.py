@@ -28,13 +28,16 @@ from antsible               import debug_capture
 from antsible.events        import RUN_ID, EventWriter, new_run_id
 from antsible.host_facts    import GATHERING, safe_facts
 from antsible.log_writer    import write_ordered_log
-from antsible.redaction     import Redactor
+from antsible.redaction     import MIN_LEARNED_LENGTH, Redactor
 from antsible.vault_secrets import VaultScanner
 
 
 # =============================================================================
 # Constants
 # =============================================================================
+
+# What a registered result's secret is in: a command's output, a file's content, a value.
+REGISTERED_SECRET_FIELDS = ("stdout", "stdout_lines", "content", "value", "secret", "token")
 
 DOCUMENTATION = """
     name: log_viewer
@@ -291,9 +294,25 @@ class CallbackModule(CallbackBase):
             hosts = [host.get_name() for host in included_file._hosts],
         )
 
+    def _learn_registered(self, task: Any, data: dict[str, Any]) -> None:
+        """A result registered under a secret-looking name (``register: db_password``) holds
+        a secret the run made itself: its output is learned, so it is masked here and from
+        now on. Facts set under such names are learned by the redactor already."""
+        registered = getattr(task, "register", None)
+        # A name on older ansible-core; newer ones map each name to where its value comes from.
+        names = [registered] if isinstance(registered, str) else \
+                [*registered] if isinstance(registered, dict) else []
+        if not any(isinstance(name, str) and self._redactor.is_sensitive_key(name)
+                   for name in names):
+            return
+        for field in REGISTERED_SECRET_FIELDS:
+            if data.get(field) not in (None, "", []):
+                self._redactor.learn(data[field], MIN_LEARNED_LENGTH)
+
     def _host_result(self, result: Any, status: str) -> None:
         self._describe_task(task_of(result))
         data      = data_of(result)
+        self._learn_registered(task_of(result), data)
         if str(task_of(result).action) in GATHERING and "ansible_facts" in data:
             gathered = safe_facts(data.get("ansible_facts"))
             if status in ("ok", "changed"):
