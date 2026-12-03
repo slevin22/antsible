@@ -8,6 +8,7 @@
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
 import { element, setText }                                  from "./dom.js";
+import { listRow }                                          from "./listrow.js";
 import { sizeText }                                          from "./format.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -47,13 +48,11 @@ function when(iso) {
 function drawProjects() {
   setText(page.count, `${projects.length} project${projects.length === 1 ? "" : "s"}`);
   page.projects.replaceChildren(...projects.map((project) => {
-    const row  = element("a", "home-run file-row");
-    row.href   = `#${encodeURIComponent(project.slug)}`;
-    row.setAttribute("aria-current", String(project === chosen()));
-    const text = element("span", "home-run-text");
     const count = project.artifacts.length;
-    text.append(element("span", "home-run-name", project.name), element("span", "small muted", count ? `${count} artifact${count === 1 ? "" : "s"}` : "None yet"));
-    row.append(statusShape(count ? "ok" : null), text, element("span"));
+    const row = listRow({ href: `#${encodeURIComponent(project.slug)}`, name: project.name, mark: statusShape(count ? "ok" : null),
+                          detail: count ? `${count} artifact${count === 1 ? "" : "s"}` : "None yet",
+                          title: `${project.name}'s versioned files` });
+    row.setAttribute("aria-current", String(project === chosen()));
     return row;
   }));
 }

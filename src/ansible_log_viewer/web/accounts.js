@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { actionRow, rowButton } from "./actionrow.js";
 import { confirmAction }    from "./confirm.js";
 import { element, setText } from "./dom.js";
 import { input, labelled } from "./forms.js";
@@ -42,24 +43,22 @@ export async function drawAccounts(holder) {
     parts.push(element("p", "note small", "No access rule names a local account yet. Add local:* (or local:name) under Access, Who may view."));
   }
 
-  const list = element("div", "account-list");
+  const list = element("div", "action-list account-list");
   for (const account of view.accounts) {
-    const row  = element("div", "account-row");
-    const text = element("div", "home-run-text");
     const state = [account.disabled ? "Switched off" : "", account.must_change ? "Must choose a new password" : "",
                    account.has_password ? "" : "No password yet"].filter(Boolean).join(" · ");
-    text.append(element("span", "home-run-name mono", account.username),
-                element("span", "small muted", [account.name, account.email].filter(Boolean).join(" · ") || "No name or email"),
-                element("span", "small account-state", state));
-    const actions = element("div", "form-actions");
-    const edit = button("Edit");
-    const temporary = button("Temporary password");
-    const link = button("Email a link");
+    const stateLine = element("span", "small account-state", state);
+    const edit = rowButton("Edit", `Change ${account.username}'s name, email or whether they may sign in`);
+    const temporary = rowButton("Temporary password", `Give ${account.username} a one-time password to sign in with`);
+    const link = rowButton("Email a link", !view.email ? "Set up email first" : !account.email ? "This account has no email address"
+      : `Email ${account.username} a link to choose a new password`);
     link.disabled = !view.email || !account.email;
-    link.title = !view.email ? "Set up email first" : !account.email ? "This account has no email address" : "";
-    const remove = button("Delete…");
-    actions.append(edit, temporary, link, remove);
-    row.append(text, actions);
+    const remove = rowButton("Delete…", `Delete ${account.username}'s account`);
+    const row = actionRow({ label: account.username, actions: [edit, temporary, link, remove], body: [
+      element("span", "home-run-name mono", account.username),
+      element("span", "small muted", [account.name, account.email].filter(Boolean).join(" · ") || "No name or email"),
+      stateLine] });
+    row.dataset.username = account.username;
     list.append(row);
     edit.addEventListener("click", () => openForm(account));
     temporary.addEventListener("click", async () => {
@@ -72,7 +71,7 @@ export async function drawAccounts(holder) {
         setText(said, result.body.error);
         return;
       }
-      setText(text.querySelector(".account-state"), "Must choose a new password");
+      setText(stateLine, "Must choose a new password");
       const shown = element("div", "note temporary-password");
       const code = element("code", "mono", result.body.password);
       shown.append(element("p", "small", `Pass this to ${account.username} by a safe route. It is shown only now:`), code);

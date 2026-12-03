@@ -11,6 +11,8 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { listRow, markCurrent }                              from "./listrow.js";
+import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable }                                     from "./hosttable.js";
 import { openInventoryForm }                                 from "./inventoryform.js";
 import { openHostsEditor }                                   from "./hostseditor.js";
@@ -90,31 +92,23 @@ function varsList(vars) {
 // =============================================================================
 
 function inventoryRow(item) {
-  const row = element("a", "home-run file-row");
-  row.href  = `#${encodeURIComponent(`i:${item.slug}`)}`;
-  row.dataset.slug = item.slug;
-  const text = element("span", "home-run-text");
   const state = item.state === "synced" ? `${item.host_count} host${item.host_count === 1 ? "" : "s"}`
     : item.state === "failed" ? "Could not be read" : item.state === "syncing" ? "Reading…" : "Not read yet";
-  text.append(element("span", "home-run-name", item.name), element("span", "small muted", `${KINDS[item.kind]} · ${state}`));
-  row.append(statusShape(item.state === "synced" ? "ok" : item.state === "failed" ? "failed" : item.state === "syncing" ? "running" : null),
-             text, element("span"));
-  return row;
+  const mark  = item.state === "synced" ? "ok" : item.state === "failed" ? "failed" : item.state === "syncing" ? "running" : null;
+  return listRow({ href: `#${encodeURIComponent(`i:${item.slug}`)}`, data: { slug: item.slug }, name: item.name,
+                   detail: state, mark: statusShape(mark), title: item.description || `${item.name}: ${KINDS[item.kind]}` });
 }
 
 function drawList() {
   const count = listing.inventories.length;
   setText(page.count, `${count} inventor${count === 1 ? "y" : "ies"}`);
   page["new-inventory"].hidden = !listing.can_create;
-  const all = element("a", "home-run file-row");
-  all.href  = "#";
-  all.dataset.slug = "";
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", "All hosts"), element("span", "small muted", "Every inventory, one row per host"));
-  all.append(statusShape("ok"), text, element("span"));
-  page.inventories.replaceChildren(all, ...listing.inventories.map(inventoryRow));
-  const { inventory } = address();
-  for (const row of page.inventories.children) row.setAttribute("aria-current", String(row.dataset.slug === inventory));
+  const all = listRow({ href: "#", data: { slug: "" }, name: "All hosts", detail: "Every inventory, one row per host",
+                        mark: statusShape("ok"), title: "Every host in every inventory, one row per host name" });
+  // Inventories by kind, as folders that fold.
+  page.inventories.replaceChildren(all, ...drawTree(treeOf(listing.inventories, (item) => [KINDS[item.kind]]),
+                                                     inventoryRow, { storage: "antsible-inventories-closed" }));
+  markCurrent(page.inventories, "slug", address().inventory);
 }
 
 function drawHost() {

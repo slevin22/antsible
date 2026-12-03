@@ -397,17 +397,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
    ============================================================================= */
 
 .library-list        { display: grid; gap: 8px; align-content: start; overflow: auto; min-height: 0; }
-.library-row         { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px;
-                       align-items: start; padding: 10px 12px; border: 1px solid var(--line);
-                       border-radius: calc(8px * var(--smooth)); }
-.library-row > :first-child:not(.home-run-text) { margin-top: 4px; }
-#collections .library-actions { grid-column: 2; justify-content: start; }
-#results .library-row { grid-template-columns: minmax(0, 1fr) auto; }
-.library-row .home-run-text { display: grid; gap: 4px; min-width: 0; }
-.library-row .home-run-name { overflow-wrap: anywhere; }
-.library-row .chips  { margin-top: 2px; }
-.library-page .chips .chip { padding: 2px 8px; }
-.library-actions     { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; }
+#results .library-page .chips .chip { padding: 2px 8px; }
 .library-search      { display: flex; gap: 12px; align-items: center; }
 .library-search .button-primary { margin-top: 4px; }
 .library-output      { max-height: 12rem; overflow: auto; white-space: pre-wrap; padding: 8px;
@@ -529,15 +519,11 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .accounts-form       { display: grid; gap: 12px; justify-items: start; }
 .accounts-form > .account-list, .accounts-form > .account-form, .accounts-form > .note { justify-self: stretch; }
 .account-list        { display: grid; gap: 8px; }
-.account-row         { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center;
-                       padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(8px * var(--smooth)); }
-.account-row .home-run-text { display: grid; gap: 2px; }
 .account-form        { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line);
                        border-radius: calc(8px * var(--smooth)); }
 .temporary-password  { display: grid; gap: 6px; }
 .temporary-password code { font-size: 1rem; user-select: all; }
 .email-test          { display: grid; gap: 6px; margin-top: 8px; }
-@media (max-width: 48em) { .account-row { grid-template-columns: 1fr; } }
 .account-state:empty { display: none; }
 .artifact-list       { display: grid; gap: 16px; align-content: start; overflow: auto; min-height: 0; }
 .artifact-block      { display: grid; gap: 6px; }
@@ -591,3 +577,29 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .dg-flow             { fill: none; stroke: var(--brand); stroke-width: 2; }
 .dg-head             { fill: var(--edge); }
 .dg-head-flow        { fill: var(--brand); }
+
+/* A row with actions (actionrow.js): the buttons sit at the right at one size; in a narrow row
+   they fold into a ⋯ menu. */
+.action-list         { display: grid; gap: 8px; align-content: start; }
+.action-row          { container-type: inline-size; position: relative; display: grid;
+                       grid-template-columns: minmax(0, 1fr); gap: 8px 12px; align-items: start;
+                       padding: 10px 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.action-row:has(> svg, > .status-shape) { grid-template-columns: auto minmax(0, 1fr); }
+.action-row.with-actions { grid-template-columns: minmax(0, 1fr) auto; }
+.action-row.with-actions:has(> svg, > .status-shape) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.action-row > svg, .action-row > .status-shape { margin-top: 4px; }
+.action-body         { display: grid; gap: 4px; min-width: 0; }
+.action-body .home-run-name { overflow-wrap: anywhere; }
+.row-actions         { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; align-items: center;
+                       grid-row: 1; grid-column: -2; }
+.row-actions > .button, .row-actions > .button-primary { min-height: 32px; }
+.row-more            { display: none; grid-row: 1; grid-column: -2; min-width: 32px; min-height: 32px; padding: 0 8px; }
+@container (max-width: 34rem) {
+  .row-more          { display: inline-flex; align-items: center; justify-content: center; }
+  .row-actions       { display: none; }
+}
+.action-row.open .row-actions { display: grid; position: absolute; z-index: 5; top: 44px; right: 12px; gap: 6px;
+                       justify-items: stretch; padding: 8px; background: var(--panel);
+                       border: 1px solid var(--line); border-radius: calc(8px * var(--smooth));
+                       box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }

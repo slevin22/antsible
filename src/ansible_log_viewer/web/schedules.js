@@ -7,6 +7,8 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { listRow, markCurrent }                              from "./listrow.js";
+import { drawTree, treeOf }                                  from "./tree.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
@@ -69,29 +71,21 @@ const HUES = ["var(--brand)", "var(--live)", "var(--ignored)", "var(--ok)", "var
 // =============================================================================
 
 function scheduleRow(item) {
-  const row  = element("a", "home-run file-row");
-  row.href   = `#${encodeURIComponent(keyOf(item))}`;
-  row.dataset.key = keyOf(item);
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", item.name),
-              element("span", "small muted", item.paused ? `Paused · ${item.words}` : item.words));
   const next = item.paused || !item.next.length ? "" : when(item.next[0]);
-  row.append(item.paused ? statusShape("skipped") : item.kind === "workflow" ? workflowShape() : statusShape("ok"),
-             text, element("span", "small muted", next));
-  return row;
+  return listRow({ href: `#${encodeURIComponent(keyOf(item))}`, data: { key: keyOf(item) }, name: item.name,
+                   detail: item.paused ? `Paused · ${item.words}` : item.words, end: next,
+                   mark: item.paused ? statusShape("skipped") : item.kind === "workflow" ? workflowShape() : statusShape("ok"),
+                   title: item.paused ? `${item.name} is paused` : `${item.name}: ${item.words}` });
 }
 
 function drawList() {
   setText(page.count, `${schedules.length} schedule${schedules.length === 1 ? "" : "s"}`);
-  const byProject = new Map();
-  for (const item of schedules) (byProject.get(item.project_name) ?? byProject.set(item.project_name, []).get(item.project_name)).push(item);
-  page.schedules.replaceChildren(...(schedules.length ? [...byProject].flatMap(([name, items]) => [
-    element("h2", "section-title", name), ...items.map(scheduleRow)])
+  // Schedules by project, as folders that fold.
+  page.schedules.replaceChildren(...(schedules.length
+    ? drawTree(treeOf(schedules, (item) => [item.project_name]), scheduleRow, { storage: "antsible-schedules-closed" })
     : [element("p", "empty", "No schedules yet. Each lives in projects/<name>/schedules/.")]));
   const picked = chosen();
-  for (const row of page.schedules.querySelectorAll("[data-key]")) {
-    row.setAttribute("aria-current", String(Boolean(picked) && row.dataset.key === keyOf(picked)));
-  }
+  markCurrent(page.schedules, "key", picked ? keyOf(picked) : null);
 }
 
 // The next seven days, one row each, with a mark for every run at its time of day.

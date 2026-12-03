@@ -7,6 +7,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { listRow, markCurrent }                              from "./listrow.js";
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -89,28 +90,18 @@ function fact(list, term, value) {
 // =============================================================================
 
 function projectRow(project) {
-  const row  = element("a", "home-run file-row");
-  row.href   = `#${encodeURIComponent(project.slug)}`;
-  row.dataset.slug = project.slug;
   const { status, words } = projectState(project);
   const count = project.repositories.length;
-  const text  = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", project.name),
-              element("span", "small muted", count > 1 ? `${count} repositories · ${words}` : words));
-  row.append(statusShape(status), text, element("span"));
-  return row;
+  return listRow({ href: `#${encodeURIComponent(project.slug)}`, data: { slug: project.slug }, name: project.name,
+                   detail: count > 1 ? `${count} repositories · ${words}` : words, mark: statusShape(status),
+                   title: project.description || project.name });
 }
 
 function playbookRow(book, named) {
-  const row  = element("a", "home-run file-row");
-  row.href   = playbookAddress(shownProject.slug, book);
-  row.title  = "Open this playbook";
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name mono", named ? `${book.repository} / ${book.path}` : book.path),
-              element("span", "small muted", book.plays.filter(Boolean).join(" · ") || "Unnamed play"));
-  row.append(statusShape("ok"), text, element("span", "small muted",
-             `${book.plays.length} play${book.plays.length === 1 ? "" : "s"}`));
-  return row;
+  return listRow({ href: playbookAddress(shownProject.slug, book), title: "Open this playbook", mono: true,
+                   name: named ? `${book.repository} / ${book.path}` : book.path, mark: statusShape("ok"),
+                   detail: book.plays.filter(Boolean).join(" · ") || "Unnamed play",
+                   end: `${book.plays.length} play${book.plays.length === 1 ? "" : "s"}` });
 }
 
 // One repository: where it comes from, how its files were last synced, and git's reason when a
@@ -136,13 +127,9 @@ function repositoryNode(repository, named) {
 
 // A project's templates and workflows, each linking to it on Launch.
 function childRow(item, workflow) {
-  const row = element("a", "home-run file-row");
-  row.href  = `launch.html${inOrganization("", organization)}#${workflow ? "w:" : ""}${encodeURIComponent(shownProject.slug)}/${encodeURIComponent(item.slug)}`;
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", item.name),
-              element("span", "small muted", [workflow ? "Workflow" : "Template", ...item.group].join(" · ")));
-  row.append(workflow ? workflowShape() : statusShape("ok"), text, element("span"));
-  return row;
+  return listRow({ href: `launch.html${inOrganization("", organization)}#${workflow ? "w:" : ""}${encodeURIComponent(shownProject.slug)}/${encodeURIComponent(item.slug)}`,
+                   name: item.name, detail: [workflow ? "Workflow" : "Template", ...item.group].join(" · "),
+                   mark: workflow ? workflowShape() : statusShape("ok"), title: `Open ${item.name} on Launch` });
 }
 
 function closeForm() {
@@ -247,9 +234,7 @@ async function showPlaybook(slug, book) {
 async function showChosen() {
   const slug = chosenSlug();
   page["playbook-view"].hidden = true;
-  for (const row of page.projects.querySelectorAll("[data-slug]")) {
-    row.setAttribute("aria-current", String(row.dataset.slug === slug));
-  }
+  markCurrent(page.projects, "slug", slug);
   if (!projects.some((project) => project.slug === slug)) {
     setText(page["project-name"], projects.length ? "Choose a project" : "No projects yet");
     return;

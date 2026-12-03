@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
+import { actionRow, rowButton }                              from "./actionrow.js";
 import { element, setText }                                  from "./dom.js";
 import { EXAMPLES }                                          from "./examples.js";
 import { openEditor }                                        from "./editor.js";
@@ -15,6 +16,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
+import { drawTree, treeOf }                                  from "./tree.js";
 import { toYaml }                                            from "./yamlout.js";
 
 
@@ -61,45 +63,41 @@ function projectLink(project) {
 // =============================================================================
 
 function collectionRow(item) {
-  const row  = element("div", "library-row");
-  const text = element("div", "home-run-text");
-  const head = element("span", "home-run-name mono", item.name);
   const said = item.status.state === "installed" ? `Installed ${item.version}`
     : item.status.state === "failed" ? `Install of ${item.version} failed`
     : item.status.state === "installing" ? `Installing ${item.version}…` : `${item.version}, not installed yet`;
-  text.append(head, element("span", "small muted", said));
+  const body = [element("span", "home-run-name mono", item.name), element("span", "small muted", said)];
   if (item.projects.length) {
     const used = element("div", "chips");
     used.append(...item.projects.map(projectLink));
-    text.append(used);
-  } else text.append(element("span", "small muted", "No project ticks it yet."));
+    body.push(used);
+  } else body.push(element("span", "small muted", "No project ticks it yet."));
   if (item.status.state === "failed" && item.status.message) {
     const details = element("details", "small");
     details.append(element("summary", "", "What ansible-galaxy said"), element("pre", "mono library-output", item.status.message));
-    text.append(details);
+    body.push(details);
   }
-  const actions = element("div", "library-actions");
+  const actions = [];
   if (library.can_edit) {
-    const install = element("button", "button", item.status.state === "installed" ? "Reinstall" : "Install");
-    install.type = "button";
+    const install = rowButton(item.status.state === "installed" ? "Reinstall" : "Install",
+                              `Install ${item.name} ${item.version} from Galaxy into the library`);
     install.disabled = item.status.state === "installing";
     install.addEventListener("click", () => startInstall(item.name, install));
-    const remove = element("button", "button", "Remove");
-    remove.type = "button";
+    const remove = rowButton("Remove", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
     remove.disabled = item.projects.length > 0;
-    remove.title = item.projects.length ? "Untick it in its projects first" : "";
     remove.addEventListener("click", () => openText({ [item.name]: null }));
-    actions.append(install, remove);
+    actions.push(install, remove);
   }
-  row.append(statusShape(STATE_SHAPE[item.status.state] ?? "skipped"), text, actions);
-  return row;
+  return actionRow({ mark: statusShape(STATE_SHAPE[item.status.state] ?? "skipped"), body, actions, label: item.name });
 }
 
 function drawLibrary() {
   const count = library.collections.length;
   setText(page.count, `${count} collection${count === 1 ? "" : "s"}`);
   page["edit-library"].hidden = !library.can_edit;
-  page.collections.replaceChildren(...(count ? library.collections.map(collectionRow)
+  // Collections by namespace, as folders that fold.
+  page.collections.replaceChildren(...(count
+    ? drawTree(treeOf(library.collections, (item) => [item.name.split(".")[0]]), collectionRow, { storage: "antsible-library-closed" })
     : [element("p", "empty", "Nothing in the library yet. Find collections on Galaxy and add them.")]));
   const busy = library.collections.some((item) => item.status.state === "installing");
   clearTimeout(poller);
@@ -107,28 +105,25 @@ function drawLibrary() {
 }
 
 function resultRow(result) {
-  const row  = element("div", "library-row");
-  const text = element("div", "home-run-text");
   const name = element("a", "home-run-name mono", result.name);
   const [namespace, collection] = result.name.split(".");
   name.href = `https://galaxy.ansible.com/ui/repo/published/${encodeURIComponent(namespace)}/${encodeURIComponent(collection)}/`;
   name.target = "_blank";
   name.rel = "noopener noreferrer";
-  text.append(name, element("span", "small muted", `${result.version}${result.signed ? " · signed" : ""}${result.requires ? ` · Ansible ${result.requires}` : ""}`));
-  if (result.description) text.append(element("span", "small", result.description));
-  if (result.dependencies.length) text.append(element("span", "small muted", `Needs ${result.dependencies.join(", ")}`));
+  name.title = `Open ${result.name} on Galaxy`;
+  const body = [name, element("span", "small muted", `${result.version}${result.signed ? " · signed" : ""}${result.requires ? ` · Ansible ${result.requires}` : ""}`)];
+  if (result.description) body.push(element("span", "small", result.description));
+  if (result.dependencies.length) body.push(element("span", "small muted", `Needs ${result.dependencies.join(", ")}`));
   const held = library.collections.find((item) => item.name === result.name);
-  const actions = element("div", "library-actions");
+  const actions = [];
   if (library.can_edit) {
-    const add = element("button", held ? "button" : "button-primary",
-                        held ? (held.version === result.version ? "In the library" : `Update to ${result.version}`) : "Add");
-    add.type = "button";
+    const add = rowButton(held ? (held.version === result.version ? "In the library" : `Update to ${result.version}`) : "Add",
+                          held ? "" : `Add ${result.name} ${result.version} to the library`, held ? "button" : "button-primary");
     add.disabled = held?.version === result.version;
     add.addEventListener("click", () => openText({ [result.name]: result.version }));
-    actions.append(add);
+    actions.push(add);
   }
-  row.append(text, actions);
-  return row;
+  return actionRow({ body, actions, label: result.name });
 }
 
 

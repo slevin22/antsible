@@ -8,6 +8,8 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, setText }                                  from "./dom.js";
+import { listRow, markCurrent }                              from "./listrow.js";
+import { drawTree, treeOf }                                  from "./tree.js";
 import { openKeyTypeForm }                                   from "./keytypeform.js";
 import { pickLink }                                          from "./linkpicker.js";
 import { openKeyForm }                                       from "./keyform.js";
@@ -72,16 +74,11 @@ function showProblem(text) {
 // =============================================================================
 
 function keyRow(key) {
-  const row  = element("a", "home-run file-row");
-  row.href   = `#${encodeURIComponent(key.name)}`;
-  row.dataset.name = key.name;
-  const mark = key.stored_in !== "vault" ? "skipped" : key.set ? "ok" : "pending";
-  const text = element("span", "home-run-text");
-  text.append(element("span", "home-run-name", key.name),
-              element("span", "small muted", kindName(key.kind)));
+  const mark  = key.stored_in !== "vault" ? "skipped" : key.set ? "ok" : null;
   const where = key.stored_in !== "vault" ? "on the server" : key.set ? "set" : "not set";
-  row.append(statusShape(mark === "pending" ? null : mark), text, element("span", "small muted", where));
-  return row;
+  return listRow({ href: `#${encodeURIComponent(key.name)}`, data: { name: key.name }, name: key.name,
+                   detail: key.description, end: where, mark: statusShape(mark),
+                   title: key.description || `${key.name}: ${kindName(key.kind)}, ${where}` });
 }
 
 const kindName   = (kind) => view?.kinds[kind]?.name ?? kind;
@@ -176,15 +173,11 @@ function addFieldControl(key, optional, holder) {
 }
 
 function typeRow(slug, kind) {
-  const row  = element("a", "home-run file-row");
-  row.href   = `#type:${encodeURIComponent(slug)}`;
-  row.dataset.type = slug;
-  const text = element("span", "home-run-text");
   const used = keys.filter((key) => key.kind === slug).length;
-  text.append(element("span", "home-run-name", kind.name),
-              element("span", "small muted", `${kind.builtin ? "Built in" : slug} · ${used} key${used === 1 ? "" : "s"}`));
-  row.append(statusShape(kind.builtin ? "skipped" : "ok"), text, element("span"));
-  return row;
+  return listRow({ href: `#type:${encodeURIComponent(slug)}`, data: { type: slug }, name: kind.name,
+                   detail: `${kind.builtin ? "Built in" : slug} · ${used} key${used === 1 ? "" : "s"}`,
+                   mark: statusShape(kind.builtin ? "skipped" : "ok"),
+                   title: kind.builtin ? `${kind.name}, built in` : `${kind.name}, defined in this organization` });
 }
 
 function drawType(kind) {
@@ -223,14 +216,12 @@ function drawType(kind) {
 }
 
 function drawKey() {
-  for (const row of page.types.querySelectorAll("[data-type]")) {
-    row.setAttribute("aria-current", String(location.hash === `#type:${encodeURIComponent(row.dataset.type)}`));
-  }
+  markCurrent(page.types, "type", location.hash.startsWith("#type:") ? decodeURIComponent(location.hash.slice(6)) : null);
   page["type-detail"].hidden = true;
   page["edit-type"].hidden = true;
   const kind = chosenType();
   if (kind) {
-    for (const row of page.keys.querySelectorAll("[data-name]")) row.setAttribute("aria-current", "false");
+    markCurrent(page.keys, "name", null);
     page["key-form"].hidden = true;
     page["key-form"].replaceChildren();
     page["secret-form"].hidden = true;
@@ -241,9 +232,7 @@ function drawKey() {
     return;
   }
   const key = chosenKey();
-  for (const row of page.keys.querySelectorAll("[data-name]")) {
-    row.setAttribute("aria-current", String(row.dataset.name === key?.name));
-  }
+  markCurrent(page.keys, "name", key?.name);
   page["confirm-remove"].hidden = true;
   page["key-form"].hidden = true;
   page["key-form"].replaceChildren();
@@ -285,7 +274,9 @@ function drawKeys(reply) {
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
-  page.keys.replaceChildren(...(keys.length ? keys.map(keyRow)
+  // Keys by their type, as folders that fold.
+  page.keys.replaceChildren(...(keys.length
+    ? drawTree(treeOf(keys, (key) => [kindName(key.kind)]), keyRow, { storage: "antsible-keys-closed" })
     : [element("p", "empty", "No keys yet. Make one with New key, or list them in the organization's keys.yml.")]));
   drawKey();
 }
