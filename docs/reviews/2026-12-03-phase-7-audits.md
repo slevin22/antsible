@@ -17,10 +17,13 @@ listed with what was decided and what was done.
 | 7 | URL fetches had no total time limit | Fix | A deadline closes the connection |
 | 8 | A bad bearer token passed as admin with sign-in off | Fix | Any bearer that does not resolve gets 401 |
 | 9 | Linking a group into its own child broke config saves | Fix | Refused with 409 |
-| 10 | Access tests cover reads only | Do later | Not yet |
-| — | Webhook replays, byte compares, body read before id check | Do later | Not yet |
-| — | Artifact quota, exact name match, layout cache, reserved env names, inventory mounts, `git mv --` | Do later | Not yet |
-| — | SECURITY.md out of date (re-auth built, rate limits not, inline styles on 9 pages) | Do later | Not yet |
+| 10 | Access tests cover reads only | Do later | Every change route walked at every level; reads about one thing asked about real ones |
+| — | Webhook replays, byte compares, body read before id check | Do later | Replays refused, bytes compared, unknown addresses answered before the body |
+| — | Artifact quota, exact name match, layout cache, reserved env names, inventory mounts, `git mv --` | Do later | All done |
+| — | SECURITY.md out of date (re-auth built, rate limits not, inline styles on 9 pages) | Do later | Updated; it names what is still missing (below) |
+
+Still missing, as SECURITY.md now says: signing in again before changing grants or sign-in
+settings, sessions ending when idle, and rate limits on launches and vault writes.
 
 All of SEC1–SEC9 from the earlier audit were found implemented.
 
