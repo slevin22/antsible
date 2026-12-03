@@ -100,7 +100,8 @@ export async function reviewFiles(container, organization, { wanted, removed = [
   const found = checked.ok ? checked.body.problems : [{ file: "", line: 0, message: checked.body.error ?? "It could not be checked." }];
   status.textContent = intro
     ? (found.length ? `It is still in use, so it would not be deleted. Change these first (${plural(found.length, "problem")}):`
-                    : `${plural(remove.length + (checked.body.removing?.length ?? 0), "file")} would be removed.`)
+                    : [remove.length + (checked.body.removing?.length ?? 0) ? `${plural(remove.length + (checked.body.removing?.length ?? 0), "file")} would be removed` : "",
+                       files.length ? `${plural(files.length, "file")} would change` : ""].filter(Boolean).join("; ") + ".")
     : found.length ? `${plural(found.length, "problem")}; it would not be saved.`
                    : `${plural(shown.length, "file")} change. Antsible would load this.`;
   status.className = `small ${found.length ? "failed" : "muted"}`;

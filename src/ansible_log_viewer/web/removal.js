@@ -45,6 +45,6 @@ export function reviewRemoval(container, organization, { what, file, removed, fo
   return reviewFiles(container, organization, {
     wanted, ...parts, back, done, before, saveText: `Delete ${what}`,
     textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(file ?? parts.removed[0] ?? "")}`,
-    intro: `Deleting ${what} removes the files below. ${note}Antsible's config history keeps the removed files in Git.`,
+    intro: `Deleting ${what} changes the config as shown below. ${note}With config history on, Git keeps the old versions.`,
   });
 }
