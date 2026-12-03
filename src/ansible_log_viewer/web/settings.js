@@ -7,8 +7,6 @@
 import { element, setText, linkTo } from "./dom.js";
 import { drawNavbar }       from "./navbar.js";
 import { emailTest }          from "./accounts.js";
-import { drawInstance }     from "./instanceform.js";
-import { readOrganizations } from "./orgs.js";
 import { activeDirectory }  from "./presets.js";
 import { goToLogin, send }  from "./session.js";
 
@@ -26,7 +24,6 @@ const TABS = [
   ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc", "local"]],
   ["email",   "Email",           ["smtp"]],
   ["https",   "HTTPS",           ["https"]],
-  ["instance", "Instance",       ["instance"]],
 ];
 
 const page    = { tabs: document.getElementById("tabs") };
@@ -201,21 +198,10 @@ async function load() {
   }
   const { values, schema: sections } = await response.json();
   schema = sections;
-  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])), instanceNode());
+  form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])));
   showTab();
 }
 
-// The instance's name, default organization and organizations: files, not server settings.
-function instanceNode() {
-  const node = element("fieldset");
-  node.dataset.section = "instance";
-  const holder = element("div", "instance-form");
-  node.append(element("legend", "", "Instance"), holder);
-  readOrganizations().then((orgs) => (orgs.admin ? drawInstance(holder, orgs)
-    : holder.replaceChildren(element("p", "small muted", "Only instance administrators change these."))))
-    .catch(() => holder.replaceChildren(element("p", "small failed", "The instance could not be read.")));
-  return node;
-}
 
 // =============================================================================
 // Tabs

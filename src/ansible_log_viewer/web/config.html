@@ -19,6 +19,7 @@
     <section id="files-panel" class="panel" aria-label="Config files">
       <h1>Configurations</h1>
       <p id="status" class="small muted" role="status">Reading the config…</p>
+      <div id="instance-entry" class="home-list" hidden></div>
       <div id="files"></div>
       <p id="separation" class="note" hidden>
         Runs are not yet kept apart on this server: every playbook runs as the
@@ -43,6 +44,7 @@
       <div id="editor" class="editor" hidden></div>
       <p id="file-problems" class="small" role="status"></p>
       <div id="file" class="code" tabindex="0" role="region" aria-label="File contents"></div>
+      <div id="instance-form" class="instance-form" hidden></div>
     </main>
   </div>
   <script src="config.js" type="module"></script>
