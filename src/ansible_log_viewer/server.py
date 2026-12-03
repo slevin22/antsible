@@ -25,6 +25,8 @@ from ansible_log_viewer.auth_routes   import AuthRoutes, Reply
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.home          import home_view
 from ansible_log_viewer.key_routes    import KeyRoutes
+from ansible_log_viewer.project_routes import ProjectRoutes
+from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
@@ -65,12 +67,16 @@ SECURITY_HEADERS = {
 # Pages that show run data. The others hold nothing private until they call the API.
 PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.html"})
 
-# Requests that change a key's secret, each answered by the key routes.
-KEY_CHANGES = {
-    "/api/keys/set"   : KeyRoutes.set_secret,
-    "/api/keys/remove": KeyRoutes.remove_secret,
+# Requests that change something in an organization: which routes answer each, and how. Each
+# answer takes the routes, the person, how long ago they signed in, and the request's body.
+Change  = Callable[[Any, Identity | None, float | None, dict[str, Any]], Reply]
+CHANGES : dict[str, tuple[str, Change]] = {
+    "/api/keys/set"     : ("keys",     KeyRoutes.set_secret),
+    "/api/keys/remove"  : ("keys",     KeyRoutes.remove_secret),
+    "/api/projects/sync": ("projects", ProjectRoutes.sync),
 }
 
+DEFAULT_STATE   = "~/.local/state/antsible"
 HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
 MAX_BODY_BYTES  = 65536
@@ -191,9 +197,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._send_reply(Reply({"error": "Malformed request."}, HTTPStatus.BAD_REQUEST))
             return
         who = self.server.auth.identify(info.session_token)
-        if path in KEY_CHANGES:
+        if path in CHANGES:
+            routes, change = CHANGES[path]
             age = self.server.auth.signed_in_for(info.session_token)
-            self._send_reply(KEY_CHANGES[path](self.server.keys, who, age, body))
+            self._send_reply(change(getattr(self.server, routes), who, age, body))
             return
         answer = self.server.auth_routes.post(path, body, info, who)
         if answer is None:
@@ -230,6 +237,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._send_reply(orgs.activity_of(who, org))
             case ["api", "keys"]:
                 self._send_reply(self.server.keys.keys_of(who, org))
+            case ["api", "projects"]:
+                self._send_reply(self.server.projects.projects_of(who, org))
+            case ["api", "project"]:
+                self._send_reply(self.server.projects.project(who, org, query.get("slug", "")))
             case ["api", "runs"]:
                 self._send_json(orgs.runs_in(who, org, self.server.store.list_runs()))
             case ["api", "home"]:
@@ -344,13 +355,15 @@ class ViewerServer(ThreadingHTTPServer):
 
     def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
                  orgs: OrgRoutes, tls: ssl.SSLContext | None = None,
-                 vault: Vault | None = None) -> None:
+                 vault: Vault | None = None, files: ProjectFiles | None = None) -> None:
         super().__init__(address, ViewerHandler)
         self.store       = store
         self.auth        = auth
         self.auth_routes = AuthRoutes(auth)
         self.orgs        = orgs
         self.keys        = KeyRoutes(orgs, vault or Vault(Path(), None))
+        unused_state     = Path(DEFAULT_STATE).expanduser()
+        self.projects    = ProjectRoutes(orgs, files or ProjectFiles(unused_state))
         self.has_tls     = tls is not None
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that

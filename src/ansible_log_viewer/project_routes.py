@@ -1,0 +1,108 @@
+"""Web routes for projects: what each project is, how its files were last synced, the playbooks
+in it, and starting a sync. Viewing needs ``view`` on the project; syncing needs ``run``, since
+it changes what runs.
+"""
+
+# =============================================================================
+# Imports
+# =============================================================================
+
+from http   import HTTPStatus
+from typing import Any
+
+from ansible_log_viewer.access        import Thing
+from ansible_log_viewer.activity      import who
+from ansible_log_viewer.auth.identity import Identity
+from ansible_log_viewer.auth_routes   import Reply, problem
+from ansible_log_viewer.config.model  import Organization, Project
+from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.projects      import ProjectFiles, status_view
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def _repository_view(project: Project) -> dict[str, Any]:
+    repository = project.repository
+    if "path" in repository:
+        return {"kind": "path", "path": repository["path"]}
+    return {"kind": "git", "address": repository["git"], "branch": repository.get("branch")}
+
+
+# =============================================================================
+# Core Logic
+# =============================================================================
+
+class ProjectRoutes:
+    """Answers the project requests; the server only passes them on."""
+
+    def __init__(self, orgs: OrgRoutes, files: ProjectFiles) -> None:
+        self.orgs  = orgs
+        self.files = files
+
+    def _found(self, person: Identity | None, slug: str, level: str,
+               project_slug: str | None = None) -> tuple[Organization, list[Project]] | None:
+        organization = self.orgs.watcher.config.organizations.get(slug)
+        if organization is None or not any(org.slug == slug
+                                           for org in self.orgs.organizations_for(person)):
+            return None
+        shown = [project for project in organization.projects.values()
+                 if (project_slug is None or project.slug == project_slug)
+                 and self.orgs.allows(organization, person, level, Thing("project", project.name))]
+        return organization, shown
+
+    def _view(self, organization: Organization, person: Identity | None,
+              project: Project) -> dict[str, Any]:
+        return {
+            "slug"       : project.slug,
+            "name"       : project.name,
+            "description": project.description,
+            "owner"      : project.owner,
+            "repository" : _repository_view(project),
+            "status"     : status_view(self.files.status(organization.slug, project)),
+            "can_sync"   : ("git" in project.repository and self.orgs.allows(
+                                organization, person, "run", Thing("project", project.name))),
+        }
+
+    def projects_of(self, person: Identity | None, slug: str) -> Reply:
+        """The projects a person may view in an organization."""
+        found = self._found(person, slug, "view")
+        if found is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, projects = found
+        listed = sorted(projects, key=lambda project: project.name.lower())
+        return Reply([self._view(organization, person, project) for project in listed])
+
+    def project(self, person: Identity | None, slug: str, project_slug: str) -> Reply:
+        """One project, with the playbooks in it."""
+        found = self._found(person, slug, "view", project_slug)
+        if found is None or not found[1]:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        playbooks = self.files.playbooks(organization.slug, project)
+        return Reply({**self._view(organization, person, project),
+                      "playbooks": [{"path": book.path, "plays": list(book.plays)}
+                                    for book in playbooks]})
+
+    def sync(self, person: Identity | None, _signed_in_for: float | None,
+             body: dict[str, Any]) -> Reply:
+        """Start fetching a project's repository."""
+        slug, project_slug = body.get("org"), body.get("project")
+        if not isinstance(slug, str) or not isinstance(project_slug, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._found(person, slug, "run", project_slug)
+        if found is None or not found[1]:
+            if found is not None:
+                self.orgs.activity.record(slug, who(person), "refused",
+                                          thing=f"project:{project_slug}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        if "git" not in project.repository:
+            return problem("This project is a folder on the server; there is nothing to sync.",
+                           HTTPStatus.CONFLICT)
+        started = self.files.sync(organization.slug, project)
+        if started:
+            self.orgs.activity.record(organization.slug, who(person), "project.sync",
+                                      thing=f"project:{project.name}")
+        return Reply({"started": started}, HTTPStatus.ACCEPTED if started else HTTPStatus.OK)

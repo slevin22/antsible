@@ -17,6 +17,7 @@ from ansible_log_viewer.config.watcher  import ConfigWatcher
 from ansible_log_viewer.events          import DEFAULT_RUN_DIR, EVENTS_FILE, RUN_ID
 from ansible_log_viewer.log_writer      import write_ordered_log
 from ansible_log_viewer.org_routes      import OrgRoutes, note_config_changes
+from ansible_log_viewer.projects        import ProjectFiles
 from ansible_log_viewer.runs            import RunStore
 from ansible_log_viewer.server          import ViewerServer
 from ansible_log_viewer.vault.master    import (DEFAULT_KEY_FILE, MasterKeyProblem, create_key_file,
@@ -112,7 +113,8 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     watcher.start()
 
     orgs   = OrgRoutes(watcher, activity, auth)
-    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault)
+    server = ViewerServer((host, port), RunStore(run_dir), auth, orgs, context, vault,
+                          ProjectFiles(state_dir))
     scheme = "https" if context else "http"
     logging.info("Serving %s on %s://%s:%d/", run_dir, scheme, host, port)
     try:
