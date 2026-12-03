@@ -28,7 +28,7 @@ time went** shows the slowest tasks.
 
 Every page with several panels lets you drag the gap between two to resize them, drag a panel's
 corner grip onto another to swap them, and fold one away. Your layout is kept in your
-preferences file; **Settings, Display, Reset panel sizes and order** puts everything back.
+preferences file; **Profile, Reset panel sizes and order** puts everything back.
 
 ## Deleting runs
 

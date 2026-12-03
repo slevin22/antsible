@@ -1,20 +1,36 @@
 # Settings and retention
 
-**Settings** is for instance administrators. Its tabs:
+The page bar has two named groups at its foot.
+
+- **Admin**: **Server** (Server settings), for server administrators, and **Configs**
+  (Configurations), for them and for each organization's administrators.
+- **Settings**: **Colors** and **Profile**, for everyone.
+
+## Server settings
+
+How the server itself works. They are kept in the server's private `settings.json`, changed only
+here. Its tabs:
 
 | Tab | Holds |
 |---|---|
-| Display | First view of a run, following, refresh rate; resetting your panels |
+| Display | First view of a run, following, refresh rate |
 | Access | Whether sign-in is required, how long it lasts, who may view, who administers |
 | Sign-in methods | PAM, LDAP, OpenID Connect, local accounts |
-| Accounts | Local accounts |
 | Email | The email server |
 | HTTPS | Certificate, key, public address, trusted proxies |
-| Instance | The instance's name, default organization, retention, and new organizations |
+
+Accounts are on **People, Accounts**; the organizations and how long things are kept are config,
+under **Configurations, Instance**.
+
+## Profile
+
+Yours alone: who you are and how you signed in, your password (local accounts), your accent for
+each organization you are in, whether the code editor opens with Vim keys, and resetting the
+panels you resized or moved. The choices live in your preferences file.
 
 ## Retention
 
-How long things are kept is set in `instance.yml` (or under **Settings, Instance**):
+How long things are kept is set in `instance.yml` (or under **Configurations, Instance**):
 
 ```yaml
 retention:

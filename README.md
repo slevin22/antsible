@@ -51,7 +51,7 @@ can read runs until sign-in is turned on.
 
 ## Sign-in
 
-Off until configured. Open **Settings** over HTTPS, or as `localhost` on the server itself,
+Off until configured. Open **Server settings** over HTTPS, or as `localhost` on the server itself,
 and enter the setup code the server prints when it starts. PAM, LDAP and OpenID Connect can be
 used together. The **Setup guide** page covers HTTPS, access rules, Authentik, Keycloak,
 Authelia, Entra ID, Google, Okta, Active Directory, FreeIPA and OpenLDAP.
@@ -101,7 +101,7 @@ grants:
 - **Runs belong to an organization** when `ANTSIBLE_ORGANIZATION` (and optionally
   `ANTSIBLE_PROJECT`) is set in the environment of `ansible-playbook`. Runs that name none go to
   `default_organization`, or are shown only to administrators.
-- **Files are checked** when they change, without a restart. Problems appear on the **Config**
+- **Files are checked** when they change, without a restart. Problems appear on the **Configurations**
   page beside their line, with a suggestion where one is close; an organization with problems
   keeps its last good version.
 - Runs of every organization execute as the same system user, so organizations are separated
@@ -117,10 +117,12 @@ grants:
 - **Launch**: templates and workflows in their groups (folders), to run, make and edit; the
   template wizard, the workflow builder, surveys and presets.
 - **Projects**, **Inventory** (every host, filtered and combined inventories, a hosts editor),
-  **Library** (Galaxy), **Artifacts**, **Keys** (key types, linked fields), **Schedules**,
-  **People** (who can do what, and why).
-- **Config**, **Settings** (sign-in, local accounts, email, HTTPS, the instance and retention)
-  and the **Guide**. The page bar lists the pages still to come, dimmed.
+  **Library** (Galaxy), **Artifacts**, **Keys** (key types, linked fields), **Schedules**.
+- **People** (who can do what, and why; and every account, for server administrators).
+- **Admin**: **Server settings** (sign-in, email, HTTPS) and **Configurations** (every config
+  file, and the instance's organizations and retention). **Settings**: **Colors** and
+  **Profile** (your password, accents, editor and panels). And the **Guide**. The page bar lists
+  the pages still to come, dimmed.
 
 ## Reading the page
 

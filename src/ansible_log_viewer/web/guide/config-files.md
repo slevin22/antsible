@@ -2,7 +2,7 @@
 
 The config folder, `antsible.d/`, holds everything Antsible is set up with. Every file here can
 be edited in the pages or by hand; a file with a problem never replaces the last good one, and
-the Config page shows each problem on its line.
+Configurations shows each problem on its line.
 
 ```
 antsible.d/

@@ -1,7 +1,7 @@
 # Organizations and people
 
 Each organization is a folder, `orgs/<name>/`, with an `org.yml` that says who belongs and what
-each may do. Instance administrators make new organizations under **Settings, Instance**
+each may do. Instance administrators make new organizations under **Configurations, Instance**
 (*Review and create*, or *Start from an example*).
 
 ## People and teams

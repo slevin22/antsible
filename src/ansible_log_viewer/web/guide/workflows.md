@@ -19,7 +19,7 @@ one, `join: any` for the first. `when:` skips a step when its condition is false
 
 ## The builder
 
-**New workflow** and **Edit workflow** open the builder: steps drawn as a graph, with their
+**New…, Workflow** and **Edit workflow** open the builder: steps drawn as a graph, with their
 settings beside it. Drag from a step's port to another to connect them; select a connection
 and press Delete to remove it. Drag steps to place them (positions are saved), add notes, and
 use **Tidy up** to lay the graph out again. The survey and presets are in folds below.

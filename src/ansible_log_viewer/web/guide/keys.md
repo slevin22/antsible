@@ -27,7 +27,7 @@ the form. Changing a secret asks you to sign in again if your sign-in is old.
 ## Key types
 
 A **key type** is a kind of your own, like AWX's credential types: the fields its keys hold, and
-what a run is given from them. **New key type** builds one; it is kept in `key-types/<name>.yml`.
+what a run is given from them. **New…, Key type** builds one; it is kept in `key-types/<name>.yml`.
 
 ```yaml
 name: Example cloud

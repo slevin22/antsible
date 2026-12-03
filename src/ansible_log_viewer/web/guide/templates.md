@@ -4,7 +4,7 @@ A template runs one playbook on one or more inventories, with keys, defaults and
 
 ## Making one
 
-**New template** on the Launch page opens a five-step form:
+**New…, Template** on the Launch page opens a five-step form:
 
 1. **What it runs:** name, project, group, playbook (chosen from those the project's sync
    found) and where the hosts come from: named [inventories](inventories.md) (several are

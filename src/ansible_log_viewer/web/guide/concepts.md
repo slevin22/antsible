@@ -32,6 +32,11 @@ Templates and workflows are grouped by the folders they sit in, so the groups on
 are the folders under a project's `templates/` and `workflows/`. Drag an item to another group
 to move its file; hold Ctrl or Alt as you drop to show it in a second group too (a link).
 
+**New…, Group** makes the folder at once, with a `.keep` file in it (Antsible ignores it) so the
+group stays while nothing is in it yet. An empty group offers **Remove this group**. Keys,
+inventories, the library and schedules are shown in folders that fold too, by type, kind,
+namespace and project.
+
 ## Pieces
 
 Anything with parts can be kept as one file or split into a `.d` folder: a template as
