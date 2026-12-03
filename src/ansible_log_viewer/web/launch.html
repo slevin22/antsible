@@ -26,9 +26,14 @@
         <button type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
       </div>
       <div class="form-actions">
-        <button id="new-template" class="button" type="button">New template</button>
-        <button id="new-workflow" class="button" type="button">New workflow</button>
-        <button id="new-group" class="button" type="button">New group</button>
+        <span class="new-holder">
+          <button id="new-open" class="button" type="button" title="Make a template, a workflow or a group">New…</button>
+          <span id="new-menu" class="new-menu" hidden>
+            <button id="new-template" type="button" title="A template runs one playbook with set values">Template</button>
+            <button id="new-workflow" type="button" title="A workflow runs templates in steps, with choices between them">Workflow</button>
+            <button id="new-group" type="button" title="A group is a folder for templates and workflows">Group</button>
+          </span>
+        </span>
       </div>
       <form id="group-form" class="group-form" hidden>
         <select id="group-project" class="field" aria-label="Project"></select>

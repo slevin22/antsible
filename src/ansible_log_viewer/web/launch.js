@@ -17,6 +17,7 @@ import { groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree }
 import { FIELDS, askedValues, field, readValues, replaceField, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { drawNavbar }                                        from "./navbar.js";
+import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
@@ -33,7 +34,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 let organization = "";
 let templates    = [];
@@ -378,6 +379,7 @@ async function start() {
   }
   if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", () => selection.soon());
+  wireNewMenu(page["new-open"], page["new-menu"]);
   page["new-workflow"].addEventListener("click", () => build(null));
   page["new-template"].addEventListener("click", () => editTemplate(null));
   page["edit-template"].addEventListener("click", () => editTemplate(chosen()));

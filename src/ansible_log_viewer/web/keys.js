@@ -14,6 +14,7 @@ import { openKeyTypeForm }                                   from "./keytypeform
 import { pickLink }                                          from "./linkpicker.js";
 import { openKeyForm }                                       from "./keyform.js";
 import { drawNavbar }                                        from "./navbar.js";
+import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
@@ -27,7 +28,7 @@ import { plural }                                            from "./format.js";
 
 const page = pageParts(["vault-status", "vault-closed", "keys", "key-name", "key-kind", "key-about", "key-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"]);
+   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-key", "edit-key", "key-form", "types", "new-type", "edit-type", "type-detail"]);
 
 let organization = "";
 let keys         = [];
@@ -386,6 +387,7 @@ async function start() {
   organization = chosenOrganization(organizations);
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
+  wireNewMenu(page["new-open"], page["new-menu"]);
   page["new-key"].addEventListener("click", () => openForm(null));
   page["new-type"].addEventListener("click", () => openTypeForm(null));
   page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));

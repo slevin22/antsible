@@ -19,7 +19,13 @@
     <section id="keys-panel" class="panel" aria-label="Keys" data-backdrop="summary">
       <div class="file-head">
         <h1 class="grow">Keys</h1>
-        <button id="new-key" class="button" type="button" hidden>New key</button>
+        <span class="new-holder">
+          <button id="new-open" class="button" type="button" title="Make a key or a key type">New…</button>
+          <span id="new-menu" class="new-menu" hidden>
+            <button id="new-key" type="button" title="A key holds a secret runs use: a password, an SSH key, a token" hidden>Key</button>
+            <button id="new-type" type="button" title="A key type says which fields its keys have and how runs get them" hidden>Key type</button>
+          </span>
+        </span>
       </div>
       <p id="vault-status" class="small muted" role="status">Reading…</p>
       <div id="vault-closed" class="note" hidden>
@@ -30,7 +36,6 @@
       <div id="keys" class="home-list"></div>
       <div class="file-head types-head">
         <h2 class="section-title grow">Key types</h2>
-        <button id="new-type" class="button" type="button" hidden>New key type</button>
       </div>
       <div id="types" class="home-list"></div>
     </section>
