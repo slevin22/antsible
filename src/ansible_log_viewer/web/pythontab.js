@@ -6,7 +6,8 @@
 // Imports
 // =============================================================================
 
-import { actionRow, rowButton }                from "./actionrow.js";
+import { rowButton }                           from "./actionrow.js";
+import { dataTable }                           from "./datatable.js";
 import { addFact, element, fillOptions, linkTo, say } from "./dom.js";
 import { environmentYaml }                     from "./envtab.js";
 import { sizeText }                            from "./format.js";
@@ -18,23 +19,37 @@ import { inOrganization }                      from "./orgs.js";
 // Core logic
 // =============================================================================
 
-// Every package, once, with the environments that install it and why.
+// Every package, once: the environments that install it, at which versions, and why.
 export function drawPackageList(list, view) {
   const found = new Map();
+  const entry = (name) => found.get(name) ?? found.set(name, { name, environments: new Set(), versions: new Set(), for: new Set() }).get(name);
   for (const environment of view.environments) {
     for (const [name, version] of Object.entries(environment.python)) {
-      const entry = found.get(name) ?? found.set(name, []).get(name);
-      entry.push(`${environment.name} (${version})`);
+      const item = entry(name);
+      item.environments.add(environment.name);
+      if (version) item.versions.add(version);
     }
     for (const [requirement, by] of Object.entries(environment.needed_by_collections)) {
-      const name = requirement.split(/[<>=!~; []/)[0];
-      const entry = found.get(name) ?? found.set(name, []).get(name);
-      entry.push(`${environment.name}, for ${by.join(", ")}`);
+      const item = entry(requirement.split(/[<>=!~; []/)[0]);
+      item.environments.add(environment.name);
+      for (const collection of by) item.for.add(collection);
     }
   }
-  list.replaceChildren(...(found.size ? [...found].sort(([a], [b]) => a.localeCompare(b)).map(([name, uses]) =>
-    actionRow({ body: [element("span", "home-run-name mono", name), element("span", "small muted", uses.join(" · "))], label: name }))
-    : [element("p", "empty", "No environment installs a Python package yet. Look one up and add it.")]));
+  const rows = [...found.values()].map((item) => ({ name: item.name, environments: [...item.environments].sort(),
+                                                    versions: [...item.versions], for: [...item.for].sort() }));
+  dataTable(list, rows, {
+    id: "python-packages", search: "Find packages", noun: "package", sort: "name", rowKey: (row) => row.name,
+    empty: "No environment installs a Python package yet. Look one up and add it.", noMatch: "No package matches these filters.",
+    columns: [
+      { key: "name", label: "Package", value: (row) => row.name, className: "mono", fixed: true },
+      { key: "versions", label: "Asked for", value: (row) => row.versions, className: "mono small" },
+      { key: "environments", label: "Environments", value: (row) => row.environments, className: "small" },
+      { key: "for", label: "Needed by", value: (row) => row.for, className: "small muted" },
+    ],
+    filters: [{ key: "environment", label: "Environment", kind: "select", all: "Every environment",
+                options: () => view.environments.map((environment) => [environment.name, environment.name]),
+                match: (row, value) => row.environments.includes(value) }],
+  });
 }
 
 // Look a package up on PyPI and offer to add it to an environment, reviewed as a file change.
