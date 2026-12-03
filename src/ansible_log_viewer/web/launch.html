@@ -24,7 +24,15 @@
         <button type="button" data-kind="template" aria-pressed="false">Templates</button>
         <button type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
       </div>
-      <button id="new-workflow" class="button" type="button">New workflow</button>
+      <div class="form-actions">
+        <button id="new-workflow" class="button" type="button">New workflow</button>
+        <button id="new-group" class="button" type="button">New group</button>
+      </div>
+      <form id="group-form" class="group-form" hidden>
+        <select id="group-project" class="field" aria-label="Project"></select>
+        <input id="group-name" class="field" placeholder="Deploys / Web" aria-label="Group name">
+        <button class="button" type="submit">Add</button>
+      </form>
       <div id="templates" class="template-tree"></div>
     </section>
 

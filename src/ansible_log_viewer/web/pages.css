@@ -280,5 +280,9 @@
 .builder-waits       { display: grid; gap: 6px; }
 .builder-wait        { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 .builder .field      { background: var(--panel); min-height: 30px; }
-#new-workflow        { justify-self: start; }
+.group-form          { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 6px; }
+.drop-here           { outline: 2px dashed var(--live); outline-offset: -2px; border-radius: calc(6px * var(--smooth)); }
+.tree-empty          { padding: 6px 12px; }
+.file-row.linked .home-run-name::after { content: " · linked"; font-weight: 400; color: var(--muted); }
+.file-row[draggable="true"] { cursor: grab; }
 @media (max-width: 56.19em) { .builder-body { flex-direction: column; } }

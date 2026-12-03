@@ -130,3 +130,23 @@ def test_people_need_edit_on_what_the_file_belongs_to(edits: ConfigEdits) -> Non
     assert save(edits, VIEWER, PLACE, TEMPLATE).status == HTTPStatus.NOT_FOUND
     assert save(edits, EDITOR, "orgs/web/org.yml", ORG).status == HTTPStatus.NOT_FOUND
     assert save(edits, ROOT, "orgs/web/org.yml", ORG).status == HTTPStatus.OK
+
+
+def test_moving_into_a_group_folder(edits: ConfigEdits) -> None:
+    to    = "orgs/web/projects/site/templates/Deploys/Web"
+    reply = edits.move(EDITOR, None, {"from": PLACE, "to": to})
+    assert reply.status == HTTPStatus.OK, reply.body
+    template = edits.orgs.watcher.config.organizations["web"].projects["site"].templates["deploy"]
+    assert template.group == ("Deploys", "Web")
+    back = edits.move(EDITOR, None, {"from": f"{to}/deploy.yml",
+                                     "to": "orgs/web/projects/site/templates"})
+    assert back.status == HTTPStatus.OK
+    assert not (edits.root / "orgs/web/projects/site/templates/Deploys").exists()
+
+
+def test_moves_stay_inside_one_project_and_kind(edits: ConfigEdits) -> None:
+    for to in ("orgs/web/projects/site/workflows", "orgs/web/projects/other/templates",
+               "orgs/web/projects/site/templates/../../x"):
+        assert edits.move(EDITOR, None, {"from": PLACE, "to": to}).status == HTTPStatus.NOT_FOUND
+    assert edits.move(VIEWER, None, {"from": PLACE, "to": "orgs/web/projects/site/templates/A"}) \
+        .status == HTTPStatus.NOT_FOUND

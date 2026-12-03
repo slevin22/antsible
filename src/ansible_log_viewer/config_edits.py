@@ -42,6 +42,9 @@ EDITABLE = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/((?:[A-Za-z0-9_@+ -][A-Z
                       r"[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.ya?ml)$")
 PROJECT_PATH = re.compile(r"^projects/([a-z0-9][a-z0-9-]{0,62})/")
 INSTANCE_FILE = "instance.yml"
+# Templates and workflows live in group folders under these; a move stays inside one of them.
+GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9-]{0,62})/projects/([a-z0-9][a-z0-9-]{0,62})/"
+                     r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
 WORKFLOW_PATH = re.compile(
     r"^orgs/[^/]+/projects/([^/]+)/workflows/([a-z0-9][a-z0-9-]*)(?:\.d/|\.ya?ml$)")
 
@@ -130,6 +133,53 @@ class ConfigEdits:
             return problem(f"This is a link to {target}, which other things may share. Edit "
                            f"that file instead.", HTTPStatus.CONFLICT)
         return place[0], path
+
+    def move(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Move a template or workflow (a file, a ``.d`` folder or a link) into another group
+        folder of the same project, creating folders as needed and removing emptied ones."""
+        source = GROUPED.match(body.get("from", "")) if isinstance(body.get("from"), str) else None
+        target = GROUPED.match(body.get("to", "")) if isinstance(body.get("to"), str) else None
+        if (source is None or target is None or source.group(4) == ""
+                or source.groups()[:3] != target.groups()[:3]
+                or ".." in body["from"].split("/") + body["to"].split("/")
+                or not self._may_edit(person, source.group(1), f"projects/{source.group(2)}/")):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        slug, moving = source.group(1), self.root / body["from"]
+        folder = self.root / body["to"]
+        landing = folder / moving.name
+        if not (moving.is_symlink() or moving.exists()) or _link_in(self.root, moving.parent):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if landing.exists() or landing.is_symlink():
+            return problem("Something with that name is already in that group.",
+                           HTTPStatus.CONFLICT)
+        problems = self._problems(self._trial_move(slug, moving, landing), slug)
+        if problems:
+            return Reply({"error": "Moving it would leave problems in the config.",
+                          "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        folder.mkdir(parents=True, exist_ok=True)
+        os.rename(moving, landing)
+        kind_root = self.root / "/".join(body["from"].split("/")[:5])
+        emptied = moving.parent
+        while emptied != kind_root and emptied.is_dir() and not any(emptied.iterdir()):
+            emptied.rmdir()
+            emptied = emptied.parent
+        self.orgs.activity.record(slug, who(person), "config.move", thing=f"file:{body['from']}",
+                                  detail=f"to {body['to']}")
+        self.orgs.watcher.check()
+        return Reply({"moved": os.path.relpath(landing, self.root)})
+
+    def _trial_move(self, slug: str, moving: Path, landing: Path) -> Config:
+        """The config as it would load after a move, from a private copy."""
+        with tempfile.TemporaryDirectory(prefix="antsible-check-") as folder:
+            trial = Path(folder)
+            shutil.copytree(self.root / "orgs" / slug, trial / "orgs" / slug, symlinks=False)
+            if (self.root / INSTANCE_FILE).is_file():
+                shutil.copy2(self.root / INSTANCE_FILE, trial / INSTANCE_FILE)
+            old = trial / moving.relative_to(self.root)
+            new = trial / landing.relative_to(self.root)
+            new.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(old, new)
+            return load_config(trial)
 
     def _trial(self, slug: str, path: Path, text: str) -> Config:
         """The config as it would load with ``text`` in ``path``, from a private copy."""

@@ -82,7 +82,7 @@ function stepYaml(step) {
 // The workflow as the text of its file.
 export function workflowYaml(workflow) {
   return `${toYaml({
-    name: workflow.name, description: workflow.description, group: workflow.group.join(" / "),
+    name: workflow.name, description: workflow.description,
     survey: Object.fromEntries(workflow.survey.map((question) => [question.name, questionYaml(question)])),
     presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, { label: preset.label, answers: preset.answers }])),
     steps: Object.fromEntries(workflow.steps.map((step) => [step.name, stepYaml(step)])),
@@ -135,7 +135,8 @@ export function openBuilder(container, organization, workflow, templates, projec
     about.addEventListener("input", () => { draft.description = about.value; });
     const group = input(draft.group.join(" / "), "Deploys / Web");
     group.addEventListener("input", () => { draft.group = group.value.split("/").map((part) => part.trim()).filter(Boolean); });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about), labelled("Group", group, "Folders, separated by /"));
+    head.replaceChildren(labelled("Name", name), labelled("Description", about));
+    if (!workflow) head.append(labelled("Group", group, "Folders, separated by /; drag it to another group later"));
     if (!workflow) {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; });
@@ -280,7 +281,7 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   // The same file as text: what the builder writes, or the file as it is.
   const path = () => (draft.file ? draft.file
-    : `orgs/${organization}/projects/${draft.project}/workflows/${draft.slug}.yml`);
+    : ["orgs", organization, "projects", draft.project, "workflows", ...draft.group, `${draft.slug}.yml`].join("/"));
 
   async function openCode(fromBuilder) {
     note.hidden = true;

@@ -31,7 +31,7 @@ const page = Object.fromEntries(
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
-   "new-workflow", "edit-workflow", "builder"]
+   "new-workflow", "edit-workflow", "builder", "new-group", "group-form", "group-project", "group-name"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -51,6 +51,8 @@ let selected     = { hosts: [], ok: false };
 let survey       = null;
 let preset       = "";
 let closed       = readClosed();
+// Groups made on this page that hold nothing yet: folders appear on disk when something moves in.
+const madeGroups = [];
 
 
 // =============================================================================
@@ -149,15 +151,64 @@ function templateRow(template, searching) {
 // holding a match without changing what is remembered.
 function treeOf(found) {
   const root = { folders: new Map(), templates: [] };
-  for (const template of found) {
+  const into = (project, name, groups) => {
     let place = root;
-    for (const part of [template.project_name, ...template.group]) {
-      if (!place.folders.has(part)) place.folders.set(part, { folders: new Map(), templates: [] });
+    for (const [index, part] of [name, ...groups].entries()) {
+      if (!place.folders.has(part)) {
+        place.folders.set(part, { folders: new Map(), templates: [], project, groups: groups.slice(0, index) });
+      }
       place = place.folders.get(part);
     }
-    place.templates.push(template);
+    return place;
+  };
+  for (const extra of madeGroups) into(extra.project, extra.project_name, extra.groups);
+  for (const template of found) {
+    into(template.project, template.project_name, template.group).templates.push(template);
+    for (const groups of template.also_in ?? []) {
+      into(template.project, template.project_name, groups).templates.push({ ...template, linkedIn: groups });
+    }
   }
   return root;
+}
+
+// Where a thing's file (or .d folder, or a link to it) sits, for moving it.
+function placeOf(item) {
+  const home = item.file.replace(/\/(template|workflow)\.yml$/, "");
+  if (!item.linkedIn) return home;
+  const kind = item.kind === "workflow" ? "workflows" : "templates";
+  const name = home.split("/").pop();
+  return [`orgs/${organization}/projects/${item.project}/${kind}`, ...item.linkedIn, name].join("/");
+}
+
+async function moveInto(key, folder) {
+  const item = templates.find((entry) => keyOf(entry) === key.replace(/\|linked$/, "")) ;
+  if (!item || item.project !== folder.project) return;
+  const kind = item.kind === "workflow" ? "workflows" : "templates";
+  const from = key.endsWith("|linked") ? dragged?.place : placeOf(item);
+  const to   = [`orgs/${organization}/projects/${folder.project}/${kind}`, ...folder.groups].join("/");
+  const reply = await send("api/config/move", { org: organization, from, to });
+  if (!reply.ok) {
+    setText(page.count, reply.body.error ?? "It could not be moved.");
+    return;
+  }
+  location.reload();
+}
+
+let dragged = null;
+
+function dropTarget(node, folder) {
+  node.addEventListener("dragover", (event) => {
+    if (!dragged || dragged.project !== folder.project) return;
+    event.preventDefault();
+    node.classList.add("drop-here");
+  });
+  node.addEventListener("dragleave", () => node.classList.remove("drop-here"));
+  node.addEventListener("drop", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    node.classList.remove("drop-here");
+    if (dragged) moveInto(dragged.key, folder);
+  });
 }
 
 function countIn(folder) {
@@ -174,6 +225,7 @@ function drawFolder(folder, path, searching) {
     summary.append(element("span", "tree-name", name), element("span", "small muted", String(countIn(inner))));
     const body = element("div", "tree-body");
     body.append(...drawFolder(inner, [...path, name], searching));
+    if (!body.childElementCount) body.append(element("p", "small muted tree-empty", "Drag templates or workflows here."));
     details.append(summary, body);
     details.addEventListener("toggle", () => {
       if (searching) return;
@@ -181,9 +233,23 @@ function drawFolder(folder, path, searching) {
       else closed.add(key);
       rememberClosed();
     });
+    dropTarget(summary, inner);
+    dropTarget(body, inner);
     nodes.push(details);
   }
-  return [...nodes, ...folder.templates.map((template) => templateRow(template, searching))];
+  return [...nodes, ...folder.templates.map((template) => {
+    const row = templateRow(template, searching);
+    row.draggable = true;
+    row.addEventListener("dragstart", (event) => {
+      dragged = { key: `${keyOf(template)}${template.linkedIn ? "|linked" : ""}`, project: template.project,
+                  place: placeOf(template) };
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", template.name);
+    });
+    row.addEventListener("dragend", () => { dragged = null; });
+    if (template.linkedIn) row.classList.add("linked");
+    return row;
+  })];
 }
 
 function drawList() {
@@ -480,6 +546,25 @@ async function start() {
   if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", checkSoon);
   page["new-workflow"].addEventListener("click", () => build(null));
+  page["new-group"].addEventListener("click", () => {
+    page["group-form"].hidden = !page["group-form"].hidden;
+    page["group-project"].replaceChildren(...[...new Map(templates.map((item) => [item.project, item.project_name]))]
+      .map(([slug, name]) => { const option = element("option", "", name); option.value = slug; return option; }));
+    page["group-name"].focus();
+  });
+  page["group-form"].addEventListener("submit", (event) => {
+    event.preventDefault();
+    const groups = page["group-name"].value.split("/").map((part) => part.trim()).filter(Boolean);
+    if (!groups.length || groups.some((part) => !/^[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}$/.test(part) || part.endsWith(".d"))) {
+      setText(page.count, "A group name is letters, digits, spaces and - _ . @ +; use / to nest.");
+      return;
+    }
+    const project = page["group-project"].value;
+    madeGroups.push({ project, project_name: templates.find((item) => item.project === project)?.project_name ?? project, groups });
+    page["group-name"].value = "";
+    page["group-form"].hidden = true;
+    drawList();
+  });
   page["edit-workflow"].addEventListener("click", () => build(chosen()));
   page["launch-form"].addEventListener("submit", launch);
   addEventListener("hashchange", drawTemplate);

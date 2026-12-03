@@ -87,6 +87,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/workflow/launch"      : ("workflows", WorkflowRoutes.launch),
     "/api/config/check"         : ("config_edits", ConfigEdits.check),
     "/api/config/save"          : ("config_edits", ConfigEdits.save),
+    "/api/config/move"          : ("config_edits", ConfigEdits.move),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
 }
 
