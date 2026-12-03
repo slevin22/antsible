@@ -76,7 +76,8 @@ function orderRows(rows) {
 
 // Draw ``steps`` ({name, action, target, after, join}) into ``container``. ``states`` maps a
 // step's name to {state, run}; ``choose(step)`` is called when a box is chosen.
-export function drawGraph(container, steps, states = null, choose = null) {
+// ``picked`` names a step to outline, as the builder does for the one being edited.
+export function drawGraph(container, steps, states = null, choose = null, picked = null) {
   const rows  = orderRows(rowsOf(steps));
   const width = Math.max(...rows.map((items) => items.length)) * (BOX_W + GAP_X) - GAP_X + 2 * PAD;
   const height = rows.length * (BOX_H + GAP_Y) - GAP_Y + 2 * PAD;
@@ -117,7 +118,7 @@ export function drawGraph(container, steps, states = null, choose = null) {
   const boxes = steps.map((step) => {
     const at    = where.get(step.name);
     const state = states?.[step.name]?.state ?? "";
-    const group = svg("g", { class: `wf-node ${state.replace(" ", "-")}`, transform: `translate(${at.x} ${at.y})`,
+    const group = svg("g", { class: `wf-node ${state.replace(" ", "-")}${step.name === picked ? " picked" : ""}`, transform: `translate(${at.x} ${at.y})`,
                              tabindex: choose ? "0" : "-1", role: choose ? "button" : "img" });
     const title = svg("title");
     const action = { sync: "sync the project", switch: `choose a branch by ${step.target}` }[step.action] ?? `run ${step.target}`;

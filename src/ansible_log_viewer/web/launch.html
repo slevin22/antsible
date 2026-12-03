@@ -24,14 +24,17 @@
         <button type="button" data-kind="template" aria-pressed="false">Templates</button>
         <button type="button" data-kind="workflow" aria-pressed="false">Workflows</button>
       </div>
+      <button id="new-workflow" class="button" type="button">New workflow</button>
       <div id="templates" class="template-tree"></div>
     </section>
 
     <main id="launch-panel" class="panel detail-panel" aria-label="Launch">
       <div class="file-head">
         <h2 id="template-name">Choose a template</h2>
-        <span id="template-project" class="small muted"></span>
+        <span id="template-project" class="small muted grow"></span>
+        <button id="edit-workflow" class="button" type="button" hidden>Edit workflow</button>
       </div>
+      <div id="builder" class="builder" hidden></div>
       <p id="template-about" class="small muted"></p>
       <dl id="template-facts" class="facts"></dl>
       <div id="workflow-graph" class="wf-holder" hidden></div>

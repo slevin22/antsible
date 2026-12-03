@@ -72,11 +72,12 @@ function problemList(problems, path) {
 // Core logic
 // =============================================================================
 
-// Open an editor in ``container`` for ``file`` ({path, text, base}). ``done(saved)`` is called
-// when it closes.
-export function openEditor(container, organization, file, done) {
+// Open an editor in ``container`` for ``file`` ({path, text, base}), starting from ``draft`` when
+// given (a builder's output) or the file's own text. ``done(saved)`` is called when it closes.
+// ``visual(workflow)``, when given, offers a way back to the builder with what the text says.
+export function openEditor(container, organization, file, done, draft = null, visual = null) {
   const area    = element("textarea", "field editor-text");
-  area.value    = file.text;
+  area.value    = draft ?? file.text;
   area.spellcheck = false;
   area.setAttribute("aria-label", `Text of ${file.path}`);
   const status  = element("p", "small muted editor-status", "Checking…");
@@ -88,8 +89,11 @@ export function openEditor(container, organization, file, done) {
   review.hidden = true;
   const save    = element("button", "button-primary", "Review and save");
   const cancel  = element("button", "button", "Cancel");
+  const back    = element("button", "button", "Visual editor");
+  back.hidden   = true;
   const actions = element("div", "form-actions");
-  actions.append(save, cancel);
+  actions.append(save, back, cancel);
+  let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(area, graph);
   container.replaceChildren(status, body, found, review, actions);
@@ -114,8 +118,10 @@ export function openEditor(container, organization, file, done) {
     setText(status, clean ? "No problems. Antsible would load this." : `${problems.length} problem${problems.length === 1 ? "" : "s"}; it would not be saved.`);
     status.className = `small ${clean ? "muted" : "failed"} editor-status`;
     found.replaceChildren(problemList(problems, file.path));
-    graph.hidden = !reply.body.workflow;
-    if (reply.body.workflow) drawGraph(graph, reply.body.workflow);
+    parsed       = reply.body.workflow;
+    graph.hidden = !parsed;
+    back.hidden  = !visual || !parsed || !clean;
+    if (parsed) drawGraph(graph, parsed.steps);
     save.disabled = !clean;
   }
 
@@ -134,6 +140,7 @@ export function openEditor(container, organization, file, done) {
     checkSoon();
   });
   cancel.addEventListener("click", () => done(false));
+  back.addEventListener("click", () => visual(parsed, area.value));
 
   save.addEventListener("click", async () => {
     if (review.hidden) {

@@ -30,6 +30,7 @@ from ansible_log_viewer.config.loader     import load_config
 from ansible_log_viewer.config.model      import Config, Organization
 from ansible_log_viewer.config.yaml_lines import MAX_FILE_BYTES
 from ansible_log_viewer.org_routes        import NOT_FOUND, OrgRoutes
+from ansible_log_viewer.workflow_routes   import workflow_view
 
 
 # =============================================================================
@@ -183,13 +184,9 @@ class ConfigEdits:
         return Reply({"saved": body["path"], "base": fingerprint(body["text"])})
 
 
-def _workflow_steps(organization: Organization | None, path: str) -> list[dict[str, Any]] | None:
-    """The steps of the workflow a file belongs to, for the editor's graph."""
-    found = WORKFLOW_PATH.match(path)
+def _workflow_steps(organization: Organization | None, path: str) -> dict[str, Any] | None:
+    """The workflow a file belongs to, as the builder and the editor's graph show it."""
+    found    = WORKFLOW_PATH.match(path)
     project  = organization.projects.get(found.group(1)) if organization and found else None
     workflow = project.workflows.get(found.group(2)) if project and found else None
-    if workflow is None:
-        return None
-    return [{"name": step.name, "action": step.action, "target": step.target, "after": step.after,
-             "join": step.join, "when": step.when, "cases": list(step.cases)}
-            for step in workflow.steps]
+    return workflow_view(project, workflow, True) if project and workflow else None

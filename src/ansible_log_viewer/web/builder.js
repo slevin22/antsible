@@ -1,0 +1,306 @@
+// Building a workflow in the GUI: steps added, joined and changed with forms and a live graph.
+// The builder only writes the workflow's file: "Review and save" turns the steps into YAML and
+// opens it in the config editor, which checks it, shows the change and saves it.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element, setText } from "./dom.js";
+import { openEditor }       from "./editor.js";
+import { drawGraph }        from "./graph.js";
+import { inOrganization }   from "./orgs.js";
+import { toYaml }           from "./yamlout.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["switch", "Choose a branch"]];
+const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
+const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+const SLUG     = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+function labelled(text, control, help = "") {
+  const label = element("label", "form-field");
+  label.append(element("span", "name", text), control);
+  if (help) label.append(element("span", "help", help));
+  return label;
+}
+
+function input(value, placeholder = "") {
+  const box = element("input", "field");
+  box.value = value ?? "";
+  box.placeholder = placeholder;
+  box.spellcheck = false;
+  return box;
+}
+
+function choice(options, value) {
+  const box = element("select", "field");
+  box.append(...options.map(([key, text]) => {
+    const option = element("option", "", text);
+    option.value = key;
+    return option;
+  }));
+  box.value = value;
+  return box;
+}
+
+function questionYaml(question) {
+  const out = { label: question.label !== question.name ? question.label : "", help: question.help,
+                type: question.type, default: question.default ?? undefined,
+                required: question.required || undefined, required_when: question.required_when,
+                min: question.min ?? undefined, max: question.max ?? undefined,
+                pattern: question.pattern, options: question.options ?? undefined };
+  return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined && value !== ""));
+}
+
+function stepYaml(step) {
+  const out = {};
+  if (step.action === "run") out.run = step.target;
+  if (step.action === "sync") out.sync = "project";
+  if (step.action === "switch") {
+    out.switch = step.target;
+    out.cases  = step.cases;
+  }
+  const after = Object.entries(step.after);
+  if (after.length) out.after = after.every(([, wanted]) => wanted === "succeeded") && after.length === 1
+    ? after[0][0] : step.after;
+  if (step.join === "any") out.join = "any";
+  if (step.when) out.when = step.when;
+  if (step.action === "run") Object.assign(out, step.values, { answers: step.answers });
+  return out;
+}
+
+// The workflow as the text of its file.
+export function workflowYaml(workflow) {
+  return `${toYaml({
+    name: workflow.name, description: workflow.description, group: workflow.group.join(" / "),
+    survey: Object.fromEntries(workflow.survey.map((question) => [question.name, questionYaml(question)])),
+    presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, { label: preset.label, answers: preset.answers }])),
+    steps: Object.fromEntries(workflow.steps.map((step) => [step.name, stepYaml(step)])),
+  })}\n`;
+}
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// Open the builder in ``container``. ``workflow`` is an existing workflow's view, or null for a
+// new one; ``templates`` are the templates that steps may run. ``done(saved)`` closes it.
+export function openBuilder(container, organization, workflow, templates, projects, done) {
+  const reopen = (parsed) => openBuilder(container, organization, { ...parsed, file: path() }, templates,
+                                         projects, done);
+  const draft = structuredClone(workflow ?? {
+    kind: "workflow", project: projects[0]?.slug ?? "", slug: "", name: "", description: "",
+    group: [], survey: [], presets: [], steps: [], file: "",
+  });
+  let chosen = draft.steps[0]?.name ?? null;
+
+  const head  = element("div", "builder-head");
+  const graph = element("div", "wf-holder builder-graph");
+  const form  = element("div", "builder-form");
+  const note  = element("p", "small failed");
+  note.hidden = true;
+  const add   = element("button", "button", "Add a step");
+  const save  = element("button", "button-primary", "Review and save");
+  const code  = element("button", "button", "Edit the code");
+  const quit  = element("button", "button", "Cancel");
+  const actions = element("div", "form-actions");
+  actions.append(add, save, code, quit);
+  code.hidden = !workflow;
+  const body = element("div", "builder-body");
+  body.append(graph, form);
+  container.replaceChildren(head, body, note, actions);
+
+  const targets = () => templates.filter((item) => item.kind !== "workflow")
+    .map((item) => [item.project === draft.project ? item.slug : `${item.project}/${item.slug}`,
+                    `${item.name}${item.project === draft.project ? "" : ` (${item.project_name})`}`]);
+  const templateOf = (target) => templates.find((item) => item.kind !== "workflow"
+    && (item.project === draft.project ? item.slug === target || item.name === target
+                                       : `${item.project}/${item.slug}` === target));
+
+  function drawHead() {
+    const name = input(draft.name, "Release the website");
+    name.addEventListener("input", () => { draft.name = name.value; });
+    const about = input(draft.description, "What it does, in a sentence");
+    about.addEventListener("input", () => { draft.description = about.value; });
+    const group = input(draft.group.join(" / "), "Deploys / Web");
+    group.addEventListener("input", () => { draft.group = group.value.split("/").map((part) => part.trim()).filter(Boolean); });
+    head.replaceChildren(labelled("Name", name), labelled("Description", about), labelled("Group", group, "Folders, separated by /"));
+    if (!workflow) {
+      const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
+      project.addEventListener("change", () => { draft.project = project.value; });
+      const file = input(draft.slug, "release");
+      file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      head.prepend(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits and dashes"));
+    }
+  }
+
+  function drawSteps() {
+    drawGraph(graph, draft.steps, null, (step) => {
+      chosen = step.name;
+      drawSteps();
+    }, chosen);
+    drawForm();
+  }
+
+  function drawForm() {
+    const step = draft.steps.find((item) => item.name === chosen);
+    if (!step) {
+      form.replaceChildren(element("p", "small muted", draft.steps.length ? "Choose a step in the graph." : "Add a first step."));
+      return;
+    }
+    const parts = [];
+    const name = input(step.name);
+    name.addEventListener("change", () => {
+      const wanted = name.value.trim();
+      if (!NAME.test(wanted) || draft.steps.some((item) => item !== step && item.name === wanted)) {
+        name.value = step.name;
+        return;
+      }
+      for (const other of draft.steps) {
+        if (step.name in other.after) {
+          other.after[wanted] = other.after[step.name];
+          delete other.after[step.name];
+        }
+      }
+      step.name = chosen = wanted;
+      drawSteps();
+    });
+    parts.push(labelled("Step name", name, "Lowercase, digits, - and _"));
+
+    const does = choice(DOES, step.action);
+    does.addEventListener("change", () => {
+      step.action = does.value;
+      step.target = does.value === "run" ? targets()[0]?.[0] ?? "" : does.value === "switch" ? "workflow." : "";
+      step.cases  = does.value === "switch" ? ["a", "b"] : [];
+      drawSteps();
+    });
+    parts.push(labelled("Does", does));
+
+    if (step.action === "run") {
+      const which = choice(targets(), step.target);
+      which.addEventListener("change", () => { step.target = which.value; drawSteps(); });
+      parts.push(labelled("Template", which));
+      const template = templateOf(step.target);
+      if (template?.ask.includes("limit")) {
+        const limit = input(step.values.limit, "Every host");
+        limit.addEventListener("input", () => { step.values.limit = limit.value; if (!limit.value) delete step.values.limit; });
+        parts.push(labelled("Limit", limit));
+      }
+      for (const question of template?.survey ?? []) {
+        if (question.type === "password") continue;
+        const value = step.answers[question.name];
+        const answer = input(Array.isArray(value) ? value.join(", ") : value, "Ask the workflow: {{ workflow.name }}");
+        answer.addEventListener("input", () => {
+          if (answer.value) step.answers[question.name] = answer.value;
+          else delete step.answers[question.name];
+        });
+        parts.push(labelled(`Answer: ${question.label}`, answer));
+      }
+    }
+    if (step.action === "switch") {
+      const expression = input(step.target, "workflow.environment");
+      expression.addEventListener("change", () => { step.target = expression.value; drawSteps(); });
+      const cases = input(step.cases.join(", "), "staging, production");
+      cases.addEventListener("change", () => {
+        step.cases = cases.value.split(",").map((item) => item.trim()).filter(Boolean);
+        drawSteps();
+      });
+      parts.push(labelled("Choose by", expression, "An expression, as in Ansible's when"),
+                 labelled("Cases", cases, "Separated by commas; default is always one too"));
+    }
+
+    const waits = element("div", "builder-waits");
+    const others = draft.steps.filter((item) => item !== step);
+    for (const [before, wanted] of Object.entries(step.after)) {
+      const other = draft.steps.find((item) => item.name === before);
+      const outcomes = other?.action === "switch"
+        ? [...other.cases, "default"].map((item) => [item, `chooses ${item}`]).concat([["finished", "finishes"]])
+        : OUTCOMES;
+      const row = element("div", "builder-wait");
+      const what = choice(outcomes, wanted);
+      what.addEventListener("change", () => { step.after[before] = what.value; drawSteps(); });
+      const remove = element("button", "chip", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => { delete step.after[before]; drawSteps(); });
+      row.append(element("span", "mono", before), what, remove);
+      waits.append(row);
+    }
+    const free = others.filter((item) => !(item.name in step.after));
+    if (free.length) {
+      const pick = choice([["", "Wait for…"], ...free.map((item) => [item.name, item.name])], "");
+      pick.addEventListener("change", () => {
+        if (pick.value) step.after[pick.value] = "succeeded";
+        drawSteps();
+      });
+      waits.append(pick);
+    }
+    parts.push(labelled("Starts when", waits, Object.keys(step.after).length ? "" : "Nothing: it starts at once"));
+    if (Object.keys(step.after).length > 1) {
+      const join = choice([["all", "All of these happen"], ["any", "Any one of these happens"]], step.join);
+      join.addEventListener("change", () => { step.join = join.value; drawSteps(); });
+      parts.push(labelled("Join", join));
+    }
+    const when = input(step.when, "workflow.environment == 'production'");
+    when.addEventListener("change", () => { step.when = when.value.trim(); drawSteps(); });
+    parts.push(labelled("Only if", when, "Skipped when false. Leave empty to always run."));
+
+    const remove = element("button", "button", "Remove this step");
+    remove.addEventListener("click", () => {
+      draft.steps = draft.steps.filter((item) => item !== step);
+      for (const other of draft.steps) delete other.after[step.name];
+      chosen = draft.steps[0]?.name ?? null;
+      drawSteps();
+    });
+    parts.push(remove);
+    form.replaceChildren(...parts);
+  }
+
+  add.addEventListener("click", () => {
+    let number = draft.steps.length + 1;
+    while (draft.steps.some((item) => item.name === `step-${number}`)) number += 1;
+    const last = draft.steps.find((item) => item.name === chosen);
+    draft.steps.push({ name: `step-${number}`, action: "run", target: targets()[0]?.[0] ?? "",
+                       after: last ? { [last.name]: "succeeded" } : {}, join: "all", when: "",
+                       cases: [], values: {}, answers: {} });
+    chosen = `step-${number}`;
+    drawSteps();
+  });
+  quit.addEventListener("click", () => done(false));
+
+  // The same file as text: what the builder writes, or the file as it is.
+  const path = () => (draft.file ? draft.file
+    : `orgs/${organization}/projects/${draft.project}/workflows/${draft.slug}.yml`);
+
+  async function openCode(fromBuilder) {
+    note.hidden = true;
+    if (!workflow && (!SLUG.test(draft.slug) || !draft.project)) {
+      note.hidden = false;
+      setText(note, "Give the workflow a project and a file name of lowercase letters, digits and dashes.");
+      return;
+    }
+    const place    = path();
+    const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
+    // A workflow not saved yet has no file: the editor creates it.
+    const file = response.ok ? await response.json() : { text: "", base: "" };
+    openEditor(container, organization, { ...file, path: place }, done,
+               fromBuilder ? workflowYaml(draft) : null, (parsed) => reopen(parsed));
+  }
+
+
+  save.addEventListener("click", () => openCode(true));
+  code.addEventListener("click", () => openCode(false));
+
+  drawHead();
+  drawSteps();
+}

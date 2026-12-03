@@ -400,6 +400,7 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-node.succeeded .wf-box { stroke: var(--ok); stroke-width: 2.5; }
 .wf-node.failed .wf-box    { stroke: var(--failed); stroke-width: 2.5; }
 .wf-node.not-needed, .wf-node.cancelled { opacity: 0.55; }
+.wf-node.picked .wf-box    { stroke: var(--text); stroke-width: 2.5; }
 .wf-node.running .wf-state   { fill: var(--live); }
 .wf-node.succeeded .wf-state { fill: var(--ok); }
 .wf-node.failed .wf-state    { fill: var(--failed); }

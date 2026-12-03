@@ -13,6 +13,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { drawGraph }                                         from "./graph.js";
+import { openBuilder }                                       from "./builder.js";
 import { drawSurvey }                                        from "./survey.js";
 import { resizeSideList }                                    from "./resize.js";
 
@@ -29,7 +30,8 @@ const page = Object.fromEntries(
   ["count", "templates", "template-name", "template-project", "template-about", "template-facts",
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
    "selection-error", "launch-problem", "run", "cannot-launch", "find", "presets-row", "presets",
-   "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection"]
+   "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
+   "new-workflow", "edit-workflow", "builder"]
     .map((id) => [id, document.getElementById(id)]));
 
 const FIELDS = {
@@ -278,6 +280,10 @@ function runLabel(template) {
 
 function drawTemplate() {
   const template = chosen();
+  closeBuilder();
+  page["edit-workflow"].hidden = !isWorkflow(template);
+  page["edit-workflow"].title  = template?.split ? "This workflow is split into files; edit them on the Config page." : "";
+  page["edit-workflow"].disabled = Boolean(template?.split);
   markChosen();
   preset = "";
   page["launch-form"].hidden    = !template?.can_launch;
@@ -318,6 +324,29 @@ function drawTemplate() {
   checkSoon();
 }
 
+
+// The builder takes the detail panel's place while it is open.
+function closeBuilder() {
+  page.builder.hidden = true;
+  page.builder.replaceChildren();
+  for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.remove("away");
+}
+
+function build(workflow) {
+  for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.add("away");
+  page["workflow-graph"].hidden = true;
+  page.builder.hidden = false;
+  page["edit-workflow"].hidden = true;
+  if (!workflow) {
+    setText(page["template-name"], "New workflow");
+    setText(page["template-project"], "");
+  }
+  const projects = [...new Map(templates.map((item) => [item.project, { slug: item.project, name: item.project_name }])).values()];
+  openBuilder(page.builder, organization, workflow, templates, projects, (saved) => {
+    if (saved) location.reload();
+    else drawTemplate();
+  });
+}
 
 // A workflow's steps as a graph, with its survey and presets; it has no launch values of its own.
 function drawWorkflow(workflow) {
@@ -450,6 +479,8 @@ async function start() {
   }
   if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", checkSoon);
+  page["new-workflow"].addEventListener("click", () => build(null));
+  page["edit-workflow"].addEventListener("click", () => build(chosen()));
   page["launch-form"].addEventListener("submit", launch);
   addEventListener("hashchange", drawTemplate);
   drawTemplate();

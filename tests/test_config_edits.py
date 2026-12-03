@@ -84,7 +84,7 @@ def test_a_check_shows_every_problem_without_saving(edits: ConfigEdits) -> None:
 def test_a_check_draws_a_workflow(edits: ConfigEdits) -> None:
     path  = "orgs/web/projects/site/workflows/release.yml"
     reply = edits.check(EDITOR, None, {"path": path, "text": WORKFLOW})
-    assert [step["name"] for step in reply.body["workflow"]] == ["first", "second"]
+    assert [step["name"] for step in reply.body["workflow"]["steps"]] == ["first", "second"]
 
 
 def test_saving_writes_the_file_and_reloads(edits: ConfigEdits, tmp_path: Path) -> None:
