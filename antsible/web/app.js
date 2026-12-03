@@ -8,6 +8,7 @@ import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
 import { drawBackdrops }                      from "./backdrop.js";
 import { element, flash, linkTo, setClass, setText, pageParts, say } from "./dom.js";
 import { dateText }                           from "./format.js";
+import { matcher, regexToggle }               from "./search.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
 import { renderLatest }                       from "./latest.js";
 import { STATUSES, antPlaces, countStatuses } from "./logic.js";
@@ -352,10 +353,16 @@ function drawRunLinks(run) {
 
 async function runSearch() {
   const text          = page.search.value.trim();
+  const regex         = searchMode?.regex() ?? false;
+  searchMode?.test();
   state.filters.text    = text.toLowerCase();
+  state.filters.test    = text ? matcher(text, { regex }) : null;
   state.filters.matches = text
-    ? new Set(await fetchJson(runPath(`search?q=${encodeURIComponent(text)}`))) : null;
+    ? new Set(await fetchJson(runPath(`search?q=${encodeURIComponent(text)}${regex ? "&regex=1" : ""}`))) : null;
 }
+
+// The output search's .* toggle (search.js).
+let searchMode = null;
 
 async function poll() {
   try {
@@ -565,6 +572,12 @@ function connectFilters() {
   }
   page["host-filter"].addEventListener("input", () => {
     state.filters.host = page["host-filter"].value.trim().toLowerCase();
+    hostMode.test();
+    render();
+  });
+  const hostMode = regexToggle(page["host-filter"], () => {
+    state.filters.hostRegex = hostMode.regex();
+    hostMode.test();
     render();
   });
   page.skipped.addEventListener("click", () => {
@@ -577,6 +590,7 @@ function connectFilters() {
     clearTimeout(pending);
     pending = setTimeout(report(async () => { await runSearch(); render(); }), SEARCH_DELAY_MS);
   });
+  searchMode = regexToggle(page.search, report(async () => { await runSearch(); render(); }));
 }
 
 function connectControls() {

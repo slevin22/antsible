@@ -25,6 +25,7 @@
 import { element, setText, emptyState, closeOnOutside } from "./dom.js";
 import { plural }           from "./format.js";
 import { pickMany }         from "./pickmany.js";
+import { matcher, regexToggle } from "./search.js";
 
 
 // =============================================================================
@@ -48,14 +49,12 @@ export function compare(left, right) {
   return plainText(left).localeCompare(plainText(right), undefined, { numeric: true, sensitivity: "base" });
 }
 
-// Rows that hold every word searched for, in any column's value.
-export function searched(rows, columns, words) {
-  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!wanted.length) return rows;
-  return rows.filter((row) => {
-    const haystack = columns.map((column) => plainText(column.value(row))).join(" ").toLowerCase();
-    return wanted.every((word) => haystack.includes(word));
-  });
+// Rows whose columns' values match what was searched for (search.js: words and wildcards, or a
+// regular expression with ``regex``).
+export function searched(rows, columns, words, { regex = false } = {}) {
+  const test = matcher(words, { regex });
+  if (test.empty) return rows;
+  return rows.filter((row) => test(columns.map((column) => plainText(column.value(row))).join(" ")));
 }
 
 async function chosenColumns(id) {
@@ -114,8 +113,13 @@ export function dataTable(holder, rows, options) {
     box.type = "search";
     box.placeholder = search;
     box.setAttribute("aria-label", search);
-    box.addEventListener("input", () => { state.words = box.value; draw(); });
-    bar.append(box);
+    box.title = "Words, or wildcards such as web* (the .* button: a regular expression)";
+    box.dataset.title = box.title;
+    const holder = element("span", "search-with-toggle");
+    holder.append(box);
+    bar.append(holder);
+    const mode = regexToggle(box, () => { state.regex = mode.regex(); mode.test(); draw(); });
+    box.addEventListener("input", () => { state.words = box.value; mode.test(); draw(); });
   }
   for (const filter of filters) {
     if (filter.kind === "tick") {
@@ -207,7 +211,8 @@ export function dataTable(holder, rows, options) {
 
   function filtered() {
     const columns = everyColumn();
-    let found = searched(rows, columns.filter((column) => column.searched !== false), state.words);
+    let found = searched(rows, columns.filter((column) => column.searched !== false), state.words,
+                         { regex: Boolean(state.regex) });
     for (const filter of filters) {
       const value = state.values[filter.key];
       if (value) found = found.filter((row) => filter.match(row, value));

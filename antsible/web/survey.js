@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { matcher } from "./search.js";
 import { element, setText } from "./dom.js";
 import { send }   from "./session.js";
 import { plural } from "./format.js";
@@ -83,11 +84,11 @@ function withFilter(control, count) {
   filter.setAttribute("aria-label", "Filter options");
   filter.addEventListener("input", (event) => {
     event.stopPropagation();
-    const text = filter.value.trim().toLowerCase();
+    const test  = matcher(filter.value);
     const items = control.matches("select") ? control.options : control.querySelectorAll(".choice");
     for (const item of items) {
       if (item.value === "") continue;
-      item.hidden = Boolean(text) && !item.textContent.toLowerCase().includes(text);
+      item.hidden = !test(item.textContent);
     }
   });
   box.append(filter, control);

@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { matcher, regexToggle } from "./search.js";
 import { element } from "./dom.js";
 
 
@@ -23,6 +24,7 @@ export function pickLink(field, credentials, fieldsOf, current = "") {
     const search = element("input", "field");
     search.type  = "search";
     search.placeholder = "Search credentials and fields";
+    let searchMode = { test: () => matcher(search.value) };
     search.setAttribute("aria-label", "Search credentials and fields");
     const list   = element("div", "link-options");
     const unlink = element("button", "button", "Use its own value");
@@ -42,10 +44,9 @@ export function pickLink(field, credentials, fieldsOf, current = "") {
     };
 
     function draw() {
-      const wanted = search.value.trim().toLowerCase();
+      const test   = searchMode.test();
       const groups = credentials.map((credential) => {
-        const fields = fieldsOf(credential).filter((item) => !wanted
-          || `${credential.name} ${item.name} ${item.label}`.toLowerCase().includes(wanted));
+        const fields = fieldsOf(credential).filter((item) => test(`${credential.name} ${item.name} ${item.label}`));
         if (!fields.length) return null;
         const group = element("section", "link-group");
         group.append(element("h3", "small", credential.name));
@@ -67,6 +68,7 @@ export function pickLink(field, credentials, fieldsOf, current = "") {
     }
 
     search.addEventListener("input", draw);
+    queueMicrotask(() => { if (search.parentElement) searchMode = regexToggle(search, draw); });
     unlink.addEventListener("click", () => answer(""));
     cancel.addEventListener("click", () => answer(null));
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); answer(null); });

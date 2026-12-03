@@ -7,6 +7,7 @@
 // Imports
 // =============================================================================
 
+import { regexToggle } from "./search.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { openBuilder }                                       from "./builder.js";
 import { addFact, element, fillOptions, pageParts, say, setText, sayProblem, emptyState } from "./dom.js";
@@ -84,10 +85,15 @@ const projectsOf = () => [...new Map(templates.map((item) => [item.project, { sl
 // Drawing
 // =============================================================================
 
+// The search box's .* toggle (search.js).
+let findMode = null;
+
 function drawList() {
-  const text  = page.find.value.trim().toLowerCase();
+  const text  = page.find.value.trim();
   const kind  = page.kinds.querySelector("[aria-pressed=true]")?.dataset.kind ?? "";
-  const found = templates.filter((item) => matches(item, text) && (!kind || (item.kind ?? "template") === kind));
+  findMode?.test();
+  const found = templates.filter((item) => matches(item, text, { regex: findMode?.regex() ?? false })
+                                           && (!kind || (item.kind ?? "template") === kind));
   setText(page.count, `${found.length} of ${templates.length} to launch`);
   if (!templates.length) {
     page.templates.replaceChildren(emptyState("No templates yet. Each lives in projects/<name>/templates/.", "templates/making-one"));
@@ -477,6 +483,7 @@ async function start() {
   }
   drawList();
   page.find.addEventListener("input", drawList);
+  findMode = regexToggle(page.find, drawList);
   for (const button of page.kinds.querySelectorAll("button")) {
     button.addEventListener("click", () => {
       for (const other of page.kinds.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));

@@ -4,6 +4,7 @@
 // Imports
 // =============================================================================
 
+import { matcher } from "./search.js";
 import { hasOnlySkips, isSkippedEverywhere, startsFolded } from "./logic.js";
 
 
@@ -81,7 +82,7 @@ export function taskName(cell) {
 }
 
 export function hostMatches(host) {
-  return host.toLowerCase().includes(state.filters.host);
+  return matcher(state.filters.host, { regex: Boolean(state.filters.hostRegex) })(host);
 }
 
 export function isFiltering() {

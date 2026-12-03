@@ -2,6 +2,12 @@
 // Nothing here touches the page.
 
 // =============================================================================
+// Imports
+// =============================================================================
+
+import { matcher } from "./search.js";
+
+// =============================================================================
 // Constants
 // =============================================================================
 
@@ -103,7 +109,6 @@ export const RUN_STATES = [
 // The runs that match a state, a project ("" for any) and text in the playbook's name.
 export function filterRuns(runs, state, project, text) {
   const test   = (RUN_STATES.find(([name]) => name === state) ?? RUN_STATES[0])[2];
-  const wanted = text.trim().toLowerCase();
-  return runs.filter((run) => test(run) && (!project || run.project === project)
-                              && (!wanted || run.playbook.toLowerCase().includes(wanted)));
+  const wanted = matcher(text);
+  return runs.filter((run) => test(run) && (!project || run.project === project) && wanted(run.playbook));
 }

@@ -7,6 +7,7 @@
 // Imports
 // =============================================================================
 
+import { matcher, regexToggle } from "./search.js";
 import { drawBackdrops }                    from "./backdrop.js";
 import { element, setText, pageParts }      from "./dom.js";
 import { plainText, renderMarkdown, slug }  from "./markdown.js";
@@ -110,8 +111,13 @@ async function drawPage() {
   else article.parentElement.scrollTop = 0;
 }
 
+// The search box's .* toggle (search.js).
+let guideMode = null;
+
 async function search() {
-  const words = page.find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const typed = page.find.value.trim();
+  const test  = guideMode ? guideMode.test() : matcher(typed);
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
   page.results.hidden = !words.length;
   page.contents.hidden = Boolean(words.length);
   if (!words.length) return;
@@ -123,9 +129,9 @@ async function search() {
     const sections = text.split(/\n(?=#{1,3} )/);
     for (const section of sections) {
       const plain = plainText(section).toLowerCase();
-      if (!words.every((word) => plain.includes(word))) continue;
+      if (!test(plainText(section))) continue;
       const title = section.match(/^#{1,3}\s+(.*)/)?.[1] ?? name;
-      const at = plain.indexOf(words[0]);
+      const at = Math.max(0, plain.indexOf(words[0].replace(/[*?]/g, "")));
       found.push({ name, title, heading: slug(title), snippet: plainText(section).slice(Math.max(0, at - 40), at + 100).trim() });
     }
   }
@@ -149,6 +155,7 @@ async function start() {
   const contents = await read("contents");
   pages = [...(contents ?? "").matchAll(/\]\(([a-z0-9-]+)\.md\)/g)].map((match) => match[1]);
   page.find.addEventListener("input", () => search().catch(() => {}));
+  guideMode = regexToggle(page.find, () => search().catch(() => {}));
   addEventListener("hashchange", () => drawPage().catch(() => {}));
   await drawPage();
 }

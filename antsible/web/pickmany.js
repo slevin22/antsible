@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { matcher } from "./search.js";
 import { element } from "./dom.js";
 
 
@@ -85,10 +86,9 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
   }
 
   function drawList() {
-    const wanted = box.value.trim().toLowerCase();
+    const test = matcher(box.value);
     note = "";
-    found  = options.filter((name) => !picked.includes(name)
-      && `${name} ${labelOf(name)}`.toLowerCase().includes(wanted)).slice(0, MAX_SHOWN);
+    found  = options.filter((name) => !picked.includes(name) && test(`${name} ${labelOf(name)}`)).slice(0, MAX_SHOWN);
     // What is typed, as an entry of its own, first.
     const typed = box.value.trim();
     if (free && typed && !picked.includes(typed) && !found.includes(typed)) {

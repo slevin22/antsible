@@ -6,6 +6,7 @@
 // Imports
 // =============================================================================
 
+import { regexToggle }   from "./search.js";
 import { element }        from "./dom.js";
 import { dateText }       from "./format.js";
 import { inOrganization } from "./orgs.js";
@@ -125,18 +126,25 @@ function openPalette(pages, organization) {
   list.setAttribute("role", "listbox");
   box.setAttribute("aria-controls", list.id);
   const said = element("p", "small muted", "Reading…");
-  dialog.append(box, said, list);
+  const line = element("div", "search-with-toggle");
+  line.append(box);
+  dialog.append(line, said, list);
   document.body.append(dialog);
   dialog.addEventListener("close", () => dialog.remove());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.showModal();
+  const mode = regexToggle(box, () => draw());
   let items = [];
   let shown = [];
   let active = 0;
   const go = (item) => { location.href = item.address; };
   function draw() {
     const wanted = box.value.trim();
-    shown = (wanted ? items.map((item) => [score(item.text, wanted), item]).filter(([found]) => found >= 0)
+    // Wildcards or a regular expression (search.js) narrow the list; plain words rank it too.
+    const test   = mode.test();
+    const plain  = !mode.regex() && !/[*?]/.test(wanted);
+    shown = (wanted ? items.map((item) => [plain ? score(item.text, wanted) : test(item.text) ? 0 : -1, item])
+      .filter(([found]) => found >= 0)
       .map(([found, item]) => [found + (KIND_WEIGHT[item.kind] ?? 2), item])
       .sort((a, b) => a[0] - b[0]).map(([, item]) => item) : items.filter((item) => item.kind === "Page"))
       .slice(0, MAX_SHOWN);

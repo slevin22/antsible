@@ -5,6 +5,7 @@
 // Imports
 // =============================================================================
 
+import { matcher } from "./search.js";
 import { element }                  from "./dom.js";
 import { listRow }                  from "./listrow.js";
 import { send }                     from "./session.js";
@@ -30,10 +31,11 @@ export function keyOf(item) {
 
 export const isWorkflow = (item) => item?.kind === "workflow";
 
-export function matches(template, text) {
-  if (!text) return true;
-  return [template.name, template.description, template.project_name, template.playbook, ...template.group]
-    .some((part) => part.toLowerCase().includes(text));
+// Whether a template or workflow matches what was searched for (search.js rules).
+export function matches(template, text, { regex = false } = {}) {
+  const test = matcher(text, { regex });
+  return test.empty || test([template.name, template.description, template.project_name, template.playbook,
+                             ...template.group].join(" "));
 }
 
 const kindFolder = (item) => (item.kind === "workflow" ? "workflows" : "templates");

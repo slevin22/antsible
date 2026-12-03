@@ -162,7 +162,7 @@ function updateRow(row, group, line) {
 
   const cell   = state.cells.get(line.cell);
   const status = line.status === "running" ? shownStatus(cell, state.run.outcome) : line.status;
-  const hit    = state.filters.text && line.text.toLowerCase().includes(state.filters.text);
+  const hit    = Boolean(state.filters.test?.(line.text));
   row.dataset.line = line.cell;
   updateLine(row, {
     number   : line.number,
@@ -205,7 +205,7 @@ export function emptyText(log) {
 
 // How many drawn lines contain the search text.
 export function countHits(log) {
-  const text = state.filters.text;
-  return log.groups.reduce((sum, group) =>
-    sum + group.lines.filter((line) => line.text.toLowerCase().includes(text)).length, 0);
+  const test = state.filters.test;
+  if (!test) return 0;
+  return log.groups.reduce((sum, group) => sum + group.lines.filter((line) => test(line.text)).length, 0);
 }

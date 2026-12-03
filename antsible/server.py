@@ -532,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
             case ["cells", cell_id]:
                 self._send_detail(run, cell_id)
             case ["search"]:
-                self._send_search(run, query.get("q", ""))
+                self._send_search(run, query.get("q", ""), query.get("regex") == "1")
             case ["lines"]:
                 self._send_lines(run, query)
             case ["log"]:
@@ -594,10 +594,10 @@ class Handler(BaseHTTPRequestHandler):
             raise NotFound
         self._send_json(view)
 
-    def _send_search(self, run: Run, text: str) -> None:
+    def _send_search(self, run: Run, text: str, regex: bool = False) -> None:
         with run.lock:
             run.refresh()
-            matches = search_view(run.model, text)
+            matches = search_view(run.model, text, regex)
         self._send_json(matches)
 
     def _send_log(self, run: Run, order: str) -> None:
