@@ -204,6 +204,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._send_reply(routes.session(info, who))
         elif path == "/api/settings":
             self._send_reply(routes.get_settings(who))
+        elif path == "/api/accounts":
+            self._send_reply(routes.accounts(who))
         elif path == "/auth/oidc/start":
             self._send_reply(routes.oidc_start(info))
         elif path == "/auth/oidc/callback":

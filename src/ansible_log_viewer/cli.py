@@ -110,7 +110,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
           key_file: Path | None) -> int:
     """Serve runs until interrupted."""
     try:
-        auth    = AuthService(config_dir, loopback_only=host in LOOPBACK)
+        auth    = AuthService(config_dir, loopback_only=host in LOOPBACK, state_dir=state_dir)
         context = tls_context(auth.settings)
     except InvalidSettings as error:
         for problem in error.problems:

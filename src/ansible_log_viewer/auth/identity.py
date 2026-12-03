@@ -14,7 +14,7 @@ from dataclasses     import dataclass
 # Constants
 # =============================================================================
 
-METHODS = ("pam", "ldap", "oidc")
+METHODS = ("pam", "ldap", "oidc", "local")
 
 # method:name, method:@group, or method:* for anyone that method accepts. The method is part
 # of every rule so that a name in one system never stands for the same name in another.

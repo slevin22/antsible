@@ -89,6 +89,18 @@ class SessionStore:
         with self._lock:
             self._sessions.pop(digest(token), None)
 
+    def end_for(self, identity: Identity, keep: str | None = None) -> int:
+        """End every session of one person, but for ``keep`` (the one making the change).
+        Returns how many ended."""
+        kept = digest(keep) if keep else None
+        with self._lock:
+            ending = [key for key, session in self._sessions.items()
+                      if session.identity.method == identity.method
+                      and session.identity.username == identity.username and key != kept]
+            for key in ending:
+                del self._sessions[key]
+        return len(ending)
+
 
 class AttemptLimiter:
     """Slows password guessing by counting recent attempts per client and per account.

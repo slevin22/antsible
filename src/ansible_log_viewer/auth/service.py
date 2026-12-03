@@ -11,7 +11,9 @@ import threading
 from pathlib import Path
 from typing  import Any
 
-from ansible_log_viewer.auth          import ldap_login, oidc, pam
+from ansible_log_viewer.auth          import ldap_login, mail, oidc, pam
+from ansible_log_viewer.auth.local    import (METHOD, AccountProblem, LocalAccounts,
+                                              temporary_password)
 from ansible_log_viewer.auth.identity import (
     METHODS,
     SETUP_METHOD,
@@ -36,6 +38,7 @@ from ansible_log_viewer.auth.settings import (
 
 LOGGER        = logging.getLogger(__name__)
 SETUP_SECONDS = 3600
+PRODUCT       = "Antsible"
 CODE_BYTES    = 18
 PASSWORDS     = {"pam": pam.authenticate, "ldap": ldap_login.authenticate}
 TESTS         = {"ldap": ldap_login.test, "oidc": oidc.test}
@@ -56,8 +59,11 @@ class TooManyAttempts(Exception):
 class AuthService:
     """Decides who may do what. Safe to use from several threads."""
 
-    def __init__(self, folder: Path, loopback_only: bool) -> None:
+    def __init__(self, folder: Path, loopback_only: bool, state_dir: Path | None = None) -> None:
         self._file          = SettingsFile(folder)
+        # Local accounts live with the server's state, never in its settings or config.
+        self.accounts       = LocalAccounts(state_dir or folder)
+        self._passwords     = {**PASSWORDS, METHOD: self.accounts.authenticate}
         self._loopback_only = loopback_only
         self._lock          = threading.Lock()
         self._sessions      = SessionStore()
@@ -76,6 +82,8 @@ class AuthService:
             return False
         if identity.method == SETUP_METHOD:
             return True
+        if self.needs_new_password(identity):
+            return False
         return self._method_on(identity) and any_rule_matches(
             self.settings["access"]["admins"], identity)
 
@@ -85,10 +93,18 @@ class AuthService:
             return True
         if identity is None:
             return False
+        if self.needs_new_password(identity):
+            return False
         if self.is_admin(identity):
             return True
         return self._method_on(identity) and any_rule_matches(
             self.settings["access"]["allow"], identity)
+
+    def needs_new_password(self, identity: Identity | None) -> bool:
+        """Whether someone signed in with a temporary password that must be changed first.
+        Until it is, they may do nothing else."""
+        return identity is not None and identity.method == METHOD \
+            and self.accounts.must_change(identity.username)
 
     def enabled_methods(self) -> list[str]:
         """Return the sign-in methods that are switched on."""
@@ -109,7 +125,7 @@ class AuthService:
 
     def sign_in(self, method: str, username: str, password: str, client: str) -> str:
         """Check a password and return a session token."""
-        if method not in PASSWORDS or method not in self.enabled_methods():
+        if method not in self._passwords or method not in self.enabled_methods():
             raise SignInFailed("method not enabled")
 
         keys = (f"client {client}", f"account {method}:{username.lower()}")
@@ -117,7 +133,7 @@ class AuthService:
             LOGGER.warning("Sign-in paused after too many attempts from %s", client)
             raise TooManyAttempts
         try:
-            identity = PASSWORDS[method](self.settings[method], username, password)
+            identity = self._passwords[method](self.settings[method], username, password)
         except SignInFailed as error:
             self.note_failure(method, client, error)
             raise
@@ -158,6 +174,77 @@ class AuthService:
         """End a session."""
         if token:
             self._sessions.end(token)
+
+    # -- local accounts -------------------------------------------------------
+
+    def end_sessions_of(self, identity: Identity) -> None:
+        """Sign someone out everywhere."""
+        self._sessions.end_for(identity)
+
+    def change_own_password(self, identity: Identity, token: str | None, current: str,
+                            new: str) -> None:
+        """A local account changes its own password; its other sessions end."""
+        if identity.method != METHOD:
+            raise AccountProblem("Only local accounts have a password here.")
+        self.accounts.change_own(identity.username, current, new)
+        self._sessions.end_for(identity, keep=token)
+        LOGGER.info("Password changed by local:%r", identity.username)
+
+    def set_temporary_password(self, username: str, who: Identity) -> str:
+        """An administrator gives an account a temporary password, to be changed at the next
+        sign-in. Its sessions end. Returns the password, to be passed on once."""
+        password = temporary_password()
+        self.accounts.set_password(username, password, must_change=True)
+        self._sessions.end_for(Identity(METHOD, username))
+        LOGGER.info("Temporary password set for local:%r by %s:%r", username, who.method,
+                    who.username)
+        return password
+
+    def reset_address(self, token: str) -> str:
+        """The link a reset email carries. The token is in the fragment, so it never reaches
+        a server log or another site."""
+        public = self.settings["https"]["public_url"].rstrip("/")
+        if not public:
+            raise MethodUnavailable("Set the public address under Settings, HTTPS, so emailed "
+                                    "links point at this server.")
+        return f"{public}/login.html#reset={token}"
+
+    def email_reset(self, username: str) -> None:
+        """Email an account a single-use link to choose a new password."""
+        account = self.accounts.get(username)
+        if account is None or not account.email or account.disabled:
+            raise AccountProblem("This account has no email address to send a link to.")
+        if not mail.is_ready(self.settings["smtp"]):
+            raise MethodUnavailable("Email is not set up; see Settings, Email.")
+        link = self.reset_address(self.accounts.start_reset(username))
+        name = PRODUCT
+        mail.send(self.settings["smtp"], account.email, f"Choose a password for {name}",
+                  f"Hello {account.name or username},\n\n"
+                  f"Use this link to choose a password for your {name} account "
+                  f"({username}):\n\n{link}\n\nIt works once, for 30 minutes. If you did not "
+                  f"expect this, you can ignore it.\n")
+        LOGGER.info("Reset link emailed to local:%r", username)
+
+    def forgot_password(self, username: str, client: str) -> None:
+        """Email a reset link if the account exists and has an address. Says nothing either
+        way, so nobody can find out which accounts exist."""
+        name = username.strip().lower()
+        if not self._limiter.begin(f"forgot {client}", f"forgot {name}"):
+            raise TooManyAttempts
+        if METHOD not in self.enabled_methods():
+            return
+        try:
+            self.email_reset(name)
+        except (AccountProblem, MethodUnavailable) as error:
+            LOGGER.info("No reset link for %r: %s", name, error)
+
+    def finish_reset(self, token: str, password: str, client: str) -> None:
+        """Choose a new password with an emailed link; every session of the account ends."""
+        if not self._limiter.begin(f"reset {client}"):
+            raise TooManyAttempts
+        username = self.accounts.finish_reset(token, password)
+        self._sessions.end_for(Identity(METHOD, username))
+        LOGGER.info("Password chosen with a reset link for local:%r", username)
 
     def _new_setup_code(self) -> None:
         self._setup_code = secrets.token_urlsafe(CODE_BYTES)

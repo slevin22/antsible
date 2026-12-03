@@ -78,6 +78,8 @@ SECTIONS: dict[str, str] = {
     "pam"    : "PAM",
     "ldap"   : "LDAP",
     "oidc"   : "OpenID Connect",
+    "local"  : "Local accounts",
+    "smtp"   : "Email",
 }
 
 FIELDS: dict[str, dict[str, Field]] = {
@@ -127,6 +129,21 @@ FIELDS: dict[str, dict[str, Field]] = {
         "group_name_attribute": Field("Group name attribute", "cn",
                                       "Any other choice must be unique among the groups the "
                                       "filter finds, as sAMAccountName is in a domain."),
+    },
+    "local": {
+        "enabled": Field("Enabled", False, "Accounts kept by Antsible itself, made under "
+                         "Settings, Accounts. Their passwords are hashed, never stored."),
+    },
+    "smtp": {
+        "enabled" : Field("Enabled", False, "For password reset links, and alerts later."),
+        "host"    : Field("Server", "", "Such as smtp.example.com"),
+        "port"    : Field("Port", 587, limits=(1, 65535)),
+        "security": Field("Encryption", "starttls", "STARTTLS (usually port 587), TLS (465), "
+                          "or none, which is allowed only to this machine.",
+                          choices=("starttls", "tls", "none")),
+        "username": Field("Username", "", "Empty sends without signing in."),
+        "password": Field("Password", "", secret=True),
+        "sender"  : Field("From address", "", "Such as Antsible <antsible@example.com>"),
     },
     "oidc": {
         "enabled"       : Field("Enabled", False),
@@ -289,10 +306,28 @@ def check_oidc(settings: Settings) -> list[str]:
     return problems
 
 
+def check_smtp(settings: Settings) -> list[str]:
+    """Email needs a server and a sender, and is unencrypted only to this machine."""
+    smtp = settings["smtp"]
+    if not smtp["enabled"]:
+        return []
+    problems = []
+    if not smtp["host"]:
+        problems.append("Email needs a server.")
+    if not smtp["sender"]:
+        problems.append("Email needs a From address.")
+    if smtp["security"] == "none" and smtp["host"] and not is_loopback_url(f"smtp://{smtp['host']}"):
+        problems.append("Unencrypted email is only allowed to a server on this machine.")
+    if smtp["security"] == "none" and smtp["username"]:
+        problems.append("A password is never sent unencrypted; choose STARTTLS or TLS.")
+    return problems
+
+
 def validate(settings: Settings, loopback_only: bool) -> None:
     """Raise InvalidSettings when settings are unusable or would be unsafe."""
     problems = [*check_access(settings, loopback_only), *check_https(settings),
-                *check_pam(settings), *check_ldap(settings), *check_oidc(settings)]
+                *check_pam(settings), *check_ldap(settings), *check_oidc(settings),
+                *check_smtp(settings)]
     if problems:
         raise InvalidSettings(problems)
 
@@ -315,8 +350,8 @@ def tls_context(settings: Settings) -> ssl.SSLContext | None:
 def merged(current: Settings, update: Any) -> Settings:
     """Return current settings with an update applied.
 
-    A secret that is missing or null keeps its stored value, because the page never receives
-    secrets to send back. An empty string clears it.
+    A secret that is missing, null, or true/false keeps its stored value, because the page
+    never receives secrets to send back, only whether each is set. An empty string clears it.
     """
     if not isinstance(update, dict):
         raise InvalidSettings(["Settings must be an object"])
@@ -332,7 +367,9 @@ def merged(current: Settings, update: Any) -> Settings:
             if field is None:
                 problems.append(f"{SECTIONS[section]}: unknown setting {name!r}")
                 continue
-            if field.secret and value is None:
+            # A secret comes back as null, or as the true/false "is it set" the page was given;
+            # either keeps what is stored.
+            if field.secret and (value is None or isinstance(value, bool)):
                 continue
             problem = check_value(field, value)
             if problem:

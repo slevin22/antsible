@@ -4,13 +4,16 @@
 # Imports
 # =============================================================================
 
+import logging
 import urllib.parse
 
 from dataclasses import dataclass, field
 from http        import HTTPStatus
 from typing      import Any
 
+from ansible_log_viewer.auth          import mail
 from ansible_log_viewer.auth.identity import Identity, MethodUnavailable, SignInFailed
+from ansible_log_viewer.auth.local    import EMAIL, AccountProblem
 from ansible_log_viewer.auth.service  import AuthService, TooManyAttempts
 from ansible_log_viewer.auth.settings import InvalidSettings, schema, without_secrets
 from ansible_log_viewer.request_info  import STATE_COOKIE, RequestInfo
@@ -20,7 +23,8 @@ from ansible_log_viewer.request_info  import STATE_COOKIE, RequestInfo
 # Constants
 # =============================================================================
 
-PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account"}
+LOGGER          = logging.getLogger(__name__)
+PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account", "local": "Local account"}
 REFUSED         = "Sign-in failed."
 NOT_SECURE      = "Signing in needs HTTPS. This page was opened over an unencrypted connection."
 PAUSED          = "Too many attempts. Try again in a few minutes."
@@ -71,6 +75,9 @@ class AuthRoutes:
         enabled  = self._auth.enabled_methods()
         return Reply({
             "user"    : who.username if who else None,
+            "method"  : who.method if who else None,
+            "mustChangePassword": self._auth.needs_new_password(who),
+            "canResetPassword"  : "local" in enabled and mail.is_ready(settings["smtp"]),
             "admin"   : self._auth.is_admin(who),
             "mayView" : self._auth.may_view(who),
             "required": settings["access"]["require_sign_in"],
@@ -96,6 +103,14 @@ class AuthRoutes:
             "/api/setup"        : self._setup,
             "/api/settings"     : self._save,
             "/api/settings/test": self._test,
+            "/api/settings/test-email": self._test_email,
+            "/api/account/password"   : self._change_password,
+            "/api/password/forgot"    : self._forgot,
+            "/api/password/reset"     : self._reset,
+            "/api/accounts/save"      : self._save_account,
+            "/api/accounts/delete"    : self._delete_account,
+            "/api/accounts/temporary" : self._temporary_password,
+            "/api/accounts/email-reset": self._email_reset,
         }
         route = routes.get(path)
         if route is None:
@@ -108,6 +123,10 @@ class AuthRoutes:
             return problem(REFUSED, HTTPStatus.UNAUTHORIZED)
         except TooManyAttempts:
             return problem(PAUSED, HTTPStatus.TOO_MANY_REQUESTS)
+        except AccountProblem as error:
+            return problem(str(error), HTTPStatus.UNPROCESSABLE_ENTITY)
+        except MethodUnavailable as error:
+            return problem(str(error), HTTPStatus.SERVICE_UNAVAILABLE)
 
     # -- password sign-in -----------------------------------------------------
 
@@ -152,6 +171,87 @@ class AuthRoutes:
             return Reply({"message": self._auth.test_method(text_field(body, "method"))})
         except MethodUnavailable as error:
             return problem(str(error), HTTPStatus.SERVICE_UNAVAILABLE)
+
+    def _test_email(self, body: dict[str, Any], _info: RequestInfo,
+                    who: Identity | None) -> Reply:
+        if not self._auth.is_admin(who):
+            return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
+        to = text_field(body, "to").strip()
+        if not EMAIL.match(to):
+            return problem("Give an address to send the test to.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        mail.send(self._auth.settings["smtp"], to, "Antsible test email",
+                  "This is a test from Antsible. Email works.\n")
+        return Reply({"message": f"Sent to {to}."})
+
+    # -- local accounts -------------------------------------------------------
+
+    def accounts(self, who: Identity | None) -> Reply:
+        """Every local account, for admins. Never a hash."""
+        if not self._auth.is_admin(who):
+            return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
+        return Reply({"accounts": [account.view() for account in self._auth.accounts.accounts()],
+                      "enabled": "local" in self._auth.enabled_methods(),
+                      "email": mail.is_ready(self._auth.settings["smtp"]),
+                      "rules": {"allow": self._auth.settings["access"]["allow"],
+                                "admins": self._auth.settings["access"]["admins"]}})
+
+    def _change_password(self, body: dict[str, Any], info: RequestInfo,
+                         who: Identity | None) -> Reply:
+        if who is None:
+            return problem("Sign in first.", HTTPStatus.UNAUTHORIZED)
+        self._auth.change_own_password(who, info.session_token, text_field(body, "current"),
+                                       text_field(body, "password"))
+        return Reply({"changed": True})
+
+    def _forgot(self, body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
+        self._auth.forgot_password(text_field(body, "username"), info.client)
+        return Reply({"message": "If that account has an email address, a link is on its way. "
+                                 "It works once, for 30 minutes."})
+
+    def _reset(self, body: dict[str, Any], info: RequestInfo, _who: Identity | None) -> Reply:
+        self._auth.finish_reset(text_field(body, "token"), text_field(body, "password"),
+                                info.client)
+        return Reply({"changed": True})
+
+    def _admin(self, who: Identity | None) -> Identity:
+        if who is None or not self._auth.is_admin(who):
+            raise AccountProblem("Admin sign-in is required.")
+        return who
+
+    def _save_account(self, body: dict[str, Any], _info: RequestInfo,
+                      who: Identity | None) -> Reply:
+        admin = self._admin(who)
+        account = self._auth.accounts.save(text_field(body, "username").strip().lower(),
+                                           text_field(body, "name").strip(),
+                                           text_field(body, "email").strip(),
+                                           body.get("disabled") is True)
+        if account.disabled:
+            self._auth.end_sessions_of(Identity("local", account.username))
+        LOGGER.info("Local account %r saved by %s:%r", account.username, admin.method,
+                    admin.username)
+        return Reply({"account": account.view()})
+
+    def _delete_account(self, body: dict[str, Any], _info: RequestInfo,
+                        who: Identity | None) -> Reply:
+        admin = self._admin(who)
+        username = text_field(body, "username")
+        if not self._auth.accounts.delete(username):
+            return problem("There is no such account.", HTTPStatus.NOT_FOUND)
+        self._auth.end_sessions_of(Identity("local", username))
+        LOGGER.info("Local account %r deleted by %s:%r", username, admin.method, admin.username)
+        return Reply({"deleted": username})
+
+    def _temporary_password(self, body: dict[str, Any], _info: RequestInfo,
+                            who: Identity | None) -> Reply:
+        admin = self._admin(who)
+        password = self._auth.set_temporary_password(text_field(body, "username"), admin)
+        return Reply({"password": password})
+
+    def _email_reset(self, body: dict[str, Any], _info: RequestInfo,
+                     who: Identity | None) -> Reply:
+        self._admin(who)
+        self._auth.email_reset(text_field(body, "username"))
+        return Reply({"message": "A link to choose a password was emailed."})
 
     # -- OpenID Connect -------------------------------------------------------
 
