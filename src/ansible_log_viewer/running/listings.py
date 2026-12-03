@@ -30,6 +30,7 @@ from ansible_log_viewer.running.launches    import Launch
 from ansible_log_viewer.running.preparation import Preparation
 from ansible_log_viewer.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from ansible_log_viewer.vault.store         import VaultClosed
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -102,7 +103,7 @@ class Listings:
             sandbox = prep.sandbox(launch, private)
             if sandbox is not None:
                 command, env = wrap(command, env, root, sandbox), podman_environment()
-            return subprocess.run(command, cwd=root, env=env, capture_output=True,  # noqa: S603
+            return run_bounded(command, cwd=root, env=env, capture_output=True,
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to answer."
@@ -172,7 +173,7 @@ class Listings:
             sandbox = prep.inventory_sandbox(organization.slug, private)
             if sandbox is not None:
                 command, env = wrap(command, env, private, sandbox), podman_environment()
-            done = subprocess.run(command, cwd=private, env=env, capture_output=True,  # noqa: S603
+            done = run_bounded(command, cwd=private, env=env, capture_output=True,
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."

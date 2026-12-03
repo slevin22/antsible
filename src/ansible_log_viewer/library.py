@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib     import Path
 from typing      import Any
 
+from ansible_log_viewer.processes import run_bounded
+
 
 # =============================================================================
 # Constants
@@ -238,7 +240,7 @@ class Library:
                 checks += ["--required-valid-signature-count", "+1"]
         try:
             # A list, never a shell; names and versions were checked by the config schema.
-            done = subprocess.run([program, "collection", "install", *wanted, *checks,  # noqa: S603
+            done = run_bounded([program, "collection", "install", *wanted, *checks,
                                    "-p", str(staging / "collections")], env=env,
                                   capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
                                   check=False)

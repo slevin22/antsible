@@ -23,6 +23,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib     import Path
 
+from ansible_log_viewer.processes import run_bounded
+
 
 # =============================================================================
 # Constants
@@ -75,7 +77,7 @@ def controllers() -> frozenset[str]:
         return frozenset()
     try:
         # A list, never a shell; asked once.
-        done = subprocess.run([program, "info", "--format", "{{.Host.CgroupControllers}}"],  # noqa: S603
+        done = run_bounded([program, "info", "--format", "{{.Host.CgroupControllers}}"],
                               env=podman_environment(), capture_output=True, text=True,
                               timeout=60, check=False)
     except subprocess.TimeoutExpired:
@@ -93,7 +95,7 @@ def process_limit_works(image: str) -> bool:
         return False
     try:
         # A list, never a shell; the image is Antsible's own.
-        return subprocess.run([program, "run", "--rm", "--network", "none", "--pids-limit",  # noqa: S603
+        return run_bounded([program, "run", "--rm", "--network", "none", "--pids-limit",
                                "64", image, "true"], env=podman_environment(),
                               capture_output=True, timeout=120, check=False).returncode == 0
     except subprocess.TimeoutExpired:
@@ -153,5 +155,5 @@ def remove(sandbox: Sandbox) -> None:
     if program is None:
         return
     # A list, never a shell; the name is Antsible's own.
-    subprocess.run([program, "rm", "--force", "--ignore", "--time", str(STOP_S),  # noqa: S603
+    run_bounded([program, "rm", "--force", "--ignore", "--time", str(STOP_S),
                     sandbox.name], capture_output=True, timeout=STOP_S + 20, check=False)

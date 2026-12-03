@@ -29,3 +29,17 @@ def test_it_gives_up_when_the_run_ends_unread(tmp_path: Path) -> None:
             break
         time.sleep(0.02)
     assert not path.exists()
+
+
+def test_a_timed_out_command_takes_what_it_started_with_it(tmp_path: Path) -> None:
+    import subprocess
+
+    import pytest
+
+    from ansible_log_viewer.processes import run_bounded
+    marker = tmp_path / "child-still-running"
+    script = f"sleep 3 && touch {marker} & sleep 30"
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_bounded(["sh", "-c", script], timeout=0.5)
+    time.sleep(3.5)
+    assert not marker.exists()

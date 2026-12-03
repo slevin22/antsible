@@ -17,6 +17,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib     import Path
 
+from ansible_log_viewer.processes import run_bounded
+
 
 # =============================================================================
 # Constants
@@ -81,7 +83,7 @@ def _git(arguments: list[str], home: Path, cwd: Path | None = None,
     try:
         # A list, never a shell; addresses and branches are checked by the config schema and
         # placed after "--", so nothing from config can be read as an option.
-        done = subprocess.run(command, cwd=cwd, env=_environment(home),  # noqa: S603
+        done = run_bounded(command, cwd=cwd, env=_environment(home),
                               capture_output=True, text=True, timeout=seconds, check=False)
     except subprocess.TimeoutExpired as error:
         raise GitFailed(f"git took longer than {seconds:g} s and was stopped.") from error

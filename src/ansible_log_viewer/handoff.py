@@ -36,6 +36,7 @@ from ansible_log_viewer.config.model    import Key, KeyType
 from ansible_log_viewer.secret_managers import ManagerFailed, OnePassword
 from ansible_log_viewer.vault.sealing   import wipe
 from ansible_log_viewer.vault.store     import OrgVault
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -307,7 +308,7 @@ def _add_ssh_key(folder: Path, handoff: Handoff, key: Key, secret: dict[str, byt
         handoff.files += [phrase_file, helper]
         environment |= {"SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": ":0"}
     program = shutil.which("ssh-add") or "ssh-add"
-    added   = subprocess.run([program, "-t", str(KEY_LIFETIME), "-"],  # noqa: S603 - fixed program
+    added   = run_bounded([program, "-t", str(KEY_LIFETIME), "-"],
                              input=bytes(secret["private_key"]), env=environment,
                              capture_output=True, timeout=30, check=False)
     if added.returncode != 0:

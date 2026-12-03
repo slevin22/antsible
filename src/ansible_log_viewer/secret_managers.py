@@ -23,6 +23,7 @@ import threading
 import time
 
 from ansible_log_viewer.vault.sealing import wipe
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -95,7 +96,7 @@ class OnePassword:
                    "LANG": "C.UTF-8"}
             try:
                 # A list, never a shell; the reference was checked above and comes last.
-                done = subprocess.run([program, "read", "--no-newline", reference],  # noqa: S603
+                done = run_bounded([program, "read", "--no-newline", reference],
                                       env=env, capture_output=True, timeout=TIME_LIMIT_S,
                                       check=False)
             except subprocess.TimeoutExpired as error:

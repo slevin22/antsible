@@ -15,6 +15,7 @@ from pathlib import Path
 from typing  import Any
 
 from ansible_log_viewer.auth.identity import Identity, SignInFailed
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -52,7 +53,7 @@ def authenticate(settings: dict[str, Any], username: str, password: str) -> Iden
     request = {"service": settings["service"], "user": username, "password": password}
     try:
         # A fixed command; the credentials travel on stdin, never in the arguments.
-        result = subprocess.run(  # noqa: S603
+        result = run_bounded(
             [sys.executable, "-I", str(HELPER)],
             input=json.dumps(request), capture_output=True, text=True,
             timeout=TIMEOUT_SECONDS, check=False,

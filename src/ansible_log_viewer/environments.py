@@ -36,6 +36,7 @@ from ansible_log_viewer.config.model        import (DEFAULT_ENVIRONMENT, Environ
 from ansible_log_viewer.library             import INSTALLED, Library
 from ansible_log_viewer.running.containers  import (EnvironmentNotReady, network_options, podman,
                                                     podman_environment)
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -321,7 +322,7 @@ class Environments:
         if time.monotonic() - self._exists.get(image, -EXISTS_CACHE_S) < EXISTS_CACHE_S:
             return True
         # A list, never a shell; the name is Antsible's own.
-        found = subprocess.run([program, "image", "exists", image], env=podman_environment(),  # noqa: S603
+        found = run_bounded([program, "image", "exists", image], env=podman_environment(),
                                capture_output=True, timeout=60, check=False).returncode == 0
         if found:
             self._exists[image] = time.monotonic()
@@ -380,7 +381,7 @@ class Environments:
         with log.open("w", encoding="utf-8") as sink:
             try:
                 # A list, never a shell; every part was checked by the config schema.
-                done = subprocess.run([program, "build", "--pull=missing", "--layers",  # noqa: S603
+                done = run_bounded([program, "build", "--pull=missing", "--layers",
                                        *network_options(),
                                        "--tag", image, "--file", str(context / "Containerfile"),
                                        str(context)], env=podman_environment(), stdout=sink,
@@ -446,7 +447,7 @@ class Environments:
                   "  'conflicts': check.stdout.splitlines() if check.returncode else []}))\n")
         try:
             # A list, never a shell; the image is Antsible's own, run with no network.
-            done = subprocess.run([program, "run", "--rm", "--network", "none", image,  # noqa: S603
+            done = run_bounded([program, "run", "--rm", "--network", "none", image,
                                    "python3", "-c", script], env=podman_environment(),
                                   capture_output=True, text=True, timeout=CHECK_TIMEOUT,
                                   check=False)
@@ -488,7 +489,7 @@ class Environments:
                   "sys.exit(done.returncode)\n")
         try:
             # A list, never a shell; the base image and requirements were checked by the schema.
-            done = subprocess.run([program, "run", "--rm", "--pull=missing",  # noqa: S603
+            done = run_bounded([program, "run", "--rm", "--pull=missing",
                                    *network_options(), recipe["base"],
                                    "python3", "-c", script, "\n".join(lines)],
                                   env=podman_environment(), capture_output=True, text=True,

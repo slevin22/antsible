@@ -146,7 +146,8 @@ def _fake_galaxy(monkeypatch: pytest.MonkeyPatch, calls: list[list[str]],
     import json as json_module
     import subprocess as subprocess_module
 
-    def run(command: list[str], **_: object) -> subprocess_module.CompletedProcess[str]:
+    def run(command: list[str], *_: object,
+            **__: object) -> subprocess_module.CompletedProcess[str]:
         calls.append(command)
         target = Path(command[command.index("-p") + 1]) / "ansible_collections"
         for full, version in installs.items():
@@ -156,7 +157,7 @@ def _fake_galaxy(monkeypatch: pytest.MonkeyPatch, calls: list[list[str]],
             (folder / "MANIFEST.json").write_text(json_module.dumps({"collection_info": {
                 "namespace": namespace, "name": name, "version": version}}))
         return subprocess_module.CompletedProcess(command, 0, "installed", "")
-    monkeypatch.setattr(library_module.subprocess, "run", run)
+    monkeypatch.setattr(library_module, "run_bounded", run)
 
 
 def _wait(library: Library, name: str, version: str) -> Any:

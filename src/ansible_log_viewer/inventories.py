@@ -21,6 +21,7 @@ from pathlib import Path
 from ansible_log_viewer.config.model import Inventory, Organization
 from ansible_log_viewer.handoff      import HandoffFailed
 from ansible_log_viewer.projects     import ProjectFiles
+from ansible_log_viewer.processes import run_bounded
 
 
 # =============================================================================
@@ -111,7 +112,7 @@ class InventoryPaths:
                    "--output", str(written)]
         try:
             # A list, never a shell; the limit is passed as one argument.
-            done = subprocess.run(command, env=env, capture_output=True, text=True,  # noqa: S603
+            done = run_bounded(command, env=env, capture_output=True, text=True,
                                   timeout=FILTER_TIMEOUT_S, check=False, cwd=private)
         except subprocess.TimeoutExpired as error:
             raise InventoryFailed(f"Filtering {inventory.name} took too long.") from error
