@@ -168,7 +168,8 @@ class AuthService:
             raise SignInFailed("not allowed by the access rules")
         LOGGER.info("Signed in: %s:%r from %s", identity.method, identity.username, client)
         hours = self.settings["access"]["session_hours"]
-        return self._sessions.create(identity, hours * 3600)
+        idle  = self.settings["access"].get("idle_minutes", 0)
+        return self._sessions.create(identity, hours * 3600, idle * 60)
 
     def use_setup_code(self, code: str, client: str) -> str:
         """Exchange the setup code for a short admin session. Each code works once."""

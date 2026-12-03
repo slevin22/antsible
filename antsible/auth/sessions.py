@@ -40,13 +40,16 @@ def digest(token: str) -> str:
 # Core Logic
 # =============================================================================
 
-@dataclass(frozen=True)
+@dataclass
 class Session:
-    """One signed-in browser."""
+    """One signed-in browser. ``idle`` is how long it may go unused (0 for no limit), and
+    ``used`` when it was last used."""
 
     identity: Identity
     expires : float
     started : float
+    idle    : float = 0.0
+    used    : float = 0.0
 
 
 class SessionStore:
@@ -56,12 +59,13 @@ class SessionStore:
         self._lock     = threading.Lock()
         self._sessions : OrderedDict[str, Session] = OrderedDict()
 
-    def create(self, identity: Identity, seconds: float) -> str:
-        """Start a session and return its token."""
+    def create(self, identity: Identity, seconds: float, idle: float = 0.0) -> str:
+        """Start a session lasting ``seconds``, ending sooner when unused for ``idle`` seconds
+        (0 for no such limit), and return its token."""
         token = secrets.token_urlsafe(TOKEN_BYTES)
         with self._lock:
             now = time.monotonic()
-            self._sessions[digest(token)] = Session(identity, now + seconds, now)
+            self._sessions[digest(token)] = Session(identity, now + seconds, now, idle, now)
             while len(self._sessions) > MAX_SESSIONS:
                 self._sessions.popitem(last=False)
         return token
@@ -72,9 +76,11 @@ class SessionStore:
             session = self._sessions.get(digest(token))
             if session is None:
                 return None
-            if session.expires < time.monotonic():
+            now = time.monotonic()
+            if session.expires < now or (session.idle and now - session.used > session.idle):
                 del self._sessions[digest(token)]
                 return None
+            session.used = now
             return session.identity
 
     def age(self, token: str) -> float | None:
@@ -110,7 +116,7 @@ class SessionStore:
         found: dict[tuple[str, str], dict[str, Any]] = {}
         with self._lock:
             for session in self._sessions.values():
-                if session.expires < now:
+                if session.expires < now or (session.idle and now - session.used > session.idle):
                     continue
                 key  = (session.identity.method, session.identity.username)
                 seen = found.setdefault(key, {"method": key[0], "username": key[1],

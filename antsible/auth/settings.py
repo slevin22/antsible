@@ -93,6 +93,10 @@ FIELDS: dict[str, dict[str, Field]] = {
         "require_sign_in": Field("Require sign-in", False,
                                  "Off means anyone who can reach this page can read runs."),
         "session_hours"  : Field("Sign-in lasts (hours)", 8, limits=(1, 720)),
+        "idle_minutes"   : Field("Signed out after no use for (minutes)", 120, limits=(0, 10080),
+                                 help="A browser left unused this long must sign in again; 0 "
+                                      "for no limit. An open page that refreshes itself counts "
+                                      "as use."),
         "allow"          : Field("Who may view", [], RULE_HELP),
         "admins"         : Field("Who may view and change settings", [],
                                  "Same format, but * is not accepted here."),

@@ -305,3 +305,18 @@ def test_damaged_settings_stop_the_server_instead_of_opening_it(tmp_path: Path) 
     (tmp_path / "settings.json").write_text("{")
     with pytest.raises(InvalidSettings):
         AuthService(tmp_path, loopback_only=True)
+
+
+def test_a_session_left_unused_ends_and_one_in_use_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    from antsible.auth import sessions as sessions_module
+    clock = [1000.0]
+    monkeypatch.setattr(sessions_module.time, "monotonic", lambda: clock[0])
+    store = sessions_module.SessionStore()
+    busy  = store.create(Identity("pam", "sam"), 8 * 3600, idle=600)
+    quiet = store.create(Identity("pam", "pat"), 8 * 3600, idle=600)
+    forever = store.create(Identity("pam", "kim"), 8 * 3600)
+    for _ in range(5):
+        clock[0] += 400                     # Each use is within the idle time of the last.
+        assert store.find(busy) is not None
+    assert store.find(quiet) is None        # 2,000 seconds unused.
+    assert store.find(forever) is not None  # No idle limit, and well within its eight hours.
