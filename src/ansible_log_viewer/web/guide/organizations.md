@@ -74,3 +74,11 @@ Each person may choose another for each organization from the **Accent** row at 
 **Colors** menu: the organization's own (the default, a ring), the color scheme's own (half
 filled), eight ready-made colors, or **+** to add a color of their own, which stays in their row.
 The choice, and the colors they added, live in their preferences file.
+
+## Deleting an organization
+
+Server administrators delete an organization with the **×** beside its name in Configurations
+(Instance). A pop-up says what goes, and asks for the organization's name to be typed. It
+takes everything: its config, its secrets, its runs and workflow runs, its activity log and the
+images built for its environments. Nothing of it may be running at the time. The config's
+removal is kept in the config history, and the deletion is written to the server's log.

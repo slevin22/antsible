@@ -50,6 +50,7 @@ from ansible_log_viewer.launch_routes import LaunchRoutes
 from ansible_log_viewer.project_routes import ProjectRoutes
 from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.log_writer   import LOG_ORDERS, PLAYBOOK_ORDER, render
+from ansible_log_viewer.org_removal   import OrgRemoval
 from ansible_log_viewer.org_routes   import OrgRoutes
 from ansible_log_viewer.request_info import RequestInfo, describe
 from ansible_log_viewer.running       import Runner
@@ -131,6 +132,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
     "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete),
+    "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete),
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
     "/api/library/install"      : ("library", LibraryRoutes.install),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
@@ -612,6 +614,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.environments = (EnvironmentRoutes(orgs, runner.environments, runner.files)
                              if runner is not None and runner.environments is not None else None)
         self.history      = RunHistory(orgs, store, runner)
+        self.org_removal  = (OrgRemoval(orgs, store, runner, runner.state_dir)
+                             if runner is not None else None)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)
                             if self.launches is not None and runner is not None else None)
         if runner is not None and getattr(runner, "notifier", None) is not None \

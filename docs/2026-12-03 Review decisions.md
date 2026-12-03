@@ -114,6 +114,7 @@ a release plan for .deb, .rpm and a container image (before the audits); a TUI (
 | A4 | **`antsible-*` commands:** `antsible-playbook`, `antsible-inventory`, `antsible-galaxy`, `antsible-vault`, `antsible-config`, `antsible-doc`, `antsible-pull`, `antsible-console` and `antsible` (ad hoc), taking the same arguments as Ansible's, adding Antsible's features: masking, the recorded log, containers and environments, keys from the vault, runs shown on the Runs page. Short forms `ant-playbook` and so on; not a bare `ant` for `antsible`, since that is Apache Ant's command. The server launches runs through the same entry, so a run behaves the same from either. |
 | A5 | **Release plan:** .deb, .rpm and a container image, with signed packages, a systemd unit, upgrades that keep the config, and how runs reach Podman from inside the container. |
 | A7 | **Whatever can be made can be removed**, in the GUI, through the same review (it lists what goes and refuses while something still uses it). Checked again in the UX audit. Organizations are the one open case: deleting one also means deciding about its secrets and run history. |
+| A8 | **Every panel can collapse**, as the bar can: a fold button on each panel, remembered per person, with a strip that brings it back. With the polish phase. |
 | A6 | **TUI:** mostly the run screen (hosts, tasks, results, following a run), with ant sprites. After v1. |
 
 ## Secret probe plan

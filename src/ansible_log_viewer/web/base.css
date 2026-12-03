@@ -132,6 +132,8 @@ pre           { margin: 0; padding: 8px 8px; border-radius: calc(8px * var(--smo
 button, input, select, textarea { font: inherit; color: inherit; }
 button         { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 button:disabled{ cursor: default; }
+/* A button that cannot be pressed yet looks it. */
+:is(.button, .button-primary, .button-danger):disabled { opacity: 0.5; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
 
 .field         { min-width: 0; min-height: 1.625rem; padding: 0 8px; font-size: 0.75rem; border: 1px solid var(--edge);
@@ -501,6 +503,9 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .launch-summary pre  { margin: 0; white-space: pre-wrap; }
 .launch-steps        { margin: 0; padding-left: 18px; }
 .confirm-dialog .form-actions { justify-content: flex-end; }
+.confirm-typed       { margin-top: 12px; }
+.confirm-typed .mono { font-weight: 600; }
+.org-chip            { display: inline-flex; gap: 2px; align-items: center; }
 .accent-picker       { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: calc(6px * var(--smooth));
                        background: none; cursor: pointer; }
 .accent-field        { display: flex; gap: 12px; align-items: center; min-height: 34px; }

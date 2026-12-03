@@ -12,8 +12,9 @@ import { element } from "./dom.js";
 // Core logic
 // =============================================================================
 
-// Resolves true only when the person chooses ``yes``.
-export function confirmAction(question, detail, yes = "Yes", no = "No", danger = true) {
+// Resolves true only when the person chooses ``yes``. With ``mustType``, yes stays off until
+// that text is typed exactly, for things that cannot be undone and take a lot with them.
+export function confirmAction(question, detail, yes = "Yes", no = "No", danger = true, mustType = "") {
   return new Promise((resolve) => {
     const dialog = element("dialog", "confirm-dialog");
     const words  = element("div", "confirm-words");
@@ -24,7 +25,22 @@ export function confirmAction(question, detail, yes = "Yes", no = "No", danger =
     const refuse = element("button", "button", no);
     const actions = element("div", "form-actions");
     actions.append(refuse, accept);
-    dialog.append(words, actions);
+    dialog.append(words);
+    if (mustType) {
+      const typed = element("input", "field");
+      typed.autocomplete = "off";
+      typed.spellcheck   = false;
+      typed.setAttribute("aria-label", `Type ${mustType} to confirm`);
+      const label = element("label", "form-field confirm-typed");
+      label.append(element("span", "name", "To confirm, type its name:"), element("span", "mono", mustType), typed);
+      accept.disabled = true;
+      typed.addEventListener("input", () => { accept.disabled = typed.value !== mustType; });
+      typed.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !accept.disabled) answer(true);
+      });
+      dialog.append(label);
+    }
+    dialog.append(actions);
     document.body.append(dialog);
     const answer = (value) => {
       dialog.close();
@@ -41,6 +57,6 @@ export function confirmAction(question, detail, yes = "Yes", no = "No", danger =
       if (event.target === dialog) answer(false);
     });
     dialog.showModal();
-    refuse.focus();
+    (dialog.querySelector(".confirm-typed input") ?? refuse).focus();
   });
 }

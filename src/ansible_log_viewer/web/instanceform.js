@@ -7,11 +7,13 @@
 // Imports
 // =============================================================================
 
+import { confirmAction }    from "./confirm.js";
 import { element, setText } from "./dom.js";
 import { input, labelled }  from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { EXAMPLES }         from "./examples.js";
 import { inOrganization }   from "./orgs.js";
+import { send }             from "./session.js";
 import { toYaml }           from "./yamlout.js";
 
 
@@ -48,6 +50,30 @@ export function newOrganizationYaml(organization) {
 // =============================================================================
 
 // Draw the instance settings into ``node`` for ``orgs`` (the reply of api/orgs).
+// Deleting an organization takes everything with it, so its name must be typed to confirm.
+async function deleteOrganization(item, problem) {
+  const detail = element("div");
+  const list = element("ul", "small");
+  list.append(...["its config: projects, templates, workflows, schedules, inventories, keys and environments",
+                  "its secrets, in Antsible's vault", "its runs and workflow runs, and its activity log",
+                  "the images built for its environments"].map((text) => element("li", "", text)));
+  detail.append(element("p", "small", `Deleting ${item.name} removes, for good:`), list,
+                element("p", "small muted", "Its config's removal is kept in the config history; the deletion is written to the server's log. Nothing else of it is kept."));
+  const sure = await confirmAction(`Delete the organization ${item.name}?`, detail,
+                                   `Delete ${item.name}`, "Keep it", true, item.name);
+  if (!sure) return;
+  const result = await send("api/orgs/delete", { org: item.slug, confirm: item.name });
+  if (result.ok) {
+    // Out of the deleted organization, back to the instance's settings.
+    const next = new URL("config.html#instance", location.href);
+    if (next.href === location.href) location.reload();
+    else location.assign(next);
+    return;
+  }
+  problem.hidden = false;
+  setText(problem, result.body.error ?? `The server said ${result.status}.`);
+}
+
 export async function drawInstance(node, orgs) {
   const anyOrganization = orgs.organizations[0]?.slug ?? "";
   const read = async (path) => {
@@ -94,8 +120,17 @@ export async function drawInstance(node, orgs) {
   listing.append(...orgs.organizations.map((item) => {
     const link = element("a", "chip", item.name);
     link.href  = `people.html${inOrganization("", item.slug)}`;
-    return link;
+    const remove = element("button", "chip", "×");
+    remove.type  = "button";
+    remove.title = `Delete the organization ${item.name}, with everything in it`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener("click", () => deleteOrganization(item, problem));
+    const holder = element("span", "org-chip");
+    holder.append(link, remove);
+    return holder;
   }));
+  const problem = element("p", "small failed");
+  problem.hidden = true;
   const fresh = { slug: "", name: "", description: "" };
   const newOrg = element("div", "builder-head");
   const slug = input("", "operations");
@@ -120,7 +155,7 @@ export async function drawInstance(node, orgs) {
                  element("h3", "section-title", "How long things are kept"), keeping,
                  element("p", "small muted", "A sweep applies these once a day and notes what it removed in each organization's activity log."),
                  saveInstance,
-                 element("h3", "section-title", "Organizations"), listing,
+                 element("h3", "section-title", "Organizations"), listing, problem,
                  element("p", "small muted", "Each is a folder under orgs/. Add people and grants on its People page."),
                  newOrg, makeActions, note, editor];
   node.replaceChildren(...parts);
