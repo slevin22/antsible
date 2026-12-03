@@ -157,7 +157,7 @@ export async function openEditor(container, organization, file, done, draft = nu
   function fileName() {
     let named = false;
     const box = input(newFile.name, "file name", { label: "File name" });
-    const field = labelled("File name", box, "");
+    const field = labelled("File name", box, "", { required: true });
     const where = field.querySelector(".help");
     const rename = (name) => {
       newFile.name = name;

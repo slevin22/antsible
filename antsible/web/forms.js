@@ -20,19 +20,39 @@ import { element } from "./dom.js";
 const ONE_CONTROL = new Set(["INPUT", "SELECT", "TEXTAREA", "BUTTON"]);
 let groups = 0;
 
-export function labelled(text, control, help = "") {
+export function labelled(text, control, help = "", { required = false } = {}) {
   if (ONE_CONTROL.has(control.tagName)) {
     const label = element("label", "form-field");
-    label.append(element("span", "name", text), control, element("span", "help", help));
+    if (required && control.tagName !== "BUTTON") control.setAttribute("aria-required", "true");
+    label.append(fieldName(text, required), control, element("span", "help", help));
     return label;
   }
   const group = element("div", "form-field grouped");
-  const name  = element("span", "name", text);
+  const name  = fieldName(text, required);
   name.id     = `field-group-${++groups}`;
+  if (required) name.append(element("span", "unseen", ` (${REQUIRED_NOTE.toLowerCase()})`));
   group.setAttribute("role", "group");
   group.setAttribute("aria-labelledby", name.id);
   group.append(name, control, element("span", "help", help));
   return group;
+}
+
+// A field's name. A field that must be filled in ends in a star, which says so when pointed at.
+// The star is hidden from screen readers: a single control carries aria-required instead, and a
+// group, which cannot, has the word in its name.
+export const REQUIRED_NOTE = "Required";
+
+export function fieldName(text, required = false) {
+  const name = element("span", "name", text);
+  if (required) name.append(requiredMark());
+  return name;
+}
+
+export function requiredMark() {
+  const mark = element("span", "required-mark", "*");
+  mark.title = REQUIRED_NOTE;
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
 }
 
 // A text box. ``options`` may give an accessible ``label``, a ``list`` (datalist id) and a

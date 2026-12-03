@@ -104,8 +104,9 @@ export async function drawTokens(holder, organizations) {
   }
   org.addEventListener("change", drawPicker);
   drawPicker();
-  form.append(labelled("Name", name, "What uses it, such as the deploy pipeline"), labelled("Organization", org),
-              labelled("Level", level, "At most your own there"), labelled("Expires in (days)", days, `1 to ${view.max_days}`));
+  form.append(labelled("Name", name, "What uses it, such as the deploy pipeline", { required: true }), labelled("Organization", org),
+              labelled("Level", level, "At most your own there"),
+              labelled("Expires in (days)", days, `1 to ${view.max_days}`, { required: true }));
   const make = element("button", "button-primary", "Make a token");
   make.type = "button";
   const shown = element("div");

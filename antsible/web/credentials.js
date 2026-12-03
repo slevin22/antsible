@@ -14,6 +14,7 @@ import { openCredentialTypeForm }                                   from "./cred
 import { pickLink }                                          from "./linkpicker.js";
 import { readFile }                                          from "./filereview.js";
 import { openCredentialForm, spliceEntry }                          from "./credentialform.js";
+import { fieldName }                                         from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -111,8 +112,9 @@ function field(spec, needed) {
   input.name = spec.name;
   input.spellcheck = false;
   input.autocomplete = spec.secret ? "new-password" : "off";
+  // The form is submitted, so the browser itself stops a needed field being sent empty.
   input.required = needed;
-  label.append(element("span", "name", `${spec.label || spec.name}${needed ? "" : " (optional)"}`), input);
+  label.append(fieldName(spec.label || spec.name, needed), input);
   if (spec.help) label.append(element("span", "help", spec.help));
   if (spec.secret && !spec.multiline && !spec.choices?.length) return withGenerate(label, input);
   return label;

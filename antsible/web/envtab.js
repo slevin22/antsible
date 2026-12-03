@@ -336,7 +336,7 @@ export function openEnvironmentForm(detail, environment, context) {
   const actions = element("div", "form-actions");
   actions.append(save, quit);
   const head = element("div", "builder-head");
-  head.append(labelled("File name", slug, "environments/<this>.yml; projects name it"), labelled("Name", name), labelled("Description", about),
+  head.append(labelled("File name", slug, "environments/<this>.yml; projects name it", { required: !slug.disabled }), labelled("Name", name, "", { required: true }), labelled("Description", about),
               labelled("Ansible", release), labelled("Starts from", base, "An image; Debian-based ones take system packages"));
   detail.replaceChildren(element("h3", "section-title", fresh && !environment ? "New environment" : `Change ${draft.name}`), head,
     element("h3", "section-title", "Collections"), context.view.library.length ? ticks : element("p", "small muted", "The library has no collections yet; add them on the Collections tab."),

@@ -77,7 +77,7 @@ export function drawSurveyEditor(container, questions) {
     type.addEventListener("change", () => { question.type = type.value; draw(); });
     const help = input(question.help, "A hint shown under the field");
     help.addEventListener("input", () => { question.help = help.value; });
-    const fields = [labelled("Variable", name, "The answer's name in the playbook"), labelled("Question", label),
+    const fields = [labelled("Variable", name, "The answer's name in the playbook", { required: true }), labelled("Question", label),
                     labelled("Type", type), labelled("Help", help)];
 
     if (CHOOSING.has(question.type)) {
@@ -92,7 +92,7 @@ export function drawSurveyEditor(container, questions) {
         options.addEventListener("input", () => {
           question.options = options.value.split("\n").map((item) => item.trim()).filter(Boolean);
         });
-        fields.push(labelled("Options", options, "One per line"));
+        fields.push(labelled("Options", options, "One per line", { required: true }));
       }
     }
     if (NUMBERS.has(question.type)) {

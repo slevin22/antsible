@@ -535,6 +535,10 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .help.warn-text      { color: var(--changed); }
 .help.changed        { color: var(--changed); }
 
+/* The star after the name of a field that must be filled in (forms.js). Quiet, since being
+   required is normal rather than wrong. */
+.required-mark       { margin-left: 0.2em; color: var(--muted); font-weight: 600; cursor: help; }
+
 
 /* =============================================================================
    The page bar's other layouts (navbar.js): a side bar with room for its labels, or across

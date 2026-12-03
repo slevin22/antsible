@@ -81,11 +81,11 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     name.addEventListener("input", () => { draft.name = name.value; });
     const about = input(draft.description, "What credentials of this type open");
     about.addEventListener("input", () => { draft.description = about.value; });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about));
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!kind) {
       const slug = folderName(input(draft.slug, "example-cloud"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
-      head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind"));
+      head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind", { required: true }));
     }
   }
 
@@ -107,7 +107,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
       ticks.append(tick("Secret", item.secret, (on) => { item.secret = on; }),
                    tick("Required", item.required, (on) => { item.required = on; }),
                    tick("Multiline", item.multiline, (on) => { item.multiline = on; }));
-      grid.append(labelled("Field", name, "Lowercase letters, digits and _"), labelled("Label", label), labelled("Help", help),
+      grid.append(labelled("Field", name, "Lowercase letters, digits and _", { required: true }), labelled("Label", label), labelled("Help", help),
                   labelled("Choices", choices, "Separated by commas"), labelled("Default", fallback), ticks);
       const moves = element("div", "survey-moves");
       const remove = element("button", "button", "Remove");

@@ -6,10 +6,11 @@
 // Imports
 // =============================================================================
 
-import { matcher } from "./search.js";
+import { matcher }          from "./search.js";
 import { element, setText } from "./dom.js";
-import { send }   from "./session.js";
-import { plural } from "./format.js";
+import { requiredMark }     from "./forms.js";
+import { send }             from "./session.js";
+import { plural }           from "./format.js";
 
 
 // =============================================================================
@@ -130,6 +131,7 @@ function fieldFor(question, value, options, state) {
   const field = element("div", "form-field question");
   field.dataset.question = question.name;
   const name  = element("label", "name", question.label);
+  if (question.required) name.append(requiredMark());
   const holder = element("div", "answer-holder");
   holder.append(inputFor(question, value, options));
   const note = element("span", "help", helpText(question));
@@ -139,6 +141,7 @@ function fieldFor(question, value, options, state) {
   if (input.matches("input, select, textarea")) {
     input.id     = `answer-${question.name}`;
     name.htmlFor = input.id;
+    if (question.required) input.setAttribute("aria-required", "true");
   }
   return field;
 }

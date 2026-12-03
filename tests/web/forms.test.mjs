@@ -10,3 +10,52 @@ test("capitals and spaces become lowercase and underscores", () => {
   assert.equal(folderNameFor("deploy-web"), "deploy-web");
   assert.equal(folderNameFor("Nightly\tPatch 2"), "nightly_patch_2");
 });
+
+// Just enough of a page for labelled() to build a field: elements that hold children,
+// attributes and text.
+function fakeDocument() {
+  const make = (tag) => ({
+    tagName: tag.toUpperCase(), className: "", textContent: "", id: "", title: "", children: [], attributes: {},
+    append(...nodes) { this.children.push(...nodes); },
+    setAttribute(name, value) { this.attributes[name] = value; },
+  });
+  globalThis.document = { createElement: make };
+  return make;
+}
+
+test("a required field's name ends in a star, and its box says it is required", async () => {
+  const make = fakeDocument();
+  const { labelled } = await import("../../antsible/web/forms.js");
+  const box   = make("input");
+  const field = labelled("Name", box, "", { required: true });
+  const [name] = field.children;
+  const mark   = name.children.at(-1);
+  assert.equal(name.textContent, "Name");
+  assert.equal(mark.className, "required-mark");
+  assert.equal(mark.textContent, "*");
+  assert.equal(mark.attributes["aria-hidden"], "true");
+  assert.ok(mark.title);
+  assert.equal(box.attributes["aria-required"], "true");
+  assert.equal(box.required, undefined);
+});
+
+test("an optional field has no star", async () => {
+  const make = fakeDocument();
+  const { labelled } = await import("../../antsible/web/forms.js");
+  const box   = make("input");
+  const [name] = labelled("Description", box).children;
+  assert.equal(name.children.length, 0);
+  assert.equal(box.attributes["aria-required"], undefined);
+});
+
+test("a required group of controls stars its name", async () => {
+  const make = fakeDocument();
+  const { labelled } = await import("../../antsible/web/forms.js");
+  const group = labelled("Inventories", make("div"), "", { required: true });
+  const [name] = group.children;
+  const [mark, said] = name.children;
+  assert.equal(mark.className, "required-mark");
+  assert.equal(said.className, "unseen");
+  assert.match(said.textContent, /required/);
+  assert.equal(group.attributes["aria-labelledby"], name.id);
+});

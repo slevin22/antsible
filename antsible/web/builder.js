@@ -178,13 +178,13 @@ export function openBuilder(container, organization, workflow, templates, projec
     about.addEventListener("input", () => { draft.description = about.value; });
     const group = input(draft.group.join(" / "), "Deploys / Web");
     group.addEventListener("input", () => { draft.group = group.value.split("/").map((part) => part.trim()).filter(Boolean); });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about));
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!workflow) {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; });
       const file = folderName(input(draft.slug, "release"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"),
+      head.append(labelled("Project", project, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }),
                   labelled("Group", group, "Folders, separated by /"));
     }
   }
@@ -441,7 +441,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       step.name = chosen = wanted;
       drawSteps();
     });
-    parts.push(labelled("Step name", name, "Lowercase, digits, - and _"));
+    parts.push(labelled("Step name", name, "Lowercase, digits, - and _", { required: true }));
 
     const does = choice(DOES, step.action);
     does.addEventListener("change", () => {
@@ -457,7 +457,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     if (step.action === "run") {
       const which = choice(targets(), step.target);
       which.addEventListener("change", () => { step.target = which.value; drawSteps(); });
-      parts.push(labelled("Template", which));
+      parts.push(labelled("Template", which, "", { required: true }));
       const template = templateOf(step.target);
       if (template) parts.push(...launchParts(step, template));
     }
@@ -470,7 +470,7 @@ export function openBuilder(container, organization, workflow, templates, projec
         drawSteps();
       });
       parts.push(labelled("Choose by", expression, "An expression, as in Ansible's when"),
-                 labelled("Cases", cases, "Separated by commas; default is always one too"));
+                 labelled("Cases", cases, "Separated by commas; default is always one too", { required: true }));
     }
 
     if (step.action === "email") {
@@ -483,8 +483,8 @@ export function openBuilder(container, organization, workflow, templates, projec
       text.value = step.call.text ?? "";
       text.placeholder = "The check said {{ steps.check.state }}.";
       text.addEventListener("input", () => { step.call.text = text.value; });
-      parts.push(labelled("To", to, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
-                 labelled("Subject", subject, "May hold {{ workflow.name }} and {{ steps.name.state }}"),
+      parts.push(labelled("To", to, "People, groups or teams (their accounts' addresses), or addresses the organization allows", { required: true }),
+                 labelled("Subject", subject, "May hold {{ workflow.name }} and {{ steps.name.state }}", { required: true }),
                  labelled("Text", text, "Never passwords: the workflow's password answers cannot be read here"));
       attachFill(subject, null, emailNames());
       attachFill(text, null, emailNames());
@@ -497,7 +497,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       method.addEventListener("change", () => { step.call.method = method.value; });
       const credential = input(step.call.credential ?? "", "None");
       credential.addEventListener("input", () => { step.call.credential = credential.value.trim() || undefined; });
-      parts.push(labelled("Address", url, "https://; an internal host must be allowed in org.yml (outbound: hosts)"),
+      parts.push(labelled("Address", url, "https://; an internal host must be allowed in org.yml (outbound: hosts)", { required: true }),
                  labelled("Method", method),
                  labelled("Token credential", credential, "A token credential sent as the bearer authorization; the body is edited as text"));
     }
@@ -510,7 +510,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       wait.addEventListener("input", () => { step.wait = Number.parseInt(wait.value, 10) || undefined; });
       const late = choice([["deny", "Deny it"], ["wait", "Keep waiting"]], step.when_late ?? "deny");
       late.addEventListener("change", () => { step.when_late = late.value; });
-      parts.push(labelled("Who may approve", who, "People, groups or teams"),
+      parts.push(labelled("Who may approve", who, "People, groups or teams", { required: true }),
                  labelled("Asks", asked, "Shown on the Approvals page"),
                  labelled("Waits (minutes)", wait, "Empty waits for ever"),
                  labelled("When nobody answers in time", late));

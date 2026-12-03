@@ -94,17 +94,17 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     name.addEventListener("input", () => { draft.name = name.value; });
     const about = input(draft.description, "What it does, in a sentence");
     about.addEventListener("input", () => { draft.description = about.value; });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about));
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!schedule && draft.kind !== "read") {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
       const file = folderName(input(draft.slug, "nightly-patch"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.append(labelled("Project", project), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"));
+      head.append(labelled("Project", project, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }));
     } else if (!schedule) {
       const file = folderName(input(draft.slug, "read-datacenter"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
-      head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder"));
+      head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder", { required: true }));
     }
   }
 
@@ -124,7 +124,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     running.addEventListener("change", () => { draft.if_running = running.value; });
     runs.replaceChildren(labelled("Runs", kind),
                          labelled({ workflow: "Workflow", read: "Inventory" }[draft.kind] ?? "Template", target,
-                                  draft.kind === "read" ? "Read again, as Read again on the Inventory page does" : ""),
+                                  draft.kind === "read" ? "Read again, as Read again on the Inventory page does" : "", { required: true }),
                          ...(draft.kind === "read" ? [] : [labelled("If the last run is still going", running)]));
   }
 
@@ -170,7 +170,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     paused.addEventListener("change", () => { draft.paused = paused.checked; });
     const pausedLabel = element("label", "form-field bool");
     pausedLabel.append(paused, element("span", "name", "Paused"), element("span", "help", "Kept, but does not run"));
-    when.replaceChildren(labelled("Written", mode), labelled("Rule", rule, draft.cron ? "Minute hour day month weekday" : EXAMPLES),
+    when.replaceChildren(labelled("Written", mode), labelled("Rule", rule, draft.cron ? "Minute hour day month weekday" : EXAMPLES, { required: true }),
                          labelled("Timezone", timezone), pausedLabel, list);
     previewSoon();
   }

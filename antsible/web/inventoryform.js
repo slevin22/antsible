@@ -79,11 +79,11 @@ export async function openInventoryForm(container, organization, inventory, list
     name.addEventListener("input", () => { draft.name = name.value; });
     const about = input(draft.description, "What these hosts are");
     about.addEventListener("input", () => { draft.description = about.value; });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about));
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!inventory) {
       const slug = folderName(input(draft.slug, "datacenter"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
-      head.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores; templates name it"));
+      head.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores; templates name it", { required: true }));
     }
   }
 
@@ -98,7 +98,7 @@ export async function openInventoryForm(container, organization, inventory, list
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.source.project);
       const repositories = projects.find((item) => item.slug === draft.source.project)?.repositories ?? [];
       project.addEventListener("change", () => { draft.source.project = project.value; draft.source.repository = ""; drawWhere(); });
-      parts.push(labelled("Project", project));
+      parts.push(labelled("Project", project, "", { required: true }));
       if (repositories.length > 1) {
         if (!draft.source.repository) draft.source.repository = repositories[0].name;
         const repository = choice(repositories.map((item) => [item.name, item.name]), draft.source.repository);
@@ -107,21 +107,21 @@ export async function openInventoryForm(container, organization, inventory, list
       }
       const path = input(draft.source.path, "inventory/production.yml");
       path.addEventListener("input", () => { draft.source.path = path.value.trim(); });
-      parts.push(labelled("File", path, "Its path in the repository"));
+      parts.push(labelled("File", path, "Its path in the repository", { required: true }));
     } else if (draft.kind === "filtered") {
       if (!draft.from) draft.from = others[0]?.slug ?? "";
       const from = choice(others.map((item) => [item.slug, item.name]), draft.from);
       from.addEventListener("change", () => { draft.from = from.value; });
       const limit = input(draft.limit, "web:&prod");
       limit.addEventListener("input", () => { draft.limit = limit.value.trim(); });
-      parts.push(labelled("Hosts of", from), labelled("Matching", limit, "An Ansible host pattern: web:&prod, db*, !staging"));
+      parts.push(labelled("Hosts of", from, "", { required: true }), labelled("Matching", limit, "An Ansible host pattern: web:&prod, db*, !staging", { required: true }));
     } else {
       const picker = pickMany({
         options: others.map((item) => item.slug), chosen: draft.combine, change: (list) => { draft.combine = list; },
         labels: Object.fromEntries(others.map((item) => [item.slug, item.name])),
         placeholder: "Search the inventories", label: "Add an inventory", none: "There are no other inventories yet.",
       });
-      parts.push(labelled("Inventories", picker, "Hosts in several are merged, as Ansible does"));
+      parts.push(labelled("Inventories", picker, "Hosts in several are merged, as Ansible does", { required: true }));
     }
     where.replaceChildren(...parts);
   }

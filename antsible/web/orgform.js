@@ -75,7 +75,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   none.addEventListener("change", () => { draft.accent = none.checked ? "" : picker.value; });
   accent.append(picker, noneLabel);
   const head = element("div", "builder-head");
-  head.append(labelled("Name", name), labelled("Description", about),
+  head.append(labelled("Name", name, "", { required: true }), labelled("Description", about),
               labelled("Accent", accent, "Shown in every color scheme, so each organization is easy to tell apart. People may choose their own."));
 
   const members = element("textarea", "field");
@@ -115,7 +115,7 @@ export function openOrgForm(container, organization, people, targets, done) {
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.teams.splice(index, 1); drawTeams(); drawPrincipals(); });
-      row.append(labelled("Team", name), labelled("Members", who, "People or groups"), remove);
+      row.append(labelled("Team", name, "", { required: true }), labelled("Members", who, "People or groups"), remove);
       return row;
     }));
   }
@@ -136,8 +136,8 @@ export function openOrgForm(container, organization, people, targets, done) {
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.grants.splice(index, 1); drawGrants(); });
-      row.append(labelled("Who", to), labelled("Can", level, "Each level includes those before"),
-                 labelled("On", on, "all, projects, project:Name, credential:name…"), remove);
+      row.append(labelled("Who", to, "", { required: true }), labelled("Can", level, "Each level includes those before"),
+                 labelled("On", on, "all, projects, project:Name, credential:name…", { required: true }), remove);
       return row;
     }));
   }

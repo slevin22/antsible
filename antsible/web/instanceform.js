@@ -139,7 +139,8 @@ export async function drawInstance(node, orgs) {
   title.addEventListener("input", () => { fresh.name = title.value.trim(); });
   const about = input("", "What it looks after");
   about.addEventListener("input", () => { fresh.description = about.value; });
-  newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores"), labelled("Name", title), labelled("Description", about));
+  newOrg.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores", { required: true }),
+                labelled("Name", title, "", { required: true }), labelled("Description", about));
   const make = element("button", "button", "Review and create");
   make.type = "button";
   const example = element("button", "button", "Start from an example");

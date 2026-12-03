@@ -75,7 +75,8 @@ export function drawPresetEditor(container, presets, questions, ask = []) {
       }
     });
     slug.addEventListener("input", () => { preset.slug = slug.value.trim(); typedSlug = true; });
-    grid.append(labelled("Label", label), labelled("Name", slug, "Lowercase letters, digits, dashes and underscores"));
+    grid.append(labelled("Label", label, "", { required: true }),
+                labelled("Name", slug, "Lowercase letters, digits, dashes and underscores", { required: true }));
     preset.values ??= {};
     for (const name of ask.filter((item) => item in VALUES)) {
       const value = preset.values[name];

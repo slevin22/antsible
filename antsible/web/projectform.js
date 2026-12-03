@@ -120,14 +120,14 @@ export function openProjectForm(container, organization, project, done, availabl
     const keep = input(draft.retention.keep ?? "", "The instance's");
     keep.inputMode = "numeric";
     keep.addEventListener("input", () => { draft.retention.keep = whole(keep.value); });
-    head.replaceChildren(labelled("Name", name), labelled("Description", about),
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about),
                          labelled("Owner", owner, "A team such as team:web-ops, or a person"),
                          labelled("Keep runs for (days)", days, "Empty follows the instance's setting; 0: forever"),
                          labelled("Keep at most (runs)", keep, "Empty follows the instance's setting; 0: no limit"));
     if (!project) {
       const folder = folderName(input(draft.slug, "website"));
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });
-      head.append(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores"));
+      head.append(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores", { required: true }));
     }
   }
 
@@ -164,7 +164,7 @@ export function openProjectForm(container, organization, project, done, availabl
         if (draft.repositories.length === 1) draft.repositories[0].name = MAIN;
         drawRepositories();
       });
-      row.append(labelled("Name", name), labelled("Kind", kind),
+      row.append(labelled("Name", name, "", { required: several }), labelled("Kind", kind),
                  labelled(repository.kind === "path" ? "Folder" : "Address", where,
                           repository.kind === "path" ? "Starts with /" : "https://, ssh:// or git@"),
                  labelled("Branch", branch, repository.kind === "path" ? "Folders have no branch" : "Optional"),

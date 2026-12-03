@@ -199,7 +199,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     const about = input(draft.description, "What it does, in a sentence");
     about.addEventListener("input", () => { draft.description = about.value; });
     const head = element("div", "builder-head");
-    head.append(labelled("Name", name), labelled("Description", about));
+    head.append(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!template) {
       const where = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       where.addEventListener("change", async () => {
@@ -215,7 +215,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       const known = groups.get(draft.project) ?? [];
       const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));
       group.addEventListener("change", () => { draft.group = group.value ? group.value.split("/") : []; });
-      head.append(labelled("Project", where), labelled("File name", file, "Lowercase letters, digits, dashes and underscores"),
+      head.append(labelled("Project", where, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }),
                   labelled("Group", group, "Groups are folders; make one with New group"));
     }
     const runs = element("div", "builder-head");
@@ -237,7 +237,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       playbook = input(draft.playbook, "site.yml");
       playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
     }
-    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list"));
+    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list", { required: true }));
     const usesNamed = draft.inventories.length > 0 || (!draft.inventory && named.length > 0);
     const from = element("select", "field");
     for (const [value, text] of [["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]]) {
@@ -251,13 +251,13 @@ export function openTemplateForm(container, organization, template, projects, gr
       else draft.inventory = "";
       drawWhere(from.value);
     });
-    runs.append(labelled("Hosts from", from));
+    runs.append(labelled("Hosts from", from, "", { required: true }));
     const where = element("div", "template-hosts");
     function drawWhere(mode) {
       if (mode === "path") {
         const inventory = input(draft.inventory, "inventory/production.ini");
         inventory.addEventListener("input", () => { draft.inventory = inventory.value.trim(); });
-        where.replaceChildren(labelled("Inventory file", inventory, "A path in the repository, or on the server"));
+        where.replaceChildren(labelled("Inventory file", inventory, "A path in the repository, or on the server", { required: true }));
         return;
       }
       const picker = pickMany({

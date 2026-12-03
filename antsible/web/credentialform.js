@@ -101,7 +101,7 @@ export function openCredentialForm(container, organization, credential, view, do
     if (!credential) {
       const name = input(draft.name, "web-ssh");
       name.addEventListener("input", () => { draft.name = name.value.trim(); });
-      parts.push(labelled("Name", name, "Letters, digits, dots and dashes"));
+      parts.push(labelled("Name", name, "Letters, digits, dots and dashes", { required: true }));
     }
     const kind = choice(Object.entries(view.kinds).map(([slug, about]) => [slug, about.builtin ? about.name : `${about.name} (${slug})`]), draft.kind);
     kind.addEventListener("change", () => {
@@ -130,7 +130,7 @@ export function openCredentialForm(container, organization, credential, view, do
     const help = { vault: "Set it on the Credentials page once saved; it is sealed and never shown again.",
                    op: "A secret reference; the organization's 1Password token credential reads it.",
                    file: "A path starting with /", env: "Capital letters, digits and _" }[place];
-    where.replaceChildren(labelled("Kept in", kind, help), ...(place === "vault" ? [] : [labelled(PLACES.find(([id]) => id === place)[1], value)]));
+    where.replaceChildren(labelled("Kept in", kind, help), ...(place === "vault" ? [] : [labelled(PLACES.find(([id]) => id === place)[1], value, "", { required: true })]));
   }
 
   function drawLinks() {
