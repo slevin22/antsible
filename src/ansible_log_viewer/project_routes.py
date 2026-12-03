@@ -16,6 +16,7 @@ from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.config.model  import Organization, Project
+from ansible_log_viewer.layouts       import adapt_commands, scan
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.projects      import ProjectFiles, status_view
 
@@ -102,7 +103,7 @@ class ProjectRoutes:
             "description" : project.description,
             "owner"       : project.owner,
             "repositories": [
-                {"name": name, **_source_view(source),
+                {"name": name, **_source_view(source), "layout": source.get("layout", {}),
                  "status": status_view(self.files.status(organization.slug, project, name))}
                 for name, source in project.repositories.items()],
             "collections" : list(project.collections),
@@ -121,6 +122,28 @@ class ProjectRoutes:
         organization, projects = found
         listed = sorted(projects, key=lambda project: project.name.lower())
         return Reply([self._view(organization, person, project) for project in listed])
+
+    def layout(self, person: Identity | None, slug: str, project_slug: str,
+               repository: str) -> Reply:
+        """How a project's repository is laid out: what a scan finds, the layout mapping that
+        would use it as it is, and the moves (as Git commands) that would put it in Antsible's
+        layout."""
+        found = self._found(person, slug, "project.view", project_slug)
+        if found is None or not found[1]:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        name  = repository or next(iter(project.repositories))
+        roots = self.files.roots(organization.slug, project)
+        root  = roots.get(name)
+        if root is None or not root.is_dir():
+            return problem("This repository has not been fetched yet; sync the project first.",
+                           HTTPStatus.CONFLICT)
+        scanned = scan(root)
+        return Reply({**scanned, "repository": name,
+                      "current": project.repositories[name].get("layout", {}),
+                      "kind": "git" if "git" in project.repositories[name] else "path",
+                      "commands": adapt_commands(scanned["moves"], "antsible-layout")
+                                  if scanned["moves"] else ""})
 
     def project(self, person: Identity | None, slug: str, project_slug: str) -> Reply:
         """One project, with the playbooks in it."""

@@ -30,8 +30,10 @@ const MAIN      = "main";
 
 // The project as the text of its file: one repository as ``repository``, several by name.
 export function projectYaml(project) {
-  const source = (repository) => (repository.kind === "path" ? { path: repository.path }
-    : { git: repository.address, branch: repository.branch || undefined });
+  // A repository's layout (where it keeps playbooks, roles and collections) is kept as it is.
+  const layout = (repository) => (repository.layout && Object.keys(repository.layout).length ? { layout: repository.layout } : {});
+  const source = (repository) => (repository.kind === "path" ? { path: repository.path, ...layout(repository) }
+    : { git: repository.address, branch: repository.branch || undefined, ...layout(repository) });
   const repositories = project.repositories.filter((repository) => (repository.kind === "path" ? repository.path : repository.address));
   const one = repositories.length === 1 && repositories[0].name === MAIN;
   return `${toYaml({

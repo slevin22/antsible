@@ -66,8 +66,13 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
                     artifact_library: Path | None = None) -> dict[str, str]:
     """A small environment: what Ansible and the callback plugin need, and nothing else. The
     project's own collections come before the library's, so they win."""
-    paths = [str(root / "roles") for root in roots.values()]
-    collections = [str(root / "collections") for root in roots.values()]
+    # Each repository's roles/ and collections/, and any more its layout names.
+    def mapped(name: str, part: str) -> list[str]:
+        return list(launch.project.repositories.get(name, {}).get("layout", {}).get(part, []))
+    paths = [str(root / folder) for name, root in roots.items()
+             for folder in ["roles", *mapped(name, "roles")]]
+    collections = [str(root / folder) for name, root in roots.items()
+                   for folder in ["collections", *mapped(name, "collections")]]
     if library is not None:
         collections.append(str(library))
     home = private / "home"

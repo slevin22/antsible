@@ -11,6 +11,7 @@ import { listRow, markCurrent }                              from "./listrow.js"
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { openLayout }                                        from "./layoutpanel.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
@@ -27,7 +28,7 @@ import { plural }                                            from "./format.js";
 const SYNC_POLL_MS = 1500;
 
 const page = pageParts(["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
-   "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "project-form", "children-section",
+   "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "layout-project", "project-form", "children-section",
    "children", "playbook-view"]);
 
 // The parts of the detail panel the form takes the place of while it is open.
@@ -136,10 +137,22 @@ function closeForm() {
   for (const id of DETAIL) page[id].classList.remove("away");
 }
 
+// The repository's layout, in the form's place.
+function openLayoutPanel(project) {
+  for (const id of DETAIL) page[id].classList.add("away");
+  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
+  page["project-form"].hidden = false;
+  openLayout(page["project-form"], organization, project, async (saved) => {
+    closeForm();
+    if (saved) await refresh();
+    else drawDetail(project);
+  });
+}
+
 // Deleting a project removes its folder: its file, templates, workflows and schedules.
 function openRemoval(project) {
   for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = true;
+  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
   page["project-form"].hidden = false;
   reviewRemoval(page["project-form"], organization, {
     what: `the project ${project.name}`, file: project.file,
@@ -155,7 +168,7 @@ function openRemoval(project) {
 
 async function openForm(project) {
   for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = true;
+  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
   page["project-form"].hidden = false;
   if (!project) {
     setText(page["project-name"], "New project");
@@ -177,6 +190,7 @@ function drawDetail(project) {
   shownProject = project;
   closeForm();
   page["edit-project"].hidden = page["delete-project"].hidden = !project.can_edit;
+  page["layout-project"].hidden = false;
   const children = [...(project.templates ?? []).map((item) => childRow(item, false)),
                     ...(project.workflows ?? []).map((item) => childRow(item, true))];
   page["children-section"].hidden = false;
@@ -215,7 +229,7 @@ async function showPlaybook(slug, book) {
   const found = await fetchJson(inOrganization(`api/playbook?project=${encodeURIComponent(slug)}`
     + `&repository=${encodeURIComponent(book.repository)}&path=${encodeURIComponent(book.path)}`, organization));
   for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = true;
+  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
   const view = page["playbook-view"];
   view.hidden = false;
   const back = element("a", "", `← ${shownProject?.name ?? slug}`);
@@ -251,6 +265,8 @@ async function showChosen() {
   markCurrent(page.projects, "slug", slug);
   if (!projects.some((project) => project.slug === slug)) {
     setText(page["project-name"], projects.length ? "Choose a project" : "No projects yet");
+    closeForm();
+    for (const id of ["edit-project", "delete-project", "layout-project", "sync"]) page[id].hidden = true;
     return;
   }
   const project = await fetchJson(inOrganization(`api/project?slug=${encodeURIComponent(slug)}`, organization));
@@ -295,6 +311,7 @@ async function start() {
   page["new-project"].addEventListener("click", () => openForm(null));
   page["edit-project"].addEventListener("click", () => openForm(shownProject));
   page["delete-project"].addEventListener("click", () => openRemoval(shownProject));
+  page["layout-project"].addEventListener("click", () => openLayoutPanel(shownProject));
   addEventListener("hashchange", () => showChosen().catch(() => {}));
   await refresh();
 }

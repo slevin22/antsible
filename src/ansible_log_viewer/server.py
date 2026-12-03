@@ -175,6 +175,8 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/playbook"       : ("projects",    "playbook",
                              ("org", "project", "repository", "path"), "view"),
     "/api/project"        : ("projects",    "project",         ("org", "slug"), "view"),
+    "/api/project/layout" : ("projects",    "layout",
+                             ("org", "slug", "repository"), "view"),
     "/api/groups"         : ("projects",    "groups_of",       ("org",), "view"),
     "/api/templates"      : ("launches",    "templates_of",    ("org",), "view"),
     "/api/schedules"      : ("schedules",   "schedules_of",    ("org",), "view"),

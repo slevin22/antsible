@@ -216,7 +216,9 @@ class ProjectFiles:
         """The playbooks at the top of each repository and in its playbooks folder."""
         found : list[Playbook] = []
         for name, root in self.roots(organization, project).items():
-            for folder in PLAYBOOK_FOLDERS:
+            # Where the repository's layout says, as well as where Antsible looks.
+            mapped = project.repositories.get(name, {}).get("layout", {}).get("playbooks", [])
+            for folder in dict.fromkeys([*PLAYBOOK_FOLDERS, *mapped]):
                 place = root / folder
                 if place.is_dir():
                     found += self._playbooks_in(name, root, place, MAX_PLAYBOOKS - len(found))

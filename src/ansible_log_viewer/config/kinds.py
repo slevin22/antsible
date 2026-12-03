@@ -137,12 +137,22 @@ ORGANIZATION_FILE = Record(
     required = frozenset({"name"}),
 )
 
+# Where a repository keeps what Antsible looks for, when not where Antsible looks by default
+# (playbooks at the top or in playbooks/, roles/ and collections/ at the top).
+LAYOUT_FOLDER = Text(r"(?!/)(?!.*\.\.)[A-Za-z0-9_.@+ /-]{1,200}", "a folder in the repository")
+LAYOUT = Record(
+    fields = {"playbooks"  : ListOf(LAYOUT_FOLDER),
+              "roles"      : ListOf(LAYOUT_FOLDER),
+              "collections": ListOf(LAYOUT_FOLDER)},
+)
+
 REPOSITORY = Record(
     fields = {
         "git"   : Text(r"(?:https://|ssh://|git@)\S+",
                        "a Git address starting https://, ssh:// or git@"),
         "branch": Text(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", "a branch name"),
         "path"  : Text(r"/\S.*", "a folder on the server, starting with /"),
+        "layout": LAYOUT,
     },
     checks = (one_repository,),
 )

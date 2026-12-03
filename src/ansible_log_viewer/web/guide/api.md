@@ -208,6 +208,7 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | GET | `/api/groups` | `org` | Every group folder of the projects a person may see, empty ones too: each project's templates/ and workflows/ folders, by path. Links and split items' .d folders are not groups. |
 | GET | `/api/playbook` | `org`, `project`, `repository`, `path` | One playbook's text and plays, and the templates that run it. Only playbooks the project's scan found can be read, so no request can name another file. |
 | GET | `/api/project` | `org`, `slug` | One project, with the playbooks in it. |
+| GET | `/api/project/layout` | `org`, `slug`, `repository` | How a project's repository is laid out: what a scan finds, the layout mapping that would use it as it is, and the moves (as Git commands) that would put it in Antsible's layout. |
 | GET | `/api/projects` | `org` | The projects a person may view in an organization. |
 | POST | `/api/projects/sync` | `org`, `project` | Start fetching a project's Git repositories. |
 

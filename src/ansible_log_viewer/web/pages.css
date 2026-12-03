@@ -749,3 +749,9 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 /* A secret field with Generate beside it, level with the box. */
 .generate-field      { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .generate-field > .button { margin-top: 22px; min-height: 34px; }
+
+/* A repository's layout, and the ways to use it. */
+.layout-choice       { display: grid; gap: 8px; margin-top: 12px; }
+.layout-choice > .button, .layout-choice > .button-primary { justify-self: start; }
+.layout-yaml         { margin: 0; padding: 8px 12px; overflow-x: auto; border-radius: calc(8px * var(--smooth));
+                       background: var(--raised); white-space: pre; }

@@ -49,3 +49,30 @@ administrators may allow a setting for one project in its `project.yml`:
 ansible_cfg:
   allow: [defaults.log_path]
 ```
+
+## A repository laid out another way
+
+Antsible looks for playbooks at the top of a repository or in `playbooks/`, and for `roles/` and
+`collections/` at the top. A repository laid out another way can be used as it is, or moved.
+**Layout…** on the project's page scans it and shows where its playbooks, roles, collections and
+inventory files are, and what its `ansible.cfg` says, then offers:
+
+- **Map: use it as it is.** A `layout:` on the repository in `project.yml` says where things are;
+  nothing in the repository changes. Its playbooks are found there, and its runs get its roles
+  and collections:
+
+  ```yaml
+  repository:
+    git: https://git.example.com/ops/site.git
+    layout:
+      playbooks: [ansible]
+      roles: [ansible/roles]
+      collections: [ansible/collections]
+  ```
+
+- **Adapt: move it into Antsible's layout.** The moves (playbooks into `playbooks/`, with the
+  `group_vars/` and `host_vars/` beside them; the roles and collections folders to the top), as
+  Git commands that make a branch, `antsible-layout`, to review and merge. Antsible does not push
+  to repositories itself. Nothing is moved that would need guessing, such as two folders of roles.
+
+Each inventory file it finds can be made an inventory read from the project, in one step.
