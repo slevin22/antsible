@@ -128,3 +128,25 @@ def test_layout_and_notes_are_kept_and_checked(tmp_path: Path) -> None:
     assert workflow.notes[0].at == (400, 0)
     found = messages(load(tmp_path, WORKFLOW + "layout:\n  nowhere: [1, 2]\n"))
     assert any("no step “nowhere”" in text for text in found)
+
+
+def test_a_step_passes_a_password_only_from_the_workflow_and_names_real_presets(
+        tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    load(tmp_path, WORKFLOW)
+    write(root, "orgs/web/projects/site/templates/deploy-web.yml", TEMPLATE
+          + "  token: { type: password }\n"
+          + "presets:\n  canary: { label: Canary, limit: web1 }\n")
+    step = ("name: Secret\nsurvey:\n  token: {{ type: password }}\nsteps:\n  web:\n"
+            "    run: deploy-web\n    preset: {preset}\n    answers: {{ token: {token} }}\n")
+    passed = step.format(preset="canary", token='"{{ workflow.token }}"')
+    write(root, "orgs/web/projects/site/workflows/release.yml", passed)
+    config = load_config(root)
+    assert messages(config) == []
+    workflow = config.organizations["web"].projects["site"].workflows["release"]
+    assert workflow.steps[0].preset == "canary"
+    write(root, "orgs/web/projects/site/workflows/release.yml",
+          step.format(preset="nope", token="hunter22"))
+    found = messages(load_config(root))
+    assert any("has no preset “nope”" in message for message in found)
+    assert any("never written in a file" in message for message in found)

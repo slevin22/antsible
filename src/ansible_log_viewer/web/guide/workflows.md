@@ -17,10 +17,14 @@ outcomes.
 `after: { check: failed }`, or several. With several, `join: all` (the default) waits for every
 one, `join: any` for the first. `when:` skips a step when its condition is false.
 
-A run step's values and answers may read the workflow's answers: `answers: { release: "{{
-workflow.release }}" }` passes the answer on as it is (a list stays a list, and a password
-answer may be passed to a password question). The template's own `{{ survey.* }}` limit is then
-filled in from the step's answers, as at launch.
+A run step sets whatever a person could set launching its template: a `preset:` (its values
+and answers come first, the step's own go over them), each launch value the template lets
+change (limit, tags, skipped tags, check mode, diff, verbosity, extra variables) and its survey's
+answers. Any of them may read the workflow's answers: `answers: { release: "{{
+workflow.release }}" }` passes the answer on as it is (a list stays a list). A password answer
+can only be passed on this way, from one of the workflow's own password questions; it is never
+written in the file. The template's own `{{ survey.* }}` limit is then filled in from the
+step's answers, as at launch.
 
 ## The builder
 

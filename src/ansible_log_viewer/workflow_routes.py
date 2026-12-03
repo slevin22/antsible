@@ -47,7 +47,8 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
         "steps"       : [{"name": step.name, "action": step.action, "target": step.target,
                           "after": step.after, "join": step.join, "when": step.when,
                           "cases": list(step.cases), "values": step.values,
-                          "answers": step.answers, "approvers": list(step.approvers),
+                          "answers": step.answers, "preset": step.preset,
+                          "approvers": list(step.approvers),
                           "message": step.message, "wait": step.wait,
                           "when_late": step.when_late, "call": step.call}
                          for step in workflow.steps],
@@ -147,11 +148,17 @@ class WorkflowRoutes:
         if organization is None or found is None:
             raise LaunchRefused(f"The template “{step.target}” is no longer in the config.")
         target_project, template = found
-        values = launch_values(template, fill_workflow(step.values, answers) or None)
+        # A preset gives values and answers first; the step's own are laid over them.
+        preset = template.presets.get(step.preset) if step.preset else None
+        if step.preset and preset is None:
+            raise LaunchRefused(f"{template.name} has no preset “{step.preset}” any more.")
+        given_values  = {**(preset.values if preset else {}), **step.values}
+        given_answers = {**(preset.answers if preset else {}), **step.answers}
+        values = launch_values(template, fill_workflow(given_values, answers) or None)
         if isinstance(values, str):
             raise LaunchRefused(values)
         split = self.launches.check_answers(organization, target_project, template,
-                                           fill_workflow(step.answers, answers))
+                                           fill_workflow(given_answers, answers))
         if isinstance(split, str):
             raise LaunchRefused(split)
         kept, secrets = split
@@ -160,8 +167,8 @@ class WorkflowRoutes:
             raise LaunchRefused(values)
         launch = Launch(organization.slug, target_project, template, record.who, values["limit"],
                         tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
-                        values["diff"], values["verbosity"], values["vars"], kept, secrets, "",
-                        {"workflow_run": record.run_id, "step": step.name})
+                        values["diff"], values["verbosity"], values["vars"], kept, secrets,
+                        step.preset, {"workflow_run": record.run_id, "step": step.name})
         return self.launches.runner.launch(launch)
 
     # -- following ------------------------------------------------------------

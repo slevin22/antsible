@@ -11,7 +11,7 @@ from ansible_log_viewer.config.model     import (DEFAULT_ENVIRONMENT, KEY_KINDS,
                                                  Project, Template, Workflow)
 from ansible_log_viewer.config.injection import template_problem
 from ansible_log_viewer.config.survey    import answer_problem
-from ansible_log_viewer.config.workflows import references_to_workflow
+from ansible_log_viewer.config.workflows import is_workflow_reference, references_to_workflow
 
 
 # =============================================================================
@@ -184,12 +184,18 @@ def _step_problems(organization: Organization) -> list[FileProblem]:
                     if name not in template.ask:
                         problems.append(FileProblem(workflow.file, workflow.line,
                             f"{place}: {template.name} does not let “{name}” be changed."))
+                if step.preset and step.preset not in template.presets:
+                    problems.append(FileProblem(workflow.file, workflow.line,
+                        f"{place}: {template.name} has no preset “{step.preset}”."))
                 for name, value in step.answers.items():
                     question = template.question(name)
                     if question is None:
                         message = f"{template.name} has no question “{name}”."
                     elif question.type == "password":
-                        message = f"“{name}” is a password, which is never written in a file."
+                        # Only passed on from the workflow's own password question, never typed.
+                        message = "" if is_workflow_reference(value) else (
+                            f"“{name}” is a password, which is never written in a file; pass "
+                            f"one of the workflow's answers instead, as {{{{ workflow.name }}}}.")
                     elif references_to_workflow(value):
                         continue
                     else:

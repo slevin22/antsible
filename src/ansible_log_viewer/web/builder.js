@@ -16,6 +16,7 @@ import { drawGraph }            from "./graph.js";
 import { inOrganization }       from "./orgs.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
+import { readValue, showValue }  from "./templateform.js";
 import { toYaml }               from "./yamlout.js";
 
 
@@ -61,7 +62,7 @@ function stepYaml(step) {
     ? after[0][0] : step.after;
   if (step.join === "any") out.join = "any";
   if (step.when) out.when = step.when;
-  if (step.action === "run") Object.assign(out, step.values, { answers: step.answers });
+  if (step.action === "run") Object.assign(out, step.preset ? { preset: step.preset } : {}, step.values, { answers: step.answers });
   return out;
 }
 
@@ -290,6 +291,90 @@ export function openBuilder(container, organization, workflow, templates, projec
       .flatMap((item) => [`steps.${item.name}.state`, `steps.${item.name}.route`])];
   }
 
+  // Everything a person could set launching the template: a preset, each value the template
+  // lets change (left empty, the template's default), and its survey's answers. Each may read
+  // the workflow's answers, as {{ workflow.name }}; a password only that way.
+  function launchParts(step, template) {
+    const parts = [element("h4", "section-title", "Launch values")];
+    const defaults = template.defaults ?? {};
+    const keep = (name, value) => {
+      if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) delete step.values[name];
+      else step.values[name] = value;
+    };
+    if (template.presets?.length) {
+      const preset = choice([["", "None"], ...template.presets.map((item) => [item.slug, item.label])], step.preset ?? "");
+      preset.addEventListener("change", () => { step.preset = preset.value || undefined; });
+      parts.push(labelled("Preset", preset, "Its values and answers first; those set here go over them"));
+    }
+    const asked = new Set(template.ask);
+    const names = [...workflowNames(), ...(template.survey ?? []).filter((question) => question.type !== "password")
+      .map((question) => `survey.${question.name}`)];
+    for (const [name, label] of [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"]]) {
+      if (!asked.has(name)) continue;
+      const value = step.values[name];
+      const shown = Array.isArray(value) ? value.join(", ") : value ?? "";
+      const fallback = Array.isArray(defaults[name]) ? defaults[name].join(", ") : defaults[name];
+      const box = input(shown, fallback || (name === "limit" ? "Every host" : "The template's"));
+      box.addEventListener("input", () => {
+        keep(name, name === "limit" ? box.value.trim() : box.value.split(",").map((item) => item.trim()).filter(Boolean));
+      });
+      parts.push(labelled(label, box, name === "limit" ? "Empty: the template's" : "Separated by commas; empty: the template's"));
+      attachFill(box, null, names);
+    }
+    for (const [name, label] of [["check", "Check mode"], ["diff", "Diff"]]) {
+      if (!asked.has(name)) continue;
+      const pick = choice([["", `The template's (${defaults[name] ? "on" : "off"})`], ["true", "On"], ["false", "Off"]],
+                          step.values[name] === undefined ? "" : String(step.values[name]));
+      pick.addEventListener("change", () => keep(name, pick.value === "" ? undefined : pick.value === "true"));
+      parts.push(labelled(label, pick));
+    }
+    if (asked.has("verbosity")) {
+      const pick = choice([["", "The template's"], ...[0, 1, 2, 3, 4].map((level) => [String(level), level ? `-${"v".repeat(level)}` : "Normal"])],
+                          step.values.verbosity === undefined ? "" : String(step.values.verbosity));
+      pick.addEventListener("change", () => keep("verbosity", pick.value === "" ? undefined : Number(pick.value)));
+      parts.push(labelled("Verbosity", pick));
+    }
+    if (asked.has("vars")) {
+      const rows = Object.entries(step.values.vars ?? {}).map(([name, value]) => ({ name, value: showValue(value) }));
+      const holder = element("div", "repo-rows");
+      const sync = () => keep("vars", rows.some((row) => row.name)
+        ? Object.fromEntries(rows.filter((row) => row.name).map((row) => [row.name, readValue(row.value)])) : undefined);
+      const draw = () => holder.replaceChildren(...rows.map((row, index) => {
+        const line  = element("div", "repo-row var-row");
+        const name  = input(row.name, template.allow_vars?.[0] ?? "http_port");
+        name.addEventListener("input", () => { row.name = name.value.trim(); sync(); });
+        const value = input(row.value, "{{ workflow.port }}");
+        value.addEventListener("input", () => { row.value = value.value; sync(); });
+        const remove = element("button", "button", "Remove");
+        remove.type = "button";
+        remove.addEventListener("click", () => { rows.splice(index, 1); sync(); draw(); });
+        line.append(labelled("Variable", name), labelled("Value", value), remove);
+        attachFill(value, null, workflowNames());
+        return line;
+      }));
+      const add = element("button", "button", "Add a variable");
+      add.type = "button";
+      add.addEventListener("click", () => { rows.push({ name: "", value: "" }); draw(); });
+      draw();
+      parts.push(element("p", "small muted", template.allow_vars?.length ? `Extra variables (only ${template.allow_vars.join(", ")})` : "Extra variables"), holder, add);
+    }
+    for (const question of template.survey ?? []) {
+      const value = step.answers[question.name];
+      const secret = question.type === "password";
+      const answer = input(Array.isArray(value) ? value.join(", ") : value,
+                           secret ? "{{ workflow.name }}" : question.default !== undefined && question.default !== null ? String(question.default) : "Ask the workflow: {{ workflow.name }}");
+      answer.addEventListener("input", () => {
+        if (answer.value) step.answers[question.name] = answer.value;
+        else delete step.answers[question.name];
+      });
+      parts.push(labelled(`Answer: ${question.label}`, answer,
+                          secret ? "A password: passed on from one of the workflow's password questions, as {{ workflow.name }}" : question.help ?? ""));
+      attachFill(answer, null, workflowNames(secret));
+    }
+    if (parts.length === 1) parts.push(element("p", "small muted", "The template lets nothing be changed at launch and asks nothing."));
+    return parts;
+  }
+
   function drawForm() {
     if (chosenLine) {
       drawLineForm(chosenLine);
@@ -344,24 +429,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       which.addEventListener("change", () => { step.target = which.value; drawSteps(); });
       parts.push(labelled("Template", which));
       const template = templateOf(step.target);
-      if (template?.ask.includes("limit")) {
-        const limit = input(step.values.limit, "Every host");
-        limit.addEventListener("input", () => { step.values.limit = limit.value; if (!limit.value) delete step.values.limit; });
-        parts.push(labelled("Limit", limit));
-        attachFill(limit, null, [...workflowNames(), ...(template.survey ?? [])
-          .filter((question) => question.type !== "password").map((question) => `survey.${question.name}`)]);
-      }
-      for (const question of template?.survey ?? []) {
-        if (question.type === "password") continue;
-        const value = step.answers[question.name];
-        const answer = input(Array.isArray(value) ? value.join(", ") : value, "Ask the workflow: {{ workflow.name }}");
-        answer.addEventListener("input", () => {
-          if (answer.value) step.answers[question.name] = answer.value;
-          else delete step.answers[question.name];
-        });
-        parts.push(labelled(`Answer: ${question.label}`, answer));
-        attachFill(answer, null, workflowNames(true));
-      }
+      if (template) parts.push(...launchParts(step, template));
     }
     if (step.action === "switch") {
       const expression = input(step.target, "workflow.environment");

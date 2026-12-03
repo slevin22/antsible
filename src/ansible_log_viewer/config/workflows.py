@@ -86,7 +86,8 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
         return [Problem(path, "Give a step one of “run” (a template), “sync: project”, "
                               "“switch” (an expression with “cases”), “approve” (who may "
                               "approve it), “email” or “webhook”.")]
-    if actions != ["run"] and any(name in value for name in (*STEP_VALUES, "answers")):
+    if actions != ["run"] and any(name in value
+                                  for name in (*STEP_VALUES, "answers", "preset")):
         return [Problem(path, "Only a step that runs a template takes launch values or answers.")]
     if (actions == ["switch"]) != ("cases" in value):
         return [Problem(path, "A switch needs “cases”, and only a switch has them.")]
@@ -95,6 +96,11 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
     if "default" in value.get("cases", []):
         return [Problem((*path, "cases"), "“default” is always a case; leave it out.")]
     return []
+
+
+def is_workflow_reference(value: Any) -> bool:
+    """Whether a value is one workflow answer, whole: the only way a password reaches a step."""
+    return isinstance(value, str) and WORKFLOW_REFERENCE.fullmatch(value.strip()) is not None
 
 
 def references_to_workflow(value: Any) -> list[str]:
@@ -233,6 +239,7 @@ STEP = Record(
         "verbosity": Whole(0, 4),
         "vars"     : MapOf(VARIABLE, Plain()),
         "answers"  : MapOf(VARIABLE, Plain()),
+        "preset"   : Text(r"[a-z0-9][a-z0-9-]{0,62}", "one of the template's presets"),
         # An approval: who may answer it (people, groups or teams), what they are asked, and
         # how long it waits.
         "approve"  : ListOf(PRINCIPAL),
@@ -300,6 +307,7 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
              join    = step.get("join", "all"),
              values  = {key: step[key] for key in STEP_VALUES if key in step},
              answers = dict(step.get("answers", {})),
+             preset  = step.get("preset", ""),
              when    = step.get("when", ""),
              cases   = tuple(step.get("cases", ())),
              approvers = tuple(step.get("approve", ()) if isinstance(step.get("approve"), list)

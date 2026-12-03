@@ -175,6 +175,8 @@ class Step:
     answers: dict[str, Any]
     when   : str             = ""
     cases  : tuple[str, ...] = ()
+    # A run step's preset of its template: its values and answers, under the step's own.
+    preset : str             = ""
     # An approval step: who may answer, what they are asked, minutes it waits (None: for
     # ever), and what happens when nobody answers in time (deny, or keep waiting).
     approvers: tuple[str, ...] = ()
