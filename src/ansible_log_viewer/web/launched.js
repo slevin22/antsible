@@ -30,10 +30,26 @@ let shown = { runId: null, organization: "", launch: null, state: "" };
 // Drawing
 // =============================================================================
 
-function facts(launch) {
+function link(text, address) {
+  const node = element("a", "", text);
+  node.href  = address;
+  return node;
+}
+
+function facts(launch, organization) {
   const list = element("dl", "facts");
-  const add  = (term, value) => value && list.append(element("dt", "", term), element("dd", "", value));
-  add("Template", `${launch.project} · ${launch.template}`);
+  const add  = (term, value) => {
+    if (!value) return;
+    const holder = element("dd");
+    holder.append(value);
+    list.append(element("dt", "", term), holder);
+  };
+  const place = inOrganization("", organization);
+  add("Template", link(launch.template, `launch.html${place}#${encodeURIComponent(launch.project_slug)}/${encodeURIComponent(launch.template_slug)}`));
+  add("Project", link(launch.project, `projects.html${place}#${encodeURIComponent(launch.project_slug)}`));
+  if (launch.workflow_run) {
+    add("Workflow run", link(`${launch.step} step of ${launch.workflow_run}`, `workflow.html${place}#${encodeURIComponent(launch.workflow_run)}`));
+  }
   add("Started by", launch.who);
   add("Preset", launch.preset_label ?? launch.asked.preset);
   for (const [name, term, show] of ASKED) add(term, show(launch.asked[name]));
@@ -57,7 +73,7 @@ function draw(parts) {
   parts.cancel.hidden  = !launch?.can_cancel || !["queued", "running"].includes(launch.state);
   parts.again.hidden   = !launch?.can_again  ||  ["queued", "running"].includes(launch.state);
   parts.cancel.textContent = "Cancel";
-  if (launch) parts.body.replaceChildren(facts(launch));
+  if (launch) parts.body.replaceChildren(facts(launch, shown.organization));
 }
 
 async function read(organization, runId) {

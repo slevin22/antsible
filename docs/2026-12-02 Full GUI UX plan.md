@@ -86,6 +86,9 @@ AWX's most common complaints, and our answer to each:
 These apply on every page, on top of the GUI standards.
 
 - **Names, not numbers.** Objects are found and linked by name. IDs only appear in the details.
+- **Every child links to its parent.** A template links to its project, a run to its template
+  and project, a workflow step's run to its workflow run, and a workflow run to its workflow,
+  wherever each is shown.
 - **Every object is one click from its runs, and every run from its objects.** A template, host,
   inventory, project or key page always shows its recent runs; a run always links back
   to everything it used.

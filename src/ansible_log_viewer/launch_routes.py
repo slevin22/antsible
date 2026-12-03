@@ -346,6 +346,9 @@ class LaunchRoutes:
         thing = thing_of(project, template)
         return Reply({
             "template"  : template.name, "project": project.name, "who": record.who,
+            "template_slug": template.slug, "project_slug": project.slug,
+            "workflow_run": record.extra.get("workflow_run", ""),
+            "step"      : record.extra.get("step", ""),
             "asked"     : record.asked, "state": record.state, "message": record.message,
             "cancelled_by": record.cancelled_by,
             "labels"    : {question.name: question.label for question in template.survey},

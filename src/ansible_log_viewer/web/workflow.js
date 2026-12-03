@@ -100,6 +100,19 @@ function draw(run) {
   const asked = page.asked;
   asked.replaceChildren();
   const add = (term, value) => value && asked.append(element("dt", "", term), element("dd", "", value));
+  const place = inOrganization("", organization);
+  const link  = (text, address) => {
+    const node = element("a", "", text);
+    node.href  = address;
+    return node;
+  };
+  const addLink = (term, node) => {
+    const holder = element("dd");
+    holder.append(node);
+    asked.append(element("dt", "", term), holder);
+  };
+  addLink("Workflow", link(run.definition.name, `launch.html${place}#w:${encodeURIComponent(run.project)}/${encodeURIComponent(run.workflow)}`));
+  addLink("Project", link(run.definition.project_name, `projects.html${place}#${encodeURIComponent(run.project)}`));
   add("Started by", run.who);
   add("Preset", run.preset);
   for (const [name, value] of Object.entries(run.answers)) add(name, Array.isArray(value) ? value.join(", ") : String(value));

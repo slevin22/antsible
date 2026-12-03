@@ -359,7 +359,10 @@ function drawTemplate() {
     return;
   }
   setText(page["template-name"], template.name);
-  setText(page["template-project"], template.project_name);
+  const parent = element("a", "", template.project_name);
+  parent.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(template.project)}`;
+  parent.title = "Open the project this belongs to";
+  page["template-project"].replaceChildren("in ", parent);
   setText(page["template-about"], template.description);
   const facts = page["template-facts"];
   facts.replaceChildren();
