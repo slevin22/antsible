@@ -54,6 +54,8 @@ EXISTS_CACHE_S = 30
 RECIPE_VERSION = 1
 IMAGE_PREFIX   = "localhost/antsible-env"
 YOU            = "you (this environment)"
+MAX_REQUIREMENTS = 256 * 1024
+COLLECTION_NAME  = re.compile(r"^[a-z0-9][a-z0-9_]{0,63}\.[a-z0-9][a-z0-9_]{0,63}$")
 REQUESTED      = re.compile(r"^The user requested (?P<package>[A-Za-z0-9._-]+)(?P<spec>.*)$")
 DEPENDS        = re.compile(r"^(?P<by>\S+ \S+) depends on (?P<package>[A-Za-z0-9._-]+)"
                             r"(?P<spec>.*)$")
@@ -206,6 +208,30 @@ def suggest_version(package: str, specs: list[str]) -> str:
         if not version.is_prerelease and version in wanted:
             versions.append(version)
     return str(max(versions)) if versions else ""
+
+
+def project_requirements(root: Path) -> dict[str, list[str]]:
+    """What a repository says it needs: Python packages from requirements.txt, and collections
+    from requirements.yml (or collections/requirements.yml)."""
+    found: dict[str, list[str]] = {"python": [], "collections": []}
+    text = root / "requirements.txt"
+    if text.is_file() and text.stat().st_size < MAX_REQUIREMENTS:
+        lines = text.read_text(encoding="utf-8", errors="replace").splitlines()
+        found["python"] = [line.split("#", 1)[0].strip() for line in lines
+                           if line.split("#", 1)[0].strip() and not line.strip().startswith("-")]
+    for place in (root / "requirements.yml", root / "collections" / "requirements.yml"):
+        if not place.is_file() or place.stat().st_size >= MAX_REQUIREMENTS:
+            continue
+        try:
+            listed = yaml.safe_load(place.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError):
+            continue
+        entries = listed.get("collections", []) if isinstance(listed, dict) else []
+        for entry in entries if isinstance(entries, list) else []:
+            name = entry.get("name") if isinstance(entry, dict) else entry
+            if isinstance(name, str) and COLLECTION_NAME.match(name):
+                found["collections"].append(name)
+    return {kind: sorted(set(items))[:200] for kind, items in found.items()}
 
 
 # =============================================================================

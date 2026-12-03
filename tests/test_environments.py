@@ -139,3 +139,13 @@ def test_collection_requirements_stay_inside_the_collection(tmp_path: Path) -> N
     assert collection_requirements(tmp_path) == []
     write(tmp_path, "meta/execution-environment.yml", "dependencies:\n  python: [requests]\n")
     assert collection_requirements(tmp_path) == ["requests"]
+
+
+def test_a_repository_says_what_it_needs(tmp_path: Path) -> None:
+    from ansible_log_viewer.environments import project_requirements
+    write(tmp_path, "requirements.txt", "boto3==1.35.0  # cloud\n-r other.txt\n\nnetaddr\n")
+    write(tmp_path, "collections/requirements.yml",
+          "collections:\n  - name: amazon.aws\n    version: 9.0.0\n  - community.general\n"
+          "  - name: ../evil\n")
+    assert project_requirements(tmp_path) == {"python": ["boto3==1.35.0", "netaddr"],
+                                              "collections": ["amazon.aws", "community.general"]}

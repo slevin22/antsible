@@ -26,7 +26,8 @@ from ansible_log_viewer.activity      import who
 from ansible_log_viewer.auth.identity import Identity
 from ansible_log_viewer.auth_routes   import Reply, problem
 from ansible_log_viewer.config.model  import DEFAULT_ENVIRONMENT, Environment, Organization
-from ansible_log_viewer.environments  import Environments, environment_of
+from ansible_log_viewer.environments  import Environments, environment_of, project_requirements
+from ansible_log_viewer.projects      import ProjectFiles
 from ansible_log_viewer.org_routes    import NOT_FOUND, OrgRoutes
 from ansible_log_viewer.running.containers import podman
 
@@ -77,9 +78,35 @@ def package_view(found: dict[str, Any]) -> dict[str, Any]:
 class EnvironmentRoutes:
     """Answers environment requests; the server only passes them on."""
 
-    def __init__(self, orgs: OrgRoutes, environments: Environments) -> None:
+    def __init__(self, orgs: OrgRoutes, environments: Environments,
+                 files: ProjectFiles | None = None) -> None:
         self.orgs         = orgs
         self.environments = environments
+        self.files        = files
+
+    def _offered(self, organization: Organization, environment: Environment,
+                 ) -> list[dict[str, Any]]:
+        """What the repositories of the projects using an environment say they need and it does
+        not have yet, by project, to offer adding."""
+        if self.files is None:
+            return []
+        have = {name.lower() for name in environment.python}
+        offered = []
+        for project in organization.projects.values():
+            if project.environment != environment.slug:
+                continue
+            for root in self.files.roots(organization.slug, project).values():
+                needs  = project_requirements(root)
+                python = [line for line in needs["python"]
+                          if re.split(r"[<>=!~;\[ ]", line, maxsplit=1)[0].lower() not in have]
+                collections = [name for name in needs["collections"]
+                               if name not in environment.collections]
+                if python or collections:
+                    offered.append({"project": project.name, "python": python,
+                                    "collections": collections,
+                                    "in_library": [name for name in collections
+                                                   if name in organization.library]})
+        return offered
 
     def _found(self, person: Identity | None, slug: str, action: str) -> Organization | None:
         organization = self.orgs.member_of(person, slug)
@@ -124,6 +151,7 @@ class EnvironmentRoutes:
                 "ready"    : self.environments.image_exists(image),
                 "status"   : asdict(self.environments.status(organization.slug, name)),
                 "needed_by_collections": recipe["needed_by_collections"],
+                "offered"  : self._offered(organization, environment),
                 "projects" : [{"slug": project.slug, "name": project.name}
                               for project in organization.projects.values()
                               if project.environment == name],

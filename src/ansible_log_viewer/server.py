@@ -596,7 +596,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
                                           and runner.library is not None
                                           else Library(unused_state))
-        self.environments = (EnvironmentRoutes(orgs, runner.environments)
+        self.environments = (EnvironmentRoutes(orgs, runner.environments, runner.files)
                              if runner is not None and runner.environments is not None else None)
         self.history      = RunHistory(orgs, store, runner)
         self.workflows   = (WorkflowRoutes(self.launches, runner.state_dir)

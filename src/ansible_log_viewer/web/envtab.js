@@ -157,6 +157,24 @@ export function showEnvironment(detail, environment, context) {
     pre.scrollTop = pre.scrollHeight;
   });
   const notes = [];
+  // What the projects using it say they need (their requirements files), to add with a click.
+  for (const offer of environment.offered ?? []) {
+    if (!context.view.can_edit || environment.builtin) break;
+    const python = Object.fromEntries(offer.python.map((line) => {
+      const [name, version] = line.split("==");
+      return [name.split(/[<>=!~;[ ]/)[0], version && !/[<>!~;,]/.test(version) ? version : "latest"];
+    }));
+    const listed = [...offer.python, ...offer.in_library];
+    if (!listed.length) continue;
+    const add = rowButton("Add them", "Add these to this environment, as a file change you review");
+    add.addEventListener("click", () => editText(detail, environment.file, environmentYaml(environment, {
+      python, collections: [...new Set([...environment.collections, ...offer.in_library])] }), context));
+    const missing = offer.collections.filter((name) => !offer.in_library.includes(name));
+    const note = element("div", "note small");
+    note.append(`${offer.project}'s requirements list ${listed.join(", ")}, which this environment does not have.`,
+                ...(missing.length ? [` (${missing.join(", ")} must be added to the library first.)`] : []), " ", add);
+    notes.push(note);
+  }
   if (!view.podman) notes.push(element("p", "note small", "Podman is not installed on this server, so environments cannot be built and runs are not separated from it."));
   detail.replaceChildren(...notes, state, facts, actions, results, log);
   if (environment.status.state === "building") poller = setTimeout(() => context.refresh(), POLL_MS);
