@@ -199,6 +199,16 @@ class WorkflowEngine:
         except (OSError, ValueError, TypeError, KeyError):
             return None
 
+    def forget(self, organization: str, run_id: str) -> bool:
+        """Remove a finished workflow run's record. False for one still going or not found;
+        the runs its steps started are ordinary runs, kept until deleted themselves."""
+        with self._lock:
+            record = self.record(organization, run_id)
+            if record is None or record.state in (RUNNING, ASKING, WAITING):
+                return False
+            (self._folder(organization) / f"{run_id}.json").unlink(missing_ok=True)
+            return True
+
     def records(self, organization: str, limit: int = 200) -> list[WorkflowRecord]:
         """The organization's workflow runs, newest first."""
         paths = sorted(self._folder(organization).glob("wf-*.json"), reverse=True)[:limit]

@@ -198,7 +198,31 @@ class WorkflowRoutes:
         thing = thing_of(project, workflow)
         return Reply({**record_view(record),
                       "definition": workflow_view(project, workflow, False),
-                      "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing)})
+                      "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
+                      "can_delete": self.orgs.allows(organization, person, "run.delete", thing)})
+
+    def delete(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Remove a finished workflow run's record. A run of a workflow no longer in the config
+        needs run.delete on the whole organization."""
+        organization = self._organization(person, body.get("org"))
+        run_id       = body.get("run")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        project  = organization.projects.get(record.project)
+        workflow = project.workflows.get(record.workflow) if project else None
+        thing    = thing_of(project, workflow) if project and workflow else WHOLE_ORGANIZATION
+        if not self.orgs.allows(organization, person, "run.delete", thing):
+            self.orgs.activity.record(organization.slug, who(person), "refused",
+                                      thing=f"workflow-run:{record.run_id}")
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not self.engine.forget(organization.slug, record.run_id):
+            return problem("This workflow run is still going; cancel it first.",
+                           HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "run.delete",
+                                  thing=f"workflow-run:{record.run_id}")
+        return Reply({"deleted": record.run_id})
 
     # -- approvals ------------------------------------------------------------
 

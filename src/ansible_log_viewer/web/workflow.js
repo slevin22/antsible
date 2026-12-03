@@ -27,7 +27,7 @@ const STATE_TEXT = { running: "Running", succeeded: "Succeeded", failed: "Failed
 const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", cancelled: "skipped",
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
-const page = pageParts(["run-state", "elapsed", "workflow-name", "headline", "cancel", "watch", "again", "problem", "steps",
+const page = pageParts(["run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "problem", "steps",
    "asked", "others", "graph"]);
 
 let organization = "";
@@ -87,6 +87,7 @@ function draw(run) {
   setText(page["workflow-name"], run.definition.name);
   setText(page.headline, headline(run));
   page.cancel.hidden = !run.can_cancel || run.state !== "running";
+  page["delete-run"].hidden = !run.can_delete || ["running", "waiting for approval", "waiting"].includes(run.state);
   // Watch live: the running step's own page, following the workflow on to each next step.
   const active = Object.values(run.steps).find((step) => step.state === "running" && step.run);
   page.watch.hidden = !active;
@@ -180,6 +181,23 @@ async function start() {
     page.problem.hidden  = result.ok;
     if (!result.ok) setText(page.problem, result.body.error ?? "It could not be cancelled.");
     else setText(page.cancel, "Cancelling…");
+  });
+  // Deleting asks once more on the button itself, then goes to the Runs page.
+  page["delete-run"].addEventListener("click", async () => {
+    if (!page["delete-run"].dataset.sure) {
+      page["delete-run"].dataset.sure = "1";
+      setText(page["delete-run"], "Delete this workflow run");
+      return;
+    }
+    page["delete-run"].disabled = true;
+    const result = await send("api/workflow-runs/delete", { org: organization, run: runId() });
+    if (result.ok) {
+      location.href = `runs.html${location.search}`;
+      return;
+    }
+    page["delete-run"].disabled = false;
+    page.problem.hidden = false;
+    setText(page.problem, result.body.error ?? "It could not be deleted.");
   });
   addEventListener("hashchange", () => {
     drawnKey = "";

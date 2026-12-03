@@ -64,10 +64,13 @@ survey:
 
 ORG = """\
 name: Web
-members: [pam:sam, pam:viewer]
+members: [pam:sam, pam:viewer, pam:editor]
 grants:
   - to: pam:sam
     can: run
+    on: projects
+  - to: pam:editor
+    can: edit
     on: projects
   - to: pam:viewer
     can: view
@@ -165,6 +168,7 @@ steps:
 
 SAM    = Identity("pam", "sam")
 VIEWER = Identity("pam", "viewer")
+EDITOR = Identity("pam", "editor")
 
 
 # =============================================================================
@@ -256,6 +260,21 @@ def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:
     body = ended(routes, run_id, seconds=30)
     assert body["state"] == "cancelled" and body["cancelled_by"] == "pam:sam"
     assert states(body) == {"wait": "cancelled", "after": "not needed"}
+
+
+def test_a_finished_workflow_run_can_be_deleted_by_those_allowed(routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "slow")
+    time.sleep(2)
+    going  = routes.delete(EDITOR, None, {"org": "web", "run": run_id})
+    assert going.status == HTTPStatus.CONFLICT
+    routes.cancel(SAM, None, {"org": "web", "run": run_id})
+    body = ended(routes, run_id, seconds=30)
+    assert not body["can_delete"]
+    for refused in (VIEWER, SAM):  # Deleting runs takes edit.
+        assert routes.delete(refused, None, {"org": "web", "run": run_id}).status == \
+            HTTPStatus.NOT_FOUND
+    assert routes.delete(EDITOR, None, {"org": "web", "run": run_id}).status == HTTPStatus.OK
+    assert routes.run_of(SAM, "web", run_id).status == HTTPStatus.NOT_FOUND
 
 
 def test_who_may_do_what(routes: WorkflowRoutes) -> None:

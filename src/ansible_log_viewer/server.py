@@ -130,6 +130,7 @@ CHANGES : dict[str, tuple[str, Change]] = {
     "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused),
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel),
+    "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete),
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide),
     "/api/library/install"      : ("library", LibraryRoutes.install),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete),
