@@ -668,3 +668,31 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .fill-list[hidden]   { display: none; }
 .fill-list > button  { padding: 4px 8px; text-align: left; border-radius: calc(4px * var(--smooth)); color: var(--text); }
 .fill-list > button:hover, .fill-list > button:focus-visible { background: var(--raised); }
+
+/* Choosing several by searching: chips for what is chosen, a list under the box. */
+.pick-many           { display: grid; gap: 8px; max-width: 32rem; }
+.pick-many .chips:empty { display: none; }
+.pick-chip           { display: inline-flex; gap: 4px; align-items: center; padding-right: 4px; }
+.pick-chip.unknown   { border-color: var(--failed); }
+.pick-remove         { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0;
+                       border-radius: 50%; color: var(--muted); }
+.pick-remove:hover, .pick-remove:focus-visible { color: var(--text); background: var(--raised); }
+.pick-field          { position: relative; }
+.pick-field .field   { width: 100%; min-height: 34px; background: var(--panel); }
+.pick-list           { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); max-height: 16rem;
+                       overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--edge);
+                       border-radius: calc(8px * var(--smooth)); background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.pick-list[hidden]   { display: none; }
+.pick-list li        { padding: 6px 8px; border-radius: calc(4px * var(--smooth)); cursor: pointer; }
+.pick-list li.active { background: var(--raised); }
+.pick-list li.muted  { cursor: default; }
+
+/* "Add to survey" under a default; the launch values listed atop the Survey step. */
+.ask-toggle          { margin-left: 8px; padding: 0 6px; border: 1px dashed var(--line); border-radius: 999px;
+                       color: var(--muted); font-size: 0.75rem; font-weight: 500; vertical-align: 1px; }
+.ask-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--live); color: var(--text); }
+.section-head        { display: flex; gap: 16px; align-items: baseline; }
+.launch-asks         { display: grid; gap: 6px; }
+.launch-ask          { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border: 1px solid var(--edge);
+                       border-radius: calc(8px * var(--smooth)); }
+.launch-ask .name    { font-weight: 600; min-width: 8rem; }

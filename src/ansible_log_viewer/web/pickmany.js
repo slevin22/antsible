@@ -1,0 +1,125 @@
+// Choosing several things from a long list by searching: what is chosen shows as chips with
+// a × each; typing narrows the list underneath, and a click or Enter adds one. Arrow keys move
+// through the list, Escape closes it, and Backspace in an empty box takes off the last chip.
+
+// =============================================================================
+// Imports
+// =============================================================================
+
+import { element } from "./dom.js";
+
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const MAX_SHOWN = 50;
+let lists = 0;
+
+
+// =============================================================================
+// Core logic
+// =============================================================================
+
+// ``options`` are the names that may be chosen; ``chosen`` those chosen now (one not among
+// the options keeps its chip, marked with ``unknown``). ``change(list)`` follows each change.
+export function pickMany({ options, chosen, change, placeholder = "Search…", label = "Search", unknown = "", none = "Nothing to choose from." }) {
+  const picked = [...chosen];
+  const root   = element("div", "pick-many");
+  const chips  = element("div", "chips");
+  const box    = element("input", "field");
+  box.placeholder = placeholder;
+  box.autocomplete = "off";
+  box.spellcheck = false;
+  const list   = element("ul", "pick-list");
+  list.id      = `pick-list-${++lists}`;
+  list.hidden  = true;
+  list.setAttribute("role", "listbox");
+  box.setAttribute("role", "combobox");
+  box.setAttribute("aria-label", label);
+  box.setAttribute("aria-controls", list.id);
+  box.setAttribute("aria-expanded", "false");
+  let found  = [];
+  let active = 0;
+
+  function show(open) {
+    list.hidden = !open;
+    box.setAttribute("aria-expanded", String(open));
+  }
+
+  function changed() {
+    change([...picked]);
+    drawChips();
+    drawList();
+  }
+
+  function add(name) {
+    if (!picked.includes(name)) picked.push(name);
+    box.value = "";
+    changed();
+    box.focus();
+  }
+
+  function drawChips() {
+    chips.replaceChildren(...picked.map((name) => {
+      const chip   = element("span", `chip pick-chip${options.includes(name) ? "" : " unknown"}`, name);
+      if (!options.includes(name) && unknown) chip.title = unknown;
+      const remove = element("button", "pick-remove", "×");
+      remove.type  = "button";
+      remove.title = `Remove ${name}`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.addEventListener("click", () => {
+        picked.splice(picked.indexOf(name), 1);
+        changed();
+      });
+      chip.append(remove);
+      return chip;
+    }));
+  }
+
+  function drawList() {
+    const wanted = box.value.trim().toLowerCase();
+    found  = options.filter((name) => !picked.includes(name) && name.toLowerCase().includes(wanted)).slice(0, MAX_SHOWN);
+    active = Math.min(active, Math.max(found.length - 1, 0));
+    list.replaceChildren(...(found.length ? found.map((name, index) => {
+      const item = element("li", index === active ? "active" : "", name);
+      item.id    = `${list.id}-${index}`;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(index === active));
+      // Pressed before the box loses focus, so the list is still there to take the click.
+      item.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        add(name);
+      });
+      return item;
+    }) : [element("li", "muted", options.length ? "Nothing else matches." : none)]));
+    if (found.length) box.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    else box.removeAttribute("aria-activedescendant");
+  }
+
+  box.addEventListener("focus", () => { drawList(); show(true); });
+  box.addEventListener("blur", () => show(false));
+  box.addEventListener("input", () => { active = 0; drawList(); show(true); });
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!found.length) return;
+      active = (active + (event.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
+      drawList();
+      show(true);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (found[active]) add(found[active]);
+    } else if (event.key === "Escape") {
+      show(false);
+    } else if (event.key === "Backspace" && !box.value && picked.length) {
+      picked.pop();
+      changed();
+    }
+  });
+  drawChips();
+  const field = element("div", "pick-field");
+  field.append(box, list);
+  root.append(chips, field);
+  return root;
+}

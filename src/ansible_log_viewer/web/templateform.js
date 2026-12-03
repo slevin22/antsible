@@ -14,6 +14,7 @@ import { pieceName, piecesIn, reviewFiles }       from "./filereview.js";
 import { EXAMPLES }                               from "./examples.js";
 import { attachFill }                             from "./fillpreview.js";
 import { inOrganization }                         from "./orgs.js";
+import { pickMany }                               from "./pickmany.js";
 import { drawPresetEditor, presetYaml, presetsProblem } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { toYaml }                                 from "./yamlout.js";
@@ -26,7 +27,7 @@ import { toYaml }                                 from "./yamlout.js";
 const SLUG  = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
                ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
-const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Keys and launch"],
+const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Keys"],
                ["survey", "Survey"], ["presets", "Presets"]];
 
 
@@ -253,14 +254,42 @@ export function openTemplateForm(container, organization, template, projects, gr
     timeLimit.addEventListener("input", () => { draft.time_limit = Number.parseInt(timeLimit.value, 10) || undefined; });
     const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
     verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
-    grid.append(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), labelled("Tags", tags, "Separated by commas"),
-                labelled("Skipped tags", skip, "Separated by commas"), labelled("Forks", forks, "Hosts worked on at once"),
+    // Each value that may be changed at launch has an "Add to survey" tick: ticked, the launch
+    // form asks for it, with this default filled in (listed at the top of the Survey step).
+    const askTick = (name) => {
+      const toggle = element("button", "ask-toggle");
+      toggle.type  = "button";
+      const draw = () => {
+        const on = draft.ask.includes(name);
+        toggle.setAttribute("aria-pressed", String(on));
+        toggle.textContent = on ? "✓ In survey" : "+ Add to survey";
+        toggle.title = on ? "Asked at launch with this default filled in; click to stop asking"
+                          : "Ask for this at launch, with this default filled in";
+      };
+      toggle.addEventListener("click", (event) => {
+        event.preventDefault();
+        draft.ask = draft.ask.includes(name) ? draft.ask.filter((item) => item !== name) : [...draft.ask, name];
+        if (name === "vars") allowedHolder.hidden = !draft.ask.includes("vars");
+        draw();
+      });
+      draw();
+      return toggle;
+    };
+    // On the field's name line, so every toggle sits at the same height.
+    const withAsk = (field, name) => {
+      field.querySelector(".name").append(askTick(name));
+      return field;
+    };
+    grid.append(withAsk(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), "limit"),
+                withAsk(labelled("Tags", tags, "Separated by commas"), "tags"),
+                withAsk(labelled("Skipped tags", skip, "Separated by commas"), "skip_tags"),
+                labelled("Forks", forks, "Hosts worked on at once"),
                 labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its keys go with it"),
-                labelled("Verbosity", verbosity));
+                withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");
-    flags.append(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"),
-                 checkField("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"),
+    flags.append(withAsk(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"), "check"),
+                 withAsk(checkField("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"), "diff"),
                  checkField("Become", draft.become, (on) => { draft.become = on; }, "Runs tasks with sudo or similar"));
     const vars = element("div", "repo-rows");
     const add = element("button", "button", "Add a variable");
@@ -292,36 +321,59 @@ export function openTemplateForm(container, organization, template, projects, gr
     tellWhen.addEventListener("change", () => { draft.notify.when = tellWhen.value; });
     tell.append(labelled("Email", tellTo, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
                 labelled("When", tellWhen));
-    body.replaceChildren(grid, flags, element("h3", "section-title", "Variables"), vars, add,
+    const allowed = input(draft.allow_vars.join(", "), "Any variable");
+    allowed.addEventListener("input", () => { draft.allow_vars = words(allowed.value); });
+    const allowedHolder = labelled("Variables that may be set at launch", allowed, "Separated by commas; empty allows any");
+    allowedHolder.hidden = !draft.ask.includes("vars");
+    const varsHead = element("div", "section-head");
+    varsHead.append(element("h3", "section-title", "Variables"), askTick("vars"));
+    body.replaceChildren(grid, flags, varsHead, vars, add, allowedHolder,
                          element("h3", "section-title", "Tell people"), tell);
   }
 
   function drawAccess() {
-    const owned = element("div", "collection-ticks");
-    const names = [...new Set([...keys, ...draft.keys])].sort();
-    owned.append(...(names.length ? names.map((name) => checkField(name, draft.keys.includes(name), (on) => {
-      draft.keys = on ? [...draft.keys, name] : draft.keys.filter((item) => item !== name);
-    }, keys.includes(name) ? "" : "Not a key in this organization"))
-      : [element("p", "small muted", "This organization has no keys yet.")]));
-    const asks = element("div", "collection-ticks");
-    asks.append(...ASK.map(([name, label]) => checkField(label, draft.ask.includes(name), (on) => {
-      draft.ask = on ? [...draft.ask, name] : draft.ask.filter((item) => item !== name);
-      drawAccess();
-    })));
-    const parts = [element("h3", "section-title", "Keys it uses"), owned,
-                   element("h3", "section-title", "May be changed at launch"), asks];
-    if (draft.ask.includes("vars")) {
-      const allowed = input(draft.allow_vars.join(", "), "Any variable");
-      allowed.addEventListener("input", () => { draft.allow_vars = words(allowed.value); });
-      parts.push(labelled("Variables that may be set", allowed, "Separated by commas; empty allows any"));
-    }
-    body.replaceChildren(...parts);
+    const picker = pickMany({
+      options: [...keys].sort(), chosen: draft.keys, change: (list) => { draft.keys = list; },
+      placeholder: "Search the organization's keys", label: "Add a key",
+      unknown: "Not a key in this organization", none: "This organization has no keys yet.",
+    });
+    body.replaceChildren(element("h3", "section-title", "Keys it uses"),
+                         element("p", "small muted", "Their secrets are handed to its runs: SSH keys through an agent, passwords as Ansible's own variables."),
+                         picker);
   }
 
+  // The launch values ticked "Add to survey" on the Defaults step come first, each with its
+  // default; then the template's own questions.
   function drawSurvey() {
+    const asked = element("div", "launch-asks");
+    const label = Object.fromEntries(ASK);
+    asked.append(...(draft.ask.length ? ASK.filter(([name]) => draft.ask.includes(name)).map(([name]) => {
+      const row = element("div", "launch-ask");
+      const remove = element("button", "button", "Remove");
+      remove.type  = "button";
+      remove.title = `Stop asking for ${label[name]} at launch`;
+      remove.addEventListener("click", () => {
+        draft.ask = draft.ask.filter((item) => item !== name);
+        drawSurvey();
+      });
+      row.append(element("span", "name", label[name]), element("span", "small muted grow", defaultText(name)), remove);
+      return row;
+    }) : [element("p", "small muted", "None. Tick “Add to survey” beside a value on the Defaults step to ask for it here.")]));
     const holder = element("div");
     drawSurveyEditor(holder, draft.survey);
-    body.replaceChildren(element("p", "small muted", "Questions asked at launch. Each answer becomes a variable."), holder);
+    body.replaceChildren(element("h3", "section-title", "Launch values"),
+                         element("p", "small muted", "Asked at launch, filled in with the template's defaults."), asked,
+                         element("h3", "section-title", "Questions"),
+                         element("p", "small muted", "Each answer becomes a variable."), holder);
+  }
+
+  function defaultText(name) {
+    const value = draft.defaults[name];
+    if (name === "vars") return draft.allow_vars.length ? `Only ${draft.allow_vars.join(", ")}` : "Any variable";
+    if (typeof value === "boolean") return value ? "Default: on" : "Default: off";
+    if (Array.isArray(value)) return value.length ? `Default: ${value.join(", ")}` : "Default: none";
+    if (name === "verbosity") return value ? `Default: -${"v".repeat(value)}` : "Default: normal";
+    return value ? `Default: ${value}` : name === "limit" ? "Default: every host" : "Default: none";
   }
 
   function drawPresets() {

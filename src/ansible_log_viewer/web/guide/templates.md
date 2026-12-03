@@ -10,9 +10,11 @@ A template runs one playbook on one or more inventories, with keys, defaults and
    found) and where the hosts come from: named [inventories](inventories.md) (several are
    combined) or an inventory file.
 2. **Defaults:** limit, tags, skipped tags, forks, verbosity, check mode, diff, become, and
-   extra variables.
-3. **Keys and launch:** the [keys](keys.md) it uses, and what people may change when they launch.
-4. **Survey:** questions asked at launch; each answer becomes a variable.
+   extra variables. **+ Add to survey** beside a value lets people change it at launch, with
+   the default filled in.
+3. **Keys:** the [keys](keys.md) it uses. Search for one by name and choose it; × takes it off.
+4. **Survey:** first the launch values added from the Defaults step, then questions asked at
+   launch; each answer becomes a variable.
 5. **Presets:** named sets of answers and launch values, chosen with one click.
 
 *Review and save* shows the template's file before saving it; *Start from an example* opens an
