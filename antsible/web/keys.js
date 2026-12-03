@@ -329,6 +329,20 @@ async function change(path, body) {
   }
   if (!result.ok) {
     showProblem(result.body.error ?? `The server said ${result.status}.`, result.body);
+    // A secret people type every day: administrators may keep it anyway, knowingly.
+    if (result.body.may_override) {
+      const anyway = element("button", "button small-button", "Save anyway");
+      anyway.type  = "button";
+      anyway.title = "Keep this secret although people type it; anyone typing it will be counted as guessing";
+      anyway.addEventListener("click", async () => {
+        anyway.disabled = true;
+        if (await change(path, { ...body, override: true })) {
+          showProblem(null);
+          await load();
+        }
+      });
+      page["form-problem"].append(" ", anyway);
+    }
     return false;
   }
   return result.body ?? true;

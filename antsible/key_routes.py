@@ -41,6 +41,11 @@ IN_VAULT               = "vault"
 SIGN_IN_AGAIN = "Sign in again to change secrets; your sign-in is more than 15 minutes old."
 VAULT_CLOSED  = ("The vault has no master key, so secrets cannot be stored. See the Keys page "
                  "for how to make one.")
+ROUTINE       = ("{fields} is something people type every day here (a host or group name, or a "
+                 "template's default). The log would hide it everywhere, and anyone typing it "
+                 "would be counted as guessing a secret and soon paused. Choose another; Generate "
+                 "makes a strong one.")
+ROUTINE_ADMIN = " As an administrator you may save it anyway."
 
 
 # =============================================================================
@@ -82,6 +87,25 @@ def _short_secret(key: Key, kind: KeyType | None, values: dict[str, str]) -> str
     return None
 
 
+def _template_values(organization: Organization) -> set[str]:
+    """The values templates fill in by themselves: limits, tags, variables and survey defaults."""
+    found: set[str] = set()
+    def add(value: Any) -> None:
+        if isinstance(value, str):
+            found.add(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                add(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                add(item)
+    for project in organization.projects.values():
+        for template in project.templates.values():
+            add([template.limit, template.tags, template.skip_tags, template.vars,
+                 [question.default for question in template.survey]])
+    return found
+
+
 def _values_problem(key: Key, values: Any) -> str | None:
     """Why a set of values cannot be a secret of this key's kind, or ``None`` when it can."""
     needed, optional = key.needs, key.may_have
@@ -115,6 +139,8 @@ class KeyRoutes:
         # The host names an organization's inventories hold, when the server knows them, to
         # warn of a secret that is part of one (and so easy to guess).
         self.host_names: Callable[[Organization], set[str]] = lambda _organization: set()
+        # Its group names too: with host names, values people type every day.
+        self.group_names: Callable[[Organization], set[str]] = lambda _organization: set()
 
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
         return self.orgs.member_of(person, slug)
@@ -205,11 +231,20 @@ class KeyRoutes:
             wrong = _short_secret(key, kinds.get(key.kind), values)
         if wrong is not None or not isinstance(values, dict):
             return problem(wrong or "Values must be text.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        routine = self._routine_fields(organization, key, kinds.get(key.kind), values)
+        admin   = self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "organization.admin", WHOLE_ORGANIZATION)
+        if routine and not (body.get("override") is True and admin):
+            return Reply({"error": ROUTINE.format(fields=", ".join(routine))
+                                   + (ROUTINE_ADMIN if admin else ""),
+                          "code": "routine-secret", "may_override": admin},
+                         HTTPStatus.UNPROCESSABLE_ENTITY)
         kept = {field: value for field, value in values.items() if value}
         info = self.vault.of(organization.slug).put(key.name, key.kind, kept, who(person))
         self.orgs.activity.record(organization.slug, who(person), "key.set",
                                   thing=f"key:{key.name}",
-                                  detail=f"fields {', '.join(info.fields)}, version {info.version}")
+                                  detail=f"fields {', '.join(info.fields)}, version {info.version}"
+                                         + (", saved although people type it" if routine else ""))
         reply = _stored_view(info) or {}
         if self._in_host_names(organization, key, kinds.get(key.kind), kept):
             # Which host is never said: that would tell the reader part of the secret.
@@ -217,6 +252,17 @@ class KeyRoutes:
                                 "organization's inventories, so it is probably easy to guess. "
                                 "Consider choosing another.")
         return Reply(reply)
+
+    def _routine_fields(self, organization: Organization, key: Key, kind: KeyType | None,
+                        values: dict[str, str]) -> list[str]:
+        """The secret fields whose value people type every day here, compared without case."""
+        secret  = {item.name for item in kind.fields if item.secret} if kind is not None \
+            else set(values)
+        routine = {value.strip().lower() for value in (self.host_names(organization)
+                                                       | self.group_names(organization)
+                                                       | _template_values(organization))}
+        return sorted(name for name, value in values.items()
+                      if name in secret and value and value.strip().lower() in routine)
 
     def _in_host_names(self, organization: Organization, key: Key, kind: KeyType | None,
                        values: dict[str, str]) -> bool:

@@ -30,8 +30,11 @@ from test_org_routes import FakeAuth
 
 ORG = """\
 name: Web team
-members: [pam:sam, pam:viewer]
+members: [pam:sam, pam:viewer, pam:boss]
 grants:
+  - to: pam:boss
+    can: admin
+    on: all
   - to: pam:sam
     can: edit
     on: keys
@@ -52,6 +55,7 @@ keys:
 
 SAM     = Identity("pam", "sam")
 VIEWER  = Identity("pam", "viewer")
+BOSS    = Identity("pam", "boss")
 SECRET  = "-----BEGIN OPENSSH PRIVATE KEY-----canary"
 FRESH   = 60.0
 STALE   = 3600.0
@@ -169,3 +173,21 @@ def test_a_secret_inside_a_host_name_is_saved_with_a_warning_naming_no_host(tmp_
     assert "easy to guess" in reply.body["warning"] and "web-" not in reply.body["warning"]
     plain = keys.set_secret(SAM, FRESH, ssh_key({"private_key": SECRET}))
     assert "warning" not in plain.body
+
+
+def test_a_secret_people_type_every_day_is_refused_unless_an_admin_insists(tmp_path: Path) -> None:
+    keys, vault = routes(tmp_path)
+    keys.group_names = lambda _organization: {"production-web", "staging"}
+    refused = keys.set_secret(SAM, FRESH, ssh_key({"private_key": "Production-Web"}))
+    assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert refused.body["code"] == "routine-secret" and refused.body["may_override"] is False
+    insisted = keys.set_secret(SAM, FRESH, {**ssh_key({"private_key": "production-web"}),
+                                            "override": True})
+    assert insisted.status == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    boss = keys.set_secret(BOSS, FRESH, ssh_key({"private_key": "production-web"}))
+    assert boss.body["may_override"] is True and "anyway" in boss.body["error"]
+    kept = keys.set_secret(BOSS, FRESH, {**ssh_key({"private_key": "production-web"}),
+                                         "override": True})
+    assert kept.status == HTTPStatus.OK
+    assert [info.name for info in vault.of("web-team").list()] == ["deploy"]

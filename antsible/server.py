@@ -673,6 +673,9 @@ class ViewerServer(ThreadingHTTPServer):
             self.keys.host_names = lambda organization: {
                 host["name"] for inventory in organization.inventories.values()
                 for host in listings.saved(organization.slug, inventory.slug).get("hosts", [])}
+            self.keys.group_names = lambda organization: {
+                group for inventory in organization.inventories.values()
+                for group in listings.saved(organization.slug, inventory.slug).get("groups", {})}
         self.hosts        = (HostRoutes(orgs, self.inventories, store, runner)
                              if self.inventories is not None else None)
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None
