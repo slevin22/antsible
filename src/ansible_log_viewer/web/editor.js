@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { yamlParts }        from "./configview.js";
+import { withGuides, yamlParts } from "./configview.js";
 import { element, setText } from "./dom.js";
 import { drawGraph }        from "./graph.js";
 import { send }             from "./session.js";
@@ -61,7 +61,7 @@ export function lineDiff(before, after) {
 function colourLines(text) {
   return text.split("\n").flatMap((line, index) => [
     ...(index ? ["\n"] : []),
-    ...yamlParts(line).map((part) => element("span", `yaml-${part.kind}`, part.text)),
+    ...withGuides(yamlParts(line)).map((part) => element("span", `yaml-${part.kind}`, part.text)),
   ]);
 }
 

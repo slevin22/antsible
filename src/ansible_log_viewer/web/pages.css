@@ -102,6 +102,8 @@
 .yaml-comment       { color: var(--muted); font-style: italic; }
 .yaml-template      { color: var(--changed, var(--live)); }
 .yaml-punct         { color: var(--muted); }
+/* Indent guides: a faint dotted line at the start of each indent step. */
+.yaml-guide         { background: linear-gradient(var(--edge) 50%, transparent 0) left top / 1px 4px repeat-y; }
 .failed             { color: var(--failed); }
 
 @media (max-width: 56.19em) {

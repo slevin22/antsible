@@ -31,3 +31,10 @@ test("a YAML line splits into keys, values and comments", () => {
                     'text:"', "template:{{ workflow.r }}", 'text:"', "plain: ", "punct:}"]);
   assert.deepEqual(kinds("# only a comment"), ["comment:# only a comment"]);
 });
+
+test("leading spaces become indent steps that can show guides", async () => {
+  const { withGuides, yamlParts } = await import("../../src/ansible_log_viewer/web/configview.js");
+  const parts = withGuides(yamlParts("    run: x"));
+  assert.deepEqual(parts.map((part) => `${part.kind}:${part.text}`).slice(0, 3), ["guide:  ", "guide:  ", "key:run"]);
+  assert.equal(parts.map((part) => part.text).join(""), "    run: x");
+});

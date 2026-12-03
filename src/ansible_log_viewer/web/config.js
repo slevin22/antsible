@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { groupFiles, shortName, yamlParts }              from "./configview.js";
+import { groupFiles, shortName, withGuides, yamlParts }  from "./configview.js";
 import { element, setText }                               from "./dom.js";
 import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -82,7 +82,7 @@ function drawFiles(loadedAt) {
 function codeLine(number, text, problems) {
   const row = element("div", problems.length ? "code-line problem" : "code-line");
   const code = element("span", "code-text");
-  code.append(...yamlParts(text).map(({ text: part, kind }) => element("span", `yaml-${kind}`, part)));
+  code.append(...withGuides(yamlParts(text)).map(({ text: part, kind }) => element("span", `yaml-${kind}`, part)));
   row.append(element("span", "code-number", String(number)), code);
   const lines = [row];
   for (const problem of problems) {

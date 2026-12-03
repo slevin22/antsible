@@ -86,3 +86,17 @@ export function yamlParts(line) {
   if (note) parts.push({ text: note, kind: "comment" });
   return parts.filter((part) => part.text !== "");
 }
+
+// A line's parts with its leading spaces split into indent steps, so each level can show a
+// guide. Spaces stay spaces, so the text still lines up character for character.
+export const INDENT_STEP = 2;
+
+export function withGuides(parts) {
+  const first = parts[0];
+  const lead  = first?.text.match(/^ */)[0].length ?? 0;
+  const steps = Math.floor(lead / INDENT_STEP);
+  if (!steps) return parts;
+  const guides = Array.from({ length: steps }, () => ({ text: " ".repeat(INDENT_STEP), kind: "guide" }));
+  const rest   = first.text.slice(steps * INDENT_STEP);
+  return [...guides, ...(rest ? [{ ...first, text: rest }] : []), ...parts.slice(1)];
+}
