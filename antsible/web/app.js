@@ -18,7 +18,8 @@ import { drawNavbar }                         from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { applyFolding, rememberTasksFolded, tasksFoldedLast, toggleArea } from "./folding.js";
 import { resultNodesFor }                     from "./result.js";
-import { fetchJson, readSession }             from "./session.js";
+import { popup }                              from "./popup.js";
+import { fetchJson, readSession, send }       from "./session.js";
 import { statusShape }                        from "./shapes.js";
 import { allOpen, applyLog, applyUpdate, resetLog, resetRun, runPath, shownTaskIds,
          skippedTaskCount, state } from "./state.js";
@@ -47,7 +48,7 @@ const page = pageParts(["run-links", "brand", "strip-headline", "run-picker", "r
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
    "time-content", "message", "replay", "run-again", "run-edit", "cancel-run", "launch-problem", "asked-section",
-   "asked", "launch-wait"]);
+   "asked"]);
 
 const unseen        = new Set();
 let runListKey      = "";
@@ -311,26 +312,54 @@ async function refreshRun() {
   if (state.result && update.cells.some((cell) => cell.id === state.selected)) await renderResult();
 }
 
-// A run just launched has no folder until Ansible starts: until then, a marching ant and what it
-// is doing (waiting its turn, reading its inventory first, or getting ready), from its launch
-// record. True while there is such a launch to wait for (or to say why it never started).
+// A run just launched has no folder until Ansible starts: until then, a pop-up over the page with
+// a marching ant and what it is doing (waiting its turn, reading its inventory first, or getting
+// ready), from its launch record, and a Cancel button. It closes by itself once the run shows.
+// True while there is such a launch to wait for (or to say why it never started).
 const WAITING_WORDS = { inventory: "Reading the inventory first", starting: "Loading", "": "Waiting for its turn" };
 let waitKey = "";
+let waitBox = null;
+let waitDismissed = false;
+const wait = {
+  holder: element("div", "launch-wait"),
+  title : element("h2", "launch-wait-title"),
+  ant   : marchingAnt("Loading"),
+  words : element("p", "launch-wait-words"),
+  cancel: element("button", "button", "Cancel the run"),
+};
+wait.words.setAttribute("role", "status");
+wait.cancel.type = "button";
+wait.holder.append(wait.title, wait.ant, wait.words, wait.cancel);
+
+function closeWait() {
+  if (waitBox?.isOpen()) waitBox.close();
+}
 
 async function launchWait(runId) {
   const launch = await fetchJson(inOrganization(`api/launch-of?run=${encodeURIComponent(runId)}`, organization)).catch(() => null);
-  const holder = page["launch-wait"];
   if (!launch) return false;
   const pending = ["queued", "running"].includes(launch.state);
-  const words = pending ? (launch.state === "running" ? WAITING_WORDS[launch.phase] ?? "Loading" : WAITING_WORDS[launch.phase] ?? WAITING_WORDS[""])
+  const words = pending ? WAITING_WORDS[launch.phase] ?? "Loading"
+    : launch.state === "cancelled" ? "Cancelled before it started."
     : launch.message || `It ended without starting (${launch.state}).`;
-  const key = `${pending}|${words}`;
+  const key = `${pending}|${words}|${launch.can_cancel}`;
   if (key !== waitKey) {
     waitKey = key;
-    holder.replaceChildren(...(pending ? [marchingAnt(words)] : []), element("span", pending ? "" : "failed", words));
-    holder.classList.toggle("failed", !pending);
+    setText(wait.title, launch.template);
+    wait.ant.hidden = !pending;
+    wait.ant.setAttribute("aria-label", words);
+    setText(wait.words, words);
+    wait.words.classList.toggle("failed", !pending);
+    wait.cancel.hidden = !pending || !launch.can_cancel;
   }
-  holder.hidden = false;
+  wait.cancel.onclick = async () => {
+    wait.cancel.disabled = true;
+    const result = await send("api/runs/cancel", { org: organization, run: runId });
+    wait.cancel.disabled = false;
+    setText(wait.words, result.ok ? "Cancelling…" : result.body.error ?? "It could not be cancelled.");
+  };
+  waitBox ??= popup(wait.holder, { label: "Starting the run", closed: () => { waitDismissed = true; } });
+  if (!waitDismissed) waitBox.open();
   state.waitingFor = launch.template;
   setText(page.headline, launch.template);
   return true;
@@ -355,7 +384,7 @@ async function refreshRunList() {
   const wanted  = decodeURIComponent(location.hash.slice(1));
   const waiting = Boolean(wanted) && !state.runId && !runs.some((run) => run.id === wanted) && await launchWait(wanted);
   if (!waiting) {
-    page["launch-wait"].hidden = true;
+    closeWait();
     state.waitingFor = null;
   }
   if (runs.length && !waiting && !runs.some((run) => run.id === state.runId)) {

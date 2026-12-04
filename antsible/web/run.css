@@ -523,6 +523,13 @@ body[data-full] #log-pane         { display: flex; }
   #map { max-height: 35vh; overflow: auto; }
 }
 
-/* A run just launched, before Ansible starts: a marching ant and what it is doing. */
-.launch-wait         { display: flex; align-items: center; gap: 8px; margin: 0; }
-.launch-wait .marching { padding: 4px; }
+/* A run just launched, before Ansible starts: a large pop-up in the middle of the page with a
+   marching ant, what the run is doing, and Cancel. */
+.popup:has(.launch-wait) { width: min(30rem, calc(100vw - 32px)); }
+.launch-wait         { display: grid; justify-items: center; gap: 16px; padding: 24px 8px 16px; text-align: center; }
+.launch-wait-title   { margin: 0; font-size: 1.375rem; }
+.launch-wait .marching { padding: 16px 24px 8px 0; }
+.launch-wait .marching .ant { width: 56px; height: 56px; }
+.launch-wait .marching[hidden] { display: none; }
+.launch-wait-words   { margin: 0; font-size: 1.0625rem; }
+.launch-wait .marching .ant { -webkit-mask-image: url("ant.svg"); mask-image: url("ant.svg"); }
