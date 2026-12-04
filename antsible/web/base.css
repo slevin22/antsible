@@ -209,8 +209,10 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
    Frame: slim bar and floating panels
    ============================================================================= */
 
-.frame         { position: relative; display: flex; gap: var(--gap); height: 100vh; min-height: 480px;
-                 padding: var(--gap); }
+/* 100dvh: the height a phone's browser leaves showing, so the page bar at the foot is never
+   under its toolbar (100vh is the height with the toolbar hidden); 100vh where dvh is unknown. */
+.frame         { position: relative; display: flex; gap: var(--gap); height: 100vh; height: 100dvh;
+                 min-height: 480px; padding: var(--gap); }
 .panel         { min-width: 0; border-radius: calc(12px * var(--smooth)); background: var(--panel); padding: 16px; }
 .slim-bar      { display: flex; flex-direction: column; flex: none; gap: 4px; width: 68px;
                  overflow: visible;
@@ -311,8 +313,13 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 @media (max-width: 56.19em) {
   :root        { --gap: 8px; }
   /* Panels top to bottom in their order; the bar of pages at the foot. */
-  .frame       { flex-direction: column; }
-  .frame > .slim-bar { order: 1000; }
+  /* The bar of pages stays at the foot of the screen, over the page, however the page scrolls
+     and whatever the browser's own toolbar does; the page keeps room under its end for it. */
+  .frame       { flex-direction: column; min-height: 0;
+                 padding-bottom: calc(var(--bar-room, 68px) + var(--gap) * 2 + env(safe-area-inset-bottom, 0px)); }
+  .frame > .slim-bar { order: 1000; position: fixed; z-index: 20; left: var(--gap); right: var(--gap);
+                       bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px));
+                       box-shadow: 0 4px 24px rgb(0 0 0 / 0.18); }
   .group       { flex-wrap: wrap; }
   .slim-bar    { flex-direction: row; width: auto; min-height: 56px; padding: 4px; gap: 3px;
                  border-radius: calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)) calc(32px * var(--smooth)); }
@@ -323,8 +330,9 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
   .slim-bar .spring { display: none; }
   .bar-sub     { display: contents; }
   .bar-sub[hidden] { display: none; }
-  .color-menu  { left: 8px; right: 8px; bottom: 76px; width: auto; }
-  .org-menu    { left: 8px; right: 8px; top: auto; bottom: 76px; width: auto; }
+  /* Just above the bar, which stays put, so they stay put too. */
+  .color-menu  { position: fixed; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; }
+  .org-menu    { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; }
   .bar-entry.org-entry { min-height: 48px; padding: 2px 0; }
   .field, .button, .button-primary, .chip, .group > * { min-height: 44px; font-size: 0.875rem; }
 }
@@ -502,7 +510,8 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
                        border-radius: calc(12px * var(--smooth)); background: var(--raised); color: var(--text); }
 .confirm-dialog::backdrop { background: color-mix(in oklab, var(--page) 70%, transparent); }
 /* A pop-up over a table (popup.js): one thing shown or changed, the table still underneath. */
-.popup               { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+.popup               { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+                       max-height: calc(100dvh - 32px); overflow: auto;
                        padding: 20px 24px; border: 1px solid var(--edge); color: var(--text); background: var(--panel);
                        border-radius: calc(12px * var(--smooth)) calc(32px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .popup::backdrop     { background: color-mix(in oklab, var(--page) 70%, transparent); }
