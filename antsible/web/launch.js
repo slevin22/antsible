@@ -155,6 +155,9 @@ function applyView() {
   const table = view === "table";
   for (const button of page.views.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.view === view));
   for (const node of [page.find.closest(".search-with-toggle") ?? page.find, page.kinds, page.templates, page["tree-hint"]]) node.hidden = table;
+  // The table has its own search and filters, so the side list is only its heading then: a strip
+  // across the top, and the table takes the whole width under it.
+  document.body.classList.toggle("launch-table-view", table);
 }
 
 function drawList() {

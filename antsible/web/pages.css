@@ -1071,3 +1071,23 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 /* What still uses a thing being deleted, linked to each. */
 .used-by             { display: flex; flex-direction: column; gap: 6px; }
 .used-by-line        { margin: 0; }
+
+/* Launch's table view: the side list keeps only its heading (Launch, the count, Tree and Table,
+   New…), as a strip across the top where it stood, and the table spans the whole width under it. */
+@media (min-width: 56.2em) {
+  .launch-table-view .frame { display: grid; grid-template-columns: auto minmax(0, 1fr);
+                              grid-template-rows: auto minmax(0, 1fr); }
+  .launch-table-view .frame > .slim-bar { grid-row: 1 / span 2; }
+  .launch-table-view #templates-panel { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center;
+                                        gap: 8px 16px; overflow: visible; padding-bottom: 16px;
+                                        border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
+  .launch-table-view #templates-panel h1 { margin: 0; }
+  .launch-table-view #templates-panel .view-toggles { margin: 0; align-self: center; }
+  .launch-table-view #templates-panel .form-actions { margin: 0; }
+  .launch-table-view #templates-panel .group-form { flex-basis: 100%; }
+  .launch-table-view #launch-panel { grid-column: 2; min-height: 0; }
+  .launch-table-view .frame > .resize-handle { display: none; }
+  /* Its drawing behind, made for a tall panel, has no room in a strip. */
+  .launch-table-view #templates-panel > .backdrop { display: none; }
+}
+
