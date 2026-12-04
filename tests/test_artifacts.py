@@ -260,3 +260,56 @@ def test_reserved_names_are_not_used_for_uploads(tmp_path: Path) -> None:
     meta = store.save("web", "site", "tool", "1.0", "meta.json", io.BytesIO(b"x"), 1, "x")
     assert meta["file"] == "tool.bin"
     assert store.file_of("web", "site", "tool", "1.0")[0].read_bytes() == b"x"
+
+
+def test_public_artifacts_download_by_their_link_alone(tmp_path: Path) -> None:
+    from typing import Any
+
+    from antsible.activity         import ActivityLog
+    from antsible.artifacts        import PUBLIC
+    from antsible.auth.identity    import Identity
+    from antsible.config.watcher   import ConfigWatcher
+    from antsible.routes.artifacts import ArtifactRoutes
+    from antsible.routes.orgs      import OrgRoutes
+
+    from test_config      import write
+    from test_routes_orgs import FakeAuth
+
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:ed, pam:viv, pam:pat]\ngrants:\n"
+          "  - { to: pam:ed, can: edit, on: all }\n  - { to: pam:viv, can: view, on: all }\n"
+          "  - { to: pam:pat, can: edit, on: 'project:Site' }\n")
+    write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
+    auth: Any = FakeAuth()
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    store  = ArtifactStore(tmp_path / "state")
+    routes = ArtifactRoutes(orgs, store)
+    query  = {"org": "web", "project": PUBLIC, "name": "agent", "version": "2.0",
+              "file": "agent.tar.gz"}
+    # Changing them takes the action on the whole organization, not on one project.
+    assert routes.upload(Identity("pam", "viv"), query, io.BytesIO(b"x"), 1).status == 404
+    assert routes.upload(Identity("pam", "pat"), query, io.BytesIO(b"x"), 1).status == 404
+    kept = routes.upload(Identity("pam", "ed"), query, io.BytesIO(b"tarball"), 7)
+    assert kept.status == 201
+    link = kept.body["link"]
+    listed = routes.artifacts_of(Identity("pam", "viv"), "web").body["public"]
+    assert listed["artifacts"][0]["versions"][0]["link"] == link and not listed["can_upload"]
+    assert routes.file(Identity("pam", "viv"), "web", PUBLIC, "agent", "2.0") is not None
+    found = routes.shared(link)
+    assert found is not None and found[0].read_bytes() == b"tarball" and found[1] == "agent.tar.gz"
+    assert store.library("web", PUBLIC)[0]["versions"][0]["last_read"]
+    assert store.library_size("web") == 7
+    # A project's versions have no link, and nothing else opens with a made-up one.
+    store.save("web", "site", "tool", "1.0", "tool.sh", io.BytesIO(b"x"), 1, "ed")
+    assert "link" not in store.library("web", "site")[0]["versions"][0]
+    assert routes.shared("x" * 32) is None and routes.shared("../../etc/passwd") is None
+    # A new link: the old one stops working at once.
+    assert routes.new_link(Identity("pam", "viv"), None,
+                           {"org": "web", "name": "agent", "version": "2.0"}).status == 404
+    fresh = routes.new_link(Identity("pam", "ed"), None,
+                            {"org": "web", "name": "agent", "version": "2.0"}).body["link"]
+    assert fresh != link and routes.shared(link) is None and routes.shared(fresh) is not None
+    removed = routes.delete(Identity("pam", "ed"), None, {"org": "web", "project": PUBLIC,
+                                                          "name": "agent", "version": "2.0"})
+    assert removed.status == 200
+    assert routes.shared(fresh) is None

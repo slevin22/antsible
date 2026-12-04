@@ -195,6 +195,7 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/approvals/decide"     : ("workflows", WorkflowRoutes.decide, "approver"),
     "/api/library/install"      : ("library", LibraryRoutes.install, "admin"),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete, "edit"),
+    "/api/artifacts/new-link"   : ("artifacts", ArtifactRoutes.new_link, "edit"),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync, "run"),
     "/api/inventory/source-file/check": ("inventories", InventoryRoutes.check_source_file,
                                          "edit"),
@@ -269,6 +270,8 @@ IDLE_SECONDS    = 30
 MAX_BODY_BYTES  = 65536
 UPLOAD_PATH     = "/api/artifacts/upload"
 MAX_FACTS       = 5000
+# Where a public artifact's link points: /shared/<its link>.
+SHARED_PATH     = "/shared/"
 OWN_PAGE_HEADER = "X-Antsible"
 
 LOGGER = logging.getLogger(__name__)
@@ -409,6 +412,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path in STATIC_FILES and path not in PRIVATE_PAGES:
             self._send_static(path)
         elif not auth.may_view(who):
+        elif path.startswith(SHARED_PATH) and self.server.artifacts is not None:
+            # A public artifact's link: the link itself is the permission, so no sign-in.
+            found = self.server.artifacts.shared(path[len(SHARED_PATH):])
+            if found is None:
+                raise NotFound
+            self._send_file(*found)
             self._refuse(path)
         elif path in STATIC_FILES:
             self._send_static(path)

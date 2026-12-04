@@ -14,9 +14,9 @@ from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-from antsible.access        import Thing
+from antsible.access        import WHOLE_ORGANIZATION, Thing
 from antsible.activity      import who
-from antsible.artifacts     import ArtifactProblem, ArtifactStore, Readable
+from antsible.artifacts     import PUBLIC, ArtifactProblem, ArtifactStore, Readable
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
@@ -48,15 +48,24 @@ class ArtifactRoutes:
         self._uploads = threading.BoundedSemaphore(UPLOADS_AT_ONCE)
 
     def _project(self, person: Identity | None, slug: str, project_slug: str,
-                 action: str) -> tuple[Organization, Project] | None:
+                 action: str) -> tuple[Organization, str] | None:
+        """The organization and what the activity log calls the place (``project:<name>``, or
+        ``public`` for the public artifacts), if the person may do ``action`` there. Public
+        artifacts are seen by every member; changing them needs the action on the whole
+        organization."""
         organization = self.orgs.member_of(person, slug)
         if organization is None:
             return None
+        if project_slug == PUBLIC:
+            if action != "project.view" and not self.orgs.allows(organization, person, action,
+                                                                  WHOLE_ORGANIZATION):
+                return None
+            return organization, "public"
         project = organization.projects.get(project_slug)
         if project is None or not self.orgs.allows(organization, person, action,
                                                    Thing("project", project.name)):
             return None
-        return organization, project
+        return organization, f"project:{project.name}"
 
     def artifacts_of(self, person: Identity | None, slug: str) -> Reply:
         """Every project a person may see, with its artifacts and their versions."""
@@ -74,7 +83,10 @@ class ArtifactRoutes:
                            "artifacts": artifacts,
                            "can_upload": self.orgs.allows(organization, person,
                                                           "artifact.upload", thing)})
-        return Reply({"projects": listed})
+        public = {"artifacts": self.store.library(organization.slug, PUBLIC),
+                  "can_upload": self.orgs.allows(organization, person, "artifact.upload",
+                                                 WHOLE_ORGANIZATION)}
+        return Reply({"projects": listed, "public": public})
 
     def _named_in_playbook(self, organization: Organization, project: Project,
                            template_slug: str) -> list[tuple[str, str]]:
@@ -134,12 +146,12 @@ class ArtifactRoutes:
         found = self._project(person, slug, project_slug, "artifact.upload")
         if found is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        organization, project = found
+        organization, place = found
         if not self._uploads.acquire(blocking=False):
             return problem("Other uploads are still arriving; try again in a moment.",
                            HTTPStatus.SERVICE_UNAVAILABLE)
         try:
-            meta = self.store.save(organization.slug, project.slug, query.get("name", ""),
+            meta = self.store.save(organization.slug, project_slug, query.get("name", ""),
                                    query.get("version", ""), query.get("file", ""), stream,
                                    length, who(person), query.get("note", ""))
         except ArtifactProblem as error:
@@ -147,7 +159,7 @@ class ArtifactRoutes:
         finally:
             self._uploads.release()
         self.orgs.activity.record(organization.slug, who(person), "artifact.upload",
-                                  thing=f"project:{project.name}",
+                                  thing=place,
                                   detail=f"{meta['name']} {meta['version']} {meta['sha256']}")
         return Reply(meta, HTTPStatus.CREATED)
 
@@ -163,5 +175,30 @@ class ArtifactRoutes:
                                                   str(version)):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         self.orgs.activity.record(str(slug), who(person), "artifact.delete",
-                                  thing=f"project:{found[1].name}", detail=f"{name} {version}")
+                                  thing=found[1], detail=f"{name} {version}")
         return Reply({"deleted": f"{name} {version}"})
+
+    def new_link(self, person: Identity | None, _signed_in_for: float | None,
+                 body: dict[str, Any]) -> Reply:
+        """Give a public version a new link; the old one stops working."""
+        slug, name, version = body.get("org"), body.get("name"), body.get("version")
+        if not all(isinstance(value, str) for value in (slug, name, version)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._project(person, str(slug), PUBLIC, "artifact.upload")
+        link  = self.store.new_link(str(slug), str(name), str(version)) if found else None
+        if found is None or link is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        self.orgs.activity.record(str(slug), who(person), "artifact.relink", thing="public",
+                                  detail=f"{name} {version}")
+        return Reply({"link": link})
+
+    def shared(self, token: str) -> tuple[Path, str] | None:
+        """A public version's file by its link, for anyone who has the link, and the name to
+        download it as."""
+        found = self.store.by_link(token)
+        if found is None:
+            return None
+        path, meta = found
+        organization = path.parents[4].name
+        self.store.note_read(organization, PUBLIC, [(meta["name"], meta["version"])])
+        return path, meta["file"]

@@ -29,13 +29,37 @@ const page = pageParts(["count", "projects", "project-name", "upload-open", "upl
 
 let organization = "";
 let projects     = [];
+// The organization's public artifacts, tied to no project, drawn as one more entry of the list
+// (#public): each version has a link that downloads it without signing in.
+let shared       = null;
 
 
 // =============================================================================
 // Helpers
 // =============================================================================
 
-const chosen = () => projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null;
+const chosen = () => (location.hash === "#public" ? shared
+  : projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null);
+
+// A public version's link, as an address anyone can open.
+const linkOf = (row) => new URL(`shared/${row.link}`, location.href).href;
+
+function copyLinkButton(row) {
+  const copy = element("button", "button small-button", "Copy link");
+  copy.type  = "button";
+  copy.title = `Copy the link that downloads ${row.name} ${row.version}, for anyone who has it`;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(linkOf(row));
+      setText(copy, "Copied");
+    } catch {
+      // No clipboard (an address that is not https, say): show it to copy by hand.
+      window.prompt("Copy this link:", linkOf(row));
+    }
+    setTimeout(() => setText(copy, "Copy link"), 1500);
+  });
+  return copy;
+}
 
 const when = (iso) => dateText(iso);
 
@@ -76,7 +100,11 @@ function usedByChip(project, row) {
 
 function drawProjects() {
   setText(page.count, `${plural(projects.length, "project")}`);
-  page.projects.replaceChildren(...projects.map((project) => {
+  const rows = shared ? [listRow({ href: "#public", name: "Public", mark: statusShape(shared.artifacts.length ? "ok" : null),
+                                   detail: shared.artifacts.length ? `${plural(shared.artifacts.length, "artifact")}, by link` : "None yet",
+                                   title: "Files for anyone with their link, tied to no project" })] : [];
+  rows[0]?.setAttribute("aria-current", String(chosen() === shared));
+  page.projects.replaceChildren(...rows, ...projects.map((project) => {
     const count = project.artifacts.length;
     const row = listRow({ href: `#${encodeURIComponent(project.slug)}`, name: project.name, mark: statusShape(count ? "ok" : null),
                           detail: count ? `${plural(count, "artifact")}` : "None yet",
@@ -96,14 +124,20 @@ function drawProject() {
     page.artifacts.replaceChildren();
     return;
   }
-  const link = element("a", "", project.name);
-  link.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}`;
-  page["project-name"].replaceChildren(link);
+  const isPublic = project === shared;
+  if (isPublic) setText(page["project-name"], "Public artifacts");
+  else {
+    const link = element("a", "", project.name);
+    link.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}`;
+    page["project-name"].replaceChildren(link);
+  }
   fillOptions(page["artifact-names"], project.artifacts.map((item) => item.name));
   const versions = project.artifacts.flatMap((item) => item.versions.map((version) => ({ ...version, name: item.name })));
   dataTable(page.artifacts, versions, {
-    id: "artifacts", search: "Find versions", noun: "version", sort: "at", down: true,
-    empty: "Nothing kept for this project yet.", howTo: "artifacts/files-kept-for-runs", noMatch: "No version matches these filters.",
+    id: isPublic ? "public-artifacts" : "artifacts", search: "Find versions", noun: "version", sort: "at", down: true,
+    empty: isPublic ? "No public artifacts yet. Upload a file to get a link anyone can download it from."
+      : "Nothing kept for this project yet.",
+    howTo: isPublic ? "artifacts/public-artifacts" : "artifacts/files-kept-for-runs", noMatch: "No version matches these filters.",
     rowKey: (row) => `${row.name}@${row.version}`,
     columns: [
       { key: "name", label: "Artifact", value: (row) => row.name, className: "mono", fixed: true },
@@ -126,8 +160,10 @@ function drawProject() {
       { key: "note", label: "Note", value: (row) => row.note ?? "", className: "small muted" },
       { key: "last_read", label: "Last accessed", value: (row) => row.last_read ?? "", searched: false,
         render: (row) => (row.last_read ? when(row.last_read) : element("span", "muted", "Never")), className: "small" },
-      { key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
-        sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) },
+      ...(isPublic ? [{ key: "link", label: "Link", value: (row) => (row.link ? linkOf(row) : ""), searched: false,
+                        render: (row) => (row.link ? copyLinkButton(row) : element("span", "small muted", "None")) }]
+        : [{ key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
+             sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) }]),
     ],
     filters: [{ key: "name", label: "Artifact", kind: "select", all: "Every artifact",
                 options: (rows) => [...new Set(rows.map((row) => row.name))].sort().map((name) => [name, name]),
@@ -138,12 +174,25 @@ function drawProject() {
       remove.title = `Remove ${row.name} ${row.version}`;
       remove.addEventListener("click", async () => {
         const yes = await confirmAction(`Remove ${row.name} ${row.version}?`,
-          "Runs that ask for this version will fail. This cannot be undone.", "Remove", "Keep it");
+          isPublic ? "Its link stops working. This cannot be undone." : "Runs that ask for this version will fail. This cannot be undone.",
+          "Remove", "Keep it");
         if (!yes) return;
         const result = await send("api/artifacts/delete", { org: organization, project: project.slug, name: row.name, version: row.version });
         if (result.ok) await refresh();
       });
-      return [remove];
+      if (!isPublic) return [remove];
+      // A new link for a version whose link went somewhere it should not have.
+      const relink = element("button", "button small-button", "New link…");
+      relink.type  = "button";
+      relink.title = `Give ${row.name} ${row.version} a new link; the old one stops working`;
+      relink.addEventListener("click", async () => {
+        const yes = await confirmAction(`New link for ${row.name} ${row.version}?`,
+          "The link it has now stops working at once; anyone who needs it gets the new one from you.", "New link", "Keep this one", false);
+        if (!yes) return;
+        const result = await send("api/artifacts/new-link", { org: organization, name: row.name, version: row.version });
+        if (result.ok) await refresh();
+      });
+      return [relink, remove];
     } : undefined,
   });
 }
@@ -193,7 +242,9 @@ function upload(event) {
 // =============================================================================
 
 async function refresh() {
-  projects = (await fetchJson(inOrganization("api/artifacts", organization))).projects;
+  const found = await fetchJson(inOrganization("api/artifacts", organization));
+  projects = found.projects;
+  shared   = found.public ? { ...found.public, slug: "", name: "Public" } : null;
   if (!location.hash && projects.length) history.replaceState(history.state, "", `#${encodeURIComponent(projects[0].slug)}`);
   drawProject();
 }

@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import tempfile
@@ -57,6 +58,13 @@ RESERVED        = frozenset({META, "meta.tmp"})
 READ_NOTE       = ".antsible-read"
 READ_NOTE_LIMIT = 64 * 1024
 USAGE_FOLDER    = "usage"
+# The organization's public artifacts, tied to no project: each version has a link (a random
+# token) that downloads it without signing in. ``PUBLIC`` stands for them where a project's
+# slug would go.
+PUBLIC          = ""
+PUBLIC_FOLDER   = "public"
+LINK            = re.compile(r"^[A-Za-z0-9_-]{32}$")
+LINK_INDEX_S    = 2.0
 
 
 # =============================================================================
@@ -112,6 +120,10 @@ class ArtifactStore:
     def __init__(self, state_dir: Path) -> None:
         self._root = state_dir / ORGS_FOLDER
         self._usage_lock = threading.Lock()
+        # Public links to where they lead, worked out again when one is not found (at most so
+        # often, so unknown links cannot keep the disk busy).
+        self._links: dict[str, Path] = {}
+        self._links_at = 0.0
 
     def _base(self, organization: str) -> Path:
         if not SLUG.fullmatch(organization):
@@ -224,10 +236,19 @@ class ArtifactStore:
             raise ArtifactProblem("There is no such project.")
         return self._base(organization) / LIBRARY_FOLDER / project
 
+    def _shelf(self, organization: str, project: str) -> Path:
+        """Where a project's versioned files are kept, or (``PUBLIC``) the organization's
+        public ones."""
+        if project == PUBLIC:
+            return self._base(organization) / PUBLIC_FOLDER
+        return self.library_folder(organization, project)
+
     def library_size(self, organization: str) -> int:
         """The bytes every project of an organization keeps, from each version's record."""
         total = 0
-        for meta in (self._base(organization) / LIBRARY_FOLDER).glob(f"*/*/*/{META}"):
+        base  = self._base(organization)
+        for meta in [*(base / LIBRARY_FOLDER).glob(f"*/*/*/{META}"),
+                     *(base / PUBLIC_FOLDER).glob(f"*/*/{META}")]:
             try:
                 size = json.loads(meta.read_text()).get("size", 0)
             except (OSError, ValueError, AttributeError):
@@ -239,7 +260,7 @@ class ArtifactStore:
         """A project's artifacts, each with its versions, newest first. Each version says when
         it was last read (``last_read``: by a run or a download, or None) and the templates whose
         runs read it (``read_by``, slugs)."""
-        folder = self.library_folder(organization, project)
+        folder = self._shelf(organization, project)
         usage  = self._usage(organization, project)
         found = []
         for named in sorted(folder.iterdir()) if folder.is_dir() else []:
@@ -259,6 +280,8 @@ class ArtifactStore:
         return found
 
     def _usage_file(self, organization: str, project: str) -> Path:
+        if project == PUBLIC:
+            return self._base(organization) / USAGE_FOLDER / ".public.json"
         if not SLUG.fullmatch(project):
             raise ArtifactProblem("There is no such project.")
         return self._base(organization) / USAGE_FOLDER / f"{project}.json"
@@ -276,7 +299,7 @@ class ArtifactStore:
         no template) downloaded. Versions not kept are left out."""
         kept = [(name, version) for name, version in dict.fromkeys(read)
                 if NAME.fullmatch(name) and VERSION.fullmatch(version)
-                and (self.library_folder(organization, project) / name / version / META).is_file()]
+                and (self._shelf(organization, project) / name / version / META).is_file()]
         if not kept:
             return
         with self._usage_lock:
@@ -337,7 +360,7 @@ class ArtifactStore:
         base.mkdir(mode=0o700, parents=True, exist_ok=True)
         if shutil.disk_usage(base).free - length < KEEP_FREE:
             raise ArtifactProblem("The server's disk is nearly full; this file is not kept.")
-        folder = self.library_folder(organization, project) / name / version
+        folder = self._shelf(organization, project) / name / version
         if folder.exists():
             raise ArtifactProblem(f"{name} {version} is already kept; give the new one another "
                                   f"version.")
@@ -356,6 +379,9 @@ class ArtifactStore:
             os.chmod(staging / file_name, 0o600)
             meta = {"name": name, "version": version, "file": file_name, "size": length,
                     "sha256": digest.hexdigest(), "by": who, "at": _now(), "note": note}
+            if project == PUBLIC:
+                meta["link"] = secrets.token_urlsafe(24)
+                self._links_at = 0.0
             _write_json(staging / META, meta)
             try:
                 os.rename(staging, folder)
@@ -370,7 +396,7 @@ class ArtifactStore:
         """One version's file and what is known of it."""
         if not NAME.fullmatch(name) or not VERSION.fullmatch(version):
             return None
-        folder = self.library_folder(organization, project) / name / version
+        folder = self._shelf(organization, project) / name / version
         try:
             meta = json.loads((folder / META).read_text())
         except (OSError, ValueError):
@@ -384,7 +410,7 @@ class ArtifactStore:
         """Remove one version. False when there was none."""
         if self.file_of(organization, project, name, version) is None:
             return False
-        folder = self.library_folder(organization, project) / name
+        folder = self._shelf(organization, project) / name
         shutil.rmtree(folder / version)
         with self._usage_lock:
             usage = self._usage(organization, project)
@@ -393,3 +419,42 @@ class ArtifactStore:
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
         return True
+
+    # -- public links ---------------------------------------------------------
+
+    def new_link(self, organization: str, name: str, version: str) -> str | None:
+        """Give a public version a new link; the old one stops working. None when there is no
+        such version."""
+        found = self.file_of(organization, PUBLIC, name, version)
+        if found is None:
+            return None
+        meta = {**found[1], "link": secrets.token_urlsafe(24)}
+        _write_json(found[0].parent / META, meta)
+        self._links_at = 0.0
+        return str(meta["link"])
+
+    def by_link(self, token: str) -> tuple[Path, dict[str, Any]] | None:
+        """The public version a link leads to, and what is known of it, or None."""
+        if not LINK.fullmatch(token):
+            return None
+        folder = self._links.get(token)
+        if folder is None and time.monotonic() - self._links_at >= LINK_INDEX_S:
+            self._links_at = time.monotonic()
+            links: dict[str, Path] = {}
+            for meta_file in self._root.glob(f"*/{FOLDER}/{PUBLIC_FOLDER}/*/*/{META}"):
+                try:
+                    link = json.loads(meta_file.read_text()).get("link")
+                except (OSError, ValueError, AttributeError):
+                    continue
+                if isinstance(link, str) and LINK.fullmatch(link):
+                    links[link] = meta_file.parent
+            self._links = links
+            folder = links.get(token)
+        if folder is None:
+            return None
+        organization = folder.parents[3].name
+        found = self.file_of(organization, PUBLIC, folder.parent.name, folder.name)
+        # A link given a new one since the index was made leads nowhere.
+        if found is None or found[1].get("link") != token:
+            return None
+        return found

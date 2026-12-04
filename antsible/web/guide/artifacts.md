@@ -47,3 +47,15 @@ each linked to its Launch page. A template uses a version when one of its runs r
 its playbook names it in an `antsible_artifact` lookup (that version, or the artifact with no
 version, which is the newest). Only the playbook's own file is read for that, not the roles or
 files it includes, so a template that reads an artifact from a role shows once it has run.
+
+## Public artifacts
+
+**Public**, at the top of the Artifacts page's list, holds files tied to no project: an agent's
+installer, a bundle to hand to another team. Each version has a link that downloads it **without
+signing in**, so anyone who has the link can fetch the file; **Copy link** puts it on the
+clipboard. Uploading, removing and **New link…** (which gives a version a fresh link and stops
+the old one at once) need upload on the whole organization; every member sees the list. Links are
+long and random, so they cannot be guessed, but treat one like a password-protected share: give
+it only to those who should have the file, and give the version a new link if it went further.
+Runs do not read public artifacts with `antsible_artifact`; that lookup reads the project's own.
+
