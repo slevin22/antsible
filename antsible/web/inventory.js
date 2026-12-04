@@ -273,7 +273,13 @@ async function drawMain() {
                                                                  : shown.state === "not synced" && !shown.hosts.length ? "Not read yet." : "No hosts yet.",
                                                                pick: (name) => { go(inventory, name); drawHost(); } });
   drawHost();
-  if (shown.state === "syncing") poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
+  if (shown.state === "syncing") poller = setTimeout(pollRead, POLL_MS);
+}
+
+// Ask again while a read goes on; never while a form is open, which a redraw would close.
+function pollRead() {
+  if (page["inventory-form"].hidden) refresh().catch(() => {});
+  else poller = setTimeout(pollRead, POLL_MS);
 }
 
 // The read to show the output of: one going on now, else the latest finished.
@@ -346,7 +352,13 @@ function drawFacts(item) {
 async function sync(source = "") {
   page.sync.disabled = true;
   const reply = await send("api/inventories/sync", { org: organization, inventory: shown.slug, ...(source ? { source } : {}) });
-  if (!reply.ok) sayProblem(page.status, reply.body, `The server said ${reply.status}.`);
+  if (!reply.ok) {
+    // The refusal stays on the page; a refresh would draw the last read's state over it.
+    sayProblem(page.status, reply.body, `The server said ${reply.status}.`);
+    page.status.className = "small failed";
+    page.sync.disabled = false;
+    return;
+  }
   await refresh();
 }
 

@@ -175,7 +175,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
   const sources = files.sources.length ? element("p", "small muted") : null;
   if (sources) {
     sources.append("Dynamic sources and other files: ", ...files.sources.flatMap((path, index) => {
-      const name = path.split("/hosts/")[1];
+      const name = path.slice(files.folder.length + 1);
       const link = element("a", "mono", name);
       link.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(path)}`;
       const parts = index ? [", ", link] : [link];
@@ -187,7 +187,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
         remove.setAttribute("aria-label", remove.title);
         remove.addEventListener("click", () => reviewRemoval(container, organization, {
           what: `the source ${name}`, removed: [path],
-          back: () => openHostsEditor(container, organization, inventory, done),
+          back: () => openHostsEditor(container, organization, inventory, done, folderSource),
           done: (saved) => done(saved, inventory.slug),
         }));
         parts.push(" ", remove);
@@ -315,7 +315,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
     ].filter(Boolean);
     await reviewFiles(container, organization, {
       wanted, removed, focus: files.hosts_file, done: (saved) => done(saved, inventory.slug),
-      back: () => openHostsEditor(container, organization, inventory, done),
+      back: () => openHostsEditor(container, organization, inventory, done, folderSource),
       textAddress: text.href,
     });
   }
