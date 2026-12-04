@@ -46,3 +46,22 @@ search, live follow and download. Today the log goes to standard error, so under
 only in the journal. Antsible would also keep it in a file it rotates itself (with the same
 retention settings as above) so the page can read it on every install, packages and container
 alike. Never shown to organization administrators: it can name every organization.
+
+## SAML sign-in
+
+Add SAML 2.0 as a sign-in method beside local accounts, PAM, LDAP and OpenID Connect, for
+identity providers that offer only SAML (ADFS, Shibboleth, older Okta and Azure AD set-ups).
+
+- **The flow**: Antsible as a service provider, with SP-initiated sign-in (redirect binding out,
+  POST binding back), signed assertions required, the audience and recipient checked, replays
+  refused, and clock skew allowed for. IdP-initiated sign-in off by default.
+- **Settings** in `instance.yml` beside `oidc`: the IdP's metadata (a URL or a file), the
+  attribute that names the person and the one listing their groups, and the button's label; the
+  service provider's metadata (entity ID, ACS address, certificate) shown on Server settings to
+  register with the IdP, as the OIDC redirect address is.
+- **Rules**: people as `saml:<name>` and groups as `saml:@<group>` in members, grants and Who may
+  view, like `oidc:`.
+- **Library**: XML signature checking is easy to get wrong; use a maintained library
+  (`python3-saml` or `pysaml2`, with `xmlsec`) as an optional dependency, as LDAP and OIDC are,
+  rather than writing it. Packages recommend it; the image includes it.
+- **Single logout** later, if wanted.
