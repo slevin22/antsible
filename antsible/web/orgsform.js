@@ -146,7 +146,7 @@ export function drawOrganizations(node, orgs) {
     openEditor(editor, anyOrganization, { text: "", base: "", path: `orgs/${fresh.slug}/org.yml` }, async (saved) => {
       if (saved) location.href = peoplePage(fresh.slug);
       else drawOrganizations(node, orgs);
-    }, newOrganizationYaml(fresh));
+    }, newOrganizationYaml(fresh), null, { review: true, onBack: () => drawOrganizations(node, orgs) });
   };
   make.addEventListener("click", () => create(false));
   example.addEventListener("click", () => create(true));

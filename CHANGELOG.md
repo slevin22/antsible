@@ -62,6 +62,9 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- Every form's Review and save goes straight to the review, then Save: the environment form and
+  its buttons, the instance settings, a new organization and adding to the library no longer stop
+  in the code editor first.
 - On Environments, the built-in Default's Make it your own is now Customize, and the side panel
   starts as wide as its table.
 - Sign-in works over plain HTTP, with a warning on the sign-in page (HTTPS stays the default).

@@ -94,7 +94,7 @@ export async function drawInstance(node, orgs) {
     openEditor(editor, anyOrganization, { ...file, path }, async (saved) => {
       if (saved) after();
       else drawInstance(node, orgs);
-    }, text);
+    }, text, null, { review: true, onBack: () => drawInstance(node, orgs) });
   };
   saveInstance.addEventListener("click", () => {
     openFile("instance.yml", current, instanceYaml(draft), () => location.reload());

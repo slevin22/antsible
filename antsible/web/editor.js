@@ -98,7 +98,8 @@ function problemList(problems, path, jump) {
 //
 // With ``review`` (a form's Review and save), the change goes straight to the review: its
 // summary, its lines, any problems, and Save. Two clicks from the form to saved. Back to the
-// form puts the form back as it was left; Edit as text opens this editor with the same text.
+// form puts the form back as it was left (or calls ``onBack``, for a form drawn elsewhere); Edit
+// as text opens this editor with the same text.
 //
 // With ``endpoints`` ({check, save, extra}), the file is not a config file (a project's file an
 // inventory reads, say): it is checked and saved through those addresses, sent ``extra`` beside
@@ -124,13 +125,13 @@ export function keepHeading(original, written) {
 }
 
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
-                                 { review: reviewFirst = false, newFile = null, endpoints = null } = {}) {
+                                 { review: reviewFirst = false, newFile = null, endpoints = null, onBack = null } = {}) {
   if (draft !== null) draft = keepHeading(file.text, draft);
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
     return reviewFiles(container, organization, {
       wanted: [[file.path, draft]], focus: file.path, done, saveText: "Save",
-      back: () => container.replaceChildren(...form),
+      back: onBack ?? (() => container.replaceChildren(...form)),
       edit: () => openEditor(container, organization, file, done, draft, visual),
     });
   }

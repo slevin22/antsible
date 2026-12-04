@@ -288,7 +288,9 @@ function moveTo(name, environment, others, context) {
 async function editText(detail, path, draft, context) {
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, context.organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
-  openEditor(detail, context.organization, { ...file, path }, () => context.refresh(), draft);
+  // A change made with a button or the form goes straight to its review: Save, and it is saved.
+  openEditor(detail, context.organization, { ...file, path }, () => context.refresh(), draft, null,
+             { review: draft !== null, onBack: () => context.refresh() });
 }
 
 // The form for an environment's file; ``environment`` is null for a new one.

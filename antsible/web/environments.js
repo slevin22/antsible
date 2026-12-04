@@ -223,13 +223,17 @@ async function openText(changes) {
   for (const id of shown) page[id].hidden = true;
   setText(page.heading, changes ? "Change the library" : "Edit library.yml");
   page["library-form"].hidden = false;
-  openEditor(page["library-form"], organization, { ...file, path }, async () => {
+  const close = async () => {
     page["library-form"].hidden = true;
     for (const id of shown) page[id].hidden = false;
     setText(page.heading, "Find on Galaxy");
     await refresh();
     if (page.results.children.length) page["search-form"].requestSubmit();
-  }, changes ? libraryYaml(library.collections, changes) : file.text ? null : await readExample("library").catch(() => null));
+  };
+  // Adding from Galaxy goes straight to the review of library.yml; editing it as text does not.
+  openEditor(page["library-form"], organization, { ...file, path }, close,
+             changes ? libraryYaml(library.collections, changes) : file.text ? null : await readExample("library").catch(() => null),
+             null, { review: Boolean(changes), onBack: close });
 }
 
 
@@ -254,10 +258,12 @@ async function editEnvironmentFile(path, draft) {
   const file = response.ok ? await response.json() : { text: "", base: "" };
   for (const node of document.querySelectorAll("#galaxy-panel [data-view]")) node.hidden = true;
   page["library-form"].hidden = false;
-  openEditor(page["library-form"], organization, { ...file, path }, async () => {
+  const close = async () => {
     page["library-form"].hidden = true;
     await refreshEnvironments();
-  }, draft);
+  };
+  openEditor(page["library-form"], organization, { ...file, path }, close, draft, null,
+             { review: draft !== null, onBack: close });
 }
 
 async function refreshEnvironments() {
