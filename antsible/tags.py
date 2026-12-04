@@ -68,6 +68,8 @@ class _Collector:
     def __init__(self, root: Path) -> None:
         self.root     = root
         self.tags     : set[str] = set()
+        # Each play's ``hosts`` as written, in play order.
+        self.patterns : list[Any] = []
         self.complete = True
         self.files    = 0
 
@@ -126,6 +128,7 @@ class _Collector:
             target = play.get("import_playbook") or play.get("ansible.builtin.import_playbook")
             self.playbook(base, target)
             return
+        self.patterns.append(play.get("hosts"))
         self.tags.update(_listed(play.get("tags")))
         for key in TASK_LISTS:
             self.task_list(play.get(key), base, 0)
@@ -146,12 +149,19 @@ class _Collector:
                 self.play(play, found.parent)
 
 
+def playbook_parts(root: Path, path: str) -> tuple[list[Any], list[str], bool]:
+    """The plays' ``hosts`` patterns as written, the tags (first seen first), and whether every
+    file the playbook pulls in could be followed."""
+    collector = _Collector(root.resolve())
+    collector.playbook(root.resolve(), path)
+    return collector.patterns, sorted(collector.tags), collector.complete
+
+
 def playbook_tags(root: Path, path: str) -> dict[str, Any]:
     """The tags of the playbook at ``path`` under ``root``, sorted, and whether every file it
     pulls in could be followed."""
-    collector = _Collector(root.resolve())
-    collector.playbook(root.resolve(), path)
-    return {"tags": sorted(collector.tags), "complete": collector.complete}
+    _, tags, complete = playbook_parts(root, path)
+    return {"tags": tags, "complete": complete}
 
 
-__all__ = ["playbook_tags"]
+__all__ = ["playbook_parts", "playbook_tags"]

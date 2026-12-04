@@ -22,6 +22,8 @@ from typing  import Any
 from antsible.config.model        import Organization
 from antsible.handoff             import HandoffFailed, Handoff, hand_over, take_back
 from antsible.inventories         import OWN_VARS_ONLY, credentials_for
+from antsible.selection           import Fallback, inventory_from_listings, select
+from antsible.tags                import playbook_parts
 from antsible.running.commands    import (IMAGE_COLLECTIONS, command_for, environment_for,
                                           inventory_of, parse_listing)
 from antsible.running.ansible_cfg import ProjectConfig, write_config
@@ -159,8 +161,42 @@ class Listings:
             take_back(handoff)
             shutil.rmtree(private, ignore_errors=True)
 
+    def _worked_out(self, launch: Launch) -> dict[str, Any] | None:
+        """The hosts and tags of a launch, worked out in the server from its inventories' saved
+        listings and its playbook's files, or None when only Ansible can say (a pattern with a
+        range, regular expression or variable, tags chosen, an inventory that needs filtering,
+        a playbook that pulls in what cannot be followed)."""
+        prep = self._prep
+        if launch.tags or launch.skip_tags or not launch.template.inventories:
+            return None
+        run_id  = f"preview-{secrets.token_hex(4)}"
+        private = make_private(prep.private_base(launch.organization), run_id)
+        try:
+            root = prep.files.roots(launch.organization, launch.project)[launch.template.repository]
+            patterns, tags, complete = playbook_parts(root, launch.template.playbook)
+            if not complete or not patterns:
+                return None
+
+            def never(_command: list[str], _env: dict[str, str]) -> Any:
+                # Filtering an inventory is Ansible's work; the answer then comes from Ansible.
+                raise Fallback
+            paths = prep.inventories(launch, private, {}, never, reading=False)
+            hosts = select(inventory_from_listings(paths or []), patterns, launch.limit)
+        except (Fallback, KeyError, OSError):
+            return None
+        except HandoffFailed as error:
+            return {"hosts": [], "tags": [], "error": str(error), "worked_out": "server"}
+        finally:
+            shutil.rmtree(private, ignore_errors=True)
+        return {"hosts": hosts, "tags": tags, "error": "", "worked_out": "server"}
+
     def preview(self, launch: Launch) -> dict[str, Any]:
-        """The hosts a launch would run on and the tags its playbook has, from Ansible itself."""
+        """The hosts a launch would run on and the tags its playbook has: worked out in the
+        server when that is plain, else from Ansible itself."""
+        quick = self._worked_out(launch)
+        if quick is not None:
+            return quick
+
         def command_of(root: Path, handoff: Handoff, paths: list[str] | None) -> list[str]:
             command = command_for(launch, root, handoff, paths)
             command[-2:-2] = ["--list-hosts", "--list-tags"]
@@ -169,7 +205,7 @@ class Listings:
         if isinstance(done, str):
             return {"hosts": [], "tags": [], "error": done}
         hosts, tags = parse_listing(done.stdout)
-        return {"hosts": hosts, "tags": tags, "error": last_error(done)}
+        return {"hosts": hosts, "tags": tags, "error": last_error(done), "worked_out": "ansible"}
 
     def inventory(self, launch: Launch, seconds: float) -> dict[str, Any] | str:
         """The template's inventory as ``ansible-inventory --list`` gives it, or why not."""
@@ -196,6 +232,7 @@ class Listings:
                        seconds: float = INVENTORY_TIMEOUT_S, source: str = "",
                        report: dict[str, Any] | None = None, use_saved: bool = False,
                        saved_only: bool = False, own_vars: bool = False,
+                       sources: tuple[str, ...] = (),
                        ) -> dict[str, Any] | str:
         """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
         group variables on their groups), with the credentials its sources need, or why not.
@@ -203,7 +240,8 @@ class Listings:
         the paths read and what Ansible said besides the listing (its warnings). ``use_saved``
         reads the saved listings runs use (``saved_only``: and leaves out sources never read);
         ``own_vars`` lists only what the sources themselves say, without the ``group_vars/``
-        and ``host_vars/`` beside them."""
+        and ``host_vars/`` beside them. ``sources`` lists just those named, together, in the
+        inventory's order (a rules source with the sources before it, say)."""
         prep = self._prep
         if prep.inventory_paths is None:
             return "Named inventories cannot be read on this server."
@@ -233,7 +271,10 @@ class Listings:
             sandbox = prep.inventory_sandbox(organization.slug, private, slug)
             ask = asker(sandbox, private, seconds)
             inventory = organization.inventories.get(slug)
-            if source and inventory is not None:
+            if sources and inventory is not None:
+                paths = prep.inventory_paths.some_paths(organization, inventory, list(sources),
+                                                        private, env, use_saved, saved_only, ask)
+            elif source and inventory is not None:
                 paths = prep.inventory_paths.source_paths(organization, inventory, source,
                                                           private, env, use_saved, ask)
             else:
