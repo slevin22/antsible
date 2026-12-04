@@ -92,6 +92,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Collections built into an environment were readable only by root inside its image, so runs and
+  selection checks (which run as the antsible user) could not find them; they are now readable
+  by all, and every environment is built again once.
 - In an LXC, an environment's Test (and other containers with no network) failed to start:
   the package checked whether root could set sysctls, which it can there, instead of whether the
   system is a container. Test now says Podman's error when an image cannot be checked.

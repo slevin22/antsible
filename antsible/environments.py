@@ -17,6 +17,7 @@ with a message and the build is started, rather than run outside a container.
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -52,8 +53,9 @@ BUILD_TIMEOUT  = 1800
 CHECK_TIMEOUT  = 300
 LOG_LIMIT      = 200_000
 EXISTS_CACHE_S = 30
-# Changes to how images are built change every image's name, so all are built again.
-RECIPE_VERSION = 1
+# Changes to how images are built change every image's name, so all are built again: 2 made the
+# collections in an image readable by runs (they were root's alone).
+RECIPE_VERSION = 2
 IMAGE_PREFIX   = "localhost/antsible-env"
 YOU            = "you (this environment)"
 MAX_REQUIREMENTS = 256 * 1024
@@ -123,6 +125,18 @@ def environment_of(organization: Organization, instance: Instance, slug: str) ->
     return Environment(slug=DEFAULT_ENVIRONMENT, name="Default",
                        description="Built in: ansible-core and nothing else.",
                        ansible=instance.default_ansible, base=instance.default_base)
+
+
+def readable_by_all(tree: Path) -> None:
+    """Let everyone read (and enter) what is under ``tree``, keeping what may run runnable. The
+    library keeps its collections private (0700); copied into an image like that, they belong
+    to root and only root could read them, while runs run as the antsible user."""
+    for path in [tree, *tree.rglob("*")]:
+        if path.is_symlink():
+            continue
+        mode = path.stat().st_mode & 0o777
+        wanted = 0o755 if path.is_dir() or mode & 0o100 else 0o644
+        os.chmod(path, mode | wanted)
 
 
 def collection_requirements(collection: Path) -> list[str]:
@@ -392,6 +406,7 @@ class Environments:
             namespace, _, collection = name.partition(".")
             shutil.copytree(self._collection_copy(organization, name, version),
                             context / "collections" / namespace / collection, symlinks=False)
+        readable_by_all(context / "collections")
         (context / "requirements.txt").write_text("\n".join(self.requirements(recipe)) + "\n")
         (context / "Containerfile").write_text(CONTAINERFILE.format(
             name=environment.name.replace('"', "'"), base=recipe["base"],

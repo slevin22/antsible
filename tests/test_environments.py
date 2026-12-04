@@ -13,6 +13,7 @@ import pytest
 from antsible                    import environments as environments_module
 from antsible.config.loader      import load_config
 from antsible.environments       import (FAILED, BuildStatus, Environments, clashes_of,
+                                         readable_by_all,
                                          collection_requirements, conflicts_of,
                                          environment_of)
 from antsible.library            import Library
@@ -208,3 +209,21 @@ def test_a_repository_says_what_it_needs(tmp_path: Path) -> None:
           "  - name: ../evil\n")
     assert project_requirements(tmp_path) == {"python": ["boto3==1.35.0", "netaddr"],
                                               "collections": ["amazon.aws", "community.general"]}
+
+
+def test_collections_built_into_an_image_are_readable_by_runs(tmp_path: Path) -> None:
+    import os
+    copied = tmp_path / "collections" / "community" / "general"
+    (copied / "plugins" / "modules").mkdir(parents=True)
+    module = copied / "plugins" / "modules" / "timezone.py"
+    module.write_text("# a module\n")
+    script = copied / "tool.sh"
+    script.write_text("#!/bin/sh\n")
+    for path, mode in ((module, 0o600), (script, 0o700)):
+        os.chmod(path, mode)
+    for folder in (copied / "plugins" / "modules", copied / "plugins", copied):
+        os.chmod(folder, 0o700)
+    readable_by_all(tmp_path / "collections")
+    assert module.stat().st_mode & 0o777 == 0o644
+    assert script.stat().st_mode & 0o777 == 0o755
+    assert (copied / "plugins").stat().st_mode & 0o777 == 0o755
