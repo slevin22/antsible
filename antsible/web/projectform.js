@@ -85,15 +85,15 @@ export function openProjectForm(container, organization, project, done, availabl
                        ...(choices.some((item) => item.slug === draft.environment) ? [] : [[draft.environment, draft.environment]])]);
   runsIn.value = draft.environment;
   runsIn.addEventListener("change", () => { draft.environment = runsIn.value; });
-  const where = labelled("Runs in", runsIn, "The environment its runs have installed; see Library, Environments");
+  const where = labelled("Runs in", runsIn, "The environment its runs have installed; see Environments");
   container.replaceChildren(backBar(() => done(false)), head, where, element("h3", "section-title", "Repositories"), repos,
                             element("h3", "section-title", "Collections from the library"), ticks, note, actions);
 
   function drawCollections() {
     const names = [...new Set([...available, ...draft.collections])].sort();
     if (!names.length) {
-      const link = element("a", "", "the Library");
-      link.href  = `library.html${inOrganization("", organization)}`;
+      const link = element("a", "", "Environments, Collections");
+      link.href  = `environments.html${inOrganization("", organization)}#collections`;
       const empty = element("p", "small muted");
       empty.append("The library holds no collections yet. Add them in ", link, ".");
       ticks.replaceChildren(empty);

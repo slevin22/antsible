@@ -1,4 +1,4 @@
-// The Library page's Python packages tab: every package the environments install (by the
+// The Environments page's Python packages tab: every package the environments install (by the
 // environment's own choice, or because a collection needs it), and looking one up on PyPI to
 // add it to an environment.
 

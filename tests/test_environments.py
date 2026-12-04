@@ -114,7 +114,7 @@ def test_environments_runs_will_use_are_built_ahead_once(tmp_path: Path,
     environments._prepare(config)
     # Tools is there already; Default, which inventory reads use, is built.
     assert built == ["default"]
-    # A build that failed since this start is left for the Library page; one that failed
+    # A build that failed since this start is left for the Environments page; one that failed
     # before it (Podman not set up yet, say) is tried again.
     web     = config.organizations["web"]
     default = environment_of(web, config.instance, "default")

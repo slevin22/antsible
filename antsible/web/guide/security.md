@@ -18,7 +18,7 @@ The full rules are in `docs/SECURITY.md`; the latest audit is in `docs/reviews/2
 ## Runs in containers
 
 With Podman on the server, every run, selection check and inventory read runs in a container of its
-project's environment (see [Library](library.md)). The container sees only what that command needs,
+project's environment (see [The library](library.md)). The container sees only what that command needs,
 each at the same path as on the server: its private folder (credentials, variables), its own run
 folder, its project's files, the library and Antsible's plugins, read-only where it only reads.
 Other runs, other organizations, the vault and its master key are not there. It runs with every

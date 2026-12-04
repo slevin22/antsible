@@ -207,7 +207,7 @@ function drawDetail(project) {
     const used = element("div", "chips");
     used.append(...project.collections.map((name) => {
       const link = element("a", "chip mono", name);
-      link.href  = `library.html${inOrganization("", organization)}`;
+      link.href  = `environments.html${inOrganization("", organization)}#collections`;
       return link;
     }));
     const block = element("div", "project-collections");

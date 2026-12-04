@@ -20,6 +20,8 @@ All notable changes to Antsible are recorded here.
 
 - A new project's Folder name sits beside its Name.
 - Organizations have their own page under Oversight, no longer part of Configurations, Instance.
+- The Library page is now Environments: environments first, with the library they are built from
+  (Collections, Python packages) beside them.
 - Instance administrators enter every organization, as its administrator, whether or not
   its `org.yml` lists them; an API token still keeps to its own grants.
 - Config folders the server makes are 0750, so the antsible group may read the config; upgrades

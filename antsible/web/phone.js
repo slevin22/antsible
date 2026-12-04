@@ -83,7 +83,7 @@ export function startPhoneTabs() {
 
   // Only a person's own choice moves them on: a page choosing its first item as it opens
   // changes the address too, and must leave the list in front. Tabs inside a panel (the
-  // Library's kinds, say) change the address without choosing an item, so they stay put.
+  // Environments' kinds, say) change the address without choosing an item, so they stay put.
   // What changed after a click: the address (a page may set location.hash, or use
   // history.replaceState, which fires no event), or another panel's content (a button such as
   // New project opens its form there). Either way, that panel comes to the front.

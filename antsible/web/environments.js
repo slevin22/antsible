@@ -1,6 +1,8 @@
-// The Library page: the organization's collections, how each install went and which projects
-// tick it, and a Galaxy search to add more. Adding only writes library.yml, through the code
-// editor, which checks it and shows the change; installing is a separate, deliberate step.
+// The Environments page: what each project's runs have installed, built into container images,
+// and the library they are built from: the organization's collections (how each install went,
+// which projects tick it, and a Galaxy search to add more) and Python packages. Adding a
+// collection only writes library.yml, through the code editor, which checks it and shows the
+// change; installing is a separate, deliberate step.
 
 // =============================================================================
 // Imports
@@ -235,11 +237,11 @@ async function openText(changes) {
 // Tabs
 // =============================================================================
 
-// The address names the tab (and the environment shown): #collections, #python,
-// #environments/<name>.
+// The address names the tab (and the environment shown): #environments/<name>, #collections,
+// #python. Environments come first; the library tabs are what they are built from.
 function address() {
-  const [tab = "collections", slug = ""] = decodeURIComponent(location.hash.slice(1)).split("/");
-  return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "collections", slug };
+  const [tab = "environments", slug = ""] = decodeURIComponent(location.hash.slice(1)).split("/");
+  return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "environments", slug };
 }
 
 function environmentContext() {
@@ -302,8 +304,8 @@ async function refresh() {
 }
 
 async function start() {
-  drawNavbar("library");
-  startPanels("library");
+  drawNavbar("environments");
+  startPanels("environments");
   drawBackdrops();
   organization = chosenOrganization((await readOrganizations()).organizations);
   page["search-form"].addEventListener("submit", (event) => search(event).catch((error) => setText(page["search-note"], `Galaxy could not be searched: ${error.message}`)));
@@ -323,5 +325,5 @@ async function start() {
 }
 
 if (typeof document !== "undefined" && page.count) {
-  start().catch((error) => setText(page.count, `The library could not be read: ${error.message}`));
+  start().catch((error) => setText(page.count, `Environments could not be read: ${error.message}`));
 }

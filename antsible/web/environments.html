@@ -4,41 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csp-nonce" content="__CSP_NONCE__">
-  <title>Library · Antsible</title>
+  <title>Environments · Antsible</title>
   <link rel="icon" href="ant.svg" type="image/svg+xml">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="base.css">
   <link rel="stylesheet" href="pages.css">
   <script src="theme.js"></script>
 </head>
-<body class="library-page">
-  <a class="skip-link" href="#galaxy-panel">Skip to Galaxy search</a>
+<body class="library-page environments-page">
+  <a class="skip-link" href="#galaxy-panel">Skip to the details</a>
   <div class="frame">
     <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
 
-    <section id="library-panel" class="panel side-list" aria-label="The library" data-backdrop="summary">
+    <section id="library-panel" class="panel side-list" aria-label="Environments and the library" data-backdrop="summary">
       <div class="file-head">
-        <h1 class="grow">Library</h1>
+        <h1 class="grow">Environments</h1>
         <button title="Change the library file in the code editor" id="edit-library" class="button" type="button" hidden>Edit library.yml</button>
         <button id="new-environment" class="button" type="button" hidden
                 title="An environment is what a project's runs have installed: Ansible, collections and packages">New environment</button>
       </div>
-      <nav id="library-tabs" class="group toggles tabs" aria-label="Kinds of things in the library">
-        <a href="#collections" data-tab="collections" title="Ansible collections from Galaxy">Collections</a>
-        <a href="#python" data-tab="python" title="Python packages the environments install">Python packages</a>
+      <nav id="library-tabs" class="group toggles tabs" aria-label="Environments, and the library they are built from">
         <a href="#environments" data-tab="environments" title="What each project's runs have installed, built into a container image">Environments</a>
+        <a href="#collections" data-tab="collections" title="The library: Ansible collections from Galaxy that environments install">Collections</a>
+        <a href="#python" data-tab="python" title="The library: Python packages the environments install">Python packages</a>
       </nav>
       <p id="count" class="small muted" role="status">Reading…</p>
-      <div id="collections" class="library-list" data-view="collections"></div>
+      <div id="environments" class="home-list" data-view="environments"></div>
+      <div id="collections" class="library-list" data-view="collections" hidden></div>
       <div id="packages" class="library-list" data-view="python" hidden></div>
-      <div id="environments" class="home-list" data-view="environments" hidden></div>
     </section>
 
     <main id="galaxy-panel" class="panel detail-panel" aria-label="Galaxy" data-backdrop="map">
       <div class="file-head">
         <h2 id="heading" class="grow">Find on Galaxy</h2>
       </div>
-      <div data-view="collections">
+      <div data-view="collections" hidden>
         <form id="search-form" class="library-search" role="search">
           <label class="form-field grow">
             <span class="name">Search</span>
@@ -62,10 +62,10 @@
         <p id="pypi-note" class="small muted" role="status"></p>
         <div id="pypi-result"></div>
       </div>
-      <div id="environment-detail" class="environment-detail" data-view="environments" hidden></div>
+      <div id="environment-detail" class="environment-detail" data-view="environments"></div>
       <div id="library-form" class="builder" hidden></div>
     </main>
   </div>
-  <script src="library.js" type="module"></script>
+  <script src="environments.js" type="module"></script>
 </body>
 </html>

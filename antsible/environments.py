@@ -364,7 +364,7 @@ class Environments:
                        != INSTALLED]
             if missing:
                 self._keep(folder, BuildStatus(FAILED, image, _now(), "Install these on the "
-                           f"Library page first: {', '.join(missing)}.", recipe))
+                           f"Environments page, Collections, first: {', '.join(missing)}.", recipe))
                 return
             ok, said = self._run_build(organization, environment, recipe, image, folder)
             self._keep(folder, BuildStatus(BUILT if ok else FAILED, image, _now(), said, recipe))
@@ -419,7 +419,7 @@ class Environments:
         runs will use that is not built yet: each one's Default, and those its projects name.
         So a new install, organization or project is ready before its first run or inventory
         read rather than starting a build then. A build that failed for the same recipe since
-        this server started is not tried again; the Library page shows why and can retry."""
+        this server started is not tried again; the Environments page shows why and can retry."""
         if podman() is None:
             return
         with self._lock:
@@ -476,13 +476,13 @@ class Environments:
         status = self.status(organization.slug, environment.slug)
         if status.state == BUILDING:
             raise EnvironmentNotReady(f"The {environment.name} environment is being built; try "
-                                      f"again when the Library page says it is ready.")
+                                      f"again when the Environments page says it is ready.")
         if status.state == FAILED and status.image == image:
             raise EnvironmentNotReady(f"The {environment.name} environment could not be built: "
-                                      f"{status.message} See the Library page, Environments.")
+                                      f"{status.message} See the Environments page.")
         self.build(organization, environment)
         raise EnvironmentNotReady(f"The {environment.name} environment is not built yet, so "
-                                  f"its build has started; try again when the Library page "
+                                  f"its build has started; try again when the Environments page "
                                   f"says it is ready.")
 
     # -- testing --------------------------------------------------------------

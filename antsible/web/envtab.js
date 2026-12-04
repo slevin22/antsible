@@ -1,4 +1,4 @@
-// The Library page's Environments tab: each environment (what a project's runs have installed),
+// The Environments page's Environments tab: each environment (what a project's runs have installed),
 // how its build stands, building it, working out its Python packages before building (with
 // what to do about each conflict), testing a built image, and a form for its file.
 

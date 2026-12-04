@@ -40,7 +40,7 @@ two: Overview and Log.
 | Launch | Templates and workflows to run, in their groups; make and edit them |
 | Projects | Where playbooks come from, and syncing them |
 | Inventory | Every host, in each inventory and all together |
-| Library | Collections from Galaxy that projects may use |
+| Environments | What each project's runs have installed, and the library they are built from: collections from Galaxy and Python packages |
 | Artifacts | Files kept for runs, by name and version |
 | Credentials | Passwords, SSH keys and tokens for runs, and the kinds of credential there are |
 | Schedules | What runs when, with a week ahead |

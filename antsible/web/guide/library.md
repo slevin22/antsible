@@ -11,7 +11,7 @@ collections:
 
 ## Adding a collection
 
-On the Library page, search Galaxy (by words, or a full name such as `community.docker`). Each
+On the Environments page, **Collections**, search Galaxy (by words, or a full name such as `community.docker`). Each
 result shows its newest version, what it needs, and whether it is signed; **Add** writes it into
 `library.yml` after showing the change. **Install** fetches it, with what it depends on, into the
 organization's own folder; the page shows how the install went. Installing needs the

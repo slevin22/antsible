@@ -171,7 +171,7 @@ inject:
 ## library.yml
 
 `orgs/<org>/library.yml`: the collections the organization installs from Galaxy, written by the
-Library page.
+Environments page, Collections.
 
 | Setting | Type | Required | Values | Default | What it does |
 |---|---|---|---|---|---|

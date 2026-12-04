@@ -346,7 +346,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
     problems += _step_problems(organization)
     problems += _schedule_problems(organization)
     problems += [FileProblem(project.file, 1, f"“{name}” is not in the organization's library; "
-                                              f"add it on the Library page first.")
+                                              f"add it on the Environments page, Collections, first.")
                  for project in organization.projects.values()
                  for name in project.collections if name not in organization.library]
     problems += [FileProblem(project.file, 1, f"There is no environment “{project.environment}” "
@@ -355,7 +355,7 @@ def check_references(organization: Organization) -> list[FileProblem]:
                  if project.environment != DEFAULT_ENVIRONMENT
                  and project.environment not in organization.environments]
     problems += [FileProblem(environment.file, 1, f"“{name}” is not in the organization's library; "
-                                                  f"add it on the Library page first.")
+                                                  f"add it on the Environments page, Collections, first.")
                  for environment in organization.environments.values()
                  for name in environment.collections if name not in organization.library]
     names: dict[str, str] = {}
