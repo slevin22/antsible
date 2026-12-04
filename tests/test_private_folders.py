@@ -20,7 +20,7 @@ TABLE = """\
 def test_the_deepest_mount_holding_a_path_decides() -> None:
     assert _mount_type(Path("/run/user/1000/antsible/web"), TABLE) == "tmpfs"
     assert _mount_type(Path("/run/antsible"), TABLE) == "tmpfs"
-    assert _mount_type(Path("/home/sam/.local/state"), TABLE) == "btrfs"
+    assert _mount_type(Path("/home/pat/.local/state"), TABLE) == "btrfs"
     assert _mount_type(Path("/srv/my disk/x"), TABLE) == "xfs"
     assert _mount_type(Path("/runner"), TABLE) == "ext4"
 

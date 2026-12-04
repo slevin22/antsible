@@ -133,8 +133,8 @@ fi
 
 
 %changelog
-* Fri Dec 04 2026 Sam Levine <sam@oak.home> - 0.10.0-1
+* Fri Dec 04 2026 Antsible maintainers <maintainers@antsible.invalid> - 0.10.0-1
 - Groups and rules for inventories, Auto interpret, public artifacts, the audits' fixes
 
-* Thu Dec 03 2026 Sam Levine <sam@oak.home> - 0.9.0-1
+* Thu Dec 03 2026 Antsible maintainers <maintainers@antsible.invalid> - 0.9.0-1
 - First release candidate: .deb, .rpm and container image

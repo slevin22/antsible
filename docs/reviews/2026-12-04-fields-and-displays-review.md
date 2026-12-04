@@ -265,7 +265,7 @@ validation**, **server offers values**, **verdict**. "Req" = required mark. Pick
 | # | Where | Label | Data | Control now | Placeholder / help / validation | Server offers | Verdict |
 |---|---|---|---|---|---|---|---|
 | I128 | `accounts.js:136` | Username | slug | text, disabled when editing | "sam"; help; Req | n/a | Add `autocapitalize=none` (R9) |
-| I129 | :138 | Name | text | text | "Sam Levine" | n/a | Fine |
+| I129 | :138 | Name | text | text | "Pat Smith" | n/a | Fine |
 | I130 | :139 | Email | email | `type=email` | help | n/a | Fine |
 | I131 | :140 | Password / New password | secret | `type=password`, `autocomplete=new-password` | "Leave empty to keep it"; help "At least 15 characters" | n/a | Fine |
 | I132 | :145-159 | Administrator, Must choose their own, Switched off | booleans | checkboxes | help | n/a | Fine |

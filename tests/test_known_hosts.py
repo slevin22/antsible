@@ -66,24 +66,24 @@ def test_runs_record_new_keys_and_refuse_changed_ones(tmp_path: Path) -> None:
 
 def test_a_run_adds_new_host_keys_and_changes_nothing_recorded(tmp_path: Path) -> None:
     known   = KnownHosts(tmp_path / "state")
-    known.file("lab").write_text(f"mars.oak.home ssh-ed25519 {KEY}\n")
+    known.file("lab").write_text(f"mars.test ssh-ed25519 {KEY}\n")
     private = tmp_path / "private"
     private.mkdir()
     copy    = known.copy_for("lab", private)
-    assert copy.read_text() == f"mars.oak.home ssh-ed25519 {KEY}\n"
+    assert copy.read_text() == f"mars.test ssh-ed25519 {KEY}\n"
     # What a run might leave: a new host, a new key for a recorded host, a recorded host
     # removed, a marker line, options, a name hashed, and text that is no key at all.
-    copy.write_text(f"venus.oak.home ssh-ed25519 {KEY}\n"
-                    f"mars.oak.home ssh-ed25519 {OTHER}\n"
+    copy.write_text(f"venus.test ssh-ed25519 {KEY}\n"
+                    f"mars.test ssh-ed25519 {OTHER}\n"
                     f"@cert-authority * ssh-ed25519 {KEY}\n"
                     f"|1|abc=|def= ssh-ed25519 {KEY}\n"
-                    f"pluto.oak.home ssh-ed25519 {KEY} a comment\n"
+                    f"pluto.test ssh-ed25519 {KEY} a comment\n"
                     f"name: Other\nmembers: [everyone]\n"
-                    f"[fred.oak.home]:2222,10.0.0.9 ssh-ed25519 {KEY}\n")
+                    f"[fred.test]:2222,10.0.0.9 ssh-ed25519 {KEY}\n")
     assert known.learn("lab", copy) == 2
-    assert known.file("lab").read_text() == (f"mars.oak.home ssh-ed25519 {KEY}\n"
-                                             f"venus.oak.home ssh-ed25519 {KEY}\n"
-                                             f"[fred.oak.home]:2222,10.0.0.9 ssh-ed25519 {KEY}\n")
+    assert known.file("lab").read_text() == (f"mars.test ssh-ed25519 {KEY}\n"
+                                             f"venus.test ssh-ed25519 {KEY}\n"
+                                             f"[fred.test]:2222,10.0.0.9 ssh-ed25519 {KEY}\n")
     assert known.learn("lab", copy) == 0
 
 
@@ -101,8 +101,8 @@ def test_nothing_is_read_or_written_through_a_link(tmp_path: Path) -> None:
     private.mkdir()
     (private / "copy").symlink_to(target)
     assert known.learn("lab", private / "copy") == 0
-    known.file("lab").write_text(f"mars.oak.home ssh-ed25519 {KEY}\n")
-    assert known.forget("lab", "mars.oak.home") == 1
+    known.file("lab").write_text(f"mars.test ssh-ed25519 {KEY}\n")
+    assert known.forget("lab", "mars.test") == 1
     assert target.read_text() == "name: Other\n"
     (private / "known_hosts").symlink_to(target)
     with pytest.raises(OSError):
@@ -111,17 +111,17 @@ def test_nothing_is_read_or_written_through_a_link(tmp_path: Path) -> None:
 
 def test_hosts_are_listed_and_forgotten_by_any_name_or_port(tmp_path: Path) -> None:
     known = KnownHosts(tmp_path / "state")
-    known.file("lab").write_text(f"mars.oak.home ssh-ed25519 {KEY}\n"
-                                 f"[fred.oak.home]:2222 ssh-ed25519 {KEY}\n"
+    known.file("lab").write_text(f"mars.test ssh-ed25519 {KEY}\n"
+                                 f"[fred.test]:2222 ssh-ed25519 {KEY}\n"
                                  f"# a comment\n")
     entries = known.entries("lab")
-    assert [entry["host"] for entry in entries] == ["fred.oak.home", "mars.oak.home"]
+    assert [entry["host"] for entry in entries] == ["fred.test", "mars.test"]
     expected = "SHA256:" + base64.b64encode(
         hashlib.sha256(base64.b64decode(KEY)).digest()).decode().rstrip("=")
     assert entries[0]["fingerprint"] == fingerprint(KEY) == expected
-    assert known.forget("lab", "fred.oak.home") == 1
-    assert known.forget("lab", "fred.oak.home") == 0
-    assert [entry["host"] for entry in known.entries("lab")] == ["mars.oak.home"]
+    assert known.forget("lab", "fred.test") == 1
+    assert known.forget("lab", "fred.test") == 0
+    assert [entry["host"] for entry in known.entries("lab")] == ["mars.test"]
     assert "# a comment" in known.file("lab").read_text()
 
 
@@ -131,12 +131,12 @@ def test_only_the_organizations_administrators_forget_a_key(tmp_path: Path) -> N
     auth: Any = FakeAuth()
     orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "activity"), auth)
     known = KnownHosts(tmp_path / "state")
-    known.file("lab").write_text(f"mars.oak.home ssh-ed25519 {KEY}\n")
+    known.file("lab").write_text(f"mars.test ssh-ed25519 {KEY}\n")
     routes = KnownHostRoutes(orgs, known)
     listed = routes.hosts_of(SAM, "lab").body
-    assert [entry["host"] for entry in listed["hosts"]] == ["mars.oak.home"]
+    assert [entry["host"] for entry in listed["hosts"]] == ["mars.test"]
     assert not listed["can_forget"]
-    asked = {"org": "lab", "host": "mars.oak.home"}
+    asked = {"org": "lab", "host": "mars.test"}
     assert routes.forget(SAM, None, asked).status == HTTPStatus.FORBIDDEN
     assert routes.forget(Identity("pam", "stranger"), None, asked).status == HTTPStatus.NOT_FOUND
     assert routes.forget(ROOT, None, asked).body == {"removed": 1}

@@ -3,7 +3,7 @@ Upstream-Name: antsible
 Comment: The full licence texts are also installed in /usr/share/licenses/antsible/.
 
 Files: *
-Copyright: 2026 Sam Levine
+Copyright: 2026 The Antsible authors
 License: AGPL-3.0-or-later
 
 Files: antsible/web/fonts/*

@@ -1,6 +1,6 @@
 # Review decisions, 2026-12-03
 
-What Sam decided, item by item, when reviewing `2026-12-03 UX review and ideas.md` and
+What the owner decided, item by item, when reviewing `2026-12-03 UX review and ideas.md` and
 `2026-12-03 Security audit.md`. This is the work list after those reviews, in build order.
 
 ## Order of work

@@ -125,7 +125,7 @@ each holds, how it is built and tested, and what needs deciding first.
 - **A home for the code.** Only the release page needs a repository, and it may be private
   (its releases are then seen only by those with access). GHCR, COPR and the PPA take uploads
   without one: COPR and the PPA build from an uploaded source package, and both publish that
-  source beside the binaries, which meets the AGPL. The code is at `slevin22/antsible`
+  source beside the binaries, which meets the AGPL. The code is in a private GitHub repository
   (private).
 - **Order of work:** packaging files and local builds first (tested in clean containers),
   then the image, then each publishing account as you set it up.
@@ -151,7 +151,7 @@ Everything below is outward-facing; each step waits for a go-ahead. `<owner>` is
 account or organization, `<lp-user>` the Launchpad name. COPR projects and PPAs are always
 public; a private GHCR image needs a token to pull.
 
-1. **The tag.** Done for 0.9.0 (`v0.9.0`, pushed to the private `slevin22/antsible` with
+1. **The tag.** Done for 0.9.0 (`v0.9.0`, pushed to the private GitHub repository with
    `main`):
 
    ```sh

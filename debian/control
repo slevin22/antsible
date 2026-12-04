@@ -1,7 +1,7 @@
 Source: antsible
 Section: admin
 Priority: optional
-Maintainer: Sam Levine <sam@oak.home>
+Maintainer: Antsible maintainers <maintainers@antsible.invalid>
 Build-Depends: debhelper-compat (= 13), python3 (>= 3.10)
 Standards-Version: 4.7.0
 Rules-Requires-Root: no

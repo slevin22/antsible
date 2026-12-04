@@ -140,8 +140,8 @@ export async function drawAccounts(holder) {
     const form = element("div", "account-fields");
     const username = input(account?.username, "sam");
     username.disabled = Boolean(account);
-    const name     = input(account?.name, "Sam Levine");
-    const email    = input(account?.email, "sam@example.com", { type: "email" });
+    const name     = input(account?.name, "Pat Smith");
+    const email    = input(account?.email, "pat@example.com", { type: "email" });
     const password = input("", account ? "Leave empty to keep it" : "", { type: "password" });
     password.autocomplete = "new-password";
     let mustChange = !account;
