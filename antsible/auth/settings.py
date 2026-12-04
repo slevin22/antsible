@@ -69,8 +69,9 @@ class InvalidSettings(Exception):
 # Fields
 # =============================================================================
 
-RULE_HELP = ("One rule per line: pam:sam (a user), ldap:@admins (a group), "
-             "or oidc:* (anyone who can sign in that way).")
+RULE_HELP = ("One rule per line: pam:sam or oidc:sam (a user; for single sign-on, the provider's "
+             "username claim), ldap:@admins or oidc:@admins (a group), or oidc:* (anyone who can "
+             "sign in that way).")
 
 SECTIONS: dict[str, str] = {
     "display": "Display",

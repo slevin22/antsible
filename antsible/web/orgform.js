@@ -96,7 +96,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
   container.replaceChildren(backBar(() => done(false)), lists, head,
-    labelled("Members", members, "Search the local accounts, or type a person or group: ldap:@admins, oidc:@ops, pam:sam"),
+    labelled("Members", members, "Search the local accounts, or type a person or group: oidc:sam, oidc:@ops, ldap:@admins, pam:sam"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);
 
@@ -135,7 +135,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   function drawGrants() {
     grants.replaceChildren(...draft.grants.map((grant, index) => {
       const row = element("div", "repo-row grant-row");
-      const to  = input(grant.to, "local:pat, team:web-ops or ldap:@ops", { list: principals.id });
+      const to  = input(grant.to, "local:pat, oidc:sam, team:web-ops or oidc:@ops", { list: principals.id });
       to.addEventListener("input", () => { grant.to = to.value.trim(); });
       const level = element("select", "field");
       fillOptions(level, LEVELS);

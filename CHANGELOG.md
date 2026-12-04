@@ -70,6 +70,8 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- Server settings' Access rules, an organization's members and grants, and the Guide's rule
+  table show a single sign-on example (oidc:sam, oidc:@ops) beside the others.
 - On a run's page, Follow keeps the task map at its newest task as well as the log at its end;
   scrolling the map back stops following, as scrolling the log does.
 - Saving an inventory, or a file it reads, no longer reads it at once: Read again does, or a run

@@ -42,6 +42,7 @@ refused.
 | `pam:sam` | The system account sam |
 | `ldap:@admins` | The LDAP group whose CN is admins, directly under the group base |
 | `ldap:@cn=ops,ou=teams,dc=example,dc=com` | An LDAP group by its full DN |
+| `oidc:sam` | The single sign-on account whose username claim (`preferred_username`, or `email` with Google) is sam |
 | `oidc:@antsible-admins` | A value in the OpenID Connect groups claim |
 | `oidc:*` | Anyone your provider lets sign in (viewers only) |
 

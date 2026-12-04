@@ -39,7 +39,7 @@ export function principalsOf(organization) {
 
 // Accepts a typed name that looks like a person, group, team or address; says why not otherwise.
 export function fitsPrincipal(text) {
-  return PRINCIPAL.test(text) || "Not a person (pam:sam), group (ldap:@ops), team (team:web) or address";
+  return PRINCIPAL.test(text) || "Not a person (pam:sam, oidc:sam), group (ldap:@ops, oidc:@ops), team (team:web) or address";
 }
 
 // A picker of people, groups, teams and addresses: the organization's as suggestions, and
