@@ -243,20 +243,22 @@ class Runner:
                             lifetime=limit * 60 + KEY_GRACE_S if limit else None)
         output  = self.records.output(launch.organization, record.run_id)
         sandbox = None
+        known: Path | None = None
         try:
             root    = roots[launch.template.repository]
             env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
                                       prep.collections(launch, private),
                                       prep.artifact_library(launch))
             command = command_for(launch, root, handoff, prep.inventories(launch, private, env))
-            # A host's key is recorded the first time and must match after (known_hosts.py).
-            env["ANSIBLE_SSH_COMMON_ARGS"] = self.known_hosts.ssh_options(launch.organization)
+            # A host's key is recorded the first time and must match after. The run checks
+            # against its own copy; what it adds is taken from there when it ends
+            # (known_hosts.py), so the organization's file is never the run's to write.
+            known = self.known_hosts.copy_for(launch.organization, private)
+            env["ANSIBLE_SSH_COMMON_ARGS"] = self.known_hosts.ssh_options(known)
             run_folder = self.run_dir / record.run_id
             run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             sandbox = prep.sandbox(launch, private, run_folder)
             if sandbox is not None:
-                sandbox = replace(sandbox, writes=(*sandbox.writes,
-                                                   self.known_hosts.folder(launch.organization)))
                 command, env = wrap(command, env, root, sandbox), podman_environment()
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
@@ -289,6 +291,8 @@ class Runner:
             if sandbox is not None:
                 remove(sandbox)
             take_back(handoff)
+            if known is not None:
+                self.known_hosts.learn(launch.organization, known)
             self._keep_artifacts(launch, record, private)
             shutil.rmtree(private, ignore_errors=True)
         cancelled = record.run_id in self._cancels
