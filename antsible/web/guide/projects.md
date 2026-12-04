@@ -26,6 +26,33 @@ playbook is in.
 After a sync, the project page lists every playbook it found, with its plays. Choose one to read
 it, and to see which templates run it.
 
+## Auto interpret
+
+**Auto interpret…** on a project's page (for those who may edit it) makes many templates and
+inventories at once, in three steps:
+
+1. **Playbooks.** Each ticked playbook becomes a template, named after its first play (or its
+   file) with a file name to match; both can be changed in the row. Playbooks a template already
+   runs are marked **Has a template** and left unticked.
+2. **Inventories.** Each ticked inventory file becomes an inventory of its own that reads it from
+   the project (`source:`), named after the project and the file. Files an inventory already
+   reads are left unticked.
+3. **What each template uses.** Its inventory: the only one that reads this project's files, or
+   else the one whose file sits nearest the playbook; when none does, it says so, and one can
+   be chosen. And its survey: each variable the playbook uses in `{{ }}` but does not set itself
+   becomes a required text question, ticked to keep.
+
+The variables are found by reading the playbook's text, not by running Ansible. Variables it
+sets (`vars:`, `vars_prompt:`, `set_fact:`, `register:`, `loop_var:`), Ansible's own
+(`inventory_hostname`, `ansible_*`, `hostvars`, `groups`, `item`…) and those given a `default`
+or tested with `is defined` are left out. Bare names in `when:` are not seen, and variables that
+`group_vars/`, `host_vars/`, `vars_files`, roles or the inventory set are offered anyway:
+untick them.
+
+**Save** writes every template and inventory together; **Review the change** shows them first. A
+name or file name already in use, or the same in two rows, is refused before anything is saved,
+with the reason at the row.
+
 ## Collections
 
 `collections:` lists collections from the organization's [library](library.md); runs of this

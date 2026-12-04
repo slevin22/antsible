@@ -992,3 +992,18 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 /* While the Inventory page lists inventories, the host panel has nothing to show and gives
    its room to the table. */
 @media (min-width: 56.2em) { .listing-inventories #host-panel { display: none; } }
+/* Auto interpret */
+/* The Projects page's wizard: tables with a tick in the first column and names to edit in the
+   row, so the pop-up takes more of the width; an unticked row is quieter. */
+.popup:has(.auto-interpret) { width: min(80rem, calc(100vw - 32px)); }
+.auto-interpret .data-table tr.auto-off td { color: var(--muted); }
+.auto-interpret .data-table td .field { min-width: 10rem; }
+.auto-interpret .data-table input[type="checkbox"] { width: 18px; height: 18px; margin: 4px 0 0; }
+.auto-name, .auto-hosts, .auto-has { display: grid; gap: 2px; justify-items: start; }
+.auto-has .tag       { padding: 0 6px; border-radius: 4px; font-size: 0.6875rem; font-weight: 600;
+                       color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, transparent); }
+.auto-problem, .auto-hosts p { margin: 0; max-width: 22rem; }
+.auto-none           { color: var(--changed); }
+.auto-asks           { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.auto-all            { display: inline-flex; gap: 6px; }
+.auto-count          { margin: 8px 0 0; }

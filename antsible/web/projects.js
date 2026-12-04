@@ -21,6 +21,7 @@ import { openProjectForm }                                   from "./projectform
 import { colourLines }                                       from "./editor.js";
 import { plural, timeNode }                                  from "./format.js";
 import { popup }                                             from "./popup.js";
+import { openAutoInterpret }                                 from "./autointerpret.js";
 
 
 // =============================================================================
@@ -30,7 +31,7 @@ import { popup }                                             from "./popup.js";
 const SYNC_POLL_MS = 1500;
 
 const page = pageParts(["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
-   "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "layout-project", "project-form", "children-section",
+   "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "layout-project", "auto-project", "project-form", "children-section",
    "children", "playbook-view", "projects-table-section", "projects-table", "all-projects"]);
 
 // The parts of the detail panel a playbook takes the place of while it is shown.
@@ -292,6 +293,16 @@ function openLayoutPanel(project) {
   });
 }
 
+// Every playbook made a template and every inventory file an inventory, those ticked, in the pop-up.
+function openAutoPanel(project) {
+  openBox(`Auto interpret ${project.name}`);
+  openAutoInterpret(page["project-form"], organization, project, async (saved) => {
+    closeForm();
+    if (saved) await refresh();
+    else drawDetail(project);
+  }).catch((error) => setText(page["project-form"], `It could not be opened: ${error.message}`));
+}
+
 // Deleting a project removes its folder: its file, templates, workflows and schedules.
 function openRemoval(project) {
   openBox(`Delete ${project.name}`);
@@ -324,7 +335,7 @@ async function openForm(project) {
 function drawDetail(project) {
   shownProject = project;
   closeForm();
-  page["edit-project"].hidden = page["delete-project"].hidden = !project.can_edit;
+  page["edit-project"].hidden = page["delete-project"].hidden = page["auto-project"].hidden = !project.can_edit;
   page["layout-project"].hidden = false;
   page["children-section"].hidden = false;
   drawChildren(project);
@@ -359,7 +370,7 @@ async function showPlaybook(slug, book) {
   const found = await fetchJson(inOrganization(`api/playbook?project=${encodeURIComponent(slug)}`
     + `&repository=${encodeURIComponent(book.repository)}&path=${encodeURIComponent(book.path)}`, organization));
   for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
+  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = page["auto-project"].hidden = true;
   const view = page["playbook-view"];
   view.hidden = false;
   const back = element("a", "", `← ${shownProject?.name ?? slug}`);
@@ -411,7 +422,7 @@ async function showChosen() {
     setText(page["project-name"], "Projects");
     setText(page["project-owner"], "");
     closeForm();
-    for (const id of ["edit-project", "delete-project", "layout-project", "sync", "project-about", "project-facts", "children-section", "playbooks-section"]) page[id].hidden = true;
+    for (const id of ["edit-project", "delete-project", "layout-project", "auto-project", "sync", "project-about", "project-facts", "children-section", "playbooks-section"]) page[id].hidden = true;
     drawProjectsTable();
     return;
   }
@@ -475,6 +486,7 @@ async function start() {
   page["edit-project"].addEventListener("click", () => openForm(shownProject));
   page["delete-project"].addEventListener("click", () => openRemoval(shownProject));
   page["layout-project"].addEventListener("click", () => openLayoutPanel(shownProject));
+  page["auto-project"].addEventListener("click", () => openAutoPanel(shownProject));
   addEventListener("hashchange", () => showChosen().catch(() => {}));
   await refresh();
 }
