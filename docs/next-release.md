@@ -65,3 +65,23 @@ identity providers that offer only SAML (ADFS, Shibboleth, older Okta and Azure 
   (`python3-saml` or `pysaml2`, with `xmlsec`) as an optional dependency, as LDAP and OIDC are,
   rather than writing it. Packages recommend it; the image includes it.
 - **Single logout** later, if wanted.
+
+## CyberArk secrets
+
+Let a credential keep its secret in CyberArk, as one can in 1Password today
+(`antsible/secret_managers.py`): the credential stores a reference, never the value, and the
+value is read when a run starts.
+
+- **Which CyberArk**: the Central Credential Provider's REST API (AIM / CCP: an app ID, safe and
+  object, over HTTPS with a client certificate) first, as the usual way for an application to
+  fetch passwords; Conjur (secrets manager, API key or JWT authentication) as a second kind if
+  wanted. Ansible's `cyberark.pas` / `cyberark.conjur` collections show the shapes.
+- **Kept in: CyberArk** beside Antsible's vault, 1Password, a file and an environment variable,
+  with a reference such as `cyberark://<safe>/<object>` (and the field, for SSH keys).
+- **Connecting**: per organization, as 1Password is: the CCP address, the app ID, and the client
+  certificate and key (or Conjur's account and API key), kept in Antsible's vault, with a Test
+  button and a picker that lists safes and objects the app ID may see, never values.
+- **Safety**: values only in memory, never logged, masked in run output like every secret; a
+  short in-memory cache so many runs starting together stay inside the provider's limits; the
+  address held to the organization's outbound allowlist and checked TLS (its CA settable).
+- **On the Server settings integrations page** (from the audit decisions) with its on/off switch.
