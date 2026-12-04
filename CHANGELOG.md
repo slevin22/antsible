@@ -25,6 +25,18 @@ All notable changes to Antsible are recorded here.
   sources; a schedule's `source:` reads just one. Inventories written with `source:`, `from:`,
   `combine:` or none of them still load, as one source each, and the form keeps them in that
   form while they have one source.
+- Each read of an inventory's source is a run in Runs (*Read <inventory>: <source>*), whose log
+  says what was read, what was found and what Ansible warned about; **Output** beside a source
+  opens its last one. A read that fails shows as *Failed*.
+- **Edit file** beside an inventory's source opens the file it reads: its own files in the code
+  or hosts editor, and a project's file where the project's files are a folder on the server
+  (a Git project's are changed in the repository, as the page explains).
+- A new inventory is read as soon as it is saved, and a source when its file is changed;
+  sources never read say **Read hosts**, and a read in progress says so instead of "No hosts".
+- Where a project's inventory file is chosen, the files in it that look like inventories (INI
+  included) are offered.
+- The schedule form links to making a template when its project has none, starts new schedules
+  at *day at 02:00*, and shows the preview of the rule last typed.
 
 ### Changed
 
@@ -39,6 +51,7 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- **Schedule reads…** on the Inventory page opens the new read's form again.
 - The New… menu on Launch and Credentials opened clipped by its panel, its items out of
   sight; it is now a popover under its button.
 - Opening a page while signed out (from a bookmark, say) leads to sign-in and then back to that
