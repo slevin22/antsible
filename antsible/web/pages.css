@@ -357,6 +357,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .split-file .diff-line:nth-child(2) { padding-top: 6px; }
 .playbook-view       { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
 .playbook-view > .code { flex: 1; min-height: 0; overflow: auto; }
+.playbook-view > a    { align-self: start; max-width: 100%; overflow-wrap: anywhere; }
 .link-list           { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .repo-rows           { display: grid; gap: 8px; container-type: inline-size; }
 .repo-row            { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(9rem, 12rem) minmax(12rem, 1fr)
@@ -390,7 +391,8 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
                        background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 4)),
                                    var(--raised); }
 .agenda-hours .agenda-bar { background: none; height: 16px; }
-.agenda-tick         { position: absolute; top: 0; transform: translateX(-2px); }
+.agenda-tick         { position: absolute; top: 0; transform: translateX(-2px); white-space: nowrap; }
+@media (max-width: 24em) { .agenda-day { grid-template-columns: 5.5rem minmax(0, 1fr); } .agenda-legend { padding-left: 0; } .agenda-tick { font-size: 0.6875rem; } }
 .agenda-mark         { position: absolute; top: 3px; width: 6px; height: 12px; margin-left: -3px;
                        border-radius: 2px; opacity: 0.85; }
 .agenda-mark:hover, .agenda-mark:focus-visible { opacity: 1; outline: 2px solid var(--text); outline-offset: 1px; }
@@ -442,7 +444,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
    Library: collections held, and Galaxy search
    ============================================================================= */
 
-.library-list        { display: grid; gap: 8px; align-content: start; overflow: auto; min-height: 0; }
+.library-list        { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; overflow: auto; min-height: 0; }
 #results .library-page .chips .chip { padding: 2px 8px; }
 .library-search      { display: flex; gap: 12px; align-items: center; }
 .library-search .button-primary { margin-top: 4px; }
@@ -488,9 +490,10 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .source-what         { min-width: 0; overflow-wrap: anywhere; }
 .var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
 .wizard-body > .button { justify-self: start; }
-.link-table          { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(10rem, 20rem) minmax(8rem, 12rem);
+.link-table          { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 20rem) minmax(0, 12rem);
                        gap: 8px 16px; align-items: center; }
 .link-table .field   { height: 34px; }
+@media (max-width: 40em) { .link-table { grid-template-columns: max-content minmax(0, 3fr) minmax(0, 2fr); gap: 8px; } }
 .link-field          { display: flex; align-items: center; height: 34px; }
 .builder-extras      { display: grid; gap: 8px; margin-top: 12px; }
 .builder-fold > summary { cursor: pointer; }
@@ -504,7 +507,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .tree-hint           { margin-top: 8px; }
 .link-dialog         { max-width: min(36rem, calc(100vw - 32px)); display: grid; gap: 12px; }
 .link-dialog[open]   { display: grid; }
-.link-options        { display: grid; gap: 12px; max-height: 50vh; overflow: auto; }
+.link-options        { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; }
 .link-group          { display: grid; gap: 6px; }
 .link-group h3       { margin: 0; }
 .link-same           { font-weight: 600; }
@@ -522,7 +525,8 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .inject-rows         { display: grid; gap: 8px; justify-self: stretch; }
 .inject-row          { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .type-fields         { border-collapse: collapse; font-size: 0.875rem; }
-.type-fields th, .type-fields td { padding: 4px 16px 4px 0; text-align: left; }
+.type-fields th, .type-fields td { padding: 4px 16px 4px 0; text-align: left; overflow-wrap: anywhere; }
+.type-fields         { max-width: 100%; }
 .inject-text         { white-space: pre-wrap; }
 #type-detail         { display: grid; gap: 8px; align-content: start; }
 #type-detail > .section-title { margin-top: 12px; }
@@ -573,7 +577,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .group-list          { display: grid; gap: 4px; padding: 8px 0; max-height: 30vh; overflow: auto; }
 .group-item > summary { display: flex; gap: 12px; align-items: baseline; cursor: pointer; padding: 2px 0; }
 .group-item > .facts, .group-item > p { margin: 4px 0 8px 20px; }
-.edit-hosts, .edit-groups { display: grid; gap: 6px; }
+.edit-hosts, .edit-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .edit-host > summary { display: grid; grid-template-columns: 12px minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px;
                        align-items: center; cursor: pointer; }
 .edit-host > .edit-vars { padding: 8px 0 8px 24px; }
@@ -585,7 +589,18 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .add-many textarea   { flex: 1 1 100%; }
 .add-many .field     { width: auto; flex: 1 1 14rem; }
 .small-button        { min-height: 28px; padding: 0 10px; font-size: 0.8125rem; }
-@media (max-width: 70em) { .inventory-page .frame { overflow: auto; } .host-panel { width: auto; } }
+/* Phones: a host's or group's name and buttons on one line, its groups or hosts below. */
+@media (max-width: 40em) {
+  .edit-host > summary { grid-template-columns: 12px minmax(0, 1fr) auto auto; }
+  .edit-host > summary > :nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
+  .edit-group-head     { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .edit-group-head > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .var-row-line        { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; }
+}
+/* Between phone and wide layouts the host panel narrows, so the inventory beside it keeps room. */
+@media (min-width: 56.2em) and (max-width: 75em) {
+  .host-panel, .inventory-page #inventories-panel { width: var(--side-chosen, 16rem); }
+}
 .fold-caret          { width: 0; height: 0; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
 .edit-host[open] .fold-caret { transform: rotate(90deg); }
 .link-button-plain   { justify-self: start; padding: 0; border: 0; background: none; color: var(--link, var(--brand));
@@ -599,7 +614,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .temporary-password code { font-size: 1rem; user-select: all; }
 .email-test          { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .account-state:empty { display: none; }
-.artifact-list       { display: grid; gap: 16px; align-content: start; overflow: auto; min-height: 0; }
+.artifact-list       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; overflow: auto; min-height: 0; }
 .artifact-block      { display: grid; gap: 6px; }
 .artifact-block h3   { margin: 0; }
 .artifact-table td   { vertical-align: middle; }
@@ -802,8 +817,9 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .generate-field > .button { margin-top: 22px; min-height: 34px; }
 
 /* A repository's layout, and the ways to use it. */
-.layout-choice       { display: grid; gap: 8px; margin-top: 12px; }
-.layout-choice > .button, .layout-choice > .button-primary { justify-self: start; }
+.layout-choice       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
+.layout-choice > .button, .layout-choice > .button-primary { justify-self: start; max-width: 100%; white-space: normal;
+                       height: auto; padding-block: 6px; text-align: left; }
 .layout-yaml         { margin: 0; padding: 8px 12px; overflow-x: auto; border-radius: calc(8px * var(--smooth));
                        background: var(--raised); white-space: pre; }
 
@@ -898,6 +914,10 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .account-form-buttons { display: flex; gap: 8px; grid-column: 1 / -1; }
 #schedule-detail > .section-title { margin-top: 12px; }
 .schedules-page .home-run-text .small { overflow-wrap: break-word; }
+/* The list is narrow: the next run goes under the name, so a long name keeps the width. */
+.schedules-page #schedules .home-run { grid-template-columns: 16px minmax(0, 1fr); }
+.schedules-page #schedules .home-run > :last-child:not(.home-run-text) { grid-column: 2; }
+.failed              { overflow-wrap: anywhere; }
 
 /* 1Password on the Credentials page: its state and actions, and the vault, item and field picker
    in a credential's form (onepassword.js). */

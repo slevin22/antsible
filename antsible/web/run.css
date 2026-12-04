@@ -414,8 +414,9 @@ body[data-full] .log-line { font-size: .8125rem; }
 [data-map="wide"] .lane-box .ant { display: none; }
 [data-map="bars"] .lane-name { flex: 0 0 38%; }
 .range              { flex: none; font: 0.75rem var(--mono); color: var(--muted); }
-.lane-count         { flex: none; width: 15ch; padding-inline: 8px 6px; text-align: right;
-                      font: 0.75rem/1.92 var(--mono); color: var(--muted); }
+.lane-count         { flex: none; width: calc(17ch + 14px); padding-inline: 8px 6px; text-align: right;
+                      font: 0.75rem/1.92 var(--mono); color: var(--muted);
+                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-map="slim"] .lane-count { display: none; }
 
 .lane-bar           { flex: 1; display: flex; gap: 4px; align-self: center; height: 12px; }
