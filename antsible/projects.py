@@ -159,7 +159,9 @@ class ProjectFiles:
         """One repository's last sync, or how it is read when it is not synced."""
         if "path" in project.repositories[repository]:
             folder = self.files_of(organization, project, repository)
-            return SyncStatus(IN_PLACE) if folder.is_dir() else SyncStatus(MISSING, message=NO_FOLDER)
+            if folder.is_dir():
+                return SyncStatus(IN_PLACE)
+            return SyncStatus(MISSING, message=NO_FOLDER)
         if (organization, project.slug) in self._syncing:
             return SyncStatus(SYNCING)
         path = self._folder(organization, project) / f"{repository}.{STATUS_NAME}"
