@@ -141,3 +141,17 @@ def test_only_the_organizations_administrators_forget_a_key(tmp_path: Path) -> N
     assert routes.forget(Identity("pam", "stranger"), None, asked).status == HTTPStatus.NOT_FOUND
     assert routes.forget(ROOT, None, asked).body == {"removed": 1}
     assert known.entries("lab") == []
+
+
+def test_the_options_reach_a_host_that_sets_its_own_ssh_arguments_and_survive_a_space(
+        tmp_path: Path) -> None:
+    import shlex
+    known   = KnownHosts(tmp_path / "state folder")
+    private = tmp_path / "private run"
+    private.mkdir()
+    copy = known.copy_for("lab", private)
+    given = known.ssh_environment(copy)
+    # Whichever of the two a host's own variable replaces, the other carries the options.
+    assert given["ANSIBLE_SSH_COMMON_ARGS"] == given["ANSIBLE_SSH_EXTRA_ARGS"]
+    words = shlex.split(given["ANSIBLE_SSH_COMMON_ARGS"])
+    assert f"UserKnownHostsFile={copy}" in words and "StrictHostKeyChecking=accept-new" in words

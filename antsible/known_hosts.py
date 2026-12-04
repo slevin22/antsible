@@ -23,6 +23,7 @@ import contextlib
 import hashlib
 import os
 import re
+import shlex
 import stat
 import tempfile
 import threading
@@ -40,8 +41,7 @@ FOLDER      = "ssh"
 FILE        = "known_hosts"
 # What Ansible's ssh connection is given, after its own options: so a project that turns
 # host-key checking off (host_key_checking = False) still has it off.
-SSH_OPTIONS = ("-o UserKnownHostsFile={path} -o StrictHostKeyChecking=accept-new "
-               "-o HashKnownHosts=no")
+SSH_OPTIONS = ("-o {known} -o StrictHostKeyChecking=accept-new -o HashKnownHosts=no")
 # A run's copy larger than this is not read back: no organization meets so many hosts in a run.
 MAX_BYTES   = 4 * 1024 * 1024
 # What a line a run may add looks like: host names (maybe [host]:port), a key type, a key.
@@ -160,8 +160,19 @@ class KnownHosts:
 
     @staticmethod
     def ssh_options(copy: Path) -> str:
-        """What a run's ssh connections use (ANSIBLE_SSH_COMMON_ARGS), given its copy."""
-        return SSH_OPTIONS.format(path=copy)
+        """What a run's ssh connections use, given its copy; the path quoted, since one with a
+        space would break the option. Given as both ANSIBLE_SSH_COMMON_ARGS and
+        ANSIBLE_SSH_EXTRA_ARGS (see ssh_environment)."""
+        return SSH_OPTIONS.format(known=shlex.quote(f"UserKnownHostsFile={copy}"))
+
+    @classmethod
+    def ssh_environment(cls, copy: Path) -> dict[str, str]:
+        """The variables that give a run's ssh connections the organization's host keys. A
+        host's own ``ansible_ssh_common_args`` (a jump host, say) replaces the first and its
+        ``ansible_ssh_extra_args`` the second, so both carry the options: whichever a host
+        sets, the other still does."""
+        options = cls.ssh_options(copy)
+        return {"ANSIBLE_SSH_COMMON_ARGS": options, "ANSIBLE_SSH_EXTRA_ARGS": options}
 
     def learn(self, organization: str, copy: Path) -> int:
         """Record the host keys a run met for the first time: lines of its copy that are a

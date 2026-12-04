@@ -257,7 +257,7 @@ class Runner:
             # against its own copy; what it adds is taken from there when it ends
             # (known_hosts.py), so the organization's file is never the run's to write.
             known = self.known_hosts.copy_for(launch.organization, private)
-            env["ANSIBLE_SSH_COMMON_ARGS"] = self.known_hosts.ssh_options(known)
+            env.update(self.known_hosts.ssh_environment(known))
             run_folder = self.run_dir / record.run_id
             run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             # Where the run belongs, kept where the run itself cannot write.
