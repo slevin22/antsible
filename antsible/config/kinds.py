@@ -93,6 +93,20 @@ RUN_RETENTION = Record(fields={"days": Whole(0, 36500), "keep": Whole(0, 1_000_0
 # The activity (audit) log is never kept for less than this, so it cannot be quietly emptied.
 ACTIVITY_FLOOR_DAYS = 30
 
+# How a template's plays go through their hosts (Ansible's strategy plugins that ship with it).
+STRATEGIES = ("linear", "free", "host_pinned")
+
+# Settings for templates that leave them out: each as a template's own file takes it.
+TEMPLATE_DEFAULTS = Record(fields={
+    "forks"     : Whole(1, 500),
+    "check"     : Flag(),
+    "diff"      : Flag(),
+    "verbosity" : Whole(0, 4),
+    "become"    : Flag(),
+    "strategy"  : Choice(STRATEGIES),
+    "time_limit": Whole(1, 10080),
+})
+
 INSTANCE_FILE = Record(
     fields = {
         "name"                : NAME,
@@ -114,6 +128,11 @@ INSTANCE_FILE = Record(
                 (Whole(0, 0), Whole(ACTIVITY_FLOOR_DAYS, 36500)),
                 f"0 (for ever), or a whole number of days from {ACTIVITY_FLOOR_DAYS} to 36500")}),
         }),
+        # Which secret integrations the server offers; each organization still connects its own
+        # account. Left out, an integration is offered.
+        "integrations"        : Record(fields={"onepassword": Flag()}),
+        # Values for templates that leave a setting out, before Antsible's own defaults.
+        "template_defaults"   : TEMPLATE_DEFAULTS,
     },
 )
 

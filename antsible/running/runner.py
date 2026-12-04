@@ -169,6 +169,11 @@ class Runner:
         if self._prep.inventory_paths is not None:
             self._prep.inventory_paths.saved_file = store.saved_file
 
+    def offer(self, offers: Any) -> None:
+        """Have runs ask ``offers(integration)`` whether the server offers a secret integration
+        (instance.yml's integrations) before reading a secret from it."""
+        self._prep.offers = offers
+
     def preview(self, launch: Launch) -> dict[str, Any]:
         """The hosts a launch would run on and the tags its playbook has."""
         return self._listings.preview(launch)
@@ -254,7 +259,8 @@ class Runner:
         handoff = hand_over(private, prep.vault.of(launch.organization), prep.credentials(launch),
                             launch.all_variables(), prep.built_in_fields(),
                             prep.credentials_of(launch.organization),
-                            lifetime=limit * 60 + KEY_GRACE_S if limit else None)
+                            lifetime=limit * 60 + KEY_GRACE_S if limit else None,
+                            onepassword=prep.offers("onepassword"))
         output  = self.records.output(launch.organization, record.run_id)
         sandbox = None
         known: Path | None = None

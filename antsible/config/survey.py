@@ -17,7 +17,8 @@ from typing import Any
 
 from antsible.config.kinds      import (ASKABLE, CONNECTION_VARIABLE, DESCRIPTION,
                                         CREDENTIAL_NAME, NAME, RELATIVE_PATH, REPOSITORY_NAME,
-                                        NOTIFY, SERVER_PATH, TAG, VARIABLE, WEBHOOK)
+                                        NOTIFY, SERVER_PATH, STRATEGIES, TAG, VARIABLE,
+                                        WEBHOOK)
 from antsible.config.model      import Preset, Question
 from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Number, Plain,
                                         Problem, Record, Spec, Text, Whole)
@@ -32,9 +33,6 @@ TEXT_TYPES   = ("text", "long text", "password")
 CHOICE_TYPES = ("choice", "multiple choice")
 NUMBER_TYPES = ("whole number", "decimal")
 LIST_TYPE    = "list"
-# Ansible's strategies a template may choose: every host a task at a time, each host at its own
-# pace, or each host at its own pace on as many hosts as forks at once.
-STRATEGIES   = ("linear", "free", "host_pinned")
 TYPES        = (*TEXT_TYPES, LIST_TYPE, *CHOICE_TYPES, *NUMBER_TYPES)
 
 # A list answer is any number of one-line items, each following the question's pattern.

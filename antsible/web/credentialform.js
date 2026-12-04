@@ -29,6 +29,12 @@ const PLACES = [["vault", "Antsible's vault"], ["op", "1Password"], ["file", "A 
 // Helpers
 // =============================================================================
 
+// The places Kept in offers: 1Password only while the server offers it, or for a credential
+// already kept there, so editing one never moves it by itself.
+export function placesFor(onepassword, stored = "") {
+  return PLACES.filter(([id]) => id !== "op" || onepassword?.offered !== false || stored.startsWith("op://"));
+}
+
 function placeOf(stored) {
   if (stored.startsWith("op://")) return ["op", stored];
   if (stored.startsWith("file:")) return ["file", stored.slice(5)];
@@ -121,12 +127,13 @@ export function openCredentialForm(container, organization, credential, view, do
   // The place chosen in Kept in, before anything is typed for it (an empty reference would read
   // as the vault otherwise).
   let chosenPlace = null;
+  const firstStored = draft.stored ?? "";
 
   function drawWhere() {
     const [storedPlace, storedDetail] = placeOf(draft.stored);
     const place  = chosenPlace ?? storedPlace;
     const detail = place === storedPlace ? storedDetail : "";
-    const kind = choice(PLACES, place);
+    const kind = choice(placesFor(view.onepassword, firstStored), place);
     const value = input(detail, { vault: "", op: "op://Vault/Item/field", file: "/etc/antsible/secret", env: "WEB_TOKEN" }[place]);
     value.hidden = place === "vault";
     const update = () => {
@@ -145,7 +152,9 @@ export function openCredentialForm(container, organization, credential, view, do
     where.replaceChildren(labelled("Kept in", kind, help), ...(place === "vault" ? [] : [labelled(PLACES.find(([id]) => id === place)[1], value, "", { required: true })]));
     // In 1Password: choose the vault, item and field rather than typing the reference, once the
     // organization is connected.
-    if (place === "op" && view.onepassword?.connected) {
+    if (place === "op" && view.onepassword?.offered === false) {
+      where.append(element("p", "small muted", "1Password is switched off on this server, so this secret is not read until it is switched on again."));
+    } else if (place === "op" && view.onepassword?.connected) {
       where.append(referencePicker(organization, (reference) => {
         value.value = reference;
         update();

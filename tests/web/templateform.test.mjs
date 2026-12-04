@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { numberProblem, readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
+import { defaultWords, leaveOutDefaults, numberProblem, readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
 import { questionYaml, surveyProblem }        from "../../antsible/web/surveyeditor.js";
 import { presetsProblem, tagFits }            from "../../antsible/web/preseteditor.js";
 
 const BASE = {
   name: "Deploy web", description: "", playbook: "site.yml", repository: "main", inventory: "hosts.ini",
-  forks: 5, become: false, credentials: [], ask: [], allow_vars: [], survey: [], presets: [],
-  defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
+  forks: null, become: null, credentials: [], ask: [], allow_vars: [], survey: [], presets: [],
+  defaults: { limit: "", tags: [], skip_tags: [], check: null, diff: null, verbosity: null, vars: {} },
 };
 
 test("a plain template writes only what differs from the defaults", () => {
@@ -57,8 +57,8 @@ test("a template made from a playbook is named after it", async () => {
 test("a template's strategy is written only when one is chosen", async () => {
   const { templateYaml } = await import("../../antsible/web/templateform.js");
   const template = { name: "Setup", description: "", playbook: "site.yml", repository: "", inventory: "", inventories: ["lab"],
-                     forks: 5, become: false, credentials: [], ask: [], allow_vars: [], survey: [], presets: [], strategy: "free",
-                     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} } };
+                     forks: null, become: null, credentials: [], ask: [], allow_vars: [], survey: [], presets: [], strategy: "free",
+                     defaults: { limit: "", tags: [], skip_tags: [], check: null, diff: null, verbosity: null, vars: {} } };
   assert.match(templateYaml(template), /^strategy: free$/m);
   assert.doesNotMatch(templateYaml({ ...template, strategy: "" }), /strategy/);
 });
@@ -86,4 +86,30 @@ test("a survey or preset number that was wrong stops the save, naming the questi
   const preset = { slug: "night", label: "Night", invalid: { port: "Port: A whole number" } };
   assert.equal(presetsProblem([preset]), "“Night”: Port: A whole number");
   assert.equal(presetsProblem([{ ...preset, invalid: {} }]), "");
+});
+
+test("settings left out of the file are not written, so they follow the server's defaults", () => {
+  // As the server lists it: forks and check resolved from the defaults, but only diff in the file.
+  const listed = { ...structuredClone(BASE), forks: 10, become: false, strategy: "free", time_limit: 60,
+                   defaults: { ...BASE.defaults, check: true, diff: false, verbosity: 0 } };
+  const draft = leaveOutDefaults(listed, ["diff"]);
+  assert.equal(draft.forks, null);
+  assert.equal(draft.defaults.check, null);
+  assert.equal(templateYaml(draft), "name: Deploy web\nplaybook: site.yml\ninventory: hosts.ini\ndiff: false\n");
+});
+
+test("a setting the person sets is written, even when it says what the default would", () => {
+  const text = templateYaml({ ...BASE, forks: 5, become: false, defaults: { ...BASE.defaults, check: false, verbosity: 0 } });
+  assert.match(text, /^forks: 5$/m);
+  assert.match(text, /^check: false$/m);
+  assert.match(text, /^verbosity: 0$/m);
+  assert.match(text, /^become: false$/m);
+});
+
+test("an empty setting's placeholder says what it follows", () => {
+  assert.equal(defaultWords("forks", { forks: { value: 10, server: true } }), "Server default: 10");
+  assert.equal(defaultWords("forks", null), "Default: 5");
+  assert.equal(defaultWords("check", { check: { value: true, server: true } }), "Server default: On");
+  assert.equal(defaultWords("time_limit", { time_limit: { value: null, server: false } }), "Default: None");
+  assert.equal(defaultWords("verbosity", { verbosity: { value: 2, server: true } }), "Server default: -vv");
 });

@@ -26,7 +26,9 @@ from antsible.auth.identity      import Identity
 from antsible.auth.service       import AuthService
 from antsible.routes.auth        import Reply, problem
 from antsible.config.loader      import ORGS_FOLDER, PROJECTS_FOLDER
-from antsible.config.model       import DEFAULT_ORG, Config, ConfigFile, Organization
+from antsible.config.model       import (DEFAULT_ANSIBLE, DEFAULT_BASE, DEFAULT_ORG,
+                                         TEMPLATE_DEFAULTABLE, Config, ConfigFile, Instance,
+                                         Organization)
 from antsible.config.watcher     import ConfigWatcher
 from antsible.config.yaml_lines  import MAX_FILE_BYTES
 
@@ -78,6 +80,18 @@ def run_place(config: Config, organization: str | None, project: str | None,
         return found, Thing("inventory", read.name)
     named = found.projects.get(project or "")
     return found, Thing("project", named.name) if named is not None else WHOLE_ORGANIZATION
+
+
+def _instance_rest(instance: Instance) -> dict[str, Any]:
+    """The instance.yml settings Server settings' forms do not show all of, as written there
+    (an environment value equal to Antsible's own is left out, which means the same)."""
+    environments = {name: value for name, value, own in (
+        ("ansible", instance.default_ansible, DEFAULT_ANSIBLE),
+        ("base", instance.default_base, DEFAULT_BASE)) if value != own}
+    return {key: value for key, value in (
+        ("environments", environments), ("galaxy_keyring", instance.galaxy_keyring),
+        ("integrations", dict(instance.integrations)),
+        ("template_defaults", dict(instance.template_defaults))) if value}
 
 
 def _file_view(file: ConfigFile) -> dict[str, Any]:
@@ -205,9 +219,35 @@ class OrgRoutes:
         return Reply({"instance": config.instance.name, "admin": admin, "organizations": listed,
                       # Whether runs are kept apart from the server, in containers.
                       "runs_separated": podman() is not None,
+                      # What a template that leaves a setting out gets: the server's default
+                      # (``server``), or else Antsible's own. The template form shows these.
+                      "template_defaults": {
+                          name: {"value": config.instance.template_defaults.get(name, builtin),
+                                 "server": name in config.instance.template_defaults}
+                          for name, builtin in TEMPLATE_DEFAULTABLE.items()},
                       **({"retention": config.instance.retention,
-                          "default_organization": config.instance.default_organization}
+                          "default_organization": config.instance.default_organization,
+                          # The rest of instance.yml, so a form saving part of it keeps the rest.
+                          "instance_rest": _instance_rest(config.instance)}
                          if admin else {})})
+
+    def template_defaults(self, person: Identity | None) -> Reply:
+        """The server's template defaults, Antsible's own, and how many templates follow each
+        (leave it out of their file) or set their own. For server administrators."""
+        if person is None:
+            return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
+        if not self.is_admin(person) or person.scope is not None:
+            return problem("Only the server's administrators see its template defaults.",
+                           HTTPStatus.FORBIDDEN)
+        config    = self.watcher.config
+        templates = [template for organization in config.organizations.values()
+                     for project in organization.projects.values()
+                     for template in project.templates.values()]
+        return Reply({"defaults": dict(config.instance.template_defaults),
+                      "builtin" : dict(TEMPLATE_DEFAULTABLE),
+                      "own"     : {name: sum(name in template.own for template in templates)
+                                   for name in TEMPLATE_DEFAULTABLE},
+                      "templates": len(templates)})
 
     # -- config ---------------------------------------------------------------
 

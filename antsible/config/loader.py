@@ -28,8 +28,8 @@ from antsible.config.model      import (Config, ConfigFile, FileProblem, Grant, 
                                         CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, MAIN_REPOSITORY,
                                         Credential, CredentialField, CredentialType,
                                         Environment, Inventory, InventorySource, Organization,
-                                        Project, Schedule, Template, Workflow,
-                                        stand_in_organization)
+                                        Project, Schedule, TEMPLATE_DEFAULTABLE, Template,
+                                        Workflow, stand_in_organization)
 from antsible.config.schedules  import schedule_of
 from antsible.config.workflows  import workflow_of
 from antsible.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_PIECE,
@@ -60,7 +60,6 @@ INVENTORY_PIECE   = "inventory file"
 TEMPLATES_FOLDER  = "templates"
 WORKFLOWS_FOLDER  = "workflows"
 SCHEDULES_FOLDER  = "schedules"
-DEFAULT_FORKS     = 5
 PROJECTS_FOLDER   = "projects"
 PROJECT_NAME      = "project.yml"
 YAML_SUFFIXES     = frozenset({".yml", ".yaml"})
@@ -292,15 +291,18 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         limit       = value.get("limit", ""),
         tags        = _as_list(value.get("tags")),
         skip_tags   = _as_list(value.get("skip_tags")),
-        check       = value.get("check", False),
-        diff        = value.get("diff", False),
-        verbosity   = value.get("verbosity", 0),
-        forks       = value.get("forks", DEFAULT_FORKS),
-        time_limit  = value.get("time_limit"),
+        # The settings the server may give a default for: the template's own, or Antsible's
+        # until the server's are applied (with_template_defaults).
+        check       = value.get("check", TEMPLATE_DEFAULTABLE["check"]),
+        diff        = value.get("diff", TEMPLATE_DEFAULTABLE["diff"]),
+        verbosity   = value.get("verbosity", TEMPLATE_DEFAULTABLE["verbosity"]),
+        forks       = value.get("forks", TEMPLATE_DEFAULTABLE["forks"]),
+        time_limit  = value.get("time_limit", TEMPLATE_DEFAULTABLE["time_limit"]),
         notify      = dict(value.get("notify", {})),
         webhook     = dict(value.get("webhook", {})),
-        strategy    = value.get("strategy", ""),
-        become      = value.get("become", False),
+        strategy    = value.get("strategy", TEMPLATE_DEFAULTABLE["strategy"]),
+        become      = value.get("become", TEMPLATE_DEFAULTABLE["become"]),
+        own         = frozenset(name for name in TEMPLATE_DEFAULTABLE if name in value),
         credentials = _as_list(value.get("credentials")),
         vars        = dict(value.get("vars", {})),
         ask         = _asked(value),
@@ -310,6 +312,27 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         survey      = questions_of(value.get("survey", {})),
         presets     = presets_of(value.get("presets", {})),
     )
+
+
+def with_template_defaults(organization: Organization, defaults: dict[str, Any]) -> Organization:
+    """The organization with each template setting its file leaves out taken from the server's
+    template defaults (instance.yml), or else Antsible's own. A template's own value wins."""
+    def resolved(template: Template) -> Template:
+        changes: dict[str, Any] = {name: defaults.get(name, builtin)
+                                   for name, builtin in TEMPLATE_DEFAULTABLE.items()
+                                   if name not in template.own}
+        changed = replace(template, **changes,
+                          from_server=frozenset(name for name in changes if name in defaults))
+        return template if changed == template else changed
+    projects = {slug: {name: resolved(template) for name, template in project.templates.items()}
+                for slug, project in organization.projects.items()}
+    if all(projects[slug][name] is template for slug, project in organization.projects.items()
+           for name, template in project.templates.items()):
+        # Nothing changed: the very same organization, as one kept from before is.
+        return organization
+    return replace(organization, projects={
+        slug: replace(project, templates=projects[slug])
+        for slug, project in organization.projects.items()})
 
 
 def _asked(value: dict[str, Any]) -> tuple[str, ...]:
@@ -686,7 +709,9 @@ def _load_instance(root: Path, files: list[ConfigFile]) -> Instance | None:
                                for part, rules in value.get("retention", {}).items()},
                     galaxy_keyring=value.get("galaxy_keyring", ""),
                     default_ansible=value.get("environments", {}).get("ansible", DEFAULT_ANSIBLE),
-                    default_base=value.get("environments", {}).get("base", DEFAULT_BASE))
+                    default_base=value.get("environments", {}).get("base", DEFAULT_BASE),
+                    integrations=dict(value.get("integrations", {})),
+                    template_defaults=dict(value.get("template_defaults", {})))
 
 
 def load_config(root: Path, previous: Config | None = None) -> Config:
@@ -712,7 +737,9 @@ def load_config(root: Path, previous: Config | None = None) -> Config:
         if organization is None and previous is not None:
             organization = previous.organizations.get(folder.name)
         if organization is not None:
-            organizations[folder.name] = organization
+            # Again for one kept from before, so a changed default reaches it too.
+            organizations[folder.name] = with_template_defaults(organization,
+                                                                instance.template_defaults)
 
     if not orgs_folder.is_dir():
         stand_in = stand_in_organization()

@@ -283,9 +283,13 @@ function drawFacts(template) {
     holder.append(open, " · ", change);
     facts.append(element("dt", "", "Environment"), holder);
   }
-  if (template.strategy) fact(facts, "Strategy", { free: "Free: each host at its own pace", host_pinned: "Host pinned: each host at its own pace" }[template.strategy] ?? template.strategy);
+  // A value the template takes from the server's template defaults says so.
+  const from = (name) => (template.from_server?.includes(name) ? " (server default)" : "");
+  fact(facts, "Forks", `${template.forks}${from("forks")}`);
+  if (template.become) fact(facts, "Become", `On${from("become")}`);
+  if (template.strategy) fact(facts, "Strategy", `${{ linear: "Linear: each task on every host, then the next", free: "Free: each host at its own pace", host_pinned: "Host pinned: each host at its own pace" }[template.strategy] ?? template.strategy}${from("strategy")}`);
   webhookFact(facts, organization, template, false);
-  if (template.time_limit) fact(facts, "Time limit", plural(template.time_limit, "minute"));
+  if (template.time_limit) fact(facts, "Time limit", `${plural(template.time_limit, "minute")}${from("time_limit")}`);
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.
   const { ignored = [], warnings = [] } = template.ansible_cfg ?? {};
   for (const warning of warnings) fact(facts, "Note", warning);
@@ -297,7 +301,7 @@ function drawFacts(template) {
   for (const [name, value] of Object.entries(template.defaults)) {
     if (template.ask.includes(name)) continue;
     const shown = Array.isArray(value) ? value.join(", ") : typeof value === "object" ? showVariables(value) : String(value);
-    if (shown && shown !== "false" && shown !== "0") fact(facts, FIELDS[name].label, shown);
+    if (shown && shown !== "false" && shown !== "0") fact(facts, FIELDS[name].label, `${shown === "true" ? "On" : shown}${from(name)}`);
   }
 }
 

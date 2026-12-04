@@ -606,6 +606,10 @@ class Handler(BaseHTTPRequestHandler):
                     runs = [{**run, "can_again": (run["project"], run.get("template_slug")) in again
                              and run["outcome"] != "running"} for run in runs]
                 self._send_json({"runs": runs, "more": more} if paged else runs)
+            case ["api", "settings", "integrations"]:
+                self._send_reply(self.server.credentials.integrations(who))
+            case ["api", "settings", "template-defaults"]:
+                self._send_reply(orgs.template_defaults(who))
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),

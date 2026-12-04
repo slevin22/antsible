@@ -33,7 +33,7 @@ import yaml
 from antsible.config.injection import (fields_used, reads_all_fields, render,
                                        values_view)
 from antsible.config.model     import Credential, CredentialType
-from antsible.secret_managers  import ManagerFailed, OnePassword
+from antsible.secret_managers  import ONEPASSWORD_OFF, ManagerFailed, OnePassword
 from antsible.vault.sealing    import wipe
 from antsible.vault.store      import OrgVault
 from antsible.processes        import run_bounded
@@ -191,10 +191,15 @@ def unsafe_yaml(variables: dict[str, Any]) -> str:
     return yaml.dump(marked, Dumper=_UnsafeDumper, allow_unicode=True, sort_keys=False)
 
 
-def outside_reader(vault: OrgVault, credentials: dict[str, Credential],
+def outside_reader(vault: OrgVault, credentials: dict[str, Credential], offered: bool = True,
                    ) -> tuple[OutsideReader | None, Callable[[], None]]:
     """A reader for 1Password references using the organization's own token, and a function
-    that forgets the token when the run has its secrets."""
+    that forgets the token when the run has its secrets. When the server does not offer
+    1Password (``offered``), a reader that refuses, without calling op."""
+    if not offered:
+        def refuse(_reference: str) -> bytearray:
+            raise HandoffFailed(ONEPASSWORD_OFF)
+        return refuse, lambda: None
     holder = next((credential for credential in credentials.values()
                    if credential.manages == "onepassword"), None)
     if holder is None:
@@ -403,15 +408,17 @@ def _hand_one(folder: Path, handoff: Handoff, credential: Credential,
 def hand_over(folder: Path, vault: OrgVault, credentials: list[Credential],
               launch_variables: dict[str, Any], first_fields: dict[str, str],
               all_credentials: dict[str, Credential] | None = None,
-              lifetime: int | None = None) -> Handoff:
+              lifetime: int | None = None, onepassword: bool = True) -> Handoff:
     """Prepare a run's credentials in ``folder``. Undo with ``take_back`` when the run ends.
 
     ``first_fields`` names, for each kind, the field a secret from a file or environment variable
-    fills. ``all_credentials`` holds the organization's credentials, for fields linked to them."""
+    fills. ``all_credentials`` holds the organization's credentials, for fields linked to them.
+    ``onepassword`` says whether the server offers 1Password; when not, a secret kept there
+    stops the run with a plain reason."""
     handoff = Handoff(lifetime=lifetime or KEY_LIFETIME)
     in_manager = any(credential.stored.startswith("op://")
                      for credential in (all_credentials or {}).values())
-    outside, forget = outside_reader(vault, all_credentials or {}) if in_manager \
+    outside, forget = outside_reader(vault, all_credentials or {}, onepassword) if in_manager \
         else (None, lambda: None)
     try:
         for credential in credentials:

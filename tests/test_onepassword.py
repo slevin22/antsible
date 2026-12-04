@@ -179,3 +179,64 @@ def test_browsing_lists_names_and_never_values(tmp_path: Path,
     assert TOKEN not in log.read_text()
     with pytest.raises(ManagerFailed, match="invalid token"):
         OnePassword(bytearray(b"wrong")).vaults()
+
+
+# The server's switch for 1Password (instance.yml, integrations): on unless switched off, and
+# off, nothing asks op.
+
+def test_1password_is_offered_unless_instance_yml_switches_it_off(tmp_path: Path) -> None:
+    assert load(tmp_path).instance.offers("onepassword")
+    write(tmp_path / "antsible.d", "instance.yml", "integrations: { onepassword: false }\n")
+    config = load(tmp_path)
+    assert config.problems == []
+    assert not config.instance.offers("onepassword")
+    # Nothing about the organization's 1Password setup is lost while it is off.
+    assert config.organizations["web"].credentials["op-token"].manages == "onepassword"
+
+
+def test_switched_off_a_runs_1password_secret_is_refused_without_asking_op(setup,
+                                                                          tmp_path: Path) -> None:
+    from antsible.handoff import hand_over
+    config, vault, log = setup
+    credentials = config.organizations["web"].credentials
+    read, _ = outside_reader(vault, credentials, offered=False)
+    with pytest.raises(HandoffFailed, match=r"1Password is switched off on this server \(Server "
+                                            r"settings, Secret integrations\)"):
+        secret_of(vault, credentials["database"], "password", read)
+    folder = tmp_path / "run"
+    folder.mkdir(mode=0o700)
+    with pytest.raises(HandoffFailed, match="switched off"):
+        hand_over(folder, vault, [credentials["database"]], {}, {}, credentials,
+                  onepassword=False)
+    assert not log.exists()
+
+
+def test_switched_off_browsing_1password_is_refused(tmp_path: Path) -> None:
+    from http import HTTPStatus
+    from typing import Any
+    from antsible.activity           import ActivityLog
+    from antsible.auth.identity      import Identity
+    from antsible.config.watcher     import ConfigWatcher
+    from antsible.routes.credentials import CredentialRoutes
+    from antsible.routes.orgs        import OrgRoutes
+    from test_routes_orgs            import FakeAuth
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:sam]\n"
+                                    "grants: [{ to: pam:sam, can: admin, on: all }]\n")
+    write(root, "orgs/web/credentials.yml", CREDENTIALS)
+    write(root, "instance.yml", "integrations:\n  onepassword: false\n")
+    auth: Any = FakeAuth()
+    create_key_file(tmp_path / "master.key")
+    vault = Vault(tmp_path / "state", load_master_key(tmp_path / "master.key"))
+    orgs  = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    routes = CredentialRoutes(orgs, vault)
+    reply = routes.browse_onepassword(Identity("pam", "sam"), 1.0, {"org": "web", "token": "x"})
+    assert reply.status == HTTPStatus.CONFLICT
+    assert "switched off" in reply.body["error"]
+    listed = routes.credentials_of(Identity("pam", "sam"), "web").body["onepassword"]
+    assert listed["offered"] is False and listed["used"] is True
+    # The integrations are for the server's administrators only.
+    assert routes.integrations(Identity("pam", "sam")).status == HTTPStatus.FORBIDDEN
+    found = routes.integrations(Identity("pam", "root")).body
+    assert found["integrations"][0]["offered"] is False
+    assert [item["slug"] for item in found["integrations"][0]["organizations"]] == ["web"]

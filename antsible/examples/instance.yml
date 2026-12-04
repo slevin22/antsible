@@ -35,3 +35,29 @@ retention:
   # The activity (audit) log: never less than 30 days, so it cannot be quietly emptied.
   activity:
     days: 365
+
+# Which secret integrations this server offers. Each organization still connects its own account
+# on its Credentials page; switched off, the integration is not offered anywhere, and nothing
+# kept in it is read. A setting left out is on.
+integrations:
+  # 1Password, read with its op command. Default: true.
+  onepassword: true
+
+# Values for templates that leave a setting out of their file. A template's own value wins;
+# a setting left out here falls back to Antsible's own default (given with each). Left out
+# altogether, templates use Antsible's defaults.
+# template_defaults:
+#   # Hosts worked on at once, 1 to 500. Default: 5.
+#   forks: 10
+#   # Run mode: check says what would change, and changes nothing. Default: false.
+#   check: false
+#   # Show changes to files. Default: false.
+#   diff: false
+#   # 0 (normal) to 4 (-vvvv). Default: 0.
+#   verbosity: 0
+#   # Run tasks with sudo or similar. Default: false.
+#   become: false
+#   # linear, free or host_pinned, for plays that name none. Default: Ansible's own (linear).
+#   strategy: linear
+#   # Minutes a run may take before it is stopped, 1 to 10080. Default: no limit.
+#   time_limit: 120

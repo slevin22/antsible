@@ -95,18 +95,35 @@ vaults it is given, one per organization, so organizations never share 1Password
 1. Have 1Password's `op` command on the server. The container image includes it. The packages
    recommend it (`1password-cli`), so it comes with them once 1Password's repository is added
    (see [Installing and running](install.md#1password)); it is in no distribution's own. The
-   Credentials page says when it is missing.
+   Credentials page, and **Server settings, Secret integrations**, say when it is missing.
 2. In 1Password, make a service account with read access to the vaults holding your secrets, and
    copy its token (it starts with `ops_`).
-3. On **Credentials**, choose **Connect 1Password**, paste the token and choose **Connect**. The
+3. On **Credentials**, choose **New…, Connect 1Password**, paste the token and choose **Connect**. The
    token is tried first, and the page says which vaults it reads; then the change to
    `credentials.yml` is shown for review, and on saving the token goes into Antsible's vault.
 4. Make a credential with **Kept in: 1Password**, and choose its **Vault**, **Item** and
    **Field** from the lists, which fill in its reference (`op://Vault/Item/field`). Only names
    reach the page; a field's value never leaves the server.
 
-**Test** on the 1Password card checks the token still works; **Change token** replaces it.
-Values are read once per run, with a cache of under a minute in memory.
+Once the organization uses 1Password (its token credential is named, or a credential is kept
+there), a 1Password card at the top of Credentials says whether it is connected. **Test** on it
+checks the token still works; **Change token** replaces it. Values are read once per run, with a
+cache of under a minute in memory.
+
+### Where 1Password is switched on or off
+
+The server's administrators decide whether 1Password is offered at all, under **Server settings,
+Secret integrations** (see [Settings](settings.md#secret-integrations)); it is on unless switched
+off. Each organization still connects its own account here. While it is switched off:
+
+- **Connect 1Password**, the 1Password card and the **1Password** choice in **Kept in** are not
+  shown (a credential already kept there keeps its choice);
+- a credential kept in 1Password says **1Password switched off** in its row, linked to the switch
+  for server administrators;
+- a run or an inventory read that needs one stops with "1Password is switched off on this server
+  (Server settings, Secret integrations)", and `op` is not asked.
+
+Nothing is removed: switching it on again restores everything as it was.
 
 As text, `credentials.yml` names the credential that holds the token:
 

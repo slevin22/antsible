@@ -180,6 +180,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
                     image_of=lambda slug, project: environments.image_for(
                         watcher.config.organizations.get(slug), watcher.config.instance, project))
     runner.environments = environments
+    runner.offer(lambda integration: watcher.config.instance.offers(integration))
     runner.notifier = Notifier(state_dir, auth, watcher.root, run_dir)
     if podman() is None:
         logging.warning("Podman is not installed, so runs are not separated from this server: "

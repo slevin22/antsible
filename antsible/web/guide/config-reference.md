@@ -39,6 +39,18 @@ At the top of `antsible.d/`. Settings for the whole instance; with no `instance.
 | `retention.runs.days` | whole number | no | 0 to 36500 | forever | Runs older than this many days are removed, with what they left behind. 0 keeps them forever. |
 | `retention.runs.keep` | whole number | no | 0 to 1000000 | all | Only the newest this many runs of each project are kept. 0 keeps them all. |
 | `retention.activity.days` | whole number | no | 0, or 30 to 36500 | forever | How long the activity (audit) log is kept. Never less than 30 days, so it cannot be quietly emptied; 0 keeps it forever. |
+| `integrations.onepassword` | true/false | no | | true | Whether this server offers 1Password at all. Each organization still connects its own account on its Credentials page; switched off, nothing kept there is read and runs that need it stop with a reason. Nothing is removed, so switching it on again restores everything. |
+| `template_defaults.forks` | whole number | no | 1 to 500 | 5 | Forks for templates whose file leaves `forks` out. |
+| `template_defaults.check` | true/false | no | | false | Check mode for templates that leave `check` out. |
+| `template_defaults.diff` | true/false | no | | false | Diff for templates that leave `diff` out. |
+| `template_defaults.verbosity` | whole number | no | 0 to 4 | 0 | Verbosity for templates that leave `verbosity` out. |
+| `template_defaults.become` | true/false | no | | false | Become for templates that leave `become` out. |
+| `template_defaults.strategy` | text | no | `linear`, `free`, `host_pinned` | Ansible's (linear) | Strategy for templates that leave `strategy` out. |
+| `template_defaults.time_limit` | whole number | no | 1 to 10080 minutes | no limit | Time limit for templates that leave `time_limit` out. |
+
+A template's own value always wins; `template_defaults` fills only what its file leaves out, and
+Antsible's own default applies after that. Changing a default changes every template that follows
+it as soon as the config reloads.
 
 ```yaml
 name: Example Antsible
@@ -50,6 +62,10 @@ retention:
     keep: 1000
   activity:
     days: 365
+integrations:
+  onepassword: true
+template_defaults:
+  forks: 10
 ```
 
 ## org.yml
@@ -346,6 +362,10 @@ environment: web-tools
 `orgs/<org>/projects/<project>/templates/<name>.yml`: a launch template. The file name is how
 workflows and schedules name it; folders under `templates/` are its groups. It has `inventory` or
 `inventories`, not both.
+
+`check`, `diff`, `verbosity`, `forks`, `strategy`, `time_limit` and `become`, left out, follow the
+server's `template_defaults` in [instance.yml](config-reference.md#instance-yml) when it sets them;
+the defaults below are Antsible's own, used after that.
 
 | Setting | Type | Required | Values | Default | What it does |
 |---|---|---|---|---|---|

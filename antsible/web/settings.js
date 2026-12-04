@@ -9,6 +9,8 @@ import { drawNavbar }       from "./navbar.js";
 import { emailTest }          from "./accounts.js";
 import { activeDirectory }  from "./presets.js";
 import { drawInstance }     from "./instanceform.js";
+import { drawIntegrations } from "./integrations.js";
+import { drawTemplateDefaults } from "./templatedefaults.js";
 import { fetchJson, goToLogin, send } from "./session.js";
 
 
@@ -18,11 +20,15 @@ import { fetchJson, goToLogin, send } from "./session.js";
 
 const TESTABLE = new Set(["ldap", "oidc"]);
 
-// The tabs, each a category of the server's sections. Antsible settings is instance.yml (the
-// instance's name, its default organization, how long things are kept), a config file with its
-// own form and review, so it has no sections in the server's form.
+// The tabs, each a category of the server's sections. Antsible settings, Template defaults and
+// Secret integrations are instance.yml (the instance's name, its default organization, how long
+// things are kept; what templates that leave a setting out get; which secret managers are
+// offered), a config file with their own forms and review, so they have no sections in the
+// server's form.
 const TABS = [
   ["antsible", "Antsible settings", []],
+  ["templates", "Template defaults", []],
+  ["integrations", "Secret integrations", []],
   ["display", "Display",         ["display"]],
   ["access",  "Access",          ["access"]],
   ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc", "local"]],
@@ -32,7 +38,14 @@ const TABS = [
 
 const page    = { tabs: document.getElementById("tabs"), save: document.getElementById("save"),
                   instance: document.getElementById("instance") };
-let instanceDrawn = false;
+// The instance.yml tabs, each drawn into its own holder the first time it is shown.
+const INSTANCE_TABS = {
+  antsible    : { node: page.instance, draw: (node) => fetchJson("api/orgs").then((orgs) => drawInstance(node, orgs))
+    .catch((error) => setText(node, `The Antsible settings could not be read: ${error.message}`)) },
+  templates   : { node: document.getElementById("template-defaults"), draw: drawTemplateDefaults },
+  integrations: { node: document.getElementById("integrations"), draw: drawIntegrations },
+};
+const drawn = new Set();
 const form    = document.getElementById("form");
 const outcome = document.getElementById("outcome");
 const saved   = document.getElementById("saved");
@@ -269,13 +282,14 @@ function showTab() {
   for (const node of form.querySelectorAll("fieldset[data-section]")) {
     node.hidden = !sections.includes(node.dataset.section);
   }
-  const instance = id === "antsible";
+  const instance = id in INSTANCE_TABS;
   form.hidden = page.save.hidden = saved.hidden = instance;
-  page.instance.hidden = !instance;
-  if (instance && !instanceDrawn) {
-    instanceDrawn = true;
-    fetchJson("api/orgs").then((orgs) => drawInstance(page.instance, orgs))
-      .catch((error) => setText(page.instance, `The Antsible settings could not be read: ${error.message}`));
+  for (const [tab, { node, draw }] of Object.entries(INSTANCE_TABS)) {
+    node.hidden = tab !== id;
+    if (tab === id && !drawn.has(tab)) {
+      drawn.add(tab);
+      draw(node);
+    }
   }
 }
 

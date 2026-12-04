@@ -8,14 +8,14 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, say, sayProblem }      from "./dom.js";
+import { element, linkTo, setText, pageParts, say, sayProblem } from "./dom.js";
 import { dataTable }                                         from "./datatable.js";
 import { popup }                                             from "./popup.js";
 import { openCredentialTypeForm }                                   from "./credentialtypeform.js";
 import { pickLink }                                          from "./linkpicker.js";
 import { readFile }                                          from "./filereview.js";
 import { openCredentialForm, spliceEntry }                          from "./credentialform.js";
-import { onePasswordCard, openConnectForm }                  from "./onepassword.js";
+import { offersConnect, onePasswordCard, openConnectForm, showsCard } from "./onepassword.js";
 import { fieldName }                                         from "./forms.js";
 import { drawKnownHosts }                                    from "./knownhosts.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -37,7 +37,7 @@ import { dateText, timeNode }                                from "./format.js";
 
 const page = pageParts(["onepassword", "vault-status", "vault-closed", "credentials", "credential-name", "credential-kind", "credential-about", "credential-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential",
+   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "new-onepassword", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential",
    "tab-credentials", "tab-types"]);
 // Which of the two tables was last shown, kept for this browser.
 const TAB_STORAGE = "antsible-credentials-tab";
@@ -75,6 +75,7 @@ function linkedText(credential) {
 
 function setDescription(credential) {
   const linked = linkedText(credential);
+  if (switchedOff(credential)) return `Its secret is kept in 1Password, at ${credential.stored_in}. 1Password is switched off on this server, so runs that need it stop until it is switched on again.${linked}`;
   if (credential.stored_in.startsWith("op://")) return `Its secret is kept in 1Password, at ${credential.stored_in}, and read once per run.${linked}`;
   if (credential.stored_in !== "vault") return `Its secret is kept on the server, in ${credential.stored_in}.${linked}`;
   if (!credential.set) return (credential.needs.length ? "No secret is stored yet." : "Nothing to store here.") + linked;
@@ -95,8 +96,22 @@ function showProblem(text, body = null) {
 // Where a credential's secret is kept, and whether it is there, in a word each.
 const keptIn = (credential) => (credential.stored_in === "vault" ? "Antsible's vault"
   : credential.stored_in.startsWith("op://") ? "1Password" : "The server");
-const stateOf = (credential) => (credential.stored_in !== "vault" ? "Kept elsewhere" : credential.set ? "Set"
+// A secret kept in 1Password while the server has 1Password switched off is not read.
+const switchedOff = (credential) => credential.stored_in.startsWith("op://") && view?.onepassword?.offered === false;
+const stateOf = (credential) => (switchedOff(credential) ? "1Password switched off"
+  : credential.stored_in !== "vault" ? "Kept elsewhere" : credential.set ? "Set"
   : credential.needs.length ? "Not set" : "Nothing to set");
+
+// The state cell: a switched-off 1Password links server administrators to where it is switched.
+function stateRender(item) {
+  if (switchedOff(item)) {
+    return stateCell("ignored", view.server_admin
+      ? linkTo("1Password switched off", "settings.html#integrations", "Open Server settings, Secret integrations, where 1Password is switched on or off")
+      : "1Password switched off");
+  }
+  // Kept elsewhere is a fact, not a warning: an open circle, not the skipped triangle.
+  return stateCell(item.stored_in !== "vault" ? "ignored" : item.set ? "ok" : null, stateOf(item));
+}
 
 // A state as its mark and its word together.
 function stateCell(mark, word) {
@@ -111,7 +126,7 @@ function credentialColumns() {
     { key: "type", label: "Type", value: (item) => kindName(item.kind) },
     { key: "kept", label: "Kept in", value: keptIn },
     { key: "state", label: "State", value: stateOf,
-      render: (item) => stateCell(item.stored_in !== "vault" ? "skipped" : item.set ? "ok" : null, stateOf(item)) },
+      render: stateRender },
     { key: "by", label: "Set by", value: (item) => item.set?.by ?? "" },
     { key: "at", label: "Set on", value: (item) => item.set?.at ?? "", render: (item) => (item.set ? timeNode(item.set.at) : "") },
     { key: "fields", label: "Fields set", value: (item) => item.set?.fields ?? [], shown: false, className: "small mono" },
@@ -361,7 +376,8 @@ function drawCredentials(reply) {
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
-  page.onepassword.replaceChildren(onePasswordCard(reply, organization, openConnect));
+  page.onepassword.replaceChildren(...(showsCard(reply.onepassword) ? [onePasswordCard(reply, organization, openConnect)] : []));
+  page["new-onepassword"].hidden = !(reply.can_create && offersConnect(reply.onepassword));
   credentialTable.draw(credentials);
   drawCredential();
 }
@@ -675,6 +691,7 @@ async function start() {
   });
   page["new-credential"].addEventListener("click", () => openForm(null));
   page["new-type"].addEventListener("click", () => openTypeForm(null));
+  page["new-onepassword"].addEventListener("click", openConnect);
   page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));
   page["edit-credential"].addEventListener("click", () => openForm(chosenCredential()));
   page["delete-credential"].addEventListener("click", () => openRemoval().catch(() => {}));

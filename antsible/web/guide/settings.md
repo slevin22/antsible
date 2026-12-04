@@ -14,6 +14,8 @@ here. Its tabs:
 | Tab | Holds |
 |---|---|
 | Antsible settings | The instance's name, its default organization, how long runs and the activity log are kept (`instance.yml`) |
+| Template defaults | Forks, strategy, time limit, verbosity, check mode, diff and become for templates that leave them out (`instance.yml`) |
+| Secret integrations | Which outside secret managers this server offers, and whether each can work here (`instance.yml`) |
 | Display | First view of a run, following, refresh rate |
 | Access | Whether sign-in is required, how long it lasts, who may view, who administers |
 | Sign-in methods | PAM, LDAP, OpenID Connect, local accounts |
@@ -21,9 +23,40 @@ here. Its tabs:
 | HTTPS | Certificate, key, public address, trusted proxies |
 
 Accounts are on **People, Accounts**; organizations are on **Admin, Orgs**.
-**Antsible settings** is a config file, `instance.yml`, with a form: **Review the change**
-shows what saving would change, as for every config file, and it can also be edited as text in
-**Configurations**.
+**Antsible settings**, **Template defaults** and **Secret integrations** are a config file,
+`instance.yml`, with forms: **Review the change** shows what saving would change, as for every
+config file, and it can also be edited as text in **Configurations**. A save that the config's
+checks refuse shows the change and says why instead.
+
+### Template defaults
+
+A row for each setting a template may leave out of its file: forks, strategy, time limit,
+verbosity, run mode (check), diff and become. Each row shows the server's value, and how many
+templates follow it and how many set their own. A template's own value always wins; a template
+that leaves the setting out follows the value here, and Antsible's own default when this is empty
+too (forks 5, Ansible's linear strategy, no time limit, normal verbosity, the rest off). **Save**
+writes `template_defaults` in `instance.yml`; templates that follow a default use the new one
+from their next launch. See [Templates](templates.md#settings-left-empty-follow-the-server).
+
+### Secret integrations
+
+A card for each outside manager a credential may keep its secret in:
+
+- what it does;
+- a switch that says whether this server offers it at all, saved at once as `integrations` in
+  `instance.yml` (on unless switched off);
+- whether it can work on this server: for 1Password, whether its `op` command is installed, and
+  which version;
+- which organizations have connected it, each linked to its Credentials page.
+
+Each organization still connects its own account on its Credentials page (see
+[Credentials](credentials.md#1password)); the switch only says whether the integration is offered.
+Switching 1Password off hides **Connect 1Password** and the **1Password** choice in **Kept in**,
+refuses browsing 1Password, and makes a run or an inventory read that needs a secret kept there
+stop with "1Password is switched off on this server (Server settings, Secret integrations)"
+instead of asking `op`. Nothing is removed: switching it on again restores everything.
+
+**CyberArk (CCP)** is listed as coming in a later release; its switch cannot be used yet.
 
 ## Profile
 

@@ -135,8 +135,8 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 `org` unless it says otherwise.
 
 Signing in and out, accounts and passwords, and the server's settings (`/api/settings`,
-`/api/accounts`, `/auth/…`) are for people in the pages, so they are not listed here: an API
-token is refused there.
+`/api/settings/integrations`, `/api/settings/template-defaults`, `/api/accounts`, `/auth/…`)
+are for people in the pages, so they are not listed here: an API token is refused there.
 
 ### Runs and their logs
 
@@ -161,7 +161,7 @@ token is refused there.
 | | Route | Sends | Does |
 |---|---|---|---|
 | GET | `/api/activity` | `org` | An organization's latest activity, for its administrators. |
-| GET | `/api/orgs` | — | The organizations a person may enter, and whether they look after the instance. |
+| GET | `/api/orgs` | — | The organizations a person may enter, whether they look after the instance, and what a template that leaves forks, check, diff, verbosity, become, strategy or time limit out gets (`template_defaults`: the server's default, or Antsible's own). |
 | POST | `/api/orgs/delete` | `confirm`, `org` | Delete the organization `org` once `confirm` is its name (or, for one whose files do not load, its folder name). |
 | GET | `/api/probes` | `org` | Who is paused after values that matched secrets, for the organization's administrators. |
 | POST | `/api/probes/release` | `org`, `person` | Let a paused person launch and change inventories again. |
@@ -191,7 +191,7 @@ token is refused there.
 | GET | `/api/known-hosts` | `org` | The hosts an organization's runs have recorded, each key's fingerprint, and whether this person may forget one. |
 | POST | `/api/known-hosts/forget` | `org`, `host` | Forget a host's recorded keys, so the next run records the key it meets. The organization's administrators only. |
 | POST | `/api/survey/options` | `org`, `project`, `template`, `question`, `answers`, `fresh` | One question's options, worked out now from the earlier answers. |
-| GET | `/api/templates` | `org` | Every template a person may see in an organization, with its defaults. |
+| GET | `/api/templates` | `org` | Every template a person may see in an organization, with its defaults; `own` names the settings its file sets and `from_server` those it takes from the server's template defaults. |
 
 ### Workflows and approvals
 
@@ -258,7 +258,7 @@ token is refused there.
 | GET | `/api/credentials` | `org` | An organization's credentials a person may view, whether each secret is set, never a value. |
 | POST | `/api/credentials/remove` | `org`, `name` | Delete every copy of a credential's secret. |
 | POST | `/api/credentials/set` | `org`, `name`, `values` | Store a credential's secret. The values are sealed at once and never sent back. |
-| POST | `/api/credentials/onepassword` | `org`, `token`, `vault`, `item` | What a 1Password service account can see, never a value: its vaults; with `vault`, that vault's items; with `item` too, the item's fields. With `token`, a token being tried before it is kept; otherwise the organization's own. For people who may edit the config, not API tokens. |
+| POST | `/api/credentials/onepassword` | `org`, `token`, `vault`, `item` | What a 1Password service account can see, never a value: its vaults; with `vault`, that vault's items; with `item` too, the item's fields. With `token`, a token being tried before it is kept; otherwise the organization's own. For people who may edit the config, not API tokens. Refused (409) while 1Password is switched off on the server. |
 | GET | `/api/library` | `org` | The organization's collections, each with its install and the projects using it. |
 | POST | `/api/library/install` | `name`, `org` | Start installing one library collection at the version library.yml names. |
 | GET | `/api/library/search` | `org`, `q` | Galaxy's collections matching a query. |

@@ -272,6 +272,8 @@ OTHER_READS = {
     "/api/home"    : "person",
     "/api/settings": "server-admin",
     "/api/accounts": "server-admin",
+    "/api/settings/integrations"     : "server-admin",
+    "/api/settings/template-defaults": "server-admin",
 }
 
 

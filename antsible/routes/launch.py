@@ -267,6 +267,10 @@ class LaunchRoutes:
                     "forks"       : template.forks, "become": template.become,
                     "time_limit"  : template.time_limit,
                     "strategy"    : template.strategy,
+                    # Which of forks, check, diff, verbosity, become, strategy and time limit
+                    # its file sets, and which come from the server's template defaults.
+                    "own"         : sorted(template.own),
+                    "from_server" : sorted(template.from_server),
                     "webhook"     : template.webhook,
                     "notify"      : template.notify,
                     "ansible_cfg" : self._cached_config(configs, organization.slug, project,

@@ -89,6 +89,18 @@ export function withTokenNamed(text, name, addCredential = false) {
 // Core logic
 // =============================================================================
 
+// Whether the Credentials page shows the 1Password card: only while the server offers 1Password
+// and the organization uses it (a credential kept there, or its token credential named).
+// Otherwise an organization that wants it connects from New.
+export function showsCard(state) {
+  return Boolean(state && state.offered !== false && state.used);
+}
+
+// Whether New offers Connect 1Password: offered by the server and not yet in use here.
+export function offersConnect(state) {
+  return Boolean(state && state.offered !== false && !state.used);
+}
+
 // The 1Password line under the vault's status, from the Credentials page's ``view``. ``connect()``
 // opens the form to connect it (or change its token).
 export function onePasswordCard(view, organization, connect) {

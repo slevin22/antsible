@@ -132,7 +132,8 @@ class Listings:
         roots   = prep.files.roots(launch.organization, launch.project)
         try:
             handoff = hand_over(private, prep.vault.of(launch.organization), credentials, {},
-                                prep.built_in_fields(), prep.credentials_of(launch.organization))
+                                prep.built_in_fields(), prep.credentials_of(launch.organization),
+                                onepassword=prep.offers("onepassword"))
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
             return str(error) or "The vault is closed."
@@ -254,7 +255,7 @@ class Listings:
         private = make_private(base, f"inventory-{secrets.token_hex(4)}", "home")
         try:
             handoff = hand_over(private, prep.vault.of(organization.slug), credentials, {}, {},
-                                organization.credentials)
+                                organization.credentials, onepassword=prep.offers("onepassword"))
         except (HandoffFailed, VaultClosed) as error:
             shutil.rmtree(private, ignore_errors=True)
             return str(error) or "The vault is closed."

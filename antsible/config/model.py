@@ -58,6 +58,13 @@ DEFAULT_ENVIRONMENT = "default"
 DEFAULT_ANSIBLE     = "2.21"
 DEFAULT_BASE        = "docker.io/library/python:3.12-slim"
 
+# A template's settings the server may give a default for (instance.yml, template_defaults),
+# each with Antsible's own default, used when neither the template nor the server sets it.
+TEMPLATE_DEFAULTABLE: dict[str, Any] = {
+    "forks": 5, "check": False, "diff": False, "verbosity": 0, "become": False, "strategy": "",
+    "time_limit": None,
+}
+
 
 # =============================================================================
 # Types
@@ -155,6 +162,11 @@ class Template:
     # How its plays go through their hosts (Ansible's strategy): "" leaves it to Ansible (linear)
     # and to the plays; "free" lets each host go at its own pace.
     strategy   : str                  = ""
+    # Which of the settings the server may give a default for (TEMPLATE_DEFAULTABLE) the
+    # template's file sets itself, and which it took from the server's template defaults; the
+    # rest have Antsible's own.
+    own        : frozenset[str]       = frozenset()
+    from_server: frozenset[str]       = frozenset()
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""
@@ -476,6 +488,15 @@ class Instance:
     # The built-in default environment's release and base image.
     default_ansible     : str                       = DEFAULT_ANSIBLE
     default_base        : str                       = DEFAULT_BASE
+    # Which secret integrations the server offers, as written (``onepassword: false``); one
+    # not named is offered.
+    integrations        : dict[str, bool]           = field(default_factory=dict)
+    # Values for templates that leave a setting out (forks, check, ...), before Antsible's own.
+    template_defaults   : dict[str, Any]            = field(default_factory=dict)
+
+    def offers(self, integration: str) -> bool:
+        """Whether the server offers a secret integration (``onepassword``) at all."""
+        return self.integrations.get(integration, True)
 
 
 @dataclass(frozen=True)

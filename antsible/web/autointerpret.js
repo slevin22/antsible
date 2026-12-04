@@ -277,11 +277,13 @@ export function nearestInventory(book, candidates) {
 export function templateDraft(row, { inventory = "", named = false } = {}) {
   return {
     name: row.name.trim(), description: "", playbook: row.path, repository: named ? row.repository : "",
-    inventory: "", inventories: inventory ? [inventory] : [], forks: 5, become: false, credentials: [], ask: [],
+    // Forks, become, check and the rest are left out, so the template follows the server's
+    // template defaults.
+    inventory: "", inventories: inventory ? [inventory] : [], forks: null, become: null, credentials: [], ask: [],
     allow_vars: [], presets: [],
     survey: (row.variables ?? []).filter((name) => row.asked.has(name))
       .map((name) => ({ name, label: labelFor(name), type: "text", required: true })),
-    defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
+    defaults: { limit: "", tags: [], skip_tags: [], check: null, diff: null, verbosity: null, vars: {} },
   };
 }
 

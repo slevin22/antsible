@@ -8,12 +8,12 @@
 // =============================================================================
 
 import { element, setText }                                         from "./dom.js";
-import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, numberField, numberIn, pointAtMissing, radios, suggest } from "./forms.js";
+import { backBar, choice, folderFollows, folderName, folderNameFrom, input, labelled, numberField, numberIn, pointAtMissing, radios, suggest } from "./forms.js";
 import { openEditor }                                               from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
 import { openExample }                                              from "./examples.js";
 import { attachFill }                                               from "./fillpreview.js";
-import { inOrganization }                                           from "./orgs.js";
+import { inOrganization, readOrganizations }                        from "./orgs.js";
 import { pickMany, pickOne }                                         from "./pickmany.js";
 import { pickPeople }                                               from "./principals.js";
 import { drawPresetEditor, presetYaml, presetsProblem, tagFits }   from "./preseteditor.js";
@@ -37,6 +37,11 @@ const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags
                ["inventories", "Inventories"], ["credentials", "Credentials"]];
 const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Credentials"],
                ["survey", "Survey"], ["presets", "Presets"]];
+// The settings a template may leave out to follow the server's template defaults (instance.yml),
+// and Antsible's own after that: each where the draft keeps it. Left out, the draft holds null.
+export const DEFAULTABLE = { forks: "", become: "", strategy: "", time_limit: "",
+                             check: "defaults", diff: "defaults", verbosity: "defaults" };
+const BUILT_IN = { forks: 5, become: false, strategy: "", time_limit: null, check: false, diff: false, verbosity: 0 };
 
 
 // =============================================================================
@@ -66,6 +71,30 @@ export function readValue(text) {
   return text;
 }
 
+// A draft whose template file sets only ``own`` of the settings above: the others become null,
+// so the form shows them empty and saving does not write the default into the file.
+export function leaveOutDefaults(draft, own) {
+  for (const [name, where] of Object.entries(DEFAULTABLE)) {
+    if (own.includes(name)) continue;
+    if (where) draft[where][name] = null;
+    else draft[name] = null;
+  }
+  return draft;
+}
+
+// What a setting left out gets, in words for a placeholder: "Server default: 10", or Antsible's
+// own. ``fallbacks`` is api/orgs' template_defaults.
+export function defaultWords(name, fallbacks) {
+  const found = fallbacks?.[name] ?? { value: BUILT_IN[name], server: false };
+  const value = found.value;
+  const text = value === null || value === undefined || value === "" ? { strategy: "Ansible's (linear)", time_limit: "None" }[name] ?? "None"
+    : typeof value === "boolean" ? (value ? "On" : "Off")
+    : name === "verbosity" ? (value ? "-" + "v".repeat(value) : "Normal") : String(value);
+  return `${found.server ? "Server default" : "Default"}: ${text}`;
+}
+
+const isSet = (value) => value !== null && value !== undefined && value !== "";
+
 export function showValue(value) {
   return value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
 }
@@ -83,15 +112,17 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     limit: defaults.limit || undefined,
     tags: defaults.tags.length ? defaults.tags : undefined,
     skip_tags: defaults.skip_tags.length ? defaults.skip_tags : undefined,
-    check: defaults.check || undefined, diff: defaults.diff || undefined,
-    verbosity: defaults.verbosity || undefined,
-    forks: template.forks !== 5 ? template.forks : undefined,
-    strategy: template.strategy || undefined,
-    time_limit: template.time_limit || undefined,
+    // Written only when set: left out, the server's template default (or Antsible's) applies.
+    check: isSet(defaults.check) ? defaults.check : undefined,
+    diff: isSet(defaults.diff) ? defaults.diff : undefined,
+    verbosity: isSet(defaults.verbosity) ? defaults.verbosity : undefined,
+    forks: isSet(template.forks) ? template.forks : undefined,
+    strategy: isSet(template.strategy) ? template.strategy : undefined,
+    time_limit: isSet(template.time_limit) ? template.time_limit : undefined,
     notify: template.notify?.to?.length ? { when: template.notify.when && template.notify.when !== "failure" ? template.notify.when : undefined,
                                             to: template.notify.to } : undefined,
     webhook: webhookYaml(template.webhook),
-    become: template.become || undefined,
+    become: isSet(template.become) ? template.become : undefined,
     credentials: template.credentials.length ? template.credentials : undefined,
     ask: template.ask.length ? template.ask : undefined,
     allow_vars: template.allow_vars.length ? template.allow_vars : undefined,
@@ -116,11 +147,23 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null, fill = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
-    playbook: "", repository: "", inventory: "", inventories: [], forks: 5, become: false, credentials: [], ask: [],
-    allow_vars: [], survey: [], presets: [], file: "",
-    defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
+    playbook: "", repository: "", inventory: "", inventories: [], forks: null, become: null, strategy: null, time_limit: null,
+    credentials: [], ask: [], allow_vars: [], survey: [], presets: [], file: "",
+    defaults: { limit: "", tags: [], skip_tags: [], check: null, diff: null, verbosity: null, vars: {} },
     ...fill,
   });
+  // A template from the server: what its file leaves out shows empty, following the defaults.
+  // Once only: the form reopens with its own draft, which no longer says.
+  if (Array.isArray(draft.own)) {
+    leaveOutDefaults(draft, draft.own);
+    delete draft.own;
+  }
+  // What settings left out get, for the boxes' placeholders, once read.
+  let fallbacks = null;
+  readOrganizations().then((orgs) => {
+    fallbacks = orgs.template_defaults ?? null;
+    if (step === 1 && body.isConnected) draw();
+  }).catch(() => {});
   draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
   if (extra) draft.presets.push(extra);
   const split = /\/template\.ya?ml$/.test(draft.file);
@@ -369,11 +412,13 @@ export function openTemplateForm(container, organization, template, projects, gr
       options: [], chosen: values.skip_tags, change: (list) => { values.skip_tags = list; },
       placeholder: "None", label: "Add a skipped tag", free: tagFits,
     });
-    // How plays go through their hosts; a play that names its own strategy keeps it.
-    const strategy = radios([["", "Each task on every host, then the next (Ansible's default)"],
+    // How plays go through their hosts; a play that names its own strategy keeps it. The first
+    // choice leaves it out of the file, to follow the server's default.
+    const strategy = choice([["", defaultWords("strategy", fallbacks)],
+                             ["linear", "Linear: each task on every host, then the next"],
                              ["free", "Free: each host at its own pace"],
-                             ["host_pinned", "Host pinned: free, on at most Forks hosts at once"]], draft.strategy ?? "",
-                            (value) => { draft.strategy = value; }, "Strategy");
+                             ["host_pinned", "Host pinned: free, on at most Forks hosts at once"]], draft.strategy ?? "", "Strategy");
+    strategy.addEventListener("change", () => { draft.strategy = strategy.value || null; });
     // A number box: empty means the placeholder's value; a wrong number is said at the box, left
     // unset in the draft, remembered in ``typed`` and refused when the form is saved.
     const numberBox = (key, label, unit, placeholder, current, empty, set) => {
@@ -382,10 +427,18 @@ export function openTemplateForm(container, organization, template, projects, gr
       if (key in typed) field.input.dispatchEvent(new Event("input"));
       return field;
     };
-    const forks = numberBox("forks", "Forks", "hosts at once", "5", draft.forks, 5, (value) => { draft.forks = value; });
-    const timeLimit = numberBox("time_limit", "Time limit", "minutes", "None", draft.time_limit, undefined, (value) => { draft.time_limit = value; });
-    const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
-    verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
+    // Empty follows the server's default, said in the placeholder; it is never written.
+    // The box is narrow, so the placeholder is the value alone and the line under it says whose.
+    const placeholder = (name) => defaultWords(name, fallbacks).replace(/^[^:]*: /, "");
+    const forks = numberBox("forks", "Forks", "hosts at once", placeholder("forks"), draft.forks, null, (value) => { draft.forks = value; });
+    const timeLimit = numberBox("time_limit", "Time limit", "minutes", placeholder("time_limit"), draft.time_limit, null, (value) => { draft.time_limit = value; });
+    const verbosity = choice([["", defaultWords("verbosity", fallbacks)], ...[0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"])],
+                             isSet(values.verbosity) ? String(values.verbosity) : "", "Verbosity");
+    verbosity.addEventListener("change", () => { values.verbosity = verbosity.value === "" ? null : Number(verbosity.value); });
+    // On, off, or left out to follow the server's default.
+    const flag = (name, holder, label) => radios([["", defaultWords(name, fallbacks)], ["true", "On"], ["false", "Off"]],
+                                                 isSet(holder[name]) ? String(holder[name]) : "",
+                                                 (value) => { holder[name] = value === "" ? null : value === "true"; }, label);
     const askTick = (name) => askButton(name, () => {
       if (name === "vars") allowedHolder.hidden = !draft.ask.includes("vars");
     });
@@ -397,15 +450,15 @@ export function openTemplateForm(container, organization, template, projects, gr
     grid.append(withAsk(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), "limit"),
                 withAsk(labelled("Tags", tags, "Type a tag and press Enter"), "tags"),
                 withAsk(labelled("Skipped tags", skip, "Type a tag and press Enter"), "skip_tags"),
-                labelled("Forks", forks, "Hosts worked on at once"),
+                labelled("Forks", forks, `Hosts worked on at once. Empty: ${defaultWords("forks", fallbacks)}`),
                 labelled("Strategy", strategy, "For plays that name none of their own"),
-                labelled("Time limit", timeLimit, "A run is stopped after this; its credentials go with it"),
+                labelled("Time limit", timeLimit, `A run is stopped after this; its credentials go with it. Empty: ${defaultWords("time_limit", fallbacks)}`),
                 withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");
-    flags.append(withAsk(checkField("Check mode", values.check, (on) => { values.check = on; }, "Says what would change"), "check"),
-                 withAsk(checkField("Diff", values.diff, (on) => { values.diff = on; }, "Shows changes to files"), "diff"),
-                 checkField("Become", draft.become, (on) => { draft.become = on; }, "Runs tasks with sudo or similar"));
+    flags.append(withAsk(labelled("Check mode", flag("check", values, "Check mode"), "Says what would change"), "check"),
+                 withAsk(labelled("Diff", flag("diff", values, "Diff"), "Shows changes to files"), "diff"),
+                 labelled("Become", flag("become", draft, "Become"), "Runs tasks with sudo or similar"));
     const vars = element("div", "repo-rows");
     const add = element("button", "button", "Add a variable");
     add.type = "button";

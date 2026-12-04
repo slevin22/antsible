@@ -19,7 +19,8 @@ from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.redaction     import MIN_KNOWN_LENGTH
 from antsible.vault.store   import SecretInfo, Vault
 from antsible.handoff       import HandoffFailed, secret_of
-from antsible.secret_managers import ManagerFailed, OnePassword, op_installed
+from antsible.secret_managers import (ONEPASSWORD_OFF, ManagerFailed, OnePassword, op_installed,
+                                      op_version)
 from antsible.vault.sealing import wipe
 
 
@@ -184,14 +185,19 @@ class CredentialRoutes:
         holder = _token_holder(organization)
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
                       "credentials": credentials,
-                      # How this organization reads 1Password: whether op is installed, which
-                      # credential holds its service-account token, and whether that is set.
+                      # How this organization reads 1Password: whether the server offers it,
+                      # whether op is installed, which credential holds its service-account
+                      # token, whether that is set, and whether the organization uses it at all.
                       "onepassword": {
+                          "offered"  : self.orgs.watcher.config.instance.offers("onepassword"),
                           "installed": op_installed(),
                           "token"    : holder.name if holder else None,
                           "connected": holder is not None and (holder.stored != IN_VAULT
                                                                or holder.name in stored),
+                          "used"     : _uses_onepassword(organization),
                       },
+                      # Server administrators may switch integrations in Server settings.
+                      "server_admin": self.orgs.is_admin(person),
                       "kinds": {slug: _type_view(kind)
                                 for slug, kind in {**builtin_types(),
                                                    **organization.credential_types}.items()},
@@ -210,6 +216,8 @@ class CredentialRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if person is not None and person.scope is not None:
             return problem("API tokens cannot browse 1Password.", HTTPStatus.FORBIDDEN)
+        if not self.orgs.watcher.config.instance.offers("onepassword"):
+            return problem(ONEPASSWORD_OFF, HTTPStatus.CONFLICT)
         token = self._onepassword_token(organization, body.get("token"))
         if isinstance(token, Reply):
             return token
@@ -226,6 +234,41 @@ class CredentialRoutes:
             return problem(str(failed), HTTPStatus.BAD_GATEWAY)
         finally:
             manager.close()
+
+    def integrations(self, person: Identity | None) -> Reply:
+        """The secret integrations, for Server settings: whether each is offered, whether it can
+        work on this server, and which organizations have connected it. For server
+        administrators."""
+        if person is None:
+            return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
+        if not self.orgs.is_admin(person) or person.scope is not None:
+            return problem("Only the server's administrators see its integrations.",
+                           HTTPStatus.FORBIDDEN)
+        config = self.orgs.watcher.config
+        connected = []
+        for organization in sorted(config.organizations.values(),
+                                   key=lambda organization: organization.name.lower()):
+            holder = _token_holder(organization)
+            if holder is None:
+                continue
+            kept = holder.stored != IN_VAULT or (self.vault.is_open and any(
+                info.name == holder.name for info in self.vault.of(organization.slug).list()))
+            connected.append({"slug": organization.slug, "name": organization.name,
+                              "token_set": kept,
+                              "credentials": sum(credential.stored.startswith("op://")
+                                                 for credential in
+                                                 organization.credentials.values())})
+        version = op_version()
+        return Reply({
+            "written": dict(config.instance.integrations),
+            "integrations": [
+                {"id": "onepassword", "name": "1Password", "built": True,
+                 "offered": config.instance.offers("onepassword"),
+                 "installed": version is not None or op_installed(), "version": version,
+                 "organizations": connected},
+                {"id": "cyberark", "name": "CyberArk (CCP)", "built": False, "offered": False,
+                 "installed": False, "version": None, "organizations": []},
+            ]})
 
     def _onepassword_token(self, organization: Organization, given: Any) -> bytearray | Reply:
         """The token to browse with: one being tried, or the organization's own."""
@@ -353,6 +396,12 @@ class CredentialRoutes:
             self.orgs.activity.record(organization.slug, who(person), "credential.removed",
                                       thing=f"credential:{credential.name}")
         return Reply({"removed": removed})
+
+
+def _uses_onepassword(organization: Organization) -> bool:
+    """Whether the organization keeps any secret in 1Password, or names its token credential."""
+    return any(credential.manages == "onepassword" or credential.stored.startswith("op://")
+               for credential in organization.credentials.values())
 
 
 def _token_holder(organization: Organization) -> Credential | None:

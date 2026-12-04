@@ -10,6 +10,7 @@
 import { element, setText } from "./dom.js";
 import { input, labelled, numberField, numberIn, pointAt } from "./forms.js";
 import { openEditor }       from "./editor.js";
+import { reviewFiles }      from "./filereview.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -25,14 +26,48 @@ const RUNS_KEEP     = { min: 0, max: 1_000_000 };
 const ACTIVITY_DAYS = { min: 0, max: 36500 };
 const ACTIVITY_FLOOR = 30;
 
+// instance.yml as the text of its file: every setting the forms know, so a form that changes one
+// part (retention, the integrations, the template defaults) keeps the rest.
 export function instanceYaml(instance) {
-  const defined = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+  const defined = (values) => Object.fromEntries(Object.entries(values ?? {}).filter(([, value]) => value !== undefined && value !== null));
   const runs = defined({ days: instance.retention?.runs?.days, keep: instance.retention?.runs?.keep });
   const activity = defined({ days: instance.retention?.activity?.days });
   return `${toYaml({
     name: instance.name || undefined, default_organization: instance.default_organization || undefined,
-    retention: { runs, activity },
+    environments: defined(instance.environments), galaxy_keyring: instance.galaxy_keyring || undefined,
+    // Left out when nothing is kept for a set time, rather than written empty (which the server
+    // refuses).
+    retention: Object.keys(runs).length || Object.keys(activity).length ? defined({ runs, activity }) : undefined,
+    integrations: defined(instance.integrations),
+    template_defaults: defined(instance.template_defaults),
   })}\n`;
+}
+
+// What instance.yml holds now, from ``orgs`` (the reply of api/orgs, for a server administrator),
+// as instanceYaml takes it.
+export function instanceDraft(orgs) {
+  const rest = structuredClone(orgs.instance_rest ?? {});
+  const draft = { name: orgs.instance, default_organization: orgs.default_organization ?? "",
+                  retention: structuredClone(orgs.retention ?? {}), ...rest };
+  draft.retention.runs ??= {};
+  draft.retention.activity ??= {};
+  draft.integrations ??= {};
+  draft.template_defaults ??= {};
+  return draft;
+}
+
+// Save a change to instance.yml at once, through the config editor's checks: ``change(draft)``
+// makes it. When something stands in the way, ``container`` shows the change and says what;
+// ``done(saved)`` follows either way.
+export async function saveInstanceChange(container, orgs, change, done) {
+  const organization = orgs.organizations[0]?.slug ?? "";
+  const draft = instanceDraft(orgs);
+  change(draft);
+  await reviewFiles(container, organization, {
+    wanted: [["instance.yml", instanceYaml(draft)]], focus: "instance.yml", direct: true,
+    saveText: "Save", textAddress: "config.html", done,
+    back: () => done(false),
+  });
 }
 
 
@@ -49,10 +84,7 @@ export async function drawInstance(node, orgs) {
     return response.ok ? response.json() : { text: "", base: "" };
   };
   const current = await read("instance.yml");
-  const draft = { name: orgs.instance, default_organization: orgs.default_organization ?? "",
-                  retention: structuredClone(orgs.retention ?? {}) };
-  draft.retention.runs ??= {};
-  draft.retention.activity ??= {};
+  const draft = instanceDraft(orgs);
 
   const settings = element("div", "builder-head");
   const name = input(draft.name, "Antsible");

@@ -97,6 +97,9 @@ class Preparation:
         # The image an organization's project's commands run in (its environment; the
         # organization's default for no project), or None to run them as plain processes.
         self.image_of: Any   = image_of or (lambda _organization, _project: None)
+        # Whether the server offers a secret integration (``onepassword``): instance.yml's
+        # integrations, when whoever starts the server sets it.
+        self.offers  : Any   = lambda _integration: True
 
     # -- private folders ------------------------------------------------------
 

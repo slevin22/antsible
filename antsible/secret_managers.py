@@ -44,6 +44,10 @@ TIME_LIMIT_S   = 20
 CACHE_SECONDS  = 45
 CACHE_ENTRIES  = 256
 MAX_SECRET     = 64 * 1024
+VERSION_LIMIT_S = 5
+# Said wherever a 1Password secret is needed while the server does not offer 1Password.
+ONEPASSWORD_OFF = ("1Password is switched off on this server (Server settings, Secret "
+                   "integrations).")
 
 
 # =============================================================================
@@ -186,3 +190,18 @@ def _name(text: str) -> str:
 def op_installed() -> bool:
     """Whether 1Password's op command is on this server."""
     return shutil.which("op") is not None
+
+
+def op_version() -> str | None:
+    """The installed op command's version, such as 2.30.0, or None when it is not installed or
+    does not say."""
+    program = shutil.which("op")
+    if program is None:
+        return None
+    try:
+        done = run_bounded([program, "--version"], env={"PATH": os.environ.get("PATH", "")},
+                           capture_output=True, timeout=VERSION_LIMIT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    said = done.stdout.decode("utf-8", "replace").strip().splitlines()
+    return said[0][:40] if done.returncode == 0 and said else None

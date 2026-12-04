@@ -18,6 +18,20 @@ A template runs one playbook on one or more inventories, with credentials, defau
    launch; each answer becomes a variable.
 5. **Presets:** named sets of answers and launch values, chosen with one click.
 
+### Settings left empty follow the server
+
+Forks, strategy, time limit, verbosity, check mode, diff and become may be left empty. An empty
+one is not written to the template's file, and follows the server's default for it (**Server
+settings, Template defaults**), or Antsible's own when the server sets none: forks 5, the
+strategy Ansible uses (linear), no time limit, normal verbosity, and the rest off. The empty field
+says which, as in "Server default: 10"; choosing its first option, or emptying a number box, puts
+a setting back to following the default. A value the template sets itself always wins, even one
+that says the same as the default.
+
+Changing a server default changes every template that follows it from its next launch, schedule,
+workflow step or preset. The Launch page marks a value that comes from it, as in "Forks 10
+(server default)".
+
 *Review the change* shows the template's file before saving it; *Start from an example* opens the
 code editor at once with a complete example template, with whatever the form holds filled in.
 
