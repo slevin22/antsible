@@ -405,7 +405,7 @@ def test_workflow_runs_name_their_step_and_approvals_list_what_was_decided(
     assert routes.approvals_of(VIEWER, "web").body["decided"] == []
     routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask", "approve": True,
                                  "reason": "Looks fine"})
+    ended(routes, run_id)
     [done] = routes.approvals_of(SAM, "web").body["decided"]
     assert (done["decision"], done["by"], done["reason"], done["step"]) == (
         "approved", "pam:viewer", "Looks fine", "ask")
-    ended(routes, run_id)
