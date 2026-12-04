@@ -45,6 +45,20 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- Every table can tick several rows and act on them at once: Delete and Clone for config items,
+  and per table Run, Run again, Cancel, Sync, Read again, Build, Test, Install, Download, Copy
+  links, Revoke, Approve and Deny. A delete refused because something still uses an item lists
+  each user, linked to its page.
+- Server settings, **Secret integrations**: 1Password can be switched off for the whole server
+  (`integrations:` in instance.yml); runs and reads then refuse its secrets without calling `op`.
+- Server settings, **Template defaults**: server-wide defaults for forks, check, diff, verbosity,
+  become, strategy and time limit (`template_defaults:`), used by templates that leave a field
+  empty; a template's own `time_limit: none` means no limit whatever the default.
+- `ants-playbook -i antsible:<inventory>` runs on one of Antsible's named inventories, read from
+  its sources as the server's runs read them, and files the run under its organization.
+- `ants-playbook` runs show in the Runs history: an installed server keeps runs in a shared
+  `/var/lib/antsible-runs` that the `antsible` group may add to, and a shell run says who
+  started it.
 - A template may choose its plays' strategy (Strategy in its defaults; `strategy: free`): each
   host at its own pace, for plays that name none of their own.
 - Each organization keeps the SSH host keys its runs meet: recorded the first time, refused when
@@ -144,6 +158,13 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- Launch's table view spans the whole width.
+- Buttons end in "…" only when they open a choice of several.
+- On phones the page bar floats at the foot of the screen.
+- The marching ant walks on the spot.
+- Runners, Alerts and Activity leave the page bar until they are built.
+- An installed server's runs move from /var/lib/antsible/runs to /var/lib/antsible-runs on
+  upgrade.
 - The sign-in page puts the single sign-on button below the username and password.
 - Server settings' Access rules, an organization's members and grants, and the Guide's rule
   table show a single sign-on example (`oidc:sam`, `oidc:@ops`) beside the others.
@@ -193,6 +214,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Auto interpret's Save and Review the change say what stopped them, and its Select all skips
+  what is made already.
+- Settings forms keep the parts of instance.yml they do not show.
 - Saved inventory copies keep Ansible's variable precedence; `ansible_group_priority` stays out
   of merged hosts' variables.
 - Hosts that set their own ssh arguments still use the organization's known hosts.
