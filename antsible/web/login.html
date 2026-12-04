@@ -22,7 +22,6 @@
       <h1 class="brand"><span class="ant" aria-hidden="true"></span><span class="brand-name"><span class="ant-part">Ants</span>ible</span></h1>
       <p id="problem" class="failed" role="alert" hidden></p>
       <p id="plain-http" class="note small warn-text" hidden>This page was opened over plain HTTP, so a password typed here travels unencrypted. Use the <code>https://</code> address where you can.</p>
-      <a id="oidc" class="button-primary" href="auth/oidc/start" hidden></a>
       <form id="password-form" hidden>
         <label id="method-row" class="form-field"><span class="name">Account type</span><select id="method" class="field"></select></label>
         <label class="form-field"><span class="name">Username</span><input id="username" class="field" autocomplete="username" required></label>
@@ -30,6 +29,7 @@
         <button title="Sign in with this account" class="button-primary">Sign in</button>
         <button title="Get a link by email to choose a new password" id="forgot-open" class="link-button-plain small" type="button" hidden>Forgot your password?</button>
       </form>
+      <a id="oidc" class="button-primary" href="auth/oidc/start" hidden></a>
       <form id="forgot-form" hidden>
         <h2>Choose a new password</h2>
         <p class="help">For local accounts with an email address. A link that works once, for 30 minutes, is sent to it.</p>

@@ -70,6 +70,7 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- The sign-in page puts the single sign-on button below the username and password.
 - Server settings' Access rules, an organization's members and grants, and the Guide's rule
   table show a single sign-on example (oidc:sam, oidc:@ops) beside the others.
 - On a run's page, Follow keeps the task map at its newest task as well as the log at its end;
