@@ -261,6 +261,14 @@ class WorkflowRoutes:
             return True, False   # With sign-in off there is one user, who answers everything.
         if not is_named(organization, tuple(asked.get("by", ())), person):
             return False, False
+        if person is not None and person.scope is not None:
+            # Through an API token, an approver answers only where the token may run the
+            # workflow: a token made to view, or for other templates, never approves.
+            project  = organization.projects.get(record.project)
+            workflow = project.workflows.get(record.workflow) if project else None
+            if project is None or workflow is None or not self.orgs.allows(
+                    organization, person, "workflow.launch", thing_of(project, workflow)):
+                return False, False
         own   = record.who == who(person)
         admin = self.orgs.is_admin(person) or self.orgs.allows(
             organization, person, "organization.admin", WHOLE_ORGANIZATION)

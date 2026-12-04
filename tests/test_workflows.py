@@ -338,6 +338,24 @@ def test_an_approval_waits_and_only_someone_else_may_give_it(routes: WorkflowRou
     assert any(entry["action"] == "approval.approved" for entry in entries)
 
 
+def test_a_token_answers_an_approval_only_where_it_may_run_the_workflow(
+        routes: WorkflowRoutes) -> None:
+    from antsible.auth.identity import TokenScope
+    run_id = launch(routes, "gated")
+    waiting_for(routes, VIEWER, run_id)
+    # The viewer is a named approver, but a token of theirs (made to view) never approves.
+    token = Identity("pam", "viewer", frozenset(), TokenScope("t1", "bot", "web", "view"))
+    assert not waiting_for(routes, token, run_id)["can_answer"]
+    refused = routes.decide(token, None, {"org": "web", "run": run_id, "step": "ask",
+                                          "approve": True})
+    assert refused.status == HTTPStatus.FORBIDDEN
+    # A token for another organization does not reach this one at all.
+    elsewhere = Identity("pam", "viewer", frozenset(), TokenScope("t2", "bot", "data", "admin"))
+    assert routes.orgs.member_of(elsewhere, "web") is None
+    assert routes.orgs.organizations_for(elsewhere) == []
+    routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask", "approve": False})
+
+
 def test_a_denied_approval_fails_with_its_reason(routes: WorkflowRoutes) -> None:
     run_id = launch(routes, "gated")
     waiting_for(routes, VIEWER, run_id)

@@ -143,7 +143,11 @@ class OrgRoutes:
         if self._everywhere(person):
             everything = self.watcher.config.organizations.values()
             return sorted(everything, key=lambda org: org.name.lower())
-        return organizations_for(self.watcher.config, person)
+        found = organizations_for(self.watcher.config, person)
+        if person is not None and person.scope is not None:
+            # An API token reaches only the organization it was made for.
+            return [org for org in found if org.slug == person.scope.organization]
+        return found
 
     # -- runs -----------------------------------------------------------------
 
