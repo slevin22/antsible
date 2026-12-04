@@ -34,11 +34,13 @@ import { freshness, STALE_DAYS }                             from "./homeview.js
 
 const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
    "edit-inventory", "delete-inventory", "about", "facts", "status", "sources", "groups-part", "groups", "table", "inventory-form",
-   "host-name", "host-detail"]);
+   "host-name", "host-detail", "read-output", "read-output-title", "read-output-state", "read-lines"]);
 
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
                 filtered: "Filtered", combined: "Combined", several: "Several sources" };
 const POLL_MS = 2500;
+// How often a read being done now is asked for its new output.
+const OUTPUT_MS = 1000;
 // Up to this many hosts found are named after a read.
 const FEW_HOSTS = 5;
 
@@ -47,6 +49,9 @@ let listing      = null;
 let allHosts     = null;
 let shown        = null;
 let poller       = null;
+// The read whose output is shown: its run, the log version had, and its lines by group.
+let followed     = { run: "", version: 0, order: [], groups: new Map() };
+let outputTimer  = null;
 // The organization's inventory reads, to show each inventory's next one.
 let reads        = [];
 
@@ -224,7 +229,8 @@ async function drawMain() {
     shown = null;
     setText(page["main-title"], "All hosts");
     setText(page["main-sub"], "");
-    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read", "sources"]) page[id].hidden = true;
+    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read", "sources", "read-output"]) page[id].hidden = true;
+    clearTimeout(outputTimer);
     setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
     page.facts.replaceChildren();
     const unread = listing.inventories.filter((item) => item.state !== "synced" && item.kind !== "combined" && item.kind !== "filtered");
@@ -260,6 +266,7 @@ async function drawMain() {
     : "Not read yet. Read hosts reads them.");
   page.status.className = `small ${shown.state === "failed" ? "failed" : freshness(shown.at)?.stale ? "stale-text" : "muted"}`;
   drawSources(shown);
+  followRead(shown).catch(() => {});
   drawGroups(shown.groups ?? {});
   drawHostTable(page.table, rowsOf(shown.hosts, shown.name), { chosen: host, sources: shown.sources.length > 1,
                                                                empty: shown.state === "syncing" ? "Reading its hosts…"
@@ -267,6 +274,50 @@ async function drawMain() {
                                                                pick: (name) => { go(inventory, name); drawHost(); } });
   drawHost();
   if (shown.state === "syncing") poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
+}
+
+// The read to show the output of: one going on now, else the latest finished.
+function readToShow(inventory) {
+  const going = inventory.sources.find((source) => source.state === "syncing" && source.run);
+  if (going) return { source: going, live: true };
+  const done = inventory.sources.filter((source) => source.run && source.at).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  return done ? { source: done, live: false } : null;
+}
+
+function lineKind(text, kind) {
+  if (/^\[WARNING\]|Failed to parse|Unable to parse/.test(text)) return "warn";
+  return kind === "error" || /^Could not be read/.test(text) ? "failed" : "";
+}
+
+function drawOutput() {
+  const lines = followed.order.flatMap((id) => followed.groups.get(id) ?? []);
+  const atEnd = page["read-lines"].scrollTop + page["read-lines"].clientHeight >= page["read-lines"].scrollHeight - 8;
+  page["read-lines"].replaceChildren(...lines.map(([text, kind]) => element("div", lineKind(text, kind), text)));
+  // Kept at the end while it grows, unless scrolled up to read.
+  if (atEnd) page["read-lines"].scrollTop = page["read-lines"].scrollHeight;
+}
+
+// Show a read's output below the hosts, asking again while it goes on.
+async function followRead(inventory) {
+  clearTimeout(outputTimer);
+  const chosen = readToShow(inventory);
+  page["read-output"].hidden = !chosen;
+  if (!chosen) return;
+  const { source, live } = chosen;
+  if (followed.run !== source.run) followed = { run: source.run, version: 0, order: [], groups: new Map() };
+  setText(page["read-output-title"], `Read output: ${source.name}`);
+  setText(page["read-output-state"], live ? "· reading now" : `· ${dateText(source.at)}`);
+  try {
+    const found = await fetchJson(inOrganization(`api/runs/${encodeURIComponent(source.run)}/lines?order=playbook&since=${followed.version}`, organization));
+    if (followed.run !== source.run) return;
+    followed.version = found.version;
+    followed.order   = found.order;
+    for (const group of found.groups) followed.groups.set(group.id, group.lines);
+    drawOutput();
+  } catch {
+    // A read's run may be gone (retention); the panel says nothing more.
+  }
+  if (live) outputTimer = setTimeout(() => followRead(inventory).catch(() => {}), OUTPUT_MS);
 }
 
 function drawFacts(item) {
@@ -358,7 +409,7 @@ async function editSource(container, source, done) {
 }
 
 async function openForm(kind, source = null) {
-  for (const id of ["about", "facts", "status", "sources", "table", "groups-part"]) page[id].hidden = true;
+  for (const id of ["about", "facts", "status", "sources", "table", "groups-part", "read-output"]) page[id].hidden = true;
   for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {

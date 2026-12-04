@@ -30,7 +30,7 @@ from antsible.running.launches    import Launch
 from antsible.running.preparation import Preparation
 from antsible.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from antsible.vault.store         import VaultClosed
-from antsible.processes           import run_bounded
+from antsible.processes           import run_bounded, run_streaming
 
 
 # =============================================================================
@@ -202,10 +202,18 @@ class Listings:
             sandbox = prep.inventory_sandbox(organization.slug, private, slug)
             if sandbox is not None:
                 command, env = wrap(command, env, private, sandbox), podman_environment()
-            done = run_bounded(command, cwd=private, env=env, capture_output=True,
-                                  text=True, timeout=seconds, check=False)
+            # A read watched as it happens gets Ansible's messages line by line; else at the end.
+            live = report.get("live") if report is not None else None
+            if callable(live):
+                for path in paths:
+                    live(f"Read {path} with ansible-inventory --list.")
+                done = run_streaming(command, timeout=seconds, on_line=live, cwd=private,
+                                     env=env)
+            else:
+                done = run_bounded(command, cwd=private, env=env, capture_output=True,
+                                   text=True, timeout=seconds, check=False)
             if report is not None:
-                report.update(paths=paths,
+                report.update(paths=paths, streamed=callable(live),
                               said=done.stderr.strip().splitlines()[-REPORT_LINES:])
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."

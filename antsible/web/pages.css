@@ -534,6 +534,15 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .host-filters .field { width: auto; min-width: 10rem; flex: 1 1 12rem; }
 .host-filters .tick  { flex: none; }
 .host-table-scroll   { overflow: auto; min-height: 0; flex: 1; }
+/* An inventory read's output, live while it runs: the bottom half of the panel, foldable. */
+.read-output         { flex: none; display: flex; flex-direction: column; max-height: 50%; min-height: 0;
+                       border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth)); background: var(--raised); }
+.read-output[open]   { flex: 0 1 50%; }
+.read-output > summary { padding: 6px 10px; cursor: pointer; font-weight: 600; }
+.read-lines          { overflow: auto; min-height: 0; flex: 1; padding: 0 10px 8px; font: 0.75rem/1.5 var(--mono);
+                       white-space: pre-wrap; overflow-wrap: anywhere; }
+.read-lines .warn    { color: var(--changed); }
+.read-lines .failed  { color: var(--failed); }
 .host-table          { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
 .host-table th       { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 0; z-index: 1; }
 .host-table td       { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top;

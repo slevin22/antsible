@@ -338,6 +338,51 @@ def test_each_read_is_kept_as_a_run(tmp_path: Path) -> None:
     assert (thing.kind, thing.name) == ("inventory", "Several")
 
 
+class LiveListings(Listings):
+    """Stands in for a runner that reads live: Ansible's lines go to the run as they come."""
+
+    def list_inventory(self, _organization: Any, _slug: str, export: bool,
+                       source: str = "", report: dict[str, Any] | None = None,
+                       ) -> dict[str, Any] | str:
+        live = (report or {}).get("live")
+        if callable(live) and report is not None:
+            live(f"Read /srv/{source} with ansible-inventory --list.")
+            live("[WARNING]: said while reading")
+            report.update(paths=[f"/srv/{source}"], said=["[WARNING]: said while reading"],
+                          streamed=True)
+            self.gate.wait(5)
+        self.asked.append(source)
+        return self.answers[source]
+
+
+def test_a_read_is_written_as_it_happens_and_its_run_is_known_meanwhile(tmp_path: Path) -> None:
+    from antsible.runs import RunStore
+    organization, _ = several(tmp_path)
+    runner = LiveListings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}})})
+    runner.run_dir = tmp_path / "runs"  # type: ignore[attr-defined]
+    runner.gate.clear()
+    store = InventoryStore(tmp_path / "state", runner)
+    store.sync(organization, "several", "Racks")
+    for _ in range(200):
+        reading = store.saved("web", organization.inventories["several"])["sources"][0]
+        if reading.get("run"):
+            break
+        threading.Event().wait(0.02)
+    assert reading["state"] == "syncing" and reading["run"]
+    events = tmp_path / "runs" / reading["run"] / "events.jsonl"
+    for _ in range(200):
+        if "said while reading" in events.read_text():
+            break
+        threading.Event().wait(0.02)
+    assert "said while reading" in events.read_text()
+    runner.gate.set()
+    saved = wait_for(store, organization, "several")
+    assert saved["sources"][0]["run"] == reading["run"]
+    text = events.read_text()
+    assert text.count("said while reading") == 1 and text.count("Read /srv/Racks") == 1
+    assert [run["outcome"] for run in RunStore(tmp_path / "runs").list_runs()] == ["finished"]
+
+
 # =============================================================================
 # Tests: a source's file
 # =============================================================================

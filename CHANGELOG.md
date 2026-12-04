@@ -6,6 +6,8 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- An inventory's page shows the read's output live, line by line, in a foldable Read output
+  panel at the bottom; afterwards it shows the last read's.
 - Inventories list the library collections their dynamic sources' plugins need
   (`collections:`, ticked in the inventory form); reading the inventory and every run using it get
   them.

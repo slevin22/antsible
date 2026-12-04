@@ -196,6 +196,8 @@ class InventoryStore:
         self._lock   = threading.Lock()
         # (organization, inventory, source) being read now.
         self._busy   : set[tuple[str, str, str]] = set()
+        # The run each read being done now is written as, so its output can be followed.
+        self._live   : dict[tuple[str, str, str], str] = {}
 
     def _file(self, organization: str, slug: str) -> Path:
         return self._root / organization / FOLDER / f"{slug}.json"
@@ -213,6 +215,8 @@ class InventoryStore:
                 entry = {name: kept[name] for name in ("state", "at", "message") if name in kept}
             if (organization, inventory.slug, source.name) in self._busy:
                 entry["state"] = SYNCING
+                entry["run"]   = self._live.get((organization, inventory.slug, source.name),
+                                                entry.get("run", ""))
             entry.setdefault("state", NEVER)
             sources.append({"name": source.name, "kind": source.kind, **entry})
         listings = [(entry["name"], entry["listing"]) for entry in sources if "listing" in entry]
@@ -281,11 +285,15 @@ class InventoryStore:
             finally:
                 with self._lock:
                     self._busy.discard((organization.slug, slug, name))
+                    self._live.pop((organization.slug, slug, name), None)
 
     def _sync_source(self, organization: Organization, slug: str, name: str, by: str) -> None:
         inventory = organization.inventories.get(slug)
         run       = self._start_run(organization, slug, name, by)
-        report: dict[str, Any] = {}
+        report: dict[str, Any] = {"live": run.note} if run is not None else {}
+        if run is not None:
+            with self._lock:
+                self._live[(organization.slug, slug, name)] = run.run_id
         try:
             effective = self._runner.list_inventory(organization, slug, export=False,
                                                     source=name, report=report)
@@ -297,12 +305,15 @@ class InventoryStore:
         read = isinstance(effective, dict) and isinstance(exported, dict)
         why  = "" if read else effective if isinstance(effective, str) else str(exported)
         if run is not None:
-            for path in report.get("paths", []):
-                run.note(f"Read {path} with ansible-inventory --list.")
+            # Read live, the paths and Ansible's messages are in the run already.
+            if not report.get("streamed"):
+                for path in report.get("paths", []):
+                    run.note(f"Read {path} with ansible-inventory --list.")
             run.note(found_note(listing_of(effective, exported)) if read
                      else f"Could not be read: {why}")
-            for line in report.get("said", []):
-                run.note(line)
+            if not report.get("streamed"):
+                for line in report.get("said", []):
+                    run.note(line)
             run.end(failed=not read)
         with self._lock:
             kept    = self._read(organization.slug, slug)

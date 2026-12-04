@@ -13,8 +13,18 @@ import contextlib
 import os
 import signal
 import subprocess
+import threading
 
-from typing import Any
+from collections.abc import Callable
+from typing          import Any
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# How long, once a command has ended, to wait for the last of its output to be read.
+READER_WAIT_S = 5
 
 
 # =============================================================================
@@ -24,6 +34,42 @@ from typing import Any
 def _end_group(process: subprocess.Popen[Any]) -> None:
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGKILL)
+
+
+def run_streaming(command: list[str], timeout: float, on_line: Callable[[str], None],
+                  **options: Any) -> subprocess.CompletedProcess[str]:
+    """Like ``run_bounded`` with text output captured, but each line the command writes to
+    stderr is also given to ``on_line`` as it comes, for showing a command's progress live."""
+    # A list, never a shell: callers pass fixed programs and checked values.
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,  # noqa: S603
+                               stderr=subprocess.PIPE, text=True, start_new_session=True,
+                               **options)
+    out: list[str] = []
+    err: list[str] = []
+
+    def read_out() -> None:
+        out.append(process.stdout.read() if process.stdout else "")
+
+    def read_err() -> None:
+        for line in process.stderr or ():
+            err.append(line)
+            on_line(line.rstrip("\n"))
+
+    readers = [threading.Thread(target=read_out, daemon=True),
+               threading.Thread(target=read_err, daemon=True)]
+    for reader in readers:
+        reader.start()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _end_group(process)
+        process.wait()
+        raise
+    finally:
+        _end_group(process)
+        for reader in readers:
+            reader.join(READER_WAIT_S)
+    return subprocess.CompletedProcess(command, process.returncode, "".join(out), "".join(err))
 
 
 def run_bounded(command: list[str], timeout: float, *, input: Any = None,

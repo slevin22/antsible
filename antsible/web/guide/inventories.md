@@ -111,6 +111,10 @@ again** beside one reads just that source, and **Read all again** (**Read again*
 inventory of one source) reads each in turn. A source that cannot be read keeps the hosts it gave
 last, and the inventory says it failed until it is read again.
 
+**Read output**, at the bottom of the inventory, shows what Ansible says while a source is read,
+line by line, and afterwards the last read's output (each read is also a run on the Runs page).
+Fold it away with its title.
+
 The inventory's hosts are its sources' last listings merged as Ansible merges them. With more
 than one source, the hosts table has a **Sources** column and filter, and a chosen host says which
 sources it came from. Runs never use this copy; they read their inventories afresh each time.
