@@ -17,6 +17,22 @@ standard-library server and plain HTML pages.
 
 ## Goals
 
+### Runs you can read, even when hosts run freely
+
+A run's page follows it live: what each host is doing, what needs attention, a task map, and
+where the time went. Secrets are masked before anything is written.
+
+The log is in **playbook order**: each host's result sits under its task, in the order the
+playbook runs them. With `strategy: free`, where every host goes at its own pace, Ansible's own
+output interleaves tasks from different hosts; Antsible regroups it as results arrive, so a
+free-running play reads like a linear one. **As it happened** shows the raw order.
+
+| Playbook order | As it happened |
+|---|---|
+| ![Playbook order](docs/images/run-playbook-order.jpg) | ![As it happened](docs/images/run-as-it-happened.jpg) |
+
+The same `strategy: free` run, both ways.
+
 ### Configuration is files
 
 Everything you set up is plain YAML under `/etc/antsible`: one folder per organization, one file
@@ -36,22 +52,6 @@ keep it in Git.
 | The config is a folder of files | A form edit is a file change, shown before saving |
 |---|---|
 | ![Configurations](docs/images/config-files.jpg) | ![Review the change](docs/images/review-change.png) |
-
-### Runs you can read, even when hosts run freely
-
-A run's page follows it live: what each host is doing, what needs attention, a task map, and
-where the time went. Secrets are masked before anything is written.
-
-The log is in **playbook order**: each host's result sits under its task, in the order the
-playbook runs them. With `strategy: free`, where every host goes at its own pace, Ansible's own
-output interleaves tasks from different hosts; Antsible regroups it as results arrive, so a
-free-running play reads like a linear one. **As it happened** shows the raw order.
-
-| Playbook order | As it happened |
-|---|---|
-| ![Playbook order](docs/images/run-playbook-order.jpg) | ![As it happened](docs/images/run-as-it-happened.jpg) |
-
-The same `strategy: free` run, both ways.
 
 ### An artifact server beside the runs
 
