@@ -55,7 +55,7 @@ def fake_pam(_settings: dict[str, Any], username: str, password: str) -> Identit
 @pytest.fixture
 def auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuthService:
     monkeypatch.setitem(service_module.PASSWORDS, "pam", fake_pam)
-    auth = AuthService(tmp_path / "config", loopback_only=True)
+    auth = AuthService(tmp_path / "config")
     auth.change_settings(SIGN_IN, Identity("setup", "setup"))
     return auth
 
@@ -197,9 +197,13 @@ def test_changes_from_other_sites_are_refused(address: str, headers: dict[str, s
     assert request(f"{address}/api/login", body, **headers)[0] == 403
 
 
-def test_passwords_are_refused_over_an_unencrypted_proxy(address: str) -> None:
-    body = {"method": "pam", "username": "olga", "password": PASSWORD}
-    assert request(f"{address}/api/login", body, X_Forwarded_For="10.0.0.9")[0] == 403
+def test_sign_in_over_plain_http_is_allowed_and_said(address: str) -> None:
+    # HTTPS is the default; when someone turns it off, the sign-in page warns instead of
+    # refusing, so the session says whether the connection is encrypted.
+    status, body, _ = request(f"{address}/api/session", X_Forwarded_For="10.0.0.9")
+    assert status == 200 and json.loads(body)["secure"] is False
+    body = {"method": "pam", "username": "olga", "password": "wrong"}
+    assert request(f"{address}/api/login", body, X_Forwarded_For="10.0.0.9")[0] == 401
 
 
 def headers_of(**values: str) -> Message:
@@ -287,15 +291,13 @@ LOGIN_ONLY = {"access": {"require_sign_in": True}, "local": {"enabled": False}}
 ])
 def test_unsafe_or_unusable_settings_are_refused(update: Any, expected: str) -> None:
     with pytest.raises(InvalidSettings, match=expected.replace("{", r"\{")):
-        validate(merged(defaults(), update), loopback_only=True)
+        validate(merged(defaults(), update))
 
 
-def test_sign_in_on_the_network_needs_https() -> None:
+def test_sign_in_may_be_required_without_https() -> None:
     plain = {**SIGN_IN, "https": {"self_signed": False}}
-    with pytest.raises(InvalidSettings, match="certificate"):
-        validate(merged(defaults(), plain), loopback_only=False)
-    # By default a self-signed certificate is made, so the defaults need nothing more.
-    validate(merged(defaults(), SIGN_IN), loopback_only=False)
+    validate(merged(defaults(), plain))
+    validate(merged(defaults(), SIGN_IN))
 
 
 def test_a_self_signed_certificate_is_made_once_and_names_this_host(tmp_path: Path) -> None:
@@ -313,7 +315,7 @@ def test_a_self_signed_certificate_is_made_once_and_names_this_host(tmp_path: Pa
 
 def test_a_new_install_serves_a_self_signed_certificate(tmp_path: Path) -> None:
     from antsible.auth.settings import schema
-    fresh = AuthService(tmp_path, True)
+    fresh = AuthService(tmp_path)
     assert fresh.settings["https"]["self_signed"] is True
     assert not (tmp_path / "settings.json").exists()
     https = next(section for section in schema() if section["id"] == "https")
@@ -338,19 +340,19 @@ def test_secrets_are_never_sent_back_and_survive_saving(address: str, auth: Auth
 def test_settings_are_private_and_survive_a_restart(tmp_path: Path, auth: AuthService) -> None:
     path = tmp_path / "config" / "settings.json"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    again = AuthService(tmp_path / "config", loopback_only=True)
+    again = AuthService(tmp_path / "config")
     assert again.settings["access"]["require_sign_in"] is True
 
 
 def test_settings_with_renamed_values_still_load(tmp_path: Path) -> None:
     (tmp_path / "settings.json").write_text('{"display": {"view": "tasks"}}')
-    assert AuthService(tmp_path, loopback_only=True).settings["display"]["view"] == "log"
+    assert AuthService(tmp_path).settings["display"]["view"] == "log"
 
 
 def test_damaged_settings_stop_the_server_instead_of_opening_it(tmp_path: Path) -> None:
     (tmp_path / "settings.json").write_text("{")
     with pytest.raises(InvalidSettings):
-        AuthService(tmp_path, loopback_only=True)
+        AuthService(tmp_path)
 
 
 def test_a_session_left_unused_ends_and_one_in_use_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:

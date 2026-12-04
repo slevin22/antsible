@@ -44,7 +44,7 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Notifier, An
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", ORG)
     organization = load_config(root).organizations["web"]
-    auth = AuthService(tmp_path / "config", loopback_only=True, state_dir=tmp_path / "state")
+    auth = AuthService(tmp_path / "config", state_dir=tmp_path / "state")
     auth.change_settings({"local": {"enabled": True}, "smtp": {
         "enabled": True, "host": "smtp.example.com", "sender": "antsible@example.com"}},
         Identity("setup", "setup"))

@@ -44,7 +44,7 @@ def writer(tmp_path: Path) -> EventWriter:
 
 @pytest.fixture
 def address(tmp_path: Path, writer: EventWriter) -> Iterator[str]:
-    auth   = AuthService(tmp_path / "config", loopback_only=True)
+    auth   = AuthService(tmp_path / "config")
     # These tests are about serving runs; signing in (on by default) is tested in test_auth.
     auth.change_settings({"access": {"require_sign_in": False}}, Identity("setup", "setup"))
     server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), auth, org_routes(tmp_path, auth))

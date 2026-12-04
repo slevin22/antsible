@@ -161,7 +161,7 @@ def test_a_token_ends_with_its_account_and_carries_no_groups(tmp_path: Path) -> 
     asked again without the person, a token never acts through a group."""
     from antsible.auth.service import AuthService
     from test_route_access     import GOOD, ROOT
-    auth = AuthService(tmp_path / "config", loopback_only=True, state_dir=tmp_path / "state")
+    auth = AuthService(tmp_path / "config", state_dir=tmp_path / "state")
     auth.change_settings({"access": {"require_sign_in": True, "admins": ["local:root"],
                                      "allow": ["local:*", "ldap:@ops"]},
                           "local": {"enabled": True}}, ROOT)

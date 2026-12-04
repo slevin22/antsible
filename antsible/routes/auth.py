@@ -27,7 +27,6 @@ from antsible.request_info  import STATE_COOKIE, RequestInfo
 LOGGER          = logging.getLogger(__name__)
 PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account", "local": "Local account"}
 REFUSED         = "Sign-in failed."
-NOT_SECURE      = "Signing in needs HTTPS. This page was opened over an unencrypted connection."
 PAUSED          = "Too many attempts. Try again in a few minutes."
 # Where signing in may return to: one of Antsible's own pages (or Home), with its query and
 # fragment; never another site or a path that leaves the page folder.
@@ -131,8 +130,6 @@ class AuthRoutes:
         route = routes.get(path)
         if route is None:
             return None
-        if not info.secure:
-            return problem(NOT_SECURE, HTTPStatus.FORBIDDEN)
         if path in NEEDS_RECENT_SIGN_IN and self._signed_in_long_ago(info, who):
             return Reply({"error": SIGN_IN_AGAIN_SETTINGS, "sign_in_again": True},
                          HTTPStatus.FORBIDDEN)
@@ -332,7 +329,7 @@ class AuthRoutes:
 
     def oidc_start(self, info: RequestInfo, query: dict[str, str] | None = None) -> Reply:
         """Send the browser to the identity provider, remembering the page to come back to."""
-        if not info.secure or "oidc" not in self._auth.enabled_methods():
+        if "oidc" not in self._auth.enabled_methods():
             return self._login_page("unavailable")
         try:
             location, state = self._auth.oidc.start(self._auth.settings)
@@ -345,7 +342,7 @@ class AuthRoutes:
     def oidc_callback(self, info: RequestInfo, query: dict[str, str]) -> Reply:
         """Finish a sign-in that came back from the identity provider."""
         state = query.get("state", "")
-        if not info.secure or "oidc" not in self._auth.enabled_methods():
+        if "oidc" not in self._auth.enabled_methods():
             return self._login_page("unavailable")
         kept, _, back = info.cookies.get(STATE_COOKIE, "").partition(NEXT_MARK)
         # The cookie shows that this browser is the one that started the sign-in.

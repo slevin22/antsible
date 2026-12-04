@@ -175,7 +175,7 @@ def address(tmp_path: Path) -> Iterator[str]:
             write(root, f"orgs/web/projects/site/templates/{group}-{name}/.keep", "")
     write(root, "orgs/web/inventories/web/inventory.yml", "name: Web\n")
     write(root, "orgs/web/inventories/web/hosts/hosts.yml", "all:\n  hosts:\n    web1: {}\n")
-    auth = AuthService(tmp_path / "config", loopback_only=True, state_dir=tmp_path / "state")
+    auth = AuthService(tmp_path / "config", state_dir=tmp_path / "state")
     auth.change_settings({"access": {"require_sign_in": True, "admins": ["local:root"],
                                      "allow": ["local:*"]},
                           "local": {"enabled": True}}, ROOT)

@@ -63,7 +63,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
 
 @pytest.fixture
 def auth(tmp_path: Path) -> AuthService:
-    auth = AuthService(tmp_path / "config", loopback_only=True, state_dir=tmp_path / "state")
+    auth = AuthService(tmp_path / "config", state_dir=tmp_path / "state")
     auth.change_settings(SETTINGS, ROOT)
     auth.accounts.save("root", "Root", "root@example.com", False)
     auth.accounts.set_password("root", GOOD, must_change=False)
@@ -297,7 +297,7 @@ def test_nobody_takes_away_their_own_admin_rights(address: str, auth: AuthServic
 
 
 def test_a_setup_code_makes_the_first_administrator_and_signs_it_in(tmp_path: Path) -> None:
-    fresh  = AuthService(tmp_path / "fresh", loopback_only=True, state_dir=tmp_path / "fresh-state")
+    fresh  = AuthService(tmp_path / "fresh", state_dir=tmp_path / "fresh-state")
     server = AntsibleServer(("127.0.0.1", 0), RunStore(tmp_path), fresh,
                             org_routes(tmp_path, fresh))
     threading.Thread(target=server.serve_forever, daemon=True).start()

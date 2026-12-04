@@ -18,7 +18,7 @@ const PROBLEMS = {
   unavailable: "That sign-in method is not working right now.",
 };
 
-const page = pageParts(["problem", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
+const page = pageParts(["problem", "plain-http", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
    "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
    "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
    "new-password", "new-password-again", "current-label", "first-admin-form", "admin-username", "admin-name",
@@ -95,9 +95,9 @@ async function start() {
     setText(page["current-label"], "Current password");
   }
   const problem = new URLSearchParams(location.search).get("problem");
-  if (!session.secure) {
-    showProblem("Signing in needs HTTPS. This page was opened over an unencrypted connection.");
-  } else if (Object.hasOwn(PROBLEMS, problem ?? "")) {
+  // HTTPS is the default; when it has been turned off, signing in still works, with a warning.
+  page["plain-http"].hidden = session.secure;
+  if (Object.hasOwn(PROBLEMS, problem ?? "")) {
     showProblem(PROBLEMS[problem]);
   }
 }

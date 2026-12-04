@@ -231,7 +231,7 @@ def check_value(field: Field, value: Any) -> str | None:
 # Validation
 # =============================================================================
 
-def check_access(settings: Settings, loopback_only: bool) -> list[str]:
+def check_access(settings: Settings) -> list[str]:
     """Return problems with the access section."""
     access   = settings["access"]
     problems = [f"Access: {rule!r} is not a rule such as pam:sam or oidc:@admins"
@@ -246,13 +246,6 @@ def check_access(settings: Settings, loopback_only: bool) -> list[str]:
         problems.append("Access: requiring sign-in needs an enabled sign-in method")
     if not any(rule.split(":", 1)[0] in enabled for rule in access["admins"]):
         problems.append("Access: requiring sign-in needs an admin who uses an enabled method")
-
-    https     = settings["https"]
-    encrypted = (https["certificate"] and https["key"]) or https["self_signed"] \
-        or https["trusted_proxies"]
-    if not encrypted and not loopback_only:
-        problems.append("HTTPS: requiring sign-in needs a certificate and key, or a trusted "
-                        "reverse proxy, unless the server listens on localhost only")
     return problems
 
 
@@ -334,9 +327,9 @@ def check_smtp(settings: Settings) -> list[str]:
     return problems
 
 
-def validate(settings: Settings, loopback_only: bool) -> None:
+def validate(settings: Settings) -> None:
     """Raise InvalidSettings when settings are unusable or would be unsafe."""
-    problems = [*check_access(settings, loopback_only), *check_https(settings),
+    problems = [*check_access(settings), *check_https(settings),
                 *check_pam(settings), *check_ldap(settings), *check_oidc(settings),
                 *check_smtp(settings)]
     if problems:

@@ -60,19 +60,18 @@ class TooManyAttempts(Exception):
 class AuthService:
     """Decides who may do what. Safe to use from several threads."""
 
-    def __init__(self, folder: Path, loopback_only: bool, state_dir: Path | None = None) -> None:
+    def __init__(self, folder: Path, state_dir: Path | None = None) -> None:
         self._file          = SettingsFile(folder)
         # Local accounts live with the server's state, never in its settings or config.
         self.accounts       = LocalAccounts(state_dir or folder)
         self._tokens: Any   = None
         self._passwords     = {**PASSWORDS, METHOD: self.accounts.authenticate}
-        self._loopback_only = loopback_only
         self._lock          = threading.Lock()
         self._sessions      = SessionStore()
         self._limiter       = AttemptLimiter()
         self.oidc           = oidc.OidcFlow()
         self.settings       = self._file.load()
-        validate(self.settings, loopback_only)
+        validate(self.settings)
         self._setup_code    = ""
         self._new_setup_code()
 
@@ -369,7 +368,7 @@ class AuthService:
         """Validate and store changed settings; return whether a restart is needed."""
         with self._lock:
             changed: Settings = merged(self.settings, update)
-            validate(changed, self._loopback_only)
+            validate(changed)
             self._file.save(changed)
             restart       = any(changed["https"][name] != self.settings["https"][name]
                                 for name in NEEDS_RESTART)

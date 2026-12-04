@@ -49,7 +49,6 @@ DEFAULT_CONFIG = "/etc/antsible"
 DEFAULT_STATE  = "/var/lib/antsible"
 DEFAULT_RUNS   = "/var/lib/antsible/runs"
 CONFIG_FOLDER  = "antsible.d"
-LOOPBACK       = frozenset({"localhost", "127.0.0.1", "::1"})
 PLUGIN_DIR     = Path(__file__).resolve().parent / "callback_plugins"
 
 
@@ -121,7 +120,7 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
           key_file: Path | None) -> int:
     """Serve runs until interrupted."""
     try:
-        auth    = AuthService(config_dir, loopback_only=host in LOOPBACK, state_dir=state_dir)
+        auth    = AuthService(config_dir, state_dir=state_dir)
         context = tls_context(auth.settings, config_dir)
     except InvalidSettings as error:
         for problem in error.problems:
