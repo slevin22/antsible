@@ -9,7 +9,9 @@
 // Imports
 // =============================================================================
 
+import { rowButton }                                         from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
+import { dataTable }                                         from "./datatable.js";
 import { element, setText, pageParts, linkTo, addFact, sayProblem, emptyState }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
@@ -24,7 +26,7 @@ import { startPanels }                                       from "./panels.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
-import { plural, dateText }                                  from "./format.js";
+import { plural, dateText, timeNode }                        from "./format.js";
 import { freshness, STALE_DAYS }                             from "./homeview.js";
 
 
@@ -34,10 +36,15 @@ import { freshness, STALE_DAYS }                             from "./homeview.js
 
 const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
    "edit-inventory", "delete-inventory", "about", "facts", "status", "sources", "groups-part", "groups", "table", "inventory-form",
-   "host-name", "host-detail", "read-output", "read-output-title", "read-output-state", "read-lines"]);
+   "host-name", "host-detail", "read-output", "read-output-title", "read-output-state", "read-lines", "landing-views", "inventories-table"]);
 
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
                 filtered: "Filtered", combined: "Combined", several: "Several sources" };
+// How an inventory's state is said, in the order the filter offers them; the mark is its shape.
+const STATES = [["synced", "Read"], ["failed", "Could not be read"], ["syncing", "Reading…"], ["not synced", "Not read yet"]];
+const STATE_MARKS = { synced: "ok", failed: "failed", syncing: "running", "not synced": null };
+// The landing view's choice (Inventories or All hosts), kept in this browser.
+const VIEW_STORAGE = "antsible-inventory-view";
 const POLL_MS = 2500;
 // How often a read being done now is asked for its new output.
 const OUTPUT_MS = 1000;
@@ -54,6 +61,8 @@ let followed     = { run: "", version: 0, order: [], groups: new Map() };
 let outputTimer  = null;
 // The organization's inventory reads, to show each inventory's next one.
 let reads        = [];
+// The landing view's table of inventories, kept so its filters and columns survive redraws.
+let inventoryTable = null;
 
 
 // =============================================================================
@@ -69,6 +78,39 @@ function go(inventory, host = "") {
   const view = inventory ? `i:${inventory}` : "";
   history.replaceState(history.state, "", `#${encodeURIComponent(view)}${host ? `|${encodeURIComponent(host)}` : ""}`);
 }
+
+// The landing view: the saved choice; else the inventories table when there are several, since
+// then the question is usually which inventory. A host in the address is the all-hosts view's.
+function savedView() {
+  try {
+    const saved = localStorage.getItem(VIEW_STORAGE);
+    return saved === "inventories" || saved === "all" ? saved : null;
+  } catch {
+    // No storage (private window): the default each time.
+    return null;
+  }
+}
+
+function landingView() {
+  if (address().host) return "all";
+  const saved = savedView();
+  if (saved) return saved;
+  return listing.inventories.length > 1 ? "inventories" : "all";
+}
+
+function keepView(view) {
+  try {
+    localStorage.setItem(VIEW_STORAGE, view);
+  } catch {
+    // Not kept; the choice holds for this visit only.
+  }
+}
+
+const stateOf = (item) => (STATES.some(([key]) => key === item.state) ? item.state : "not synced");
+
+// The next scheduled read of an inventory, from the schedules fetched with the page.
+const nextReadOf = (slug) => reads.filter((item) => item.target === slug && !item.paused && item.next.length)
+  .map((item) => item.next[0]).sort()[0] ?? null;
 
 const when = (iso) => dateText(iso, "short");
 const link = linkTo;
@@ -92,6 +134,76 @@ function inventoryRow(item) {
                    detail: state, mark: statusShape(mark), className: fresh?.stale ? "stale" : "",
                    title: fresh?.stale ? `${item.name}: read more than ${STALE_DAYS} days ago, so its hosts may have changed`
                                        : item.description || `${item.name}: ${KINDS[item.kind]}` });
+}
+
+// The inventories as a table: the landing view's first choice. Choosing a row opens the
+// inventory as the side list does (the address changes; Back returns here).
+function buildInventoryTable(rows) {
+  const names = (list) => list.map((item) => item.name);
+  return dataTable(page["inventories-table"], rows, {
+    id: "inventories", search: "Find inventories", sort: "name", noun: "inventory", nouns: "inventories",
+    rowKey: (item) => item.slug, pick: (item) => { location.hash = `#${encodeURIComponent(`i:${item.slug}`)}`; },
+    columns: [
+      { key: "name", label: "Name", fixed: true, value: (item) => item.name,
+        render: (item) => linkTo(item.name, `#${encodeURIComponent(`i:${item.slug}`)}`, item.description || `Open ${item.name}`) },
+      { key: "kind", label: "Kind", value: (item) => KINDS[item.kind] ?? item.kind, className: "small" },
+      { key: "state", label: "State", value: (item) => STATES.find(([key]) => key === stateOf(item))[1],
+        render: (item) => {
+          const cell = element("span", "run-status");
+          cell.append(statusShape(STATE_MARKS[stateOf(item)]), element("span", `small${stateOf(item) === "failed" ? " failed" : ""}`,
+                                                                       STATES.find(([key]) => key === stateOf(item))[1]));
+          if (stateOf(item) === "failed" && item.message) cell.title = item.message;
+          return cell;
+        } },
+      { key: "hosts", label: "Hosts", number: true, value: (item) => item.host_count ?? 0,
+        render: (item) => (item.host_count === undefined || item.host_count === null ? "—" : String(item.host_count)) },
+      // Older than STALE_DAYS is tinted, as in the side list and the status line.
+      { key: "read", label: "Last read", value: (item) => item.at ?? "", searched: false,
+        render: (item) => {
+          const node  = timeNode(item.at);
+          const fresh = item.at && stateOf(item) === "synced" ? freshness(item.at) : null;
+          if (fresh?.stale) {
+            node.classList.add("stale-text");
+            node.title = `${node.title}: more than ${STALE_DAYS} days ago, so its hosts may have changed`;
+          }
+          return node;
+        } },
+      { key: "sources", label: "Sources", number: true, value: (item) => item.sources.length },
+      { key: "credentials", label: "Credentials", value: (item) => item.credentials, className: "small" },
+      { key: "used", label: "Used by", value: (item) => names(item.templates), sortValue: (item) => item.templates.length, className: "small",
+        render: (item) => {
+          const list = names(item.templates);
+          const cell = element("span", "", list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", "));
+          cell.title = list.join(", ");
+          return cell;
+        } },
+      { key: "next", label: "Next read", value: (item) => nextReadOf(item.slug) ?? "", searched: false,
+        render: (item) => timeNode(nextReadOf(item.slug), { style: "day", never: "Not scheduled" }) },
+    ],
+    // The names of each inventory's sources, for those who want them beside the count.
+    more: () => [{ key: "source-names", label: "Source names", value: (item) => names(item.sources), className: "small" }],
+    moreLabel: "More columns",
+    filters: [
+      { key: "kind", label: "Kind", options: (found) => [...new Set(found.map((item) => item.kind))].map((kind) => [kind, KINDS[kind] ?? kind]),
+        match: (item, value) => item.kind === value },
+      { key: "state", label: "State", options: (found) => STATES.filter(([key]) => found.some((item) => stateOf(item) === key)),
+        match: (item, value) => stateOf(item) === value },
+    ],
+    // For those who may: the same read the main area's button does, for this inventory.
+    actions: (item) => {
+      if (!item.can_sync) return [];
+      const read = rowButton(stateOf(item) === "not synced" ? "Read hosts" : "Read again", `Read all of ${item.name}'s sources again now`);
+      read.disabled = stateOf(item) === "syncing";
+      read.addEventListener("click", () => sync("", item.slug).catch(() => {}));
+      return [read];
+    },
+    empty: "No inventories yet. An inventory is the list of hosts a template runs on. Make one with New inventory.",
+    howTo: "inventories/sources", noMatch: "No inventory matches these filters.",
+  });
+}
+
+function drawInventoryTable() {
+  inventoryTable.draw(listing.inventories);
 }
 
 function drawList() {
@@ -227,15 +339,30 @@ async function drawMain() {
   clearTimeout(poller);
   if (!inventory) {
     shown = null;
-    setText(page["main-title"], "All hosts");
+    const view = landingView();
+    for (const button of page["landing-views"].querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    page["landing-views"].hidden = false;
+    page["inventories-table"].hidden = view !== "inventories";
+    page.table.hidden = view === "inventories";
+    // The table of inventories has the room the host panel would take: no host is chosen there.
+    document.body.classList.toggle("listing-inventories", view === "inventories");
+    setText(page["main-title"], view === "inventories" ? "Inventories" : "All hosts");
     setText(page["main-sub"], "");
     for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read", "sources", "read-output"]) page[id].hidden = true;
     clearTimeout(outputTimer);
-    setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
+    page["groups-part"].hidden = true;
     page.facts.replaceChildren();
+    if (view === "inventories") {
+      setText(page.about, "Every inventory and when it was last read. Choose one to open its sources, groups and hosts.");
+      setText(page.status, "");
+      drawInventoryTable();
+      if (listing.inventories.some((item) => item.state === "syncing")) poller = setTimeout(pollRead, POLL_MS);
+      drawHost();
+      return;
+    }
+    setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
     const unread = listing.inventories.filter((item) => item.state !== "synced" && item.kind !== "combined" && item.kind !== "filtered");
     setText(page.status, unread.length ? `Not read yet: ${unread.map((item) => item.name).join(", ")}.` : "");
-    page["groups-part"].hidden = true;
     const rows = allHosts.hosts.map((entry) => ({
       name: entry.name, inventories: entry.in.map((place) => place.name),
       groups: [...new Set(entry.in.flatMap((place) => place.groups))],
@@ -245,6 +372,8 @@ async function drawMain() {
     drawHost();
     return;
   }
+  page["landing-views"].hidden = page["inventories-table"].hidden = true;
+  document.body.classList.remove("listing-inventories");
   shown = await fetchJson(inOrganization(`api/inventory?slug=${encodeURIComponent(inventory)}`, organization));
   setText(page["main-title"], shown.name);
   setText(page["main-sub"], KINDS[shown.kind]);
@@ -349,9 +478,10 @@ function drawFacts(item) {
 // =============================================================================
 
 // Read all the inventory's sources again, or just the one named.
-async function sync(source = "") {
+// From the inventories table, ``slug`` names the inventory (none is open then).
+async function sync(source = "", slug = shown?.slug) {
   page.sync.disabled = true;
-  const reply = await send("api/inventories/sync", { org: organization, inventory: shown.slug, ...(source ? { source } : {}) });
+  const reply = await send("api/inventories/sync", { org: organization, inventory: slug, ...(source ? { source } : {}) });
   if (!reply.ok) {
     // The refusal stays on the page; a refresh would draw the last read's state over it.
     sayProblem(page.status, reply.body, `The server said ${reply.status}.`);
@@ -426,7 +556,7 @@ async function editSource(container, source, done) {
 }
 
 async function openForm(kind, source = null) {
-  for (const id of ["about", "facts", "status", "sources", "table", "groups-part", "read-output"]) page[id].hidden = true;
+  for (const id of ["about", "facts", "status", "sources", "table", "groups-part", "read-output", "landing-views", "inventories-table"]) page[id].hidden = true;
   for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {
@@ -481,6 +611,17 @@ async function start() {
   organization = chosenOrganization((await readOrganizations()).organizations);
   page.sync.addEventListener("click", () => sync().catch(() => {}));
   page["new-inventory"].addEventListener("click", () => openForm("new"));
+  // The landing view's pair of buttons: Inventories leaves any chosen host, All hosts keeps it.
+  for (const button of page["landing-views"].querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      keepView(button.dataset.view);
+      if (button.dataset.view === "inventories") go("");
+      drawMain().catch(() => {});
+    });
+  }
+  // The table waits with its ant while the first answers come.
+  inventoryTable = buildInventoryTable(null);
+  page["inventories-table"].hidden = Boolean(address().inventory) || address().host !== "" || savedView() === "all";
   page["edit-inventory"].addEventListener("click", () => openForm("edit"));
   page["edit-hosts"].addEventListener("click", () => openForm("hosts"));
   page["delete-inventory"].addEventListener("click", () => openForm("delete"));

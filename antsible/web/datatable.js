@@ -120,6 +120,9 @@ export function dataTable(holder, given, options) {
   // puts each search box and filter back to nothing, for Clear filters.
   const following = [];
   const clearers  = [];
+  // A group of toggles always has one pressed; its first means every row, so that value is
+  // the filter at rest, not a filter in use.
+  const atRest    = {};
   // The bar: search, filters, and Columns….
   if (search) {
     const box = element("input", "field");
@@ -149,7 +152,9 @@ export function dataTable(holder, given, options) {
       const group = element("div", "group toggles");
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", filter.label);
-      const buttons = filter.options(rows).map(([value, text]) => {
+      const choices = filter.options(rows);
+      atRest[filter.key] = choices[0]?.[0] ?? "";
+      const buttons = choices.map(([value, text]) => {
         const button = element("button", "", text);
         button.type  = "button";
         button.title = value ? `Show only: ${text.toLowerCase()}` : "Show every one";
@@ -201,7 +206,7 @@ export function dataTable(holder, given, options) {
   clear.hidden = true;
   clear.addEventListener("click", () => {
     state.words  = "";
-    state.values = {};
+    state.values = { ...atRest };
     for (const reset of clearers) reset();
     for (const item of following) item.box.value = "";
     draw();
@@ -276,7 +281,7 @@ export function dataTable(holder, given, options) {
       return;
     }
     followRows();
-    clear.hidden = !(state.words || Object.values(state.values).some(Boolean));
+    clear.hidden = !(state.words || Object.entries(state.values).some(([key, value]) => value && value !== atRest[key]));
     const found = filtered();
     const columns = shownColumns();
     const total = options.noun ? plural(rows.length, options.noun, options.nouns) : String(rows.length);

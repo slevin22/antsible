@@ -19,6 +19,10 @@
     <section id="templates-panel" class="panel side-list" aria-label="Templates" data-backdrop="summary">
       <h1>Launch</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
+      <div id="views" class="group toggles view-toggles" role="group" aria-label="View">
+        <button title="Templates and workflows as a tree of projects and groups; drag to move them" type="button" data-view="tree" aria-pressed="true">Tree</button>
+        <button title="Templates and workflows as a table you can sort and filter, in the main panel" type="button" data-view="table" aria-pressed="false">Table</button>
+      </div>
       <input id="find" class="field" type="search" placeholder="Search templates and workflows" aria-label="Search">
       <div id="kinds" class="group toggles" role="group" aria-label="Kind">
         <button title="Show templates and workflows" type="button" data-kind="" aria-pressed="true">All</button>
@@ -41,10 +45,11 @@
         <button title="Make the group, as a folder" class="button" type="submit">Add</button>
       </form>
       <div id="templates" class="template-tree"></div>
-      <p class="small muted tree-hint">Drag to move into a group. Hold Ctrl or Alt as you drop to also show it there.</p>
+      <p id="tree-hint" class="small muted tree-hint">Drag to move into a group. Hold Ctrl or Alt as you drop to also show it there.</p>
     </section>
 
     <main id="launch-panel" class="panel detail-panel" aria-label="Launch">
+      <a id="back-to-table" href="#" title="Back to the table of every template and workflow" hidden>‹ All templates</a>
       <div class="file-head">
         <h2 id="template-name">Choose a template</h2>
         <span id="template-project" class="small muted grow"></span>
@@ -52,6 +57,7 @@
         <button title="Change this template, step by step" id="edit-template" class="button" type="button" hidden>Edit template</button>
         <button title="Delete it: shows what would be removed first" id="delete-thing" class="button" type="button" hidden>Delete…</button>
       </div>
+      <div id="templates-table" class="host-table-holder" hidden></div>
       <div id="builder" class="builder" hidden></div>
       <p id="template-about" class="small muted"></p>
       <dl id="template-facts" class="facts"></dl>

@@ -1,12 +1,16 @@
 // The Launch page's list: templates and workflows by project and group, as folders (groups are
 // folders on disk). Dragging moves a thing into a group; with Ctrl or Alt it links it there too.
+// The same things are also a table (the page's second view), for comparing them.
 
 // =============================================================================
 // Imports
 // =============================================================================
 
 import { matcher } from "./search.js";
-import { element }                  from "./dom.js";
+import { dataTable }                from "./datatable.js";
+import { element, linkTo }          from "./dom.js";
+import { timeNode }                 from "./format.js";
+import { outcomeOf }                from "./homeview.js";
 import { listRow }                  from "./listrow.js";
 import { send }                     from "./session.js";
 import { statusShape, workflowShape } from "./shapes.js";
@@ -152,4 +156,55 @@ export function groupsFact(facts, item, organization, problem) {
     holder.append(chip);
   }
   facts.append(element("dt", "", "Groups"), holder);
+}
+
+
+// The templates and workflows as a table, shown in the main panel (the list panel is too narrow).
+// ``pick(item)`` opens one for launch, as a click in the tree does. ``lastRun(item)`` is the
+// latest run of a template, null when it never ran, undefined while that is not known yet.
+export function buildTemplateTable(holder, rows, { pick, lastRun }) {
+  const where  = (item) => item.group.join(" / ");
+  const groups = (item) => [item.group, ...(item.also_in ?? [])].map((path) => path.join(" / ")).filter(Boolean);
+  const none   = (why) => Object.assign(element("span", "small muted", "—"), { title: why });
+  const inventoriesOf = (item) => (item.inventories?.length ? item.inventories : item.inventory ? [item.inventory] : []);
+  return dataTable(holder, rows, {
+    id: "launch-templates", search: "Find templates and workflows", sort: "name", noun: "template or workflow", nouns: "templates and workflows",
+    rowKey: keyOf, pick,
+    columns: [
+      { key: "name", label: "Name", fixed: true, value: (item) => item.name,
+        render: (item) => linkTo(item.name, `#${keyOf(item)}`, item.description || `Open ${item.name} to run it`) },
+      { key: "kind", label: "Kind", value: (item) => (isWorkflow(item) ? "Workflow" : "Template"), className: "small" },
+      { key: "project", label: "Project", value: (item) => item.project_name, className: "small" },
+      { key: "group", label: "Group", value: (item) => where(item), className: "small" },
+      { key: "playbook", label: "Playbook", className: "small mono",
+        value: (item) => (isWorkflow(item) ? `Workflow · ${item.steps.length} steps` : item.repository ? `${item.repository} / ${item.playbook}` : item.playbook) },
+      { key: "inventories", label: "Inventories", value: (item) => inventoriesOf(item), className: "small" },
+      { key: "credentials", label: "Credentials", value: (item) => item.credentials ?? [], className: "small" },
+      { key: "environment", label: "Environment", value: (item) => item.environment?.name ?? "", className: "small" },
+      // Runs are found by project and template; a workflow's runs are on the Runs page, with its own.
+      { key: "last", label: "Last run", searched: false, value: (item) => lastRun(item)?.started ?? 0,
+        render: (item) => (isWorkflow(item) ? none("A workflow's runs are on the Runs page")
+          : lastRun(item) === undefined ? "" : timeNode(lastRun(item)?.started, { never: "Never run" })) },
+      { key: "result", label: "Last result", searched: false,
+        value: (item) => { const run = lastRun(item); return run ? (run.outcome === "running" ? "Running" : outcomeOf(run).text) : ""; },
+        render: (item) => {
+          const run = lastRun(item);
+          if (!run) return isWorkflow(item) ? none("A workflow's runs are on the Runs page") : "";
+          const { status, text } = run.outcome === "running" ? { status: "running", text: "Running" } : outcomeOf(run);
+          const cell = element("span", "run-status");
+          cell.append(statusShape(status), element("span", "small", text));
+          return cell;
+        } },
+    ],
+    filters: [
+      { key: "kind", label: "Kind", options: (found) => [["template", "Template"], ["workflow", "Workflow"]].filter(([kind]) => found.some((item) => (item.kind ?? "template") === kind)),
+        match: (item, value) => (item.kind ?? "template") === value },
+      { key: "project", label: "Project", options: (found) => [...new Map(found.map((item) => [item.project, item.project_name]))].sort(([, a], [, b]) => a.localeCompare(b)),
+        match: (item, value) => item.project === value },
+      { key: "group", label: "Group", options: (found) => [...new Set(found.flatMap(groups))].sort().map((name) => [name, name]),
+        match: (item, value) => groups(item).includes(value) },
+    ],
+    empty: "No templates yet. A template runs one playbook from a project with set values. Make one with New…, Template.",
+    howTo: "templates/making-one", noMatch: "No template or workflow matches these filters.",
+  });
 }

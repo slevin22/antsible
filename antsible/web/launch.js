@@ -15,7 +15,7 @@ import { attachFill }                                        from "./fillpreview
 import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch }                                     from "./launchconfirm.js";
-import { groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
+import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
 import { FIELDS, askedValues, field, readValues, replaceField, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -38,10 +38,18 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags", "selection-run",
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
+   "views", "tree-hint", "templates-table", "back-to-table",
    "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+
+// The list panel's two views: the tree, or a table in the main panel (kept in this browser).
+const VIEW_STORAGE = "antsible-launch-view";
 
 let organization = "";
 let templates    = [];
+let view         = "tree";
+let templateTable = null;
+// Each template's latest run (project/slug to run), from the runs list; null until asked for.
+let lastRuns     = null;
 let projects     = [];
 let survey       = null;
 let preset       = "";
@@ -68,6 +76,23 @@ function chosen() {
 
 const fact = addFact;
 
+function savedView() {
+  try {
+    return localStorage.getItem(VIEW_STORAGE) === "table" ? "table" : "tree";
+  } catch {
+    // No storage (private window): the tree each time.
+    return "tree";
+  }
+}
+
+function keepView() {
+  try {
+    localStorage.setItem(VIEW_STORAGE, view);
+  } catch {
+    // Not kept; the choice holds for this visit only.
+  }
+}
+
 const showProblem = (text) => setText(page.count, text);
 const valuesOf    = (template) => readValues(page["launch-form"], template.ask);
 
@@ -91,7 +116,40 @@ const projectsOf = () => projects.map((item) => ({ slug: item.slug, name: item.n
 // The search box's .* toggle (search.js).
 let findMode = null;
 
+// The table's last-run columns need the runs; they are fetched when the table is first shown,
+// and the table is drawn again with them.
+async function loadLastRuns() {
+  lastRuns = new Map();
+  let runs = [];
+  try {
+    runs = await fetchJson(inOrganization("api/runs", organization));
+  } catch {
+    // The columns stay empty.
+  }
+  for (const run of runs) {
+    if (!run.template_slug || !run.project) continue;
+    const key = `${run.project}/${run.template_slug}`;
+    if (!lastRuns.has(key) || lastRuns.get(key).started < run.started) lastRuns.set(key, run);
+  }
+  lastRuns.loaded = true;
+  templateTable.draw(templates);
+}
+
+// Which view the list panel shows: the tree and its search, or the table beside them.
+function applyView() {
+  const table = view === "table";
+  for (const button of page.views.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  for (const node of [page.find.closest(".search-with-toggle") ?? page.find, page.kinds, page.templates, page["tree-hint"]]) node.hidden = table;
+}
+
 function drawList() {
+  applyView();
+  if (view === "table") {
+    setText(page.count, `${templates.length} to launch`);
+    templateTable.draw(templates);
+    if (!lastRuns) loadLastRuns().catch(() => {});
+    return;
+  }
   const text  = page.find.value.trim();
   const kind  = page.kinds.querySelector("[aria-pressed=true]")?.dataset.kind ?? "";
   findMode?.test();
@@ -256,8 +314,15 @@ function drawTemplate() {
   page.refilled.hidden = true;
   page["launch-form"].hidden    = !template?.can_launch;
   page["cannot-launch"].hidden  = !template || template.can_launch;
+  // In the table view, nothing chosen shows the table, and a template has a way back to it.
+  page["templates-table"].hidden = Boolean(template) || view !== "table";
+  page["back-to-table"].hidden   = !template || view !== "table";
   if (!template) {
-    setText(page["template-name"], templates.length ? "Choose a template" : "No templates yet");
+    setText(page["template-name"], view === "table" ? "Templates and workflows" : templates.length ? "Choose a template" : "No templates yet");
+    setText(page["template-project"], view === "table" ? "Choose one to run it." : "");
+    setText(page["template-about"], "");
+    page["template-facts"].replaceChildren();
+    page["workflow-graph"].hidden = true;
     return;
   }
   setText(page["template-name"], template.name);
@@ -307,11 +372,12 @@ function drawTemplate() {
 function closeBuilder() {
   page.builder.hidden = true;
   page.builder.replaceChildren();
-  for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.remove("away");
+  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.remove("away");
 }
 
 function openAway(title) {
-  for (const id of ["template-about", "template-facts", "launch-form"]) page[id].classList.add("away");
+  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.add("away");
+  page["back-to-table"].hidden = true;
   page["workflow-graph"].hidden = true;
   page.builder.hidden = false;
   page["edit-workflow"].hidden = true;
@@ -485,6 +551,13 @@ async function start() {
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
+  // The table waits with its ant while the templates come, when it is what opens.
+  view = savedView();
+  templateTable = buildTemplateTable(page["templates-table"], null, {
+    pick: (item) => { location.hash = keyOf(item); },
+    lastRun: (item) => (lastRuns?.loaded ? lastRuns.get(`${item.project}/${item.slug}`) ?? null : undefined),
+  });
+  page["templates-table"].hidden = view !== "table" || Boolean(location.hash);
   selection = selectionCheck(
     { state: page["selection-state"], hosts: page["selection-hosts"], tags: page["selection-tags"],
       error: page["selection-error"], form: page["launch-form"], run: page["selection-run"] },
@@ -510,16 +583,29 @@ async function start() {
     const run = await fetchJson(inOrganization(`api/launch-of?run=${encodeURIComponent(from)}`, organization)).catch(() => null);
     if (run) refill = { key: `${run.project_slug}/${run.template_slug}`, asked: run.asked, labels: run.labels, runId: from };
   }
+  // The search box gets its .* toggle before the first draw, so a view hides the box and the toggle together.
+  findMode = regexToggle(page.find, drawList);
   drawList();
   page.find.addEventListener("input", drawList);
-  findMode = regexToggle(page.find, drawList);
   for (const button of page.kinds.querySelectorAll("button")) {
     button.addEventListener("click", () => {
       for (const other of page.kinds.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
       drawList();
     });
   }
-  if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
+  // The table is what opens in its view; the tree opens on its first template.
+  for (const button of page.views.querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      view = button.dataset.view;
+      keepView();
+      // The table shows when nothing is chosen; the tree always has something chosen.
+      if (view === "table") history.replaceState(history.state, "", location.pathname + location.search);
+      else if (!location.hash && templates.length) history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
+      drawList();
+      drawTemplate();
+    });
+  }
+  if (!location.hash && templates.length && view === "tree") history.replaceState(history.state, "", `#${keyOf(templates[0])}`);
   page["launch-fields"].addEventListener("input", () => selection.soon());
   wireNewMenu(page["new-open"], page["new-menu"]);
   page["new-workflow"].addEventListener("click", () => build(null));

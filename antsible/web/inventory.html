@@ -34,6 +34,10 @@
         <button title="Change where this inventory's hosts come from" id="edit-inventory" class="button" type="button" hidden>Edit inventory</button>
         <button id="delete-inventory" class="button" type="button" hidden title="Delete this inventory and its host files: shows what would be removed first">Delete…</button>
       </div>
+      <div id="landing-views" class="group toggles view-toggles" role="group" aria-label="Show" hidden>
+        <button title="Every inventory in a table: its kind, state, hosts, last read, sources and what uses it" type="button" data-view="inventories" aria-pressed="false">Inventories</button>
+        <button title="Every host in every inventory, one row per host name" type="button" data-view="all" aria-pressed="false">All hosts</button>
+      </div>
       <p id="about" class="small muted"></p>
       <p id="next-read" class="small" hidden></p>
       <dl id="facts" class="facts"></dl>
@@ -43,6 +47,7 @@
         <summary class="section-title">Groups</summary>
         <div id="groups" class="group-list"></div>
       </details>
+      <div id="inventories-table" class="host-table-holder" hidden></div>
       <div id="table" class="host-table-holder"></div>
       <details id="read-output" class="read-output" open hidden>
         <summary><span id="read-output-title">Read output</span> <span id="read-output-state" class="small muted"></span></summary>

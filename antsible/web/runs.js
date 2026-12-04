@@ -11,7 +11,7 @@ import { drawBackdrops }                                     from "./backdrop.js
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
 import { element, formatSeconds, linkTo, pageParts, setText, sayProblem, closeOnOutside } from "./dom.js";
-import { plural, dateText }                                            from "./format.js";
+import { plural, dateText, timeNode }                                  from "./format.js";
 import { RUN_STATES, ago, dayOf, outcomeOf }                 from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -131,16 +131,26 @@ function runActions(run) {
   return found;
 }
 
+// How many of a run's hosts went well (ok or changed) and how many did not (failed or unreachable),
+// from the result recorded for each host.
+const OK_RESULTS     = new Set(["ok", "changed"]);
+const FAILED_RESULTS = new Set(["failed", "unreachable"]);
+const countOf = (run, results) => Object.values(run.hosts ?? {}).filter((result) => results.has(result)).length;
+
+// Template, Hosts, ok and failed counts and who launched it are shown by default; the choice of
+// columns a person kept (the table engine's own) still decides what they see.
 const COLUMNS = [
   { key: "status", label: "Result", value: (run) => (run.outcome === "running" ? "Running" : outcomeOf(run).text), render: statusCell },
   { key: "run", label: "Run", fixed: true, value: (run) => [run.playbook, run.project_name ?? run.project ?? run.inventory_name ?? ""], render: nameCell },
-  { key: "launched_by", label: "Launched by", shown: false, value: (run) => run.launched_by ?? "by hand", className: "small" },
-  { key: "template", label: "Template", shown: false, value: (run) => run.template ?? "", className: "small" },
+  { key: "template", label: "Template", value: (run) => run.template ?? "", className: "small" },
   { key: "inventory", label: "Inventory", shown: false, value: (run) => run.inventory ?? "", className: "small" },
-  { key: "hosts", label: "Hosts", shown: false, value: (run) => Object.keys(run.hosts ?? {}), sortValue: (run) => Object.keys(run.hosts ?? {}).length, render: hostsButton },
+  { key: "launched_by", label: "Launched by", value: (run) => run.launched_by ?? "by hand", className: "small" },
+  { key: "hosts", label: "Hosts", number: true, value: (run) => Object.keys(run.hosts ?? {}), sortValue: (run) => Object.keys(run.hosts ?? {}).length, render: hostsButton },
+  { key: "ok", label: "OK", number: true, searched: false, value: (run) => countOf(run, OK_RESULTS) },
+  { key: "failed", label: "Failed", number: true, searched: false, value: (run) => countOf(run, FAILED_RESULTS) },
   { key: "started", label: "Started", value: (run) => run.started, searched: false,
-    render: (run) => element("span", "small muted", ago(Date.now() / 1000 - run.started)) },
-  { key: "took", label: "Took", searched: false, sortValue: (run) => (run.ended ?? Date.now() / 1000) - run.started,
+    render: (run) => Object.assign(timeNode(run.started, { text: ago(Date.now() / 1000 - run.started) }), { className: "small muted" }) },
+  { key: "took", label: "Took", number: true, searched: false, sortValue: (run) => (run.ended ?? Date.now() / 1000) - run.started,
     value: (run) => (run.ended ? formatSeconds(run.ended - run.started) : run.outcome === "running" ? formatSeconds(Date.now() / 1000 - run.started) : ""),
     className: "small muted" },
 ];

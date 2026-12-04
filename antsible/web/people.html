@@ -19,10 +19,7 @@
     <section id="people-panel" class="panel side-list" aria-label="People and teams" data-backdrop="summary">
       <h1>People</h1>
       <p id="count" class="small muted" role="status">Reading…</p>
-      <h2 class="section-title">Members</h2>
-      <div id="members" class="chips"></div>
-      <h2 class="section-title">Teams</h2>
-      <div id="teams" class="people-teams"></div>
+      <p class="small muted">Members, teams and what each may do are in the tables on the right.</p>
     </section>
 
     <main id="access-panel" class="panel detail-panel" aria-label="Who can do what" data-backdrop="map">
@@ -39,12 +36,17 @@
         <div id="paused-list" class="action-list"></div>
       </section>
       <div class="file-head">
-        <h2>Who can do what</h2>
-        <span class="small muted grow">Choose a cell to see why.</span>
+        <h2>Members</h2>
+        <span class="small muted grow">Choose a level to see why.</span>
         <button title="Change members, teams and grants; you review the file change before saving" id="edit-people" class="button" type="button" hidden>Edit people and access</button>
       </div>
-      <div id="grid-holder" class="access-grid-holder"></div>
+      <div id="grid-holder" class="host-table-holder"></div>
       <section id="why" class="access-why" aria-live="polite"></section>
+      <section id="grants-part" aria-labelledby="grants-title">
+        <h2 id="grants-title" class="section-title">Grants</h2>
+        <p class="small muted">Each line of access given in the organization's files, to a person, group, team or everyone.</p>
+        <div id="grants-table" class="host-table-holder"></div>
+      </section>
       <div id="people-form" class="builder" hidden></div>
       </div>
       <section id="accounts-view" class="people-view" aria-labelledby="accounts-title" hidden>
