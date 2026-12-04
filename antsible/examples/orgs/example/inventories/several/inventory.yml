@@ -22,5 +22,13 @@ sources:
   - name: Production web
     inventory: datacenter
     limit: "web:&prod"
+  # Hosts added by hand and groups of chosen hosts (Groups on the Inventory page): an ordinary
+  # Ansible inventory file of this inventory's own.
+  - name: Groups
+    files: groups.yml
+  # Groups and variables worked out from the hosts of the sources above (Groups, Pattern groups
+  # and Rules on the Inventory page): a file for Ansible's constructed plugin, after them.
+  - name: Rules
+    rules: rules.yml
 
 # credentials: (as in datacenter/inventory.yml)

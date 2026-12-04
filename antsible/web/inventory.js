@@ -18,6 +18,7 @@ import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable, varsList }                           from "./hosttable.js";
 import { openInventoryForm }                                 from "./inventoryform.js";
 import { openHostsEditor }                                   from "./hostseditor.js";
+import { openGroupsEditor }                                  from "./groupseditor.js";
 import { openEditor }                                        from "./editor.js";
 import { backBar }                                           from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -35,7 +36,7 @@ import { freshness, STALE_DAYS }                             from "./homeview.js
 // Constants
 // =============================================================================
 
-const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
+const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts", "edit-groups",
    "edit-inventory", "delete-inventory", "about", "facts", "status", "sources", "groups-part", "groups", "table", "inventory-form",
    "host-name", "host-detail", "read-output", "read-output-title", "read-output-state", "read-lines", "landing-views", "inventories-table"]);
 
@@ -277,6 +278,7 @@ function rowsOf(hosts, inventoryName) {
 function sourceWhere(source, inventory) {
   const config = `config.html${inOrganization("", organization)}`;
   if (source.kind === "files") return [link(`${source.files}${source.files.includes(".") ? "" : "/"}`, `${config}#${encodeURIComponent(inventory.file)}`)];
+  if (source.kind === "rules") return [link(source.rules, `${config}#${encodeURIComponent(`${inventory.folder}/${source.rules}`)}`), " (rules)"];
   if (source.kind === "project") {
     return [`${source.path} from `, link(source.project, `projects.html${inOrganization("", organization)}#${encodeURIComponent(source.project)}`)];
   }
@@ -293,6 +295,7 @@ function foundText(hosts) {
 function sourceState(source) {
   if (source.state === "syncing") return "Reading…";
   if (source.state === "failed") return `Could not be read ${when(source.at)}: ${source.message}`;
+  if (source.state === "synced" && source.kind === "rules") return `${plural(source.host_count, "host")} grouped or changed, read ${when(source.at)}`;
   if (source.state === "synced") return `${plural(source.host_count, "host")}, read ${when(source.at)}`;
   return "Not read yet";
 }
@@ -349,7 +352,7 @@ async function drawMain() {
     document.body.classList.toggle("listing-inventories", view === "inventories");
     setText(page["main-title"], view === "inventories" ? "Inventories" : "All hosts");
     setText(page["main-sub"], "");
-    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read", "sources", "read-output"]) page[id].hidden = true;
+    for (const id of ["sync", "edit-hosts", "edit-groups", "edit-inventory", "delete-inventory", "next-read", "sources", "read-output"]) page[id].hidden = true;
     clearTimeout(outputTimer);
     page["groups-part"].hidden = true;
     page.facts.replaceChildren();
@@ -382,7 +385,7 @@ async function drawMain() {
   page.sync.disabled = shown.sources.every((source) => source.state === "syncing");
   const unread = shown.sources.every((source) => source.state === "not synced");
   setText(page.sync, unread ? "Read hosts" : shown.sources.length > 1 ? "Read all again" : "Read again");
-  page["edit-inventory"].hidden = page["delete-inventory"].hidden = !shown.can_edit;
+  page["edit-inventory"].hidden = page["delete-inventory"].hidden = page["edit-groups"].hidden = !shown.can_edit;
   page["edit-hosts"].hidden = !shown.can_edit || !shown.sources.some((source) => source.kind === "files" && source.files === "hosts");
   setText(page.about, shown.description);
   drawNextRead(shown);
@@ -571,7 +574,7 @@ async function editSource(container, source, done) {
 }
 
 async function openForm(kind, source = null) {
-  openBox(kind === "new" ? "New inventory" : kind === "hosts" ? `Hosts of ${shown.name}` : kind === "delete" ? `Delete ${shown.name}`
+  openBox(kind === "new" ? "New inventory" : kind === "hosts" ? `Hosts of ${shown.name}` : kind === "groups" ? `Groups of ${shown.name}` : kind === "delete" ? `Delete ${shown.name}`
     : kind === "source" ? `${source.name}: the file it reads` : `Edit ${shown.name}`);
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
@@ -580,6 +583,18 @@ async function openForm(kind, source = null) {
   };
   if (kind === "source") {
     await editSource(page["inventory-form"], source, (saved) => done(saved, shown.slug));
+    return;
+  }
+  // Saved groups or rules are read at once (the source named), so the page shows them.
+  if (kind === "groups") {
+    await openGroupsEditor(page["inventory-form"], organization, shown, async (saved, slug, source) => {
+      if (saved && source && shown.can_sync) {
+        await send("api/inventories/sync", { org: organization, inventory: slug, source });
+        await refresh();
+        return;
+      }
+      await done(saved, slug);
+    });
     return;
   }
   if (kind === "hosts") {
@@ -644,6 +659,7 @@ async function start() {
   page["inventories-table"].hidden = Boolean(address().inventory) || address().host !== "" || savedView() === "all";
   page["edit-inventory"].addEventListener("click", () => openForm("edit"));
   page["edit-hosts"].addEventListener("click", () => openForm("hosts"));
+  page["edit-groups"].addEventListener("click", () => openForm("groups").catch((error) => setText(page.status, error.message)));
   page["delete-inventory"].addEventListener("click", () => openForm("delete"));
   addEventListener("hashchange", () => drawMain().catch(() => {}));
   await refresh();

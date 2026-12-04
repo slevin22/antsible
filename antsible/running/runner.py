@@ -186,11 +186,12 @@ class Runner:
                        seconds: float = INVENTORY_TIMEOUT_S, source: str = "",
                        report: dict[str, Any] | None = None, use_saved: bool = False,
                        saved_only: bool = False, own_vars: bool = False,
+                       sources: tuple[str, ...] = (),
                        ) -> dict[str, Any] | str:
-        """One named inventory (or one source of it) as Ansible lists it, or why not (see
-        Listings.list_inventory)."""
+        """One named inventory (or one source of it, or some) as Ansible lists it, or why not
+        (see Listings.list_inventory)."""
         return self._listings.list_inventory(organization, slug, export, seconds, source,
-                                             report, use_saved, saved_only, own_vars)
+                                             report, use_saved, saved_only, own_vars, sources)
 
     # -- launching ------------------------------------------------------------
 

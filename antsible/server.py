@@ -247,6 +247,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/inventory/files": ("inventories", "files",           ("org", "slug", "source"), "edit"),
     "/api/inventory/source-file": ("inventories", "source_file",
                                    ("org", "slug", "source"), "edit"),
+    "/api/inventory/groups": ("inventories", "groups", ("org", "slug"), "edit"),
     "/api/hosts"          : ("inventories", "hosts",           ("org",), "view"),
     "/api/host"           : ("hosts",       "host",            ("org", "name"), "view"),
     "/api/library"        : ("library",     "library_of",      ("org",), "view"),
@@ -269,9 +270,9 @@ HSTS_SECONDS    = 31536000
 IDLE_SECONDS    = 30
 MAX_BODY_BYTES  = 65536
 UPLOAD_PATH     = "/api/artifacts/upload"
-MAX_FACTS       = 5000
 # Where a public artifact's link points: /shared/<its link>.
 SHARED_PATH     = "/shared/"
+MAX_FACTS       = 5000
 OWN_PAGE_HEADER = "X-Antsible"
 
 LOGGER = logging.getLogger(__name__)

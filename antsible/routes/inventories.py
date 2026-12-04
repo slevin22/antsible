@@ -42,6 +42,9 @@ from antsible.repo_files        import file_problem, replace_text, text_problems
 HOSTS_FOLDER   = "hosts"
 HOSTS_FILE     = "hosts.yml"
 MAX_FILE_BYTES = 1024 * 1024
+# Where the Groups editor puts an inventory's own groups and its rules when it has none yet.
+GROUPS_FILE    = "groups"
+RULES_FILE     = "rules"
 
 
 # =============================================================================
@@ -173,6 +176,63 @@ class InventoryRoutes:
                       "group_vars": variables("group_vars"), "host_vars": variables("host_vars"),
                       "sources": others})
 
+    # -- the Groups editor -----------------------------------------------------
+
+    def _own_yaml(self, path: Path) -> Any:
+        """A file of an inventory's own as data, read with the config reader's limits and never
+        through a link; None when it cannot be read so."""
+        if link_in(self.orgs.watcher.root, path) or not path.is_file():
+            return None
+        try:
+            return read_yaml(path.read_text(encoding="utf-8")).value
+        except (OSError, YamlProblem, UnicodeDecodeError):
+            return None
+
+    def _free_name(self, folder: Path, stem: str) -> str:
+        """A file name in ``folder`` nothing has yet: groups.yml, else groups-2.yml and on."""
+        name, count = f"{stem}.yml", 2
+        while (folder / name).exists() or (folder / name).is_symlink():
+            name, count = f"{stem}-{count}.yml", count + 1
+        return name
+
+    def groups(self, person: Identity | None, slug: str, inventory_slug: str) -> Reply:
+        """What the Groups editor starts from: the inventory's own groups file (hosts added by
+        hand and groups of chosen hosts: a YAML inventory file a ``files`` source names, not a
+        plugin's config) as data, and its rules file as text, each with the source that reads
+        it; or, when there is none, the file name a new one would have. Only for those who may
+        change the inventory."""
+        organization = self._organization(person, slug)
+        found = organization.inventories.get(inventory_slug) if organization else None
+        if organization is None or found is None \
+                or not self._view(organization, person, found)["can_edit"]:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        folder = self.orgs.watcher.root / found.folder
+        static: dict[str, Any] = {"source": "", "path": "", "hosts": None, "readable": True}
+        for source in reversed(found.sources):
+            if source.kind != "files" or "/" in source.files.rstrip("/") \
+                    or not source.files.endswith((".yml", ".yaml")):
+                continue
+            data = self._own_yaml(folder / source.files)
+            if isinstance(data, dict) and "plugin" in data:
+                continue  # A dynamic source's settings, edited as text.
+            static = {"source": source.name, "path": f"{found.folder}/{source.files}",
+                      "hosts": data, "readable": data is not None
+                      or not (folder / source.files).exists()}
+            break
+        if not static["source"]:
+            static["path"] = f"{found.folder}/{self._free_name(folder, GROUPS_FILE)}"
+        rules = next((source for source in found.sources if source.kind == "rules"), None)
+        place = folder / rules.rules if rules is not None else None
+        text = ""
+        if place is not None and place.is_file() and not link_in(self.orgs.watcher.root, place):
+            text = place.read_bytes()[:MAX_FILE_BYTES].decode("utf-8", "replace")
+        return Reply({
+            "folder": found.folder, "file": found.file, "static": static,
+            "rules": {"source": rules.name if rules is not None else "",
+                      "path": f"{found.folder}/{rules.rules}" if rules is not None
+                              else f"{found.folder}/{self._free_name(folder, RULES_FILE)}",
+                      "text": text}})
+
     # -- a source's file -------------------------------------------------------
 
     def _project_file(self, organization: Organization, person: Identity | None,
@@ -223,6 +283,10 @@ class InventoryRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if source.kind == "inventory":
             return Reply({"where": "inventory", "inventory": source.inventory})
+        if source.kind == "rules":
+            if not self._can_edit(organization, person, inventory):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            return Reply({"where": "config", "path": f"{inventory.folder}/{source.rules}"})
         if source.kind == "files":
             if not self._can_edit(organization, person, inventory):
                 return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)

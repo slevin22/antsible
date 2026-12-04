@@ -324,14 +324,19 @@ OWN_PATH = Text(r"(?!inventory\.yml/*$)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_@+-]"
 # option), after any whitespace.
 HOST_PATTERN = Text(r"(?!\s*[@-])[^\n]{1,500}",
                     "a host pattern such as web:&prod, not starting with @ or -")
-SOURCE_KEYS  = ("files", "project", "inventory")
+# A YAML file inside the inventory's own folder: a rules source's constructed plugin config.
+RULES_PATH = Text(r"(?!inventory\.ya?ml$)(?!.*(?:^|/)\.)[A-Za-z0-9_@+-]"
+                  r"[A-Za-z0-9_./@+-]{0,245}\.ya?ml", "a YAML file in the inventory's folder, "
+                  "such as rules.yml")
+SOURCE_KEYS  = ("files", "project", "inventory", "rules")
 
 
 def one_source_kind(value: dict[str, Any], path: Path) -> list[Problem]:
-    """A source is the inventory's own files, a project's file or another inventory, one."""
+    """A source is the inventory's own files, a project's file, another inventory or the
+    inventory's rules, one."""
     kinds = [name for name in SOURCE_KEYS if name in value]
     if len(kinds) != 1:
-        return [Problem(path, "Give one of files, project or inventory"
+        return [Problem(path, "Give one of files, project, inventory or rules"
                               + (f", not {' and '.join(kinds)}." if kinds else "."))]
     if "project" in value and "path" not in value:
         return [Problem((*path, "project"), "A project's file needs its path.")]
@@ -360,6 +365,11 @@ def one_inventory_kind(value: dict[str, Any], path: Path) -> list[Problem]:
     if twice:
         return [Problem((*path, "sources"), f"Each source needs a name of its own; "
                                             f"{', '.join(twice)} is used twice.")]
+    # Rules work on the hosts Ansible has already read, so they come after some source.
+    listed = value.get("sources", [])
+    if isinstance(listed, list) and listed and isinstance(listed[0], dict) and "rules" in listed[0]:
+        return [Problem((*path, "sources", 0), "Rules work on the hosts of the sources before "
+                                               "them; put this source after those.")]
     return []
 
 
@@ -375,6 +385,9 @@ INVENTORY_SOURCE = Record(
         # Another inventory's hosts, those matching an Ansible host pattern if one is given.
         "inventory" : INVENTORY_NAME,
         "limit"     : HOST_PATTERN,
+        # Groups and variables from conditions on the hosts of the sources before it: a file of
+        # the inventory's own for Ansible's constructed plugin, held to an allowlist.
+        "rules"     : RULES_PATH,
     },
     required = frozenset({"name"}),
     checks   = (one_source_kind,),

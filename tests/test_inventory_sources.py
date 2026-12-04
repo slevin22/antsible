@@ -130,7 +130,7 @@ def test_the_older_forms_are_read_as_one_source_each(tmp_path: Path) -> None:
 @pytest.mark.parametrize(("text", "message"), [
     ("sources:\n  - { name: A, files: hosts }\n  - { name: A, files: more }\n", "used twice"),
     ("sources:\n  - { name: A, files: hosts, inventory: main }\n", "not files and inventory"),
-    ("sources:\n  - { name: A }\n", "Give one of files, project or inventory."),
+    ("sources:\n  - { name: A }\n", "Give one of files, project, inventory or rules."),
     ("sources:\n  - { name: A, files: hosts, limit: web }\n", "filters another inventory"),
     ("sources:\n  - { name: A, project: site }\n", "needs its path"),
     ("sources:\n  - { name: A, files: inventory.yml }\n", "in the inventory's folder"),

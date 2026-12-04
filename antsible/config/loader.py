@@ -39,6 +39,7 @@ from antsible.config.folders    import (FOLDER_SUFFIX, SHARED_FOLDER, TEMPLATE_P
 from antsible.config.references import check_references
 from antsible.config.schema     import Record
 from antsible.config.yaml_lines import Located, YamlProblem, read_yaml
+from antsible.inventory_rules   import rules_problems
 
 
 # =============================================================================
@@ -141,6 +142,25 @@ def _yaml_syntax(relative: str, path: Path) -> tuple[FileProblem, ...]:
     return ()
 
 
+def _rules_problems(relative: str, path: Path) -> tuple[FileProblem, ...]:
+    """A rules file's problems (inventory_rules.rules_problems), each on the line of the group
+    or variable it is about when that can be told."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return (FileProblem(relative, 1, "This file cannot be read."),)
+    lines = text.splitlines()
+
+    def line_of(message: str) -> int:
+        about = re.match(r"(?:groups|compose)\.([A-Za-z0-9_]+):", message)
+        if about is None:
+            return 1
+        wanted = re.compile(rf"\s+['\"]?{re.escape(about.group(1))}['\"]?\s*:")
+        return next((index for index, line in enumerate(lines, 1) if wanted.match(line)), 1)
+    return tuple(FileProblem(relative, line_of(message), message)
+                 for message in rules_problems(text))
+
+
 def _in_hosts(org_folder: Path, path: Path) -> bool:
     """Whether a file is in a folder inside an inventory's (hosts/, or another of its sources):
     Ansible's to read."""
@@ -159,11 +179,12 @@ def sources_of(value: dict[str, Any]) -> tuple[InventorySource, ...]:
     what it reads."""
     if "sources" in value:
         return tuple(InventorySource(
-            name=item["name"], kind=next(key for key in ("files", "project", "inventory")
-                                         if key in item),
+            name=item["name"], kind=next(key for key in ("files", "project", "inventory",
+                                                         "rules") if key in item),
             files=item.get("files", ""), project=item.get("project", ""),
             repository=item.get("repository", ""), path=item.get("path", ""),
-            inventory=item.get("inventory", ""), limit=item.get("limit", ""))
+            inventory=item.get("inventory", ""), limit=item.get("limit", ""),
+            rules=item.get("rules", ""))
             for item in value["sources"])
     if "source" in value:
         return (InventorySource(name=PROJECT_FILE_SOURCE, kind="project", **value["source"]),)
@@ -177,8 +198,9 @@ def sources_of(value: dict[str, Any]) -> tuple[InventorySource, ...]:
 
 
 def kind_of(sources: tuple[InventorySource, ...]) -> str:
-    """What an inventory's sources make it, for showing: one kind, or ``several``."""
-    kinds = {source.kind for source in sources}
+    """What an inventory's sources make it, for showing: one kind, or ``several``. Rules only
+    add to what the others give, so they never change it."""
+    kinds = {source.kind for source in sources} - {"rules"}
     if len(kinds) > 1:
         return "several"
     if kinds == {"inventory"}:
@@ -330,6 +352,10 @@ class _OrgLoad:
                     if read.relative == problem.file:
                         read.problems.append(problem)
 
+        rules = self._rules_files(inventories)
+        named = {(self.root / inventory.folder / source.files).resolve()
+                 for inventory in inventories.values() for source in inventory.sources
+                 if source.kind == "files"}
         files = [ConfigFile(read.relative, self.slug, kind, tuple(read.problems))
                  for kind, read in self.reads.values()]
         shared = self.folder / SHARED_FOLDER
@@ -337,7 +363,11 @@ class _OrgLoad:
             if path in self.reads or not _inside(self.folder, path):
                 continue
             relative = _relative(self.root, path)
-            if _in_hosts(self.folder, path):
+            if path in rules:
+                files.append(ConfigFile(relative, self.slug, INVENTORY_PIECE,
+                                        _rules_problems(relative, path)))
+            elif _in_hosts(self.folder, path) or path.resolve() in named:
+                # Ansible's own: in a folder a source reads, or a file a source names.
                 files.append(ConfigFile(relative, self.slug, INVENTORY_PIECE,
                                         _yaml_syntax(relative, path)))
             else:
@@ -373,6 +403,32 @@ class _OrgLoad:
                 sources=sources, credentials=_as_list(value.get("credentials")),
                 collections=_as_list(value.get("collections")),
                 cache_minutes=value.get("cache_minutes"))
+        return found
+
+    def _rules_files(self, inventories: dict[str, Inventory]) -> set[Path]:
+        """The files rules sources name, each checked by itself (see _rules_problems); a rules
+        source whose file is not there, or not in its inventory's folder, is a problem of the
+        inventory's file."""
+        found: set[Path] = set()
+        for inventory in inventories.values():
+            folder = (self.root / inventory.folder).resolve()
+            for source in inventory.sources:
+                if source.kind != "rules":
+                    continue
+                path = self.root / inventory.folder / source.rules
+                read = next((read for _, read in self.reads.values()
+                             if read.relative == inventory.file), None)
+                if not path.resolve().is_relative_to(folder) or path.is_symlink():
+                    message = (f"The rules of {source.name} must be a file in the "
+                               "inventory's folder.")
+                elif not path.is_file():
+                    message = (f"The rules of {source.name}, {source.rules}, are not there yet; "
+                               "add the file, or save the rules on the Inventory page (Groups).")
+                else:
+                    found.add(path)
+                    continue
+                if read is not None:
+                    read.problems.append(FileProblem(read.relative, 1, message))
         return found
 
     def _environments(self) -> dict[str, Environment]:

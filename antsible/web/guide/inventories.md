@@ -12,6 +12,7 @@ An inventory has one or more **sources**, in order. Each has a name and is one o
 | Its own hosts or source file | `files: hosts` | a folder or file in the inventory's folder: hosts.yml, group_vars/, host_vars/, or a dynamic source's file such as `cloud/aws_ec2.yml` |
 | A file in a project | `project:` and `path:` | a file in a project's repository, kept up to date by its sync |
 | Another inventory | `inventory: datacenter` | that inventory's hosts; with `limit: "web:&prod"`, just those matching a host pattern |
+| Rules | `rules: rules.yml` | no hosts of its own: groups and variables worked out from the hosts of the sources before it (see [Groups and rules](#groups-and-rules)) |
 
 A run gets every source, one `--inventory` each in this order, and Ansible merges them: a host or
 group in several sources is one host or group, and where two sources set the same variable the
@@ -101,6 +102,74 @@ keyed_groups:
   - key: tier
     prefix: tier
 ```
+
+## Groups and rules
+
+**Groups…** (on an inventory you may change) groups hosts and sets variables without writing
+Ansible's files by hand. It has three tabs, and **Save** writes them all at once (**Review the
+change** shows each file's change first). Both files it writes are ordinary Ansible files in the
+inventory's folder, added as its last two sources, so `ansible-inventory -i` reads them without
+Antsible.
+
+- **Hosts** lists the inventory's hosts as last read, searchable and filterable by group and
+  variable like any table. Tick hosts (**Select all shown** ticks every one the filters leave)
+  and **Add to group…** puts them in a group, new or existing. **Add hosts** takes one host per
+  line, each optionally followed by variables: `web9 ansible_host=10.0.0.9 tier=front`. These
+  go in `groups.yml` (source *Groups*), an inventory file in Ansible's YAML format.
+- **Pattern groups** makes a group of every host whose name matches a pattern: a *glob* such as
+  `web*` or `db-[0-9]?` (the whole name must match), or a *regex* (matched from the start of the
+  name, as Ansible's `match` test does). The hosts each one matches now are shown as you type.
+- **Rules** are *If … then …* rows: if a variable (or the host name) equals, matches, contains,
+  is defined, is not defined, is less than or greater than a value, then set a variable to a
+  value, or add the host to a group. When several rules set one variable, the lowest one that
+  applies wins; a host no rule applies to keeps its value.
+
+Pattern groups and rules are kept in `rules.yml` (source *Rules*), a config for Ansible's
+`constructed` plugin, which works on the hosts of the sources before it, so it is always after
+them:
+
+```yaml
+plugin: ansible.builtin.constructed
+strict: false
+groups:
+  # glob: web*
+  webs: inventory_hostname is match('^web.*$')
+  production: (env == 'prod')
+compose:
+  role: ('front' if (inventory_hostname is match('^web')) else role)
+```
+
+Rules add groups and variables; they cannot take a host out. To leave hosts out, make another
+inventory with this one as its source and a host pattern under **Matching** (such as
+`all:!retired`).
+
+### Rules as text
+
+**Edit as text** opens `rules.yml` in the code editor; **Back to the builder** returns while the
+text is still in the shapes the builder writes, and otherwise it stays text. Each group's
+condition and each variable's value is a Jinja expression, held to an allowlist that is checked
+when the file is saved and again every time it is read or run:
+
+- variable names (not starting with `_`), text in quotes, numbers, `true`, `false`, `none`, and
+  lists of those;
+- `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`, `and`, `or`, `not`, `x if c else y`, and
+  brackets for grouping;
+- `is` and `is not` with the tests `defined`, `undefined`, `match`, `search`, `regex`,
+  `equalto`, `none`, `string`, `number`, `version`;
+- `|` with the filters `default` (`d`), `lower`, `upper`, `trim`, `int`, `float`, `string`,
+  `length`, `regex_replace`, `regex_search`, `replace`, `split`, `join`, `first`, `last`, `bool`;
+- square brackets with a name in quotes or a number: `hostvars['web1']['tier']`.
+
+Anything else is refused: `.` attributes, `__`, calling anything (`lookup(...)`, `query`,
+`range(...)`), `{{ }}` and `{% %}`. The file may hold only `plugin`, `strict`, `groups`,
+`compose`, `keyed_groups`, `leading_separator` and `use_vars_plugins: false`. Rules see the
+variables the sources set on their hosts and groups, not those in `group_vars/` and
+`host_vars/` files.
+
+Why not Python? A Python function would run on the server, and whoever can write one could do
+anything the server can: read its secrets, reach other organizations' hosts. That is the same as
+giving every inventory editor a shell. Jinja expressions on an allowlist say everything an
+if/then rule needs, and Ansible works them out itself.
 
 ## Reading an inventory
 

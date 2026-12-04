@@ -125,8 +125,14 @@ export function keepHeading(original, written) {
   return heading.length ? `${heading.join("\n")}\n${written}` : written;
 }
 
+// ``within`` opens the file as part of a form that saves several files together (the Groups
+// editor's rules): ``files()`` gives the form's other files ({path, text}), checked with this
+// one; ``save(text)`` takes over saving; ``shapes(text)`` is what to hand ``visual`` when the
+// text can go back to the form (null when not), with ``back`` the button's words; and
+// ``text(text)`` hears every change.
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
-                                 { review: reviewFirst = false, newFile = null, endpoints = null, onBack = null, direct = false } = {}) {
+                                 { review: reviewFirst = false, newFile = null, endpoints = null, onBack = null, direct = false,
+                                   within = null } = {}) {
   if (draft !== null) draft = keepHeading(file.text, draft);
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
@@ -153,7 +159,7 @@ export async function openEditor(container, organization, file, done, draft = nu
   wrap.setAttribute("aria-pressed", "false");
   const vimKeys = element("button", "button", "Vim keys");
   vimKeys.title = "Edit with Vim's keys; :w saves, as Ctrl+S does";
-  const back    = element("button", "button", "Visual editor");
+  const back    = element("button", "button", within?.back ?? "Visual editor");
   back.hidden   = true;
   const kind    = exampleKindOf(file.path, opened);
   const example = element("button", "button", "Start from the example");
@@ -212,6 +218,7 @@ export async function openEditor(container, organization, file, done, draft = nu
     label: `Text of ${file.path}`,
     onChange: () => {
       naming?.follow(editor.text());
+      within?.text?.(editor.text());
       checkSoon();
     },
     onSave: () => save.click(),
@@ -242,7 +249,10 @@ export async function openEditor(container, organization, file, done, draft = nu
 
   async function check() {
     const mine  = ++asked;
-    const reply = await send(endpoints?.check ?? "api/config/check", { org: organization, path: file.path, text: editor.text(), ...endpoints?.extra });
+    const others = within?.files?.() ?? [];
+    const reply = others.length
+      ? await send("api/config/check-many", { org: organization, files: [{ path: file.path, text: editor.text() }, ...others], focus: file.path })
+      : await send(endpoints?.check ?? "api/config/check", { org: organization, path: file.path, text: editor.text(), ...endpoints?.extra });
     if (mine !== asked) return;
     if (!reply.ok) {
       clean = false;
@@ -257,10 +267,11 @@ export async function openEditor(container, organization, file, done, draft = nu
     status.className = `small ${clean ? "muted" : "failed"} editor-status`;
     found.replaceChildren(problemList(problems, file.path, (line) => editor.jumpTo(line)));
     editor.showProblems(problems.filter((item) => item.file === file.path));
-    parsed       = reply.body.workflow;
-    graph.hidden = !parsed;
+    const workflow = reply.body.workflow;
+    graph.hidden = !workflow;
+    if (workflow) drawGraph(graph, workflow.steps);
+    parsed       = within?.shapes ? within.shapes(editor.text()) : workflow;
     back.hidden  = !visual || !parsed || !clean;
-    if (parsed) drawGraph(graph, parsed.steps);
     save.disabled = !clean;
   }
 
@@ -294,6 +305,10 @@ export async function openEditor(container, organization, file, done, draft = nu
   back.addEventListener("click", () => visual(parsed, editor.text()));
 
   save.addEventListener("click", async () => {
+    if (within?.save) {
+      within.save(editor.text());
+      return;
+    }
     if (newFile && !newFile.pattern.test(newFile.name)) {
       setText(status, `Give the file a name of ${newFile.explain ?? "lowercase letters, digits, dashes and underscores"}.`);
       status.className = "small failed editor-status";

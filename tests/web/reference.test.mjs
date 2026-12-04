@@ -59,7 +59,7 @@ test("the settings that go at each level", () => {
   const inventory = kind("inventory");
   assert.ok(names(inventory, []).includes("sources"));
   assert.ok(!names(inventory, []).includes("files"));
-  assert.deepEqual(names(inventory, ["sources", "[]"]), ["name", "files", "project", "repository", "path", "inventory", "limit"]);
+  assert.deepEqual(names(inventory, ["sources", "[]"]), ["name", "files", "project", "repository", "path", "inventory", "limit", "rules"]);
   assert.deepEqual(names(inventory, ["source"]), ["project", "repository", "path"]);
   // A setting named only by what is inside it is offered as a mapping.
   const retention = keyAt(kind("instance"), [], "retention");

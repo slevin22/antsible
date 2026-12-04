@@ -1,0 +1,11 @@
+# One source of the "Several sources" inventory: hosts added by hand, with their variables, and
+# groups of hosts chosen from the other sources. Ansible's own inventory format; the Groups
+# editor on the Inventory page writes it.
+all:
+  hosts:
+    spare1:
+      ansible_host: 10.0.9.1
+  children:
+    patch_first:
+      hosts:
+        rack1-pdu: {}

@@ -303,7 +303,9 @@ class Environment:
 class InventorySource:
     """One place an inventory's hosts come from, read on its own. ``kind`` is ``files`` (a folder
     or file of the inventory's own, given as ``files``), ``project`` (``path`` in a project's
-    repository) or ``inventory`` (another inventory's hosts, those matching ``limit`` if given)."""
+    repository), ``inventory`` (another inventory's hosts, those matching ``limit`` if given) or
+    ``rules`` (a file of the inventory's own, given as ``rules``: groups and variables worked
+    out from the hosts of the sources before it, by Ansible's constructed plugin)."""
 
     name      : str
     kind      : str
@@ -313,6 +315,7 @@ class InventorySource:
     path      : str = ""
     inventory : str = ""
     limit     : str = ""
+    rules     : str = ""
 
 
 @dataclass(frozen=True)

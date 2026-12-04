@@ -233,14 +233,15 @@ the Inventory page writes a short form whenever the sources are exactly one of t
 |---|---|---|---|---|---|
 | `name` | text | yes | a name | — | Its name in the pages. |
 | `description` | text | no | up to 2000 characters | none | What these hosts are. |
-| `sources` | list | no | at least two entries, or one in a list | its own `hosts/` | Where its hosts come from, in order. Each entry has a `name` and one of `files`, `project` or `inventory`. |
+| `sources` | list | no | at least two entries, or one in a list | its own `hosts/` | Where its hosts come from, in order. Each entry has a `name` and one of `files`, `project`, `inventory` or `rules`. |
 | `sources[].name` | text | yes | a name, different from the other sources' | — | The source's name in the pages and in a schedule's `source`. |
-| `sources[].files` | text | one of three | a folder or file in the inventory's folder, such as `hosts` or `cloud/aws_ec2.yml` | — | Its own hosts: Ansible's inventory format, `group_vars/` and `host_vars/` beside them, or a dynamic source's settings. Never `inventory.yml`, nor outside the folder. |
-| `sources[].project` | text | one of three | a project's folder name | — | A file in this project's repository, kept up to date by its sync. |
+| `sources[].files` | text | one of four | a folder or file in the inventory's folder, such as `hosts` or `cloud/aws_ec2.yml` | — | Its own hosts: Ansible's inventory format, `group_vars/` and `host_vars/` beside them, or a dynamic source's settings. Never `inventory.yml`, nor outside the folder. |
+| `sources[].project` | text | one of four | a project's folder name | — | A file in this project's repository, kept up to date by its sync. |
 | `sources[].repository` | text | no | one of the project's repository names | its first | Which repository. |
 | `sources[].path` | text | yes, with `project` | a path in the repository | — | The inventory file. |
-| `sources[].inventory` | text | one of three | another inventory's folder name | — | That inventory's hosts... |
+| `sources[].inventory` | text | one of four | another inventory's folder name | — | That inventory's hosts... |
 | `sources[].limit` | text | no | a host pattern, such as `"web:&prod"` | all its hosts | ...just those that match. |
+| `sources[].rules` | text | one of four | a YAML file in the inventory's folder, such as `rules.yml` | — | Groups and variables worked out from the hosts of the sources before it: a config for Ansible's `constructed` plugin, held to an [allowlist](inventories.md#rules-as-text). Never the first source. |
 | `source.project` | text | yes, with `source` | a project's folder name | — | Short form: hosts from a file in this project's repository. |
 | `source.repository` | text | no | one of the project's repository names | its first | Which repository. |
 | `source.path` | text | yes, with `source` | a path in the repository | — | The inventory file. |

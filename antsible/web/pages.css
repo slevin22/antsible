@@ -607,6 +607,11 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .var-row-line        { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .edit-vars > .button { justify-self: start; }
 .add-many            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* The Groups editor: a pattern group's or a rule's row, its preview on a line of its own. */
+.rule-row            { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rule-row .field     { width: auto; flex: 0 1 9rem; min-width: 6rem; }
+.rule-row > .small.muted, .rule-row > .small.failed { flex: 1 1 100%; }
+.groups-body         { display: grid; gap: 10px; margin-top: 10px; }
 .add-many textarea   { flex: 1 1 100%; }
 .add-many .field     { width: auto; flex: 1 1 14rem; }
 .small-button        { min-height: 28px; padding: 0 10px; font-size: 0.8125rem; }

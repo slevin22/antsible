@@ -7,7 +7,10 @@ Ansible reads natively: static hosts, ``group_vars/`` and ``host_vars/``, and dy
 configs such as ``aws_ec2.yml``. A ``project`` source is a file in a project's repository. An
 ``inventory`` source is another inventory's paths; with a ``limit`` it is written for each run
 from ``ansible-inventory --list --export --limit``, so it holds just the matching hosts, with
-their groups and variables.
+their groups and variables. A ``rules`` source is a constructed plugin config of the inventory's
+own, which works on the hosts the paths before it gave: it is always its own file's text (never a
+saved listing), checked against inventory_rules' allowlist each time it is given and handed to
+Ansible as checked.
 
 Variables keep Ansible's precedence wherever a listing stands in for a source (a saved copy, a
 filtered inventory): the listing holds only what the source itself says (read with Ansible's vars
@@ -35,6 +38,7 @@ import yaml
 
 from antsible.config.model import Inventory, InventorySource, Organization
 from antsible.handoff      import HandoffFailed
+from antsible.inventory_rules import rules_problems
 from antsible.projects     import ProjectFiles
 from antsible.processes    import run_bounded
 
@@ -79,7 +83,7 @@ def definition_of(source: InventorySource) -> str:
     """A short digest of what a source is, so a saved listing of what it used to be is never
     taken for it."""
     said = [source.kind, source.files, source.project, source.repository, source.path,
-            source.inventory, source.limit]
+            source.inventory, source.limit, *([source.rules] if source.rules else [])]
     return hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
 
 
@@ -243,6 +247,15 @@ class InventoryPaths:
                                                      saved_only, ask)]
         return paths
 
+    def some_paths(self, organization: Organization, inventory: Inventory, names: list[str],
+                   private: Path, env: dict[str, str], use_saved: bool = False,
+                   saved_only: bool = False, ask: Ask = ask_here) -> list[str]:
+        """The paths of some of an inventory's sources, those named, in the inventory's order:
+        to read a rules source with the sources before it, or without it."""
+        return [path for index, source in enumerate(inventory.sources) if source.name in names
+                for path in self._source_paths(organization, inventory, index, source, private,
+                                               env, 0, use_saved, saved_only, ask)]
+
     def source_paths(self, organization: Organization, inventory: Inventory, name: str,
                      private: Path, env: dict[str, str], use_saved: bool = False,
                      ask: Ask = ask_here) -> list[str]:
@@ -265,6 +278,10 @@ class InventoryPaths:
         if source.kind == "inventory":
             return self.paths(organization, [source.inventory], private, env, depth + 1,
                               use_saved, saved_only, ask)
+        if source.kind == "rules":
+            # Always the file itself, never a saved listing: the plugin works on the hosts the
+            # paths before it gave, saved or not.
+            return [self._rules(inventory, index, source, private)]
         saved = self._saved(organization, inventory, index, source, private) \
             if use_saved else None
         if saved is not None:
@@ -303,6 +320,32 @@ class InventoryPaths:
                  + (f" in {source.files}." if source.files != HOSTS_FOLDER else "."))
             return None
         return path
+
+    def _rules(self, inventory: Inventory, index: int, source: InventorySource,
+               private: Path) -> str:
+        """A rules source's file as checked: its text, if it is in the inventory's folder and
+        every expression in it is on the allowlist, written into ``private`` for Ansible to read,
+        so what Ansible reads is what was checked; else InventoryFailed says why. Checked here
+        as well as in the config, since the file can change between the two."""
+        folder = (self.config_root / inventory.folder).resolve()
+        path   = (folder / source.rules).resolve()
+        if not path.is_relative_to(folder) or not path.is_file():
+            raise InventoryFailed(f"The rules of {source.name} in {inventory.name} are not a "
+                                  f"file in its folder.")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            raise InventoryFailed(f"The rules of {source.name} in {inventory.name} cannot be "
+                                  f"read.") from error
+        problems = rules_problems(text)
+        if problems:
+            raise InventoryFailed(f"The rules of {source.name} in {inventory.name} are refused: "
+                                  f"{problems[0]}")
+        checked = private / f"rules-{inventory.slug}-{index}.yml"
+        checked.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        checked.write_text(text, encoding="utf-8")
+        os.chmod(checked, 0o600)
+        return str(checked)
 
     def _saved(self, organization: Organization, inventory: Inventory, index: int,
                source: InventorySource, private: Path) -> str | None:

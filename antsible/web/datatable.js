@@ -21,7 +21,8 @@
 // draws them when ``draw(rows)`` brings them. Each filter's choices follow the rows drawn, and
 // Clear filters appears whenever a search or filter is narrowing the table.
 //
-// Returns { draw(rows) } to draw new rows with the same choices.
+// Returns { draw(rows) } to draw new rows with the same choices, and { shown() }: the rows the
+// search and filters leave, in order (to tick every one shown, say).
 
 // =============================================================================
 // Imports
@@ -365,5 +366,6 @@ export function dataTable(holder, given, options) {
       rows    = next ?? [];
       draw();
     },
+    shown: () => filtered(),
   };
 }

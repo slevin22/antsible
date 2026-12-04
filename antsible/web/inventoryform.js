@@ -15,6 +15,7 @@ import { openExample, readExample }                     from "./examples.js";
 import { reviewFiles }                                  from "./filereview.js";
 import { inOrganization }                               from "./orgs.js";
 import { pickMany }                                     from "./pickmany.js";
+import { rulesYaml }                                    from "./inventoryrules.js";
 import { toYaml }                                       from "./yamlout.js";
 
 
@@ -28,7 +29,9 @@ const OWN_PATH = /^(?!inventory\.yml$)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_@+-]
 // The cache timeout as the server accepts it (config/kinds.py).
 const CACHE         = { min: 0, max: 525_600 };
 const SOURCE_KINDS = [["files", "Its own hosts or source file"], ["project", "A file in a project"],
-                      ["inventory", "Another inventory"]];
+                      ["inventory", "Another inventory"], ["rules", "Rules (groups and variables from conditions)"]];
+// A rules file: a YAML file inside the inventory's own folder (config/kinds.py RULES_PATH).
+const RULES_PATH = /^(?!inventory\.ya?ml$)(?!.*(?:^|\/)\.)[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,245}\.ya?ml$/;
 // Names of the one source of an inventory written in a short form (see inventoryYaml).
 const OWN_HOSTS    = "Hosts";
 const PROJECT_FILE = "Project file";
@@ -45,16 +48,17 @@ const EXAMPLE_OF = { files: "inventory", source: "inventory-source", filtered: "
 
 // A new source of a kind, named so it does not clash with ``taken``.
 export function newSource(kind, taken = []) {
-  const base = { files: OWN_HOSTS, project: PROJECT_FILE, inventory: "Inventory" }[kind];
+  const base = { files: OWN_HOSTS, project: PROJECT_FILE, inventory: "Inventory", rules: "Rules" }[kind];
   let name = base;
   for (let count = 2; taken.includes(name); count += 1) name = `${base} ${count}`;
   return { name, kind, files: kind === "files" && !taken.includes(OWN_HOSTS) ? HOSTS_FOLDER : "",
-           project: "", repository: "", path: "", inventory: "", limit: "" };
+           project: "", repository: "", path: "", inventory: "", limit: "", rules: kind === "rules" ? "rules.yml" : "" };
 }
 
-// What an inventory's sources make it, as the server says it (loader.kind_of).
+// What an inventory's sources make it, as the server says it (loader.kind_of): rules only add
+// to what the others give.
 export function kindOf(sources) {
-  const kinds = new Set(sources.map((source) => source.kind));
+  const kinds = new Set(sources.map((source) => source.kind).filter((kind) => kind !== "rules"));
   if (kinds.size > 1) return "several";
   if (kinds.has("inventory")) return sources.length === 1 && sources[0].limit ? "filtered" : "combined";
   return kinds.has("project") ? "source" : "files";
@@ -70,6 +74,7 @@ function sourceEntry(source) {
     path: source.kind === "project" ? source.path : undefined,
     inventory: source.kind === "inventory" ? source.inventory : undefined,
     limit: source.kind === "inventory" ? source.limit || undefined : undefined,
+    rules: source.kind === "rules" ? source.rules : undefined,
   };
 }
 
@@ -103,13 +108,15 @@ export function inventoryYaml(inventory) {
 }
 
 // The files a new inventory starts with for its own sources, as [path in its folder, example]:
-// a folder gets a hosts.yml to fill in, a YAML file an inventory plugin's settings.
+// a folder gets a hosts.yml to fill in, a YAML file an inventory plugin's settings, and rules
+// an empty rules file ("rules": written here, not an example).
 export function startingFiles(sources) {
-  return sources.filter((source) => source.kind === "files" && OWN_PATH.test(source.files)).flatMap((source) => {
+  const rules = sources.filter((source) => source.kind === "rules" && RULES_PATH.test(source.rules)).map((source) => [source.rules, "rules"]);
+  return [...sources.filter((source) => source.kind === "files" && OWN_PATH.test(source.files)).flatMap((source) => {
     const path = source.files.replace(/\/+$/, "");
     if (/\.ya?ml$/.test(path)) return [[path, "inventory-plugin"]];
     return /\.[^/]*$/.test(path) ? [] : [[`${path}/hosts.yml`, "hosts"]];
-  });
+  }), ...rules];
 }
 
 // Why the sources cannot be saved, or "".
@@ -122,6 +129,8 @@ export function sourcesProblem(sources) {
     if (source.kind === "files" && !OWN_PATH.test(source.files)) return `${source.name}: give a folder or file in the inventory's folder, such as hosts or cloud/aws_ec2.yml.`;
     if (source.kind === "project" && (!source.project || !source.path)) return `${source.name}: choose the project and the file.`;
     if (source.kind === "inventory" && !source.inventory) return `${source.name}: choose the inventory.`;
+    if (source.kind === "rules" && !RULES_PATH.test(source.rules)) return `${source.name}: give a YAML file in the inventory's folder, such as rules.yml.`;
+    if (source.kind === "rules" && !index) return `${source.name}: rules work on the hosts of the sources before them; move it down.`;
   }
   return "";
 }
@@ -141,7 +150,7 @@ export async function openInventoryForm(container, organization, inventory, list
   const draft = structuredClone(inventory ?? { slug: "", name: "", description: "", kind: "files",
                                                sources: [newSource("files")], credentials: [], collections: [] });
   draft.collections ??= [];
-  draft.sources = draft.sources.map((source) => ({ ...newSource(source.kind), ...source, files: source.files ?? "" }));
+  draft.sources = draft.sources.map((source) => ({ ...newSource(source.kind), ...source, files: source.files ?? "", rules: source.rules ?? "" }));
   const head  = element("div", "builder-head");
   const where = element("div", "source-editor");
   const credentials = element("div");
@@ -204,6 +213,10 @@ export async function openInventoryForm(container, organization, inventory, list
       const files = input(source.files, "hosts");
       files.addEventListener("input", () => { source.files = files.value.trim(); });
       fields.push(labelled("Folder or file", files, "In the inventory's folder: hosts (hosts and groups, variables), or a dynamic source such as cloud/aws_ec2.yml", { required: true }));
+    } else if (source.kind === "rules") {
+      const rules = input(source.rules, "rules.yml");
+      rules.addEventListener("input", () => { source.rules = rules.value.trim(); });
+      fields.push(labelled("Rules file", rules, "In the inventory's folder; Groups… on the inventory changes it. Keep it after the sources it works on", { required: true }));
     } else if (source.kind === "project") {
       if (!source.project) source.project = projects[0]?.slug ?? "";
       const project = choice(projects.map((item) => [item.slug, item.name]), source.project);
@@ -324,7 +337,7 @@ export async function openInventoryForm(container, organization, inventory, list
     const starting = !inventory && fromForm ? startingFiles(draft.sources) : [];
     if (starting.length) {
       // A new inventory starts with a file to fill in for each source of its own.
-      const examples = await Promise.all(starting.map(([, kind]) => readExample(kind).catch(() => "all: {}\n")));
+      const examples = await Promise.all(starting.map(([, kind]) => kind === "rules" ? rulesYaml({ patterns: [], rules: [] }) : readExample(kind).catch(() => "all: {}\n")));
       await reviewFiles(container, organization, {
         wanted: new Map([[path, written], ...starting.map(([file], index) => [`${folder()}/${file}`, examples[index]])]),
         focus: path, done: (saved) => done(saved, draft.slug), direct,

@@ -63,13 +63,16 @@ def _now() -> str:
 
 
 def shown_vars(values: dict[str, Any]) -> dict[str, Any]:
-    """Variables as the page shows them: likely secrets and vault-encrypted values hidden."""
+    """Variables as the page shows them: likely secrets and vault-encrypted values hidden, and
+    a value Ansible marked unsafe (never templated: a rule's result, say) shown as itself."""
     def show(name: str, value: Any) -> Any:
         if SECRET_NAME.search(name):
             return HIDDEN
         if isinstance(value, dict):
             if "__ansible_vault" in value:
                 return HIDDEN
+            if set(value) == {"__ansible_unsafe"}:
+                return show(name, value["__ansible_unsafe"])
             return {key: show(key, item) for key, item in value.items()}
         if isinstance(value, list):
             return [show(name, item) for item in value]
@@ -196,6 +199,37 @@ def merged(listings: list[tuple[str, dict[str, Any]]],
     return {"hosts": hosts, "groups": groups}
 
 
+def rules_added(before: dict[str, Any], before_exported: dict[str, Any],
+                after: dict[str, Any], after_exported: dict[str, Any],
+                ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What a rules source adds, as an ``ansible-inventory --list`` answer (the effective one
+    and the exported one, for listing_of), from the sources before it read without it and with
+    it: groups it made or put more hosts (or groups) in, with just those, and each host's
+    variables it set or changed. merged() then says the rules gave only that."""
+    def changed(was: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
+        old = was.get("_meta", {}).get("hostvars", {})
+        found = {}
+        for host, values in now.get("_meta", {}).get("hostvars", {}).items():
+            differ = {name: value for name, value in values.items()
+                      if name not in old.get(host, {}) or old[host][name] != value}
+            if differ:
+                found[host] = differ
+        return found
+    groups: dict[str, Any] = {}
+    for name, group in after_exported.items():
+        if name == "_meta" or not isinstance(group, dict):
+            continue
+        earlier = before_exported.get(name)
+        was = earlier if isinstance(earlier, dict) else {}
+        hosts = [host for host in group.get("hosts", []) if host not in was.get("hosts", [])]
+        children = [child for child in group.get("children", [])
+                    if child not in was.get("children", [])]
+        if hosts or children or not isinstance(earlier, dict):
+            groups[name] = {"hosts": hosts, "children": children}
+    return ({"_meta": {"hostvars": changed(before, after)}},
+            {**groups, "_meta": {"hostvars": changed(before_exported, after_exported)}})
+
+
 def hosts_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, Any]:
     """Hosts, groups and variables of one listing (see listing_of)."""
     found = merged([("", listing_of(effective, exported))])
@@ -313,7 +347,9 @@ class InventoryStore:
             inventory = organization.inventories.get(slug)
             if inventory is None:
                 continue
-            due = [source for source in inventory.sources if source.kind != "inventory"
+            # Rules need no saved copy: runs always read their file, after the others.
+            due = [source for source in inventory.sources
+                   if source.kind not in ("inventory", "rules")
                    and self._due(organization.slug, inventory, source)]
             if not due:
                 continue
@@ -417,7 +453,22 @@ class InventoryStore:
             LOGGER.exception("The secrets of the read of %s could not be listed", slug)
             return []
 
+    def _rules_after(self, organization: Organization, slug: str, names: list[str]) -> list[str]:
+        """The inventory's rules sources not among ``names`` that a read of ``names`` changes
+        the work of (any other source read again), marked as being read; none being read now."""
+        inventory = organization.inventories.get(slug)
+        if inventory is None or all(item.kind == "rules" for item in inventory.sources
+                                    if item.name in names):
+            return []
+        with self._lock:
+            found = [item.name for item in inventory.sources if item.kind == "rules"
+                     and item.name not in names
+                     and (organization.slug, slug, item.name) not in self._busy]
+            self._busy |= {(organization.slug, slug, name) for name in found}
+        return found
+
     def _sync(self, organization: Organization, slug: str, names: list[str], by: str) -> None:
+        names = [*names, *self._rules_after(organization, slug, names)]
         try:
             for name in names:
                 try:
@@ -471,6 +522,8 @@ class InventoryStore:
         a listing or why it could not be had; the flag says whether the read gave nothing
         Ansible could parse."""
         name = source.name
+        if source.kind == "rules":
+            return self._rules_listed(organization, slug, source, report)
         if source.kind == "inventory":
             # Other inventories' hosts, as runs get them: from their saved copies.
             exported = self._runner.list_inventory(organization, slug, export=True,
@@ -491,6 +544,31 @@ class InventoryStore:
             return exported, exported, False
         effective = self._runner.list_inventory(organization, slug, export=False, source=name,
                                                 use_saved=True)
+        return effective, exported, False
+
+    def _rules_listed(self, organization: Organization, slug: str, source: InventorySource,
+                      report: dict[str, Any]) -> tuple[Any, Any, bool]:
+        """A rules source's listing: what it adds to the sources before it, as each was last
+        read (see rules_added). Nothing of it is saved; runs read its file each time."""
+        inventory = organization.inventories[slug]
+        index = next(at for at, item in enumerate(inventory.sources) if item.name == source.name)
+        earlier = tuple(item.name for item in inventory.sources[:index])
+        if not earlier:
+            message = f"{source.name} has no sources before it to work on."
+            return message, message, False
+        found = []
+        for names in (earlier, (*earlier, source.name)):
+            for export in (True, False):
+                # Ansible's own messages are those of the read with the rules.
+                said = report if export and len(names) > len(earlier) else None
+                listing = self._runner.list_inventory(organization, slug, export=export,
+                                                      report=said, use_saved=True,
+                                                      saved_only=True, sources=names)
+                if not isinstance(listing, dict):
+                    return listing, listing, False
+                found.append(listing)
+        before_exported, before, after_exported, after = found
+        effective, exported = rules_added(before, before_exported, after, after_exported)
         return effective, exported, False
 
     def _sync_source(self, organization: Organization, slug: str, name: str, by: str) -> None:
