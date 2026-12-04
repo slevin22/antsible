@@ -15,3 +15,11 @@ description: The web and database servers in the datacenter
 # the inventory.
 credentials:
   - cloud
+# Library collections its dynamic sources' plugins come from, likewise given to anything that
+# reads it. Each must be in the library (library.yml).
+# collections:
+#   - community.proxmox
+
+# Runs use the hosts as last read; when that is older than this many minutes, they read them
+# first. 0 reads before every run. Left out, it is read only when asked (or never read yet).
+cache_minutes: 60

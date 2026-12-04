@@ -134,6 +134,10 @@ curl -s -X POST -H "X-Antsible-Signature: sha256=$SIG" -d "$BODY" "$ANTSIBLE/hoo
 Fields in **Sends** are query values for `GET`, body fields for `POST`. Every route also takes
 `org` unless it says otherwise.
 
+Signing in and out, accounts and passwords, and the server's settings (`/api/settings`,
+`/api/accounts`, `/auth/…`) are for people in the pages, so they are not listed here: an API
+token is refused there.
+
 ### Runs and their logs
 
 | | Route | Sends | Does |
@@ -183,6 +187,8 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | POST | `/api/runs/cancel` | `org`, `run` | Stop a run Antsible started. |
 | POST | `/api/runs/clear` | `org` | Delete every finished run in the organization that the person may delete. |
 | POST | `/api/runs/delete` | `org`, `runs` | Delete the named runs. Runs that are running, unknown or not the person's to delete are left, and counted. |
+| GET | `/api/known-hosts` | `org` | The hosts an organization's runs have recorded, each key's fingerprint, and whether this person may forget one. |
+| POST | `/api/known-hosts/forget` | `org`, `host` | Forget a host's recorded keys, so the next run records the key it meets. The organization's administrators only. |
 | POST | `/api/survey/options` | `org`, `project`, `template`, `question`, `answers`, `fresh` | One question's options, worked out now from the earlier answers. |
 | GET | `/api/templates` | `org` | Every template a person may see in an organization, with its defaults. |
 
@@ -246,6 +252,7 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | GET | `/api/credentials` | `org` | An organization's credentials a person may view, whether each secret is set, never a value. |
 | POST | `/api/credentials/remove` | `org`, `name` | Delete every copy of a credential's secret. |
 | POST | `/api/credentials/set` | `org`, `name`, `values` | Store a credential's secret. The values are sealed at once and never sent back. |
+| POST | `/api/credentials/onepassword` | `org`, `token`, `vault`, `item` | What a 1Password service account can see, never a value: its vaults; with `vault`, that vault's items; with `item` too, the item's fields. With `token`, a token being tried before it is kept; otherwise the organization's own. For people who may edit the config, not API tokens. |
 | GET | `/api/library` | `org` | The organization's collections, each with its install and the projects using it. |
 | POST | `/api/library/install` | `name`, `org` | Start installing one library collection at the version library.yml names. |
 | GET | `/api/library/search` | `org`, `q` | Galaxy's collections matching a query. |
@@ -268,6 +275,7 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | POST | `/api/config/save-many` | `org`, `files`, `remove`, `remove_folders` | Write and remove several files together, if none changed since they were opened and the result has no problems. |
 | POST | `/api/config/unlink` | `path` | Take a template or workflow out of a group it is only linked into. The item itself, and any other group it is in, stay as they are. |
 | GET | `/api/config/version` | `org`, `path`, `commit` | A config file's text at one of its versions. Only commits in that file's own history can be read, under the name it had then, so no other file's past is reachable. |
+| GET | `/api/config/writable` | `org`, `path` | What a person may write in an organization, by the rule saving uses: files of the organization as a whole, which projects' files, and with `path`, whether that file. |
 | GET | `/api/examples` | `kind` | Antsible's example file of one kind (`template`, `workflow`, `inventory`…): its `path` among the examples and its `text`. With no `kind`, every kind there is and its example's path. Anyone signed in may read them. |
 
 ### Webhooks

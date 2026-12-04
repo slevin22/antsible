@@ -248,6 +248,8 @@ the Inventory page writes a short form whenever the sources are exactly one of t
 | `limit` | text | with `from` | a host pattern, such as `"web:&prod"` | — | ...to the hosts that match. |
 | `combine` | list | no | at least two inventories' folder names | — | Short form: several inventories read as one. |
 | `credentials` | one or a list | no | credential names | none | Credentials a dynamic source needs (a cloud's token), given to whatever reads the inventory. |
+| `collections` | list | no | collection names in the library | none | Collections a dynamic source's plugin comes from (`community.proxmox`, say), given to whatever reads the inventory. |
+| `cache_minutes` | number | no | 0 to 525600 | read only when asked | Runs use the hosts as last read; older than this many minutes, they read them first. 0 reads before every run. |
 
 ```yaml
 name: Several sources

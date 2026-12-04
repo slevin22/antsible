@@ -36,6 +36,10 @@ diff: true
 verbosity: 0
 # Hosts worked on at once, 1 to 500. Default: 5.
 forks: 10
+# How its plays go through their hosts: linear (each task on every host before the next),
+# free (each host at its own pace) or host_pinned. A play that names its own keeps it.
+# Default: Ansible's (linear).
+# strategy: free
 # Minutes a run may take before it is stopped, 1 to 10080. Default: no limit.
 time_limit: 30
 # Run tasks with sudo or the like. Default: false.
