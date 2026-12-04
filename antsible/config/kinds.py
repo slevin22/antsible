@@ -260,7 +260,10 @@ TAG           = Text(r"[A-Za-z0-9_.:-]{1,64}", "a tag")
 CONNECTION_VARIABLE = re.compile(r"^ansible_")
 
 # What a template may let people change when they launch it.
-ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars")
+# What a template may let be changed at launch. Inventories and credentials are chosen from the
+# organization's, among those the person launching may use.
+ASKABLE = ("limit", "tags", "skip_tags", "check", "diff", "verbosity", "vars", "inventories",
+           "credentials")
 
 # A collection's full name, namespace.name, as Galaxy writes it.
 # Who a notification or a workflow's email goes to: a person, group or team (their accounts'

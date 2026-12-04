@@ -12,6 +12,8 @@ request may change is checked here before the runner sees it.
 import json
 import re
 
+from dataclasses import replace
+
 from http   import HTTPStatus
 from typing import Any
 
@@ -39,6 +41,10 @@ MAX_LIMIT_CHARACTERS = 500
 MAX_TAGS             = 50
 MAX_VARIABLES_BYTES  = 32 * 1024
 RUN_ID               = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$")
+# Inventories or credentials chosen at launch: at most this many, each a folder or credential
+# name.
+MAX_CHOSEN           = 50
+CHOSEN_NAME          = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 
 
 # =============================================================================
@@ -71,6 +77,13 @@ def _value_problem(name: str, value: Any) -> str | None:
         return _tags_problem(name, value)
     if name in ("check", "diff"):
         return None if isinstance(value, bool) else f"{name} should be true or false."
+    if name in ("inventories", "credentials"):
+        ok = (isinstance(value, list) and len(value) <= MAX_CHOSEN
+              and all(isinstance(item, str) and CHOSEN_NAME.fullmatch(item) for item in value)
+              and len(set(value)) == len(value))
+        if not ok:
+            return f"{name.capitalize()} should be a list of names, each once."
+        return "Choose at least one inventory." if name == "inventories" and not value else None
     if name == "verbosity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 4
         return None if ok else "Verbosity should be 0 to 4."
@@ -101,6 +114,7 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
         "limit": template.limit, "tags": list(template.tags), "skip_tags": list(template.skip_tags),
         "check": template.check, "diff": template.diff, "verbosity": template.verbosity,
         "vars" : dict(template.vars),
+        "inventories": list(template.inventories), "credentials": list(template.credentials),
     }
     if asked is None:
         return values
@@ -118,6 +132,18 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
             return wrong
         values[name] = {**values["vars"], **value} if name == "vars" else value
     return values
+
+
+def chosen_template(template: Template, values: dict[str, Any]) -> Template:
+    """The template a launch runs: its own, with the inventories and credentials chosen at
+    launch in place of its defaults when it lets them be chosen. Named inventories chosen
+    replace a file it names."""
+    inventories = tuple(values.get("inventories", template.inventories))
+    credentials = tuple(values.get("credentials", template.credentials))
+    if inventories == template.inventories and credentials == template.credentials:
+        return template
+    return replace(template, inventories=inventories, credentials=credentials,
+                   inventory="" if inventories else template.inventory)
 
 
 def _plain_answers(template: Template, given: Any) -> dict[str, Any]:
@@ -307,6 +333,12 @@ class LaunchRoutes:
         if isinstance(filled, str):
             return problem(filled, HTTPStatus.UNPROCESSABLE_ENTITY)
         values = filled
+        # Inventories and credentials chosen at launch: each must be the organization's, and
+        # one the person launching may use, as for the template's own (reach.py).
+        unusable = self._chosen_problem(organization, person, template, values)
+        if unusable:
+            return problem(unusable, HTTPStatus.UNPROCESSABLE_ENTITY)
+        template = chosen_template(template, values)
         launch = Launch(organization.slug, project, template, who(person), values["limit"],
                         tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
                         values["diff"], values["verbosity"], values["vars"], answers, secrets,
@@ -320,6 +352,28 @@ class LaunchRoutes:
                                    lambda: self.runner.launch_secrets(launch),
                                    f"template:{project.name}/{template.name}")
         return refused if refused is not None else launch
+
+    def _chosen_problem(self, organization: Organization, person: Identity | None,
+                        template: Template, values: dict[str, Any]) -> str:
+        """Why the inventories or credentials chosen at launch cannot be used, or ""."""
+        for name in values.get("inventories", ()):
+            if name in template.inventories:
+                continue
+            found = organization.inventories.get(name)
+            if found is None:
+                return f"There is no inventory “{name}”."
+            if not self.orgs.allows(organization, person, "inventory.use",
+                                    Thing("inventory", found.name)):
+                return f"You may not use the inventory {found.name}."
+        for name in values.get("credentials", ()):
+            if name in template.credentials:
+                continue
+            if name not in organization.credentials:
+                return f"There is no credential “{name}”."
+            if not self.orgs.allows(organization, person, "credential.use",
+                                    Thing("credential", name)):
+                return f"You may not use the credential {name}."
+        return ""
 
     def probe_check(self, organization: str, person: Identity | None, given: Any,
                     secrets: Any, where: str) -> Reply | None:

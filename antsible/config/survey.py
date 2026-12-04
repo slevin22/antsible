@@ -440,6 +440,15 @@ PRESET = Record(
     },
     required = frozenset({"label"}),
 )
+# A template's preset may also choose its inventories and credentials, when the template lets
+# them be chosen at launch; a workflow's steps use their templates' own.
+TEMPLATE_PRESET = Record(
+    fields   = {**PRESET.fields,
+                "inventories": ListOf(Text(r"[a-z0-9][a-z0-9_-]{0,62}",
+                                           "an inventory's folder name")),
+                "credentials": ListOf(CREDENTIAL_NAME)},
+    required = PRESET.required,
+)
 
 TEMPLATE_FILE = Record(
     fields   = {
@@ -473,7 +482,7 @@ TEMPLATE_FILE = Record(
                             "group names separated by “/”, such as Deploys / Web"),
         "survey"     : MapOf(VARIABLE, QUESTION),
         "presets"    : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,62}", "a preset name: lowercase letters, "
-                                  "digits, dashes and underscores"), PRESET),
+                                  "digits, dashes and underscores"), TEMPLATE_PRESET),
     },
     required = frozenset({"name", "playbook"}),
 )

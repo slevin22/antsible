@@ -224,3 +224,36 @@ def _template_for_filling() -> Any:
               "name: Site\nrepository: { path: /srv }\n")
         write(root, "orgs/web/projects/site/templates/hello.yml", TEMPLATE)
         return load_config(root).organizations["web"].projects["site"].templates["hello"]
+
+
+def test_inventories_and_credentials_may_be_chosen_at_launch(routes: LaunchRoutes,
+                                                             tmp_path: Path) -> None:
+    from antsible.routes.launch import chosen_template
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/credentials.yml", "credentials:\n  deploy: { kind: token }\n"
+                                            "  other: { kind: token }\n")
+    write(root, "orgs/web/inventories/lab/inventory.yml", "name: Lab\n")
+    write(root, "orgs/web/inventories/lab/hosts/hosts.yml", "all:\n  hosts:\n    lab1: {}\n")
+    write(root, "orgs/web/projects/site/templates/hello.yml",
+          TEMPLATE.replace("ask: [limit, vars]", "ask: [limit, inventories, credentials]"))
+    assert routes.orgs.watcher.check() and routes.orgs.watcher.config.problems == []
+    organization = routes.orgs.watcher.config.organizations["web"]
+    template = organization.projects["site"].templates["hello"]
+    values = launch_values(template, {"inventories": ["lab"], "credentials": ["deploy"]})
+    assert isinstance(values, dict)
+    chosen = chosen_template(template, values)
+    assert (chosen.inventories, chosen.inventory, chosen.credentials) == (("lab",), "", ("deploy",))
+    # The template's own when nothing is chosen; a list of names, each once, and one inventory
+    # at least.
+    assert chosen_template(template, launch_values(template, None)) is template  # type: ignore[arg-type]
+    assert "each once" in str(launch_values(template, {"credentials": ["deploy", "deploy"]}))
+    from antsible.routes.launch import _value_problem
+    assert "at least one" in str(_value_problem("inventories", []))
+    # Each must be the organization's, and one the person may use (sam may run projects, and
+    # was given nothing on inventories or credentials).
+    assert "no inventory" in routes._chosen_problem(organization, SAM, template,
+                                                    {"inventories": ["nope"]})
+    assert "may not use the inventory" in routes._chosen_problem(organization, SAM, template,
+                                                                 {"inventories": ["lab"]})
+    assert "may not use the credential" in routes._chosen_problem(organization, SAM, template,
+                                                                  {"credentials": ["other"]})

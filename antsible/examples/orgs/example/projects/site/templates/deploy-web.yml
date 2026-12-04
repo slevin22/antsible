@@ -54,7 +54,8 @@ vars:
   http_port: 8080
 
 # What people may change when they launch it: limit, tags, skip_tags, check, diff, verbosity,
-# vars. Presets, schedules and workflow steps may set only these.
+# vars, inventories, credentials (the last two chosen from the organization's, among those the
+# person launching may use). Presets, schedules and workflow steps may set only these.
 ask:
   - limit
   - tags
@@ -62,6 +63,8 @@ ask:
   - check
   - diff
   - verbosity
+  # - inventories
+  # - credentials
   - vars
 # With vars in ask, the variables that may be set at launch beyond the usual: any ansible_
 # variable is refused unless it is named here.
@@ -202,3 +205,6 @@ presets:
     verbosity: 1
     vars:
       http_port: 8081
+    # With inventories or credentials in ask: the ones this preset chooses.
+    # inventories: [datacenter]
+    # credentials: [deploy-ssh]

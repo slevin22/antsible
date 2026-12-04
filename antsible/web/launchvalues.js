@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { element, helpLink } from "./dom.js";
+import { pickMany }          from "./pickmany.js";
 
 
 // =============================================================================
@@ -20,7 +21,16 @@ export const FIELDS = {
   diff     : { label: "Show changes",     help: "Show what changes in files and templates." },
   verbosity: { label: "Detail",           help: "How much Ansible says: 0 is normal, 4 is everything." },
   vars     : { label: "Variables",        help: "One per line, as name = value. Values are text unless they look like numbers, true or false." },
+  inventories: { label: "Inventories",    help: "The hosts it runs on; several are merged, as Ansible does." },
+  credentials: { label: "Credentials",    help: "What the run may use to sign in, unlock or call out." },
 };
+
+// What may be chosen for a list asked at launch (inventories, credentials), set by the page
+// once it has read them: [value, label] pairs.
+const CHOICES = {};
+export function setChoices(name, pairs) {
+  CHOICES[name] = pairs;
+}
 
 
 // =============================================================================
@@ -67,7 +77,9 @@ export function showVariables(variables) {
 // The launch values a run was given, by the form's names.
 export function askedValues(asked) {
   return { limit: asked.limit, tags: asked.tags, skip_tags: asked.skip_tags, check: asked.check,
-           diff: asked.diff, verbosity: asked.verbosity, vars: asked.variables };
+           diff: asked.diff, verbosity: asked.verbosity, vars: asked.variables,
+           ...(asked.inventories ? { inventories: asked.inventories } : {}),
+           ...(asked.credentials ? { credentials: asked.credentials } : {}) };
 }
 
 
@@ -80,6 +92,25 @@ export function field(name, value) {
   const about = FIELDS[name];
   const label = element("label", name === "check" || name === "diff" ? "form-field bool" : "form-field");
   let input;
+  if (name === "inventories" || name === "credentials") {
+    // Chosen from the organization's, by search; the list goes with the form as JSON in a
+    // hidden box, so it is read like any other field.
+    const kept = element("input");
+    kept.type  = "hidden";
+    kept.name  = name;
+    kept.value = JSON.stringify(value ?? []);
+    const pairs = CHOICES[name] ?? (value ?? []).map((item) => [item, item]);
+    const picker = pickMany({
+      options: pairs.map(([key]) => key), chosen: value ?? [], labels: Object.fromEntries(pairs),
+      change: (list) => { kept.value = JSON.stringify(list); },
+      placeholder: `Search the ${name}`, label: about.label, none: `There are no ${name} here.`,
+      unknown: "Not one you may use here",
+    });
+    // A div, not a label: a label holding the chips' buttons would send their clicks to the box.
+    const holder = element("div", "form-field");
+    holder.append(element("span", "name", about.label), picker, kept, element("span", "help", about.help));
+    return holder;
+  }
   if (name === "check" || name === "diff") {
     input = element("input");
     input.type    = "checkbox";
@@ -138,6 +169,7 @@ export function readValues(form, ask) {
     if (name === "check" || name === "diff") values[name] = input.checked;
     else if (name === "verbosity")         values[name] = Number(input.value);
     else if (name === "vars")              values[name] = parseVariables(input.value);
+    else if (name === "inventories" || name === "credentials") values[name] = JSON.parse(input.value || "[]");
     else if (name === "limit")             values[name] = input.value.trim();
     else                                   values[name] = words(input.value);
   }

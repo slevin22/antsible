@@ -16,7 +16,7 @@ import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch }                                     from "./launchconfirm.js";
 import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
-import { FIELDS, askedValues, field, readValues, replaceField, showVariables } from "./launchvalues.js";
+import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
@@ -564,12 +564,18 @@ async function start() {
     { organization, keyOf, values: valuesOf,
       current: () => { const template = chosen(); return template?.can_launch && !isWorkflow(template) ? template : null; },
       drawn: (template) => { page.run.textContent = runLabel(template); } });
-  const [found, workflows, known, writable] = await Promise.all([
+  const [found, workflows, known, writable, inventories, credentials] = await Promise.all([
     fetchJson(inOrganization("api/templates", organization)),
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
     fetchJson(inOrganization("api/projects", organization)).catch(() => []),
     readWritable(organization),
+    fetchJson(inOrganization("api/inventories", organization)).catch(() => ({ inventories: [] })),
+    fetchJson(inOrganization("api/credentials", organization)).catch(() => ({ credentials: [] })),
   ]);
+  // What a template that asks for inventories or credentials offers at launch: those this
+  // person may see; the server refuses any they may not use.
+  setChoices("inventories", inventories.inventories.map((item) => [item.slug, item.name]));
+  setChoices("credentials", (credentials.credentials ?? []).map((item) => [item.name, item.name]));
   // Only the projects this person may add to: New… offers nothing where saving would be refused.
   projects  = known.filter((project) => writable.projects.includes(project.slug));
   for (const id of ["new-template", "new-workflow", "new-group"]) page[id].hidden = !projects.length;

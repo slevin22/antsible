@@ -33,7 +33,8 @@ const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 const LIMITS = { forks: { min: 1, max: 500 }, time_limit: { min: 1, max: 10080 } };
 const NUMBER_NAMES = { forks: "Forks", time_limit: "Time limit" };
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
-               ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
+               ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"],
+               ["inventories", "Inventories"], ["credentials", "Credentials"]];
 const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Credentials"],
                ["survey", "Survey"], ["presets", "Presets"]];
 
@@ -216,6 +217,28 @@ export function openTemplateForm(container, organization, template, projects, gr
     save.className = step === STEPS.length - 1 ? "button-primary" : "button";
   }
 
+  // Each value that may be changed at launch has an "Add to survey" tick: ticked, the launch
+  // form asks for it, with this default filled in (listed at the top of the Survey step).
+  function askButton(name, after = () => {}) {
+    const toggle = element("button", "ask-toggle");
+    toggle.type  = "button";
+    const draw = () => {
+      const on = draft.ask.includes(name);
+      toggle.setAttribute("aria-pressed", String(on));
+      toggle.textContent = on ? "✓ In survey" : "+ Add to survey";
+      toggle.title = on ? "Asked at launch with this default filled in; click to stop asking"
+                        : "Ask for this at launch, with this default filled in";
+    };
+    toggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      draft.ask = draft.ask.includes(name) ? draft.ask.filter((item) => item !== name) : [...draft.ask, name];
+      after();
+      draw();
+    });
+    draw();
+    return toggle;
+  }
+
   // Whether the name and file name were typed by the person (kept) or filled in (may follow the
   // playbook chosen), and what fills them from a playbook (set while the boxes are drawn).
   let typedName = Boolean(template || draft.name);
@@ -298,7 +321,10 @@ export function openTemplateForm(container, organization, template, projects, gr
     let mode = usesNamed ? "named" : "path";
     const from = radios([["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]], mode, (value) => {
       mode = value;
-      if (value === "path") draft.inventories = [];
+      if (value === "path") {
+        draft.inventories = [];
+        draft.ask = draft.ask.filter((item) => item !== "inventories");
+      }
       else draft.inventory = "";
       drawWhere(value);
     }, "Hosts from");
@@ -321,7 +347,10 @@ export function openTemplateForm(container, organization, template, projects, gr
         placeholder: "Search the inventories", label: "Add an inventory", unknown: "Not an inventory here",
         none: "No inventories yet; make one on the Inventory page.",
       });
-      where.replaceChildren(element("p", "small muted", "Several are combined, as Ansible does."), picker);
+      // Asked at launch, the person launching picks the inventories, these filled in.
+      const asking = element("p", "small muted ask-line", "Several are combined, as Ansible does. ");
+      asking.append(askButton("inventories"));
+      where.replaceChildren(asking, picker);
     }
     drawWhere(mode);
     body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs, where);
@@ -358,27 +387,9 @@ export function openTemplateForm(container, organization, template, projects, gr
     const timeLimit = numberBox("time_limit", "Time limit", "minutes", "None", draft.time_limit, undefined, (value) => { draft.time_limit = value; });
     const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
     verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
-    // Each value that may be changed at launch has an "Add to survey" tick: ticked, the launch
-    // form asks for it, with this default filled in (listed at the top of the Survey step).
-    const askTick = (name) => {
-      const toggle = element("button", "ask-toggle");
-      toggle.type  = "button";
-      const draw = () => {
-        const on = draft.ask.includes(name);
-        toggle.setAttribute("aria-pressed", String(on));
-        toggle.textContent = on ? "✓ In survey" : "+ Add to survey";
-        toggle.title = on ? "Asked at launch with this default filled in; click to stop asking"
-                          : "Ask for this at launch, with this default filled in";
-      };
-      toggle.addEventListener("click", (event) => {
-        event.preventDefault();
-        draft.ask = draft.ask.includes(name) ? draft.ask.filter((item) => item !== name) : [...draft.ask, name];
-        if (name === "vars") allowedHolder.hidden = !draft.ask.includes("vars");
-        draw();
-      });
-      draw();
-      return toggle;
-    };
+    const askTick = (name) => askButton(name, () => {
+      if (name === "vars") allowedHolder.hidden = !draft.ask.includes("vars");
+    });
     // On the field's name line, so every toggle sits at the same height.
     const withAsk = (field, name) => {
       field.querySelector(".name").append(askTick(name));
@@ -450,7 +461,9 @@ export function openTemplateForm(container, organization, template, projects, gr
       placeholder: "Search the organization's credentials", label: "Add a credential",
       unknown: "Not a credential in this organization", none: "This organization has no credentials yet.",
     });
-    body.replaceChildren(element("h3", "section-title", "Credentials it uses"),
+    const heading = element("h3", "section-title", "Credentials it uses ");
+    heading.append(askButton("credentials"));
+    body.replaceChildren(heading,
                          element("p", "small muted", "Their secrets are handed to its runs: SSH keys through an agent, passwords as Ansible's own variables."),
                          picker);
   }
