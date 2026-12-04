@@ -21,6 +21,7 @@ import re
 import shutil
 import stat
 import tempfile
+import threading
 import time
 
 from pathlib import Path
@@ -51,6 +52,11 @@ FILE_NAME       = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +-]{0,199}$")
 SLUG            = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 RUN_ID          = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 RESERVED        = frozenset({META, "meta.tmp"})
+# Which versions a run read (written by the antsible_artifact lookup in its artifacts folder),
+# and where the server keeps when each version was last read, and by which templates.
+READ_NOTE       = ".antsible-read"
+READ_NOTE_LIMIT = 64 * 1024
+USAGE_FOLDER    = "usage"
 
 
 # =============================================================================
@@ -105,6 +111,7 @@ class ArtifactStore:
 
     def __init__(self, state_dir: Path) -> None:
         self._root = state_dir / ORGS_FOLDER
+        self._usage_lock = threading.Lock()
 
     def _base(self, organization: str) -> Path:
         if not SLUG.fullmatch(organization):
@@ -229,20 +236,85 @@ class ArtifactStore:
         return total
 
     def library(self, organization: str, project: str) -> list[dict[str, Any]]:
-        """A project's artifacts, each with its versions, newest first."""
+        """A project's artifacts, each with its versions, newest first. Each version says when
+        it was last read (``last_read``: by a run or a download, or None) and the templates whose
+        runs read it (``read_by``, slugs)."""
         folder = self.library_folder(organization, project)
+        usage  = self._usage(organization, project)
         found = []
         for named in sorted(folder.iterdir()) if folder.is_dir() else []:
             versions = []
             for version in named.iterdir() if named.is_dir() else []:
                 try:
-                    versions.append(json.loads((version / META).read_text()))
+                    meta = json.loads((version / META).read_text())
                 except (OSError, ValueError):
                     continue
+                used = usage.get(f"{named.name}@{version.name}", {})
+                meta["last_read"] = used.get("read")
+                meta["read_by"]   = sorted(used.get("templates", {}))
+                versions.append(meta)
             if versions:
                 versions.sort(key=lambda item: version_key(item["version"]), reverse=True)
                 found.append({"name": named.name, "versions": versions})
         return found
+
+    def _usage_file(self, organization: str, project: str) -> Path:
+        if not SLUG.fullmatch(project):
+            raise ArtifactProblem("There is no such project.")
+        return self._base(organization) / USAGE_FOLDER / f"{project}.json"
+
+    def _usage(self, organization: str, project: str) -> dict[str, Any]:
+        try:
+            found = json.loads(self._usage_file(organization, project).read_text())
+        except (OSError, ValueError):
+            return {}
+        return found if isinstance(found, dict) else {}
+
+    def note_read(self, organization: str, project: str, read: list[tuple[str, str]],
+                  template: str = "") -> None:
+        """Record that these (name, version) were read now: by a run of ``template``, or (with
+        no template) downloaded. Versions not kept are left out."""
+        kept = [(name, version) for name, version in dict.fromkeys(read)
+                if NAME.fullmatch(name) and VERSION.fullmatch(version)
+                and (self.library_folder(organization, project) / name / version / META).is_file()]
+        if not kept:
+            return
+        with self._usage_lock:
+            usage = self._usage(organization, project)
+            for name, version in kept:
+                entry = usage.setdefault(f"{name}@{version}", {})
+                entry["read"] = _now()
+                if template and SLUG.fullmatch(template):
+                    entry.setdefault("templates", {})[template] = _now()
+            path = self._usage_file(organization, project)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            _write_json(path, usage)
+
+    def note_run_reads(self, organization: str, project: str, template: str,
+                       left: Path) -> None:
+        """Record what a run's antsible_artifact lookups read, from the note they left in its
+        artifacts folder. The folder is the run's, so the note is read without following a
+        link, only so far, and only versions the project keeps count."""
+        try:
+            descriptor = os.open(left / READ_NOTE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError:
+            return
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                return
+            text = os.read(descriptor, READ_NOTE_LIMIT).decode("utf-8", "replace")
+        finally:
+            os.close(descriptor)
+        read = []
+        for line in text.splitlines():
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(item, dict) and isinstance(item.get("name"), str) \
+                    and isinstance(item.get("version"), str):
+                read.append((item["name"], item["version"]))
+        self.note_read(organization, project, read, template)
 
     def save(self, organization: str, project: str, name: str, version: str, file_name: str,
              stream: Readable, length: int, who: str, note: str = "") -> dict[str, Any]:
@@ -314,6 +386,10 @@ class ArtifactStore:
             return False
         folder = self.library_folder(organization, project) / name
         shutil.rmtree(folder / version)
+        with self._usage_lock:
+            usage = self._usage(organization, project)
+            if usage.pop(f"{name}@{version}", None) is not None:
+                _write_json(self._usage_file(organization, project), usage)
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
         return True

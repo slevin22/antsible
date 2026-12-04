@@ -818,7 +818,7 @@ class AntsibleServer(ThreadingHTTPServer):
         self.preferences  = Preferences(orgs.watcher.root)
         self.examples     = ExampleRoutes()
         self.people       = PeopleRoutes(orgs)
-        self.artifacts    = (ArtifactRoutes(orgs, runner.artifacts)
+        self.artifacts    = (ArtifactRoutes(orgs, runner.artifacts, runner.files)
                              if runner is not None and runner.artifacts is not None else None)
         self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner),
                                              runner.files)

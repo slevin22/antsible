@@ -40,3 +40,10 @@ path on the server:
 ```
 
 Leave out the version for the newest.
+
+Each version's row says when it was **Last accessed** (read by a run's lookup, or downloaded;
+*Never* until then) and what it is **Used by**: a count of templates that opens their list,
+each linked to its Launch page. A template uses a version when one of its runs read it, or when
+its playbook names it in an `antsible_artifact` lookup (that version, or the artifact with no
+version, which is the newest). Only the playbook's own file is read for that, not the roles or
+files it includes, so a template that reads an artifact from a role shows once it has run.

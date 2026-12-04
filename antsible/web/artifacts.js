@@ -10,6 +10,7 @@ import { confirmAction }                                     from "./confirm.js"
 import { dataTable }                                         from "./datatable.js";
 import { element, setText, pageParts, fillOptions }          from "./dom.js";
 import { listRow }                                           from "./listrow.js";
+import { popup }                                             from "./popup.js";
 import { sizeText, plural, dateText }                        from "./format.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -37,6 +38,36 @@ let projects     = [];
 const chosen = () => projects.find((item) => item.slug === decodeURIComponent(location.hash.slice(1))) ?? null;
 
 const when = (iso) => dateText(iso);
+
+// The templates that use a version, in a pop-up: each linked to its Launch page, with how it
+// uses it (its runs read it, or its playbook names it).
+let usersBox = null;
+const usersHolder = element("div", "artifact-users");
+
+function usedByChip(project, row) {
+  const users = row.used_by ?? [];
+  if (!users.length) return element("span", "small muted", "None");
+  const chip = element("button", "chip", plural(users.length, "template"));
+  chip.type  = "button";
+  chip.title = `The templates that use ${row.name} ${row.version}`;
+  chip.addEventListener("click", () => {
+    const list = element("ul", "artifact-users-list");
+    list.append(...users.map((user) => {
+      const item = element("li");
+      const link = element("a", "", user.name);
+      link.href  = `launch.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}/${encodeURIComponent(user.slug)}`;
+      link.title = `Open ${user.name} on Launch`;
+      item.append(link, element("span", "small muted", user.how === "run" ? " · its runs read this version"
+        : " · its playbook names it"));
+      return item;
+    }));
+    usersHolder.replaceChildren(element("h2", "", `${row.name} ${row.version}`),
+      element("p", "small muted", `Used by ${plural(users.length, "template")} of ${project.name}.`), list);
+    usersBox ??= popup(usersHolder, { label: "Templates that use it" });
+    usersBox.open();
+  });
+  return chip;
+}
 
 
 // =============================================================================
@@ -85,7 +116,7 @@ function drawProject() {
         return download;
       } },
       { key: "size", label: "Size", value: (row) => row.size, render: (row) => sizeText(row.size), className: "small" },
-      { key: "sha256", label: "SHA-256", value: (row) => row.sha256, render: (row) => {
+      { key: "sha256", label: "SHA-256", shown: false, value: (row) => row.sha256, render: (row) => {
         const sum = element("span", "mono small", `${row.sha256.slice(0, 16)}…`);
         sum.title = row.sha256;
         return sum;
@@ -93,6 +124,10 @@ function drawProject() {
       { key: "at", label: "Kept", value: (row) => row.at, render: (row) => when(row.at), className: "small" },
       { key: "by", label: "By", value: (row) => row.by, className: "small" },
       { key: "note", label: "Note", value: (row) => row.note ?? "", className: "small muted" },
+      { key: "last_read", label: "Last accessed", value: (row) => row.last_read ?? "", searched: false,
+        render: (row) => (row.last_read ? when(row.last_read) : element("span", "muted", "Never")), className: "small" },
+      { key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
+        sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) },
     ],
     filters: [{ key: "name", label: "Artifact", kind: "select", all: "Every artifact",
                 options: (rows) => [...new Set(rows.map((row) => row.name))].sort().map((name) => [name, name]),

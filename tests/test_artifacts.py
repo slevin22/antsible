@@ -130,7 +130,10 @@ def test_a_playbook_finds_artifacts_by_name_and_version(tmp_path: Path) -> None:
         older: "{{ lookup('file', lookup('antsible_artifact', 'bundle', version='1.0')) }}"
 """)
     out = tmp_path / "out.txt"
+    left = tmp_path / "left"
+    left.mkdir()
     env = {**os.environ, "ANSIBLE_LOOKUP_PLUGINS": str(LOOKUP_DIR), "OUT": str(out),
+           "ANTSIBLE_ARTIFACTS": str(left),
            "ANTSIBLE_ARTIFACT_LIBRARY": str(store.library_folder("web", "site")),
            "ANSIBLE_LOCALHOST_WARNING": "False", "HOME": str(tmp_path),
            "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp")}
@@ -138,6 +141,64 @@ def test_a_playbook_finds_artifacts_by_name_and_version(tmp_path: Path) -> None:
                           capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
     assert out.read_text() == "v1.1 v1.0"
+    # What it read is noted for the server, never kept as a file the run left.
+    assert store.keep_run("web", "run-1", left) == []
+    store.note_run_reads("web", "site", "deploy", left)
+    versions = {item["version"]: item for item in store.library("web", "site")[0]["versions"]}
+    assert versions["1.0"]["read_by"] == versions["1.1"]["read_by"] == ["deploy"]
+    assert versions["1.0"]["last_read"]
+
+
+def test_a_version_says_when_it_was_last_read_and_which_templates_use_it(tmp_path: Path) -> None:
+    from typing import Any
+
+    from antsible.activity         import ActivityLog
+    from antsible.auth.identity    import Identity
+    from antsible.config.watcher   import ConfigWatcher
+    from antsible.projects         import ProjectFiles
+    from antsible.routes.artifacts import ArtifactRoutes
+    from antsible.routes.orgs      import OrgRoutes
+
+    from test_config      import write
+    from test_routes_orgs import FakeAuth
+
+    folder = tmp_path / "site"
+    folder.mkdir()
+    (folder / "newest.yml").write_text("- hosts: all\n  tasks:\n    - copy:\n        src: "
+                                       "\"{{ lookup('antsible_artifact', 'tool') }}\"\n")
+    (folder / "pinned.yml").write_text("- hosts: all\n  vars:\n    x: \"{{ lookup("
+                                       "\"antsible_artifact\", \"tool\", version=\"1.0\") }}\"\n")
+    (folder / "none.yml").write_text("- hosts: all\n")
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:ed]\ngrants:\n"
+          "  - { to: pam:ed, can: edit, on: all }\n")
+    write(root, "orgs/web/projects/site/project.yml",
+          f"name: Site\nrepository: {{ path: {folder} }}\n")
+    for slug, book in (("newest", "newest.yml"), ("pinned", "pinned.yml"), ("ran", "none.yml")):
+        write(root, f"orgs/web/projects/site/templates/{slug}.yml",
+              f"name: {slug.title()}\nplaybook: {book}\ninventory: lab\n")
+    write(root, "orgs/web/inventories/lab/inventory.yml", "name: Lab\n")
+    auth: Any = FakeAuth()
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    store  = ArtifactStore(tmp_path / "state")
+    routes = ArtifactRoutes(orgs, store, ProjectFiles(tmp_path / "files"))
+    for version in ("1.0", "1.1"):
+        store.save("web", "site", "tool", version, "tool.sh", io.BytesIO(b"x"), 1, "ed")
+    store.note_read("web", "site", [("tool", "1.0"), ("gone", "9")], "ran")
+
+    def versions() -> dict[str, Any]:
+        listed = routes.artifacts_of(Identity("pam", "ed"), "web").body["projects"][0]
+        return {item["version"]: item for item in listed["artifacts"][0]["versions"]}
+    shown = versions()
+    assert [(user["slug"], user["how"]) for user in shown["1.0"]["used_by"]] == \
+        [("pinned", "playbook"), ("ran", "run")]
+    assert [user["slug"] for user in shown["1.1"]["used_by"]] == ["newest"]
+    assert shown["1.0"]["last_read"] and shown["1.1"]["last_read"] is None
+    assert routes.file(Identity("pam", "ed"), "web", "site", "tool", "1.1") is not None
+    assert versions()["1.1"]["last_read"]
+    # Removing a version forgets what was known of its reads.
+    assert store.delete("web", "site", "tool", "1.0")
+    assert "tool@1.0" not in store._usage("web", "site")
 
 
 def test_only_editors_upload_and_viewers_download(tmp_path: Path) -> None:

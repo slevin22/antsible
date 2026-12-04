@@ -411,6 +411,8 @@ class Runner:
         try:
             self.artifacts.keep_run(launch.organization, record.run_id, private / ARTIFACTS_FOLDER)
         except (OSError, ArtifactProblem) as error:
+            self.artifacts.note_run_reads(launch.organization, launch.project.slug,
+                                          launch.template.slug, private / ARTIFACTS_FOLDER)
             LOGGER.warning("Run %s: its artifacts could not be kept: %s", record.run_id, error)
 
     # -- cancelling -----------------------------------------------------------

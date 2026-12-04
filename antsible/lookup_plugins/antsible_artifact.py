@@ -72,4 +72,19 @@ class LookupModule(LookupBase):
             with open(os.path.join(folder, version, "meta.json"), encoding="utf-8") as handle:
                 meta = json.load(handle)
             found.append(os.path.join(folder, version, meta["file"]))
+            _note_read(name, version)
         return found
+
+
+def _note_read(name: str, version: str) -> None:
+    """Say which version this run read, in a hidden file of its own artifacts folder (never
+    kept as a file it left), so Antsible can show when each version was last used, and by which
+    templates. Never stops the run."""
+    folder = os.environ.get("ANTSIBLE_ARTIFACTS", "")
+    if not folder:
+        return
+    try:
+        with open(os.path.join(folder, ".antsible-read"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"name": name, "version": version}) + "\n")
+    except OSError:
+        pass

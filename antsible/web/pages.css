@@ -1044,3 +1044,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .editor-reference-text .md-table { min-width: 100%; font-size: 0.8125rem; }
 .editor-reference-text tr.reference-current td { background: color-mix(in oklab, var(--brand) 14%, transparent); }
 .editor-reference-text tr.reference-current td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+
+/* Artifacts: the templates that use a version, in a pop-up. */
+.artifact-users h2   { margin: 0 32px 4px 0; font-size: 1rem; }
+.artifact-users-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }

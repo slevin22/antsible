@@ -7,6 +7,7 @@ uploading and removing need ``edit``, since runs of the project read what is kep
 # Imports
 # =============================================================================
 
+import re
 import threading
 
 from http    import HTTPStatus
@@ -19,6 +20,7 @@ from antsible.artifacts     import ArtifactProblem, ArtifactStore, Readable
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
+from antsible.projects      import ProjectFiles, within
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
@@ -27,14 +29,21 @@ from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 # =============================================================================
 
 UPLOADS_AT_ONCE = 3
+# How much of a template's playbook is read for the artifacts it names.
+PLAYBOOK_READ   = 1024 * 1024
+# lookup('antsible_artifact', 'name') or lookup('antsible_artifact', 'name', version='1.2.0').
+LOOKUP = re.compile(r"""antsible_artifact['"]\s*,\s*['"]([A-Za-z0-9][A-Za-z0-9._-]{0,99})['"]"""
+                    r"""(?:\s*,\s*version\s*=\s*['"]([0-9A-Za-z][0-9A-Za-z.+_-]{0,63})['"])?""")
 
 
 class ArtifactRoutes:
     """Answers artifact requests; the server only passes them on."""
 
-    def __init__(self, orgs: OrgRoutes, store: ArtifactStore) -> None:
+    def __init__(self, orgs: OrgRoutes, store: ArtifactStore,
+                 files: ProjectFiles | None = None) -> None:
         self.orgs  = orgs
         self.store = store
+        self.files = files
         # A few uploads at once, so slow ones cannot take every thread or fill the disk.
         self._uploads = threading.BoundedSemaphore(UPLOADS_AT_ONCE)
 
@@ -59,17 +68,63 @@ class ArtifactRoutes:
             thing = Thing("project", project.name)
             if not self.orgs.allows(organization, person, "project.view", thing):
                 continue
+            artifacts = self.store.library(organization.slug, project.slug)
+            self._add_users(organization, project, artifacts)
             listed.append({"slug": project.slug, "name": project.name,
-                           "artifacts": self.store.library(organization.slug, project.slug),
+                           "artifacts": artifacts,
                            "can_upload": self.orgs.allows(organization, person,
                                                           "artifact.upload", thing)})
         return Reply({"projects": listed})
+
+    def _named_in_playbook(self, organization: Organization, project: Project,
+                           template_slug: str) -> list[tuple[str, str]]:
+        """The artifacts a template's playbook reads with antsible_artifact: (name, version),
+        the version empty where it asks for the newest. Its own file only, not the roles or
+        files it includes."""
+        template = project.templates.get(template_slug)
+        if self.files is None or template is None \
+                or template.repository not in project.repositories:
+            return []
+        root = self.files.files_of(organization.slug, project, template.repository)
+        path = root / template.playbook
+        if not within(root, path):
+            return []
+        try:
+            with path.open("rb") as handle:
+                text = handle.read(PLAYBOOK_READ).decode("utf-8", "replace")
+        except OSError:
+            return []
+        return [(name, version) for name, version in LOOKUP.findall(text)]
+
+    def _add_users(self, organization: Organization, project: Project,
+                   artifacts: list[dict[str, Any]]) -> None:
+        """Give each version ``used_by``: the templates that use it, as {slug, name, how}, how
+        being ``run`` (a run of it read this version) or ``playbook`` (its playbook names it:
+        this version, or the artifact with no version, which is the newest)."""
+        named = {slug: self._named_in_playbook(organization, project, slug)
+                 for slug in project.templates}
+        for artifact in artifacts:
+            newest = artifact["versions"][0]["version"] if artifact["versions"] else ""
+            for version in artifact["versions"]:
+                users: dict[str, str] = {slug: "run" for slug in version.get("read_by", [])
+                                         if slug in project.templates}
+                for slug, reads in named.items():
+                    if slug not in users and any(
+                            name == artifact["name"] and (asked or newest) == version["version"]
+                            for name, asked in reads):
+                        users[slug] = "playbook"
+                ordered = sorted(users, key=lambda slug: project.templates[slug].name.lower())
+                version["used_by"] = [{"slug": slug, "name": project.templates[slug].name,
+                                       "how": users[slug]} for slug in ordered]
 
     def file(self, person: Identity | None, slug: str, project_slug: str, name: str,
              version: str) -> tuple[Path, str] | None:
         """The file of one version, and the name to download it as, if the person may."""
         found = self._project(person, slug, project_slug, "project.view")
         kept  = self.store.file_of(slug, project_slug, name, version) if found else None
+        if kept:
+            # A download is a read too, for the version's Last accessed.
+            self.store.note_read(slug, project_slug, [(name, version)])
         return (kept[0], kept[1]["file"]) if kept else None
 
     def upload(self, person: Identity | None, query: dict[str, str], stream: Readable,
