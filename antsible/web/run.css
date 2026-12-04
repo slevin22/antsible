@@ -530,7 +530,7 @@ body[data-full] #log-pane         { display: flex; }
 .popup:has(.launch-wait) { width: min(30rem, calc(100vw - 32px)); }
 .launch-wait         { display: grid; justify-items: center; gap: 16px; padding: 24px 8px 16px; text-align: center; }
 .launch-wait-title   { margin: 0; font-size: 1.375rem; }
-.launch-wait .marching { padding: 16px 24px 8px 0; }
+.launch-wait .marching { padding: 16px 0 8px; }
 .launch-wait .marching .ant { width: 56px; height: 56px; }
 .launch-wait .marching[hidden] { display: none; }
 .launch-wait-words   { margin: 0; font-size: 1.0625rem; }
