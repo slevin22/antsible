@@ -17,10 +17,10 @@ from antsible.problems import HELP
 WEB   = Path(__file__).resolve().parents[1] / "antsible" / "web"
 GUIDE = WEB / "guide"
 
-# guide.html#page or guide.html#page/heading, and the Guide places given to howLink and
+# guide.html#page or guide.html#page/heading, and the Guide places given to helpLink and
 # emptyState, as "page" or "page/heading".
 ADDRESS = re.compile(r"guide\.html#([a-z0-9-]+(?:/[a-z0-9-]+)?)")
-PLACE   = re.compile(r"(?<!function )(?:howLink|emptyState)\([^;]*?"
+PLACE   = re.compile(r"(?<!function )(?:helpLink|emptyState)\([^;]*?"
                      r"\"([a-z0-9-]+(?:/[a-z0-9-]+)?)\"\)")
 
 

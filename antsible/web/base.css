@@ -518,8 +518,8 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .back-bar { display: flex; margin-bottom: 0.75rem; }
 .back-button { padding-inline: 0.75rem; }
 
-/* The "How?" link to the Guide, after an empty state or a refusal. */
-.how-link { font-size: 0.85em; white-space: nowrap; }
+/* The "Help" link to the Guide, after an empty state or a refusal. */
+.help-link { font-size: 0.85em; white-space: nowrap; }
 
 /* Phone mode: one panel at a time, with a tab for each (phone.js). */
 .phone-tabs { display: none; }

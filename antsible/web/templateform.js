@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                                         from "./dom.js";
-import { backBar, checkField, choice, folderFollows, folderName, input, labelled, pointAtMissing } from "./forms.js";
+import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, pointAtMissing } from "./forms.js";
 import { openEditor }                                               from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
 import { openExample }                                              from "./examples.js";
@@ -521,9 +521,11 @@ export function openTemplateForm(container, organization, template, projects, gr
 }
 
 
-// A new template's name and file name, from the playbook it runs: patch-servers.yml gives
-// "Patch servers" and patch-servers.
-export function namesFromPlaybook(path) {
+// A new template's name and file name, from the playbook it runs: its first play's name when it
+// has one ("Check the homelab" and check_the_homelab), or else the file's (patch-servers.yml
+// gives "Patch servers" and patch-servers).
+export function namesFromPlaybook(path, play = "") {
+  if (play.trim()) return { name: play.trim(), slug: folderNameFrom(play) };
   const base  = String(path ?? "").split("/").pop().replace(/\.ya?ml$/, "");
   const words = base.replace(/[-_.]+/g, " ").trim();
   const name  = words ? words[0].toUpperCase() + words.slice(1) : "";

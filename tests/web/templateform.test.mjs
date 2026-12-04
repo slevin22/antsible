@@ -48,5 +48,6 @@ test("a template made from a playbook is named after it", async () => {
   const { namesFromPlaybook } = await import("../../antsible/web/templateform.js");
   assert.deepEqual(namesFromPlaybook("playbooks/patch-servers.yml"), { name: "Patch servers", slug: "patch-servers" });
   assert.deepEqual(namesFromPlaybook("site.yaml"), { name: "Site", slug: "site" });
+  assert.deepEqual(namesFromPlaybook("site.yml", "Check the homelab"), { name: "Check the homelab", slug: "check_the_homelab" });
   assert.deepEqual(namesFromPlaybook("Update_All.yml"), { name: "Update All", slug: "update_all" });
 });

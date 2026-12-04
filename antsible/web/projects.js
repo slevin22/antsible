@@ -252,7 +252,8 @@ async function showPlaybook(slug, book) {
   if (shownProject?.can_edit) {
     const make = element("a", "button", "Make a template");
     make.href  = inOrganization(`launch.html?${new URLSearchParams({
-      make: "template", project: slug, repository: found.named ? book.repository : "", playbook: book.path })}`, organization);
+      make: "template", project: slug, repository: found.named ? book.repository : "", playbook: book.path,
+      play: found.plays.find(Boolean) ?? "" })}`, organization);
     make.title = `Make a template that runs ${book.path}`;
     actions.append(make);
   }

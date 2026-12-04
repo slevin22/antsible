@@ -412,7 +412,7 @@ function confirmContext(workflow) {
            answers: survey?.answers() ?? {}, preset };
 }
 
-// A refusal's message, with a How? link when the server gave one.
+// A refusal's message, with a Help link when the server gave one.
 function launchProblem(text, body = null) {
   if (body?.help) sayProblem(page["launch-problem"], body);
   else say(page["launch-problem"], text);
@@ -526,14 +526,14 @@ async function start() {
 }
 
 // Projects' "Make a template" opens this page with the playbook to run in the address
-// (?make=template&project=…&repository=…&playbook=…): the new template's form, filled in. The
+// (?make=template&project=…&repository=…&playbook=…&play=…): the new template's form, filled in. The
 // request leaves the address at once, so a reload does not start another.
 function makeFromAddress() {
   const asked = new URLSearchParams(location.search);
   if (asked.get("make") !== "template") return;
   const playbook = asked.get("playbook") ?? "";
   const fill = { project: asked.get("project") ?? "", repository: asked.get("repository") ?? "", playbook,
-                 ...namesFromPlaybook(playbook) };
+                 ...namesFromPlaybook(playbook, asked.get("play") ?? "") };
   history.replaceState(history.state, "", `launch.html${inOrganization("", organization)}${location.hash}`);
   editTemplate(null, { fill });
 }

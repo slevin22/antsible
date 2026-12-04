@@ -5,7 +5,7 @@
 // Imports
 // =============================================================================
 
-import { element, howLink } from "./dom.js";
+import { element, helpLink } from "./dom.js";
 
 
 // =============================================================================
@@ -104,7 +104,7 @@ export function field(name, value) {
       warning.replaceChildren(found.length ? `${found.join(", ")} look${found.length === 1 ? "s" : ""} like a secret. `
         + "Typed here, it is hidden in the log but kept as typed with the run and reused by Run again. "
         + "Ask for it with a survey password question, or keep it in a credential. " : "");
-      if (found.length) warning.append(howLink("templates/surveys", "Survey password questions, in the Guide"));
+      if (found.length) warning.append(helpLink("templates/surveys", "Survey password questions, in the Guide"));
     };
     input.addEventListener("input", check);
     label.append(element("span", "name", about.label), input, element("span", "help", about.help), warning);

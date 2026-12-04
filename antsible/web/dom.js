@@ -118,19 +118,19 @@ export function linkTo(text, address, title = "") {
   return node;
 }
 
-// A small "How?" link to the Guide section that explains what to do.
-export function howLink(address, title = "What to do, in the Guide") {
-  const link = element("a", "how-link", "How?");
+// A small "Help" link to the Guide section that explains what to do.
+export function helpLink(address, title = "What to do, in the Guide") {
+  const link = element("a", "help-link", "Help");
   link.href  = address.startsWith("guide.html") ? address : `guide.html#${address}`;
   link.title = title;
   return link;
 }
 
-// A refusal from the server: its message, and a How? link when the Guide explains what to do.
+// A refusal from the server: its message, and a Help link when the Guide explains what to do.
 export function sayProblem(node, body, fallback = "That did not work.") {
   node.hidden = false;
   const text = body?.error ?? fallback;
-  node.replaceChildren(text, ...(body?.help ? [" ", howLink(body.help)] : []),
+  node.replaceChildren(text, ...(body?.help ? [" ", helpLink(body.help)] : []),
                        ...(body?.sign_in_again ? [" ", signInAgainLink()] : []));
 }
 
@@ -144,10 +144,10 @@ export function signInAgainLink() {
   return link;
 }
 
-// An empty state: what is missing, and a How? link to the Guide section on making one.
+// An empty state: what is missing, and a Help link to the Guide section on making one.
 export function emptyState(text, guide, className = "empty") {
   const note = element("p", className, text);
-  if (guide) note.append(" ", howLink(guide, "How to make one, in the Guide"));
+  if (guide) note.append(" ", helpLink(guide, "How to make one, in the Guide"));
   return note;
 }
 
