@@ -5,10 +5,12 @@
 .sheet              { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 40px;
                       border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .sheet              { --bar-start: calc(56px * var(--smooth)); --bar-end: calc(12px * var(--smooth)); }
-.sheet-inner        { max-width: 760px; display: grid; gap: 16px; }
+/* One column that never grows past the sheet, whatever is inside (a code editor's long line,
+   say): a grid track otherwise grows to its widest content. */
+.sheet-inner        { max-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sheet-head         { display: flex; gap: 12px; align-items: center; }
-.sheet form         { display: grid; gap: 16px; }
-.sheet fieldset     { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 16px 16px 16px;
+.sheet form         { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.sheet fieldset     { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; margin: 0; padding: 16px 16px 16px;
                       border: 0; border-radius: calc(12px * var(--smooth)); background: var(--raised); }
 .sheet fieldset:nth-of-type(2) { border-bottom-right-radius: calc(56px * var(--smooth)); }
 .sheet legend       { float: left; width: 100%; padding: 0; font-size: 1.125rem; font-weight: 600; }
@@ -90,7 +92,7 @@ a.file-row          { color: var(--text); text-decoration: none; }
                       overflow: auto;
                       border-radius: calc(12px * var(--smooth)) calc(56px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .file-head          { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding-right: 32px; }
-.file-head > .grow  { min-width: 6rem; }
+.file-head > .grow  { min-width: min(100%, 14rem); }
 .file-head h2       { font: 600 1rem var(--mono); overflow-wrap: anywhere; }
 .code               { flex: 1; min-height: 0; overflow: auto; padding-right: 8px;
                       font: 0.8125rem/1.6 var(--mono); }
@@ -132,7 +134,8 @@ a.file-row          { color: var(--text); text-decoration: none; }
 .home-grid > .panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
 #running-panel      { border-top-right-radius: calc(12px * var(--smooth)); }
 #needs-panel        { border-top-right-radius: calc(56px * var(--smooth)); }
-.panel-head         { display: flex; gap: 8px; align-items: center; }
+.panel-head         { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.panel-head > :is(h2, h3) { min-width: min-content; }
 .home-list          { display: grid; align-content: start; }
 .home-run           { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px;
                       align-items: first baseline; padding: 6px 4px; border-top: 1px solid var(--line);
@@ -187,10 +190,11 @@ a.file-row          { color: var(--text); text-decoration: none; }
 .runs-titles:hover   { background: none; }
 .runs-col            { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs-columns        { position: relative; }
-.columns-menu        { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; display: grid; gap: 6px; padding: 10px 12px;
-                       min-width: 11rem; border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth));
-                       background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
-.columns-menu[hidden] { display: none; }
+/* A popover (datatable.js places it under its button), so no panel or narrow screen clips it. */
+.columns-menu        { position: fixed; inset: auto; margin: 0; gap: 6px; padding: 10px 12px; color: var(--text);
+                       min-width: 11rem; max-width: calc(100vw - 16px); border: 1px solid var(--edge);
+                       border-radius: calc(8px * var(--smooth)); background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.columns-menu:popover-open { display: grid; }
 .runs-hosts          { position: relative; justify-self: end; }
 .runs-hosts-list     { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; display: grid; gap: 2px; padding: 6px;
                        min-width: 14rem; max-height: 18rem; overflow: auto; border: 1px solid var(--edge);
@@ -270,6 +274,8 @@ a.file-row          { color: var(--text); text-decoration: none; }
                         cursor: pointer; border-radius: calc(6px * var(--smooth)); }
 .tree-group > summary:hover { background: var(--raised); }
 .tree-name           { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Deep folders indent less from the fourth level on, so the names keep their room. */
+.tree-body .tree-body .tree-body .tree-body { padding-left: 4px; margin-left: 2px; }
 .tree-body           { display: grid; gap: 2px; padding-left: 12px; margin-left: 8px;
                        border-left: 1px solid var(--edge); }
 .question .answer-holder { display: grid; gap: 4px; }
@@ -352,7 +358,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .playbook-view       { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
 .playbook-view > .code { flex: 1; min-height: 0; overflow: auto; }
 .link-list           { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.repo-rows           { display: grid; gap: 8px; }
+.repo-rows           { display: grid; gap: 8px; container-type: inline-size; }
 .repo-row            { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(9rem, 12rem) minmax(12rem, 1fr)
                        minmax(7rem, 11rem) auto; gap: 8px 12px; align-items: start; padding: 10px 12px;
                        border-radius: calc(8px * var(--smooth)); background: var(--raised); }
@@ -425,6 +431,11 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .access-reasons      { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .team-row            { grid-template-columns: minmax(8rem, 12rem) minmax(12rem, 1fr) auto; }
 .grant-row           { grid-template-columns: minmax(10rem, 1fr) minmax(7rem, 9rem) minmax(12rem, 1.4fr) auto; }
+/* After the rows' own columns: rows of fields (repositories, teams, grants) stack where their columns would not fit. */
+@container (max-width: 40rem) {
+  .repo-row, .team-row, .grant-row { grid-template-columns: minmax(0, 1fr); }
+  .repo-row > .button { margin-top: 0; justify-self: start; }
+}
 
 
 /* =============================================================================
@@ -484,7 +495,7 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .builder-extras      { display: grid; gap: 8px; margin-top: 12px; }
 .builder-fold > summary { cursor: pointer; }
 .builder-fold > div  { padding-top: 8px; }
-.instance-form       { display: grid; gap: 12px; justify-items: start; }
+.instance-form       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
 .instance-form > .builder-head, .instance-form > .builder { justify-self: stretch; }
 .instance-form > .section-title:not(:first-child) { margin-top: 12px; }
 .chip-remove         { margin-left: 6px; padding: 0 4px; border: 0; background: transparent; color: var(--muted);
@@ -586,7 +597,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
                        border-radius: calc(8px * var(--smooth)); }
 .temporary-password  { display: grid; gap: 6px; }
 .temporary-password code { font-size: 1rem; user-select: all; }
-.email-test          { display: grid; gap: 6px; margin-top: 8px; }
+.email-test          { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .account-state:empty { display: none; }
 .artifact-list       { display: grid; gap: 16px; align-content: start; overflow: auto; min-height: 0; }
 .artifact-block      { display: grid; gap: 6px; }
@@ -619,6 +630,8 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .guide-article h3    { font-size: 1.05rem; margin: 20px 0 6px; }
 .guide-article p, .guide-article ul, .guide-article ol { margin: 0 0 12px; }
 .guide-article li    { margin: 2px 0; }
+.guide-article pre   { overflow-x: auto; }
+.guide-article :not(pre) > code { overflow-wrap: anywhere; }
 .guide-article code  { font-size: 0.875em; padding: 1px 4px; border-radius: 4px;
                        background: color-mix(in oklab, var(--text) 8%, transparent); }
 .md-code             { margin: 0 0 14px; padding: 12px 14px; overflow: auto; border-radius: calc(8px * var(--smooth));
@@ -710,7 +723,8 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .queue .section-title { margin: 0; }
 
 /* Configurations, History: a file's versions and the change between two. */
-.history             { display: grid; gap: 10px; align-content: start; min-height: 0; overflow: auto; }
+.history             { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-height: 0; overflow: auto; }
+.history td          { overflow-wrap: anywhere; }
 .history > .button   { justify-self: start; }
 .diff                { display: grid; padding: 8px 0; border-radius: calc(8px * var(--smooth)); background: var(--raised); }
 .history .diff-line  { padding: 0 12px; font-family: var(--mono); font-size: 0.8125rem; }
@@ -849,7 +863,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .table-bar > .field  { flex: 1 1 10rem; min-width: 8rem; }
 .table-bar > select.field { flex: 0 1 12rem; }
 .table-columns       { position: relative; margin-left: auto; }
-.table-columns .columns-menu { right: 0; left: auto; min-width: 14rem; }
+.table-columns .columns-menu { min-width: 14rem; }
 .table-scroll        { overflow: auto; min-height: 0; }
 .data-table          { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
 .data-table th       { position: sticky; top: 0; z-index: 1; padding: 0; text-align: left; background: var(--panel); }
@@ -902,3 +916,8 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 /* A settings section's Test button with its outcome beside it (settings.js). */
 .test-row            { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
 .test-row > p        { margin: 0; flex: 1 1 16rem; min-width: 0; }
+
+/* Profile's API tokens: the list, the form and its outcome, spaced as one form. */
+#tokens              { display: grid; gap: 12px; }
+#tokens > .button-primary { justify-self: start; }
+.account-editing:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

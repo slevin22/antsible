@@ -276,7 +276,7 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 /* The accent row: the organization's default, the scheme's own, ready-made colors, the
    person's own, and + to add one. A swatch wears its color as this scheme would show it. */
 .accents             { display: grid; gap: 6px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
-.accent-row          { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.accent-row          { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .accent-choice       { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px;
                        padding: 0; border-radius: 50%; corner-shape: round; cursor: pointer;
                        background: var(--swatch, var(--brand)); border: 2px solid var(--panel); }

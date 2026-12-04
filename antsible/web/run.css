@@ -105,7 +105,9 @@
   #summary     { border-bottom-right-radius: calc(44px * var(--smooth)); }
   #totals-panel { border-top-right-radius: calc(44px * var(--smooth)); }
   #map         { flex: none; border-top-right-radius: calc(44px * var(--smooth)); }
-  #log-pane    { flex: none; height: max(100%, 760px); }
+  /* The Log tab fills the space above the page bar, so its bar stays in view; on a very short
+     phone it keeps enough room for some lines and the tab scrolls. */
+  #log-pane    { flex: 1 0 auto; height: 0; min-height: 26rem; }
   [data-pane="overview"] #log-pane, [data-pane="log"] #left, [data-pane="log"] #map { display: none; }
 }
 
@@ -480,6 +482,9 @@ body[data-full] .log-line { font-size: .8125rem; }
 
 @media (max-width: 56.19em) {
   #status-filter, .log-bar { flex-wrap: nowrap; overflow-x: auto; flex: none; padding: 3px; }
+  /* Their chips and buttons keep their width, so the strip scrolls instead of each one
+     shrinking to a letter a line. */
+  #status-filter > *, .log-bar > *, .log-bar .group > * { flex: none; white-space: nowrap; }
   .log-bar .label          { flex: none; order: 1; }
   .log-bar .group > *      { min-height: 44px; }
 }
@@ -505,3 +510,12 @@ body[data-full] #log-pane         { display: flex; }
 .artifact-files      { display: grid; gap: 6px; }
 .artifact-file       { display: grid; gap: 2px; }
 .artifact-file a     { overflow-wrap: anywhere; }
+
+
+/* =============================================================================
+   Short windows: the task map gives up room so the log keeps some
+   ============================================================================= */
+
+@media (max-height: 40em) and (min-width: 56.2em) {
+  #map { max-height: 35vh; overflow: auto; }
+}

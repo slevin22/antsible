@@ -85,14 +85,12 @@ export async function drawAccounts(holder) {
     menu.addEventListener("click", () => menu.hidePopover());
     const buttons = element("span", "account-actions");
     buttons.append(edit, remove, more, menu);
+    // The account's fields open under the table, not in its row, where the table's own
+    // sideways scrolling would cut them on narrow screens.
     edit.addEventListener("click", () => {
-      const row = edit.closest("tr");
-      const line = element("tr", "editing");
-      const cell = element("td");
-      cell.colSpan = row.children.length;
-      cell.append(accountFields(account));
-      line.append(cell);
-      row.replaceWith(line);
+      editing.replaceChildren(element("h3", "section-title", `Edit ${account.username}`), accountFields(account));
+      editing.hidden = false;
+      editing.scrollIntoView({ block: "nearest" });
     });
     temporary.addEventListener("click", async () => {
       const yes = await confirmAction(`Give ${account.username} a temporary password?`,
@@ -183,6 +181,8 @@ export async function drawAccounts(holder) {
   }
 
   const tableHolder = element("div", "accounts-table");
+  const editing     = element("div", "account-editing");
+  editing.hidden    = true;
   dataTable(tableHolder, view.accounts, {
     id: "accounts", search: "Find accounts", noun: "account", rowKey: (account) => account.username, sort: "username",
     columns: [
@@ -202,7 +202,7 @@ export async function drawAccounts(holder) {
     empty: view.enabled ? "No local accounts yet." : "No local accounts.", howTo: "accounts/local-accounts", noMatch: "No account matches.",
   });
   const adding = view.enabled ? [element("h3", "section-title", "Add an account"), accountFields(null)] : [];
-  parts.push(element("h3", "section-title", "Local accounts"), tableHolder, ...adding, said,
+  parts.push(element("h3", "section-title", "Local accounts"), tableHolder, editing, ...adding, said,
              ...signedIn(view, () => drawAccounts(holder), said));
   holder.replaceChildren(...parts);
 }

@@ -22,7 +22,8 @@
 // Imports
 // =============================================================================
 
-import { element, setText, emptyState, closeOnOutside } from "./dom.js";
+import { element, setText, emptyState } from "./dom.js";
+import { placeUnder }       from "./newmenu.js";
 import { plural }           from "./format.js";
 import { pickMany }         from "./pickmany.js";
 import { matcher, regexToggle } from "./search.js";
@@ -166,16 +167,16 @@ export function dataTable(holder, rows, options) {
   const opener = element("button", "button", "Columns…");
   opener.type = "button";
   opener.title = "Choose the columns this table shows; kept for you";
-  opener.setAttribute("aria-expanded", "false");
+  // A popover in the page's top layer, placed under its button, so no panel or narrow screen
+  // clips it; the browser closes it on Escape or a click elsewhere.
   const menu = element("div", "columns-menu");
-  menu.hidden = true;
-  const showMenu = (on) => {
-    menu.hidden = !on;
-    opener.setAttribute("aria-expanded", String(on));
-    if (on) drawMenu();
-  };
-  opener.addEventListener("click", (event) => { event.stopPropagation(); showMenu(menu.hidden); });
-  closeOnOutside(columnsHolder, () => showMenu(false));
+  menu.popover = "auto";
+  opener.popoverTargetElement = menu;
+  menu.addEventListener("toggle", (event) => {
+    if (event.newState !== "open") return;
+    drawMenu();
+    placeUnder(menu, opener);
+  });
   columnsHolder.append(opener, menu);
   bar.append(columnsHolder, ...(options.tools ?? []));
 
