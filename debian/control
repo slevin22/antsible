@@ -21,7 +21,8 @@ Recommends: podman,
             uidmap,
             sshpass,
             python3-ldap,
-            python3-jwt
+            python3-jwt,
+            1password-cli
 Description: web front end for running Ansible playbooks as a team
  Antsible runs Ansible playbooks from Git projects for a team, with live logs,
  surveys, schedules, workflows, a credential vault and sign-in through PAM,

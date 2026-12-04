@@ -22,6 +22,9 @@ All notable changes to Antsible are recorded here.
   tried, named in `credentials.yml` and kept in the vault; **Test** lists the vaults it reads,
   and a credential kept in 1Password picks its vault, item and field from lists.
 - The OpenID Connect settings show the redirect address to register with the provider.
+- The container image includes 1Password's `op` (from 1Password's repository, its key checked by
+  fingerprint); the packages recommend `1password-cli`, which comes with them where 1Password's
+  repository is added.
 - A first start makes a real organization, `default`, so there is always one to work in.
 - A playbook's view in Projects has Make a template, which opens a new template's form with
   that project and playbook chosen and a name made from the playbook's.

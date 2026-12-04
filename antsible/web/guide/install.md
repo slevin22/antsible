@@ -89,6 +89,17 @@ what to do with it.
 
 The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other folders.
 
+## 1Password
+
+Credentials kept in 1Password are read with 1Password's `op` command. The container image
+includes it (build with `--build-arg ONEPASSWORD_CLI=no` to leave it out). The packages
+recommend its package, `1password-cli`, which 1Password publishes in its own repository
+rather than in any distribution's, so add that repository first and `op` comes with
+Antsible (or with `sudo apt install 1password-cli` / `sudo dnf install 1password-cli` later).
+1Password's guide gives the repository for Debian, Ubuntu, Fedora and RHEL:
+<https://developer.1password.com/docs/cli/get-started/>. Then connect it on the Credentials
+page ([Credentials](credentials.md#1password)).
+
 ## Podman
 
 **Install Podman before you share a server.** With it, every run is a container of its project's

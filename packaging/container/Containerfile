@@ -46,6 +46,26 @@ RUN apt-get update \
         git openssh-client sshpass libpam0g libldap2 libsasl2-2 \
  && rm -rf /var/lib/apt/lists/*
 
+# 1Password's op command, for credentials kept in 1Password. It is not in Debian, so it comes
+# from 1Password's own repository, whose signing key is checked against its published
+# fingerprint first. --build-arg ONEPASSWORD_CLI=no leaves it out.
+ARG ONEPASSWORD_CLI=yes
+ARG ONEPASSWORD_KEY=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+RUN if [ "$ONEPASSWORD_CLI" = yes ]; then \
+      apt-get update \
+   && apt-get install -y --no-install-recommends curl gnupg ca-certificates \
+   && curl -fsSL https://downloads.1password.com/linux/keys/1password.asc -o /tmp/1password.asc \
+   && [ "$(gpg --show-keys --with-colons /tmp/1password.asc | awk -F: '$1 == "fpr" { print $10; exit }')" = "$ONEPASSWORD_KEY" ] \
+   && gpg --dearmor --output /usr/share/keyrings/1password-archive-keyring.gpg /tmp/1password.asc \
+   && arch="$(dpkg --print-architecture)" \
+   && echo "deb [arch=$arch signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/$arch stable main" \
+        > /etc/apt/sources.list.d/1password.list \
+   && apt-get update \
+   && apt-get install -y --no-install-recommends 1password-cli \
+   && apt-get purge -y --auto-remove curl gnupg \
+   && rm -rf /var/lib/apt/lists/* /tmp/1password.asc; \
+    fi
+
 # The wheels the builder made go into the interpreter's own site, which the launchers (python -I)
 # still see: the same split the packages make with the distribution's PyYAML and cryptography.
 COPY packaging/container/requirements.txt /requirements.txt

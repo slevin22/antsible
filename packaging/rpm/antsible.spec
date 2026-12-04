@@ -55,6 +55,9 @@ Requires:       systemd
 Recommends:     podman
 Recommends:     shadow-utils-subid
 Recommends:     sshpass
+# 1Password's op, from 1Password's own repository when it has been added (it is in no
+# distribution's), for credentials kept in 1Password.
+Recommends:     1password-cli
 # LDAP and OpenID Connect sign-in. EL9 has neither for python3.12; there they are installed
 # with pip, as the Guide says.
 %if 0%{?rhel} != 9

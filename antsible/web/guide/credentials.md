@@ -75,8 +75,10 @@ links:
 Antsible reads secrets kept in 1Password with a **service account**: a token that reads only the
 vaults it is given, one per organization, so organizations never share 1Password access.
 
-1. Install 1Password's `op` command on the server (1Password's own packages for Debian, Ubuntu,
-   Fedora and RHEL). The Credentials page says when it is missing.
+1. Have 1Password's `op` command on the server. The container image includes it. The packages
+   recommend it (`1password-cli`), so it comes with them once 1Password's repository is added
+   (see [Installing and running](install.md#1password)); it is in no distribution's own. The
+   Credentials page says when it is missing.
 2. In 1Password, make a service account with read access to the vaults holding your secrets, and
    copy its token (it starts with `ops_`).
 3. On **Credentials**, choose **Connect 1Password**, paste the token and choose **Connect**. The
