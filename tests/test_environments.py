@@ -101,6 +101,24 @@ def test_a_run_waits_for_its_image_and_starts_its_build(tmp_path: Path,
     assert environments.image_for(found, instance, project) is None
 
 
+def test_environments_runs_will_use_are_built_ahead_once(tmp_path: Path,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    organization(tmp_path, "name: Tools\nansible: '2.21'\n", "environment: tools\n")
+    config = load_config(tmp_path / "antsible.d")
+    environments = Environments(tmp_path / "state", Library(tmp_path / "state"))
+    monkeypatch.setattr(environments_module, "podman", lambda: "/usr/bin/podman")
+    built: list[str] = []
+    monkeypatch.setattr(environments, "image_exists", lambda image: "-tools:" in image)
+    monkeypatch.setattr(environments, "_build",
+                        lambda _organization, environment, _recipe: built.append(environment.slug))
+    environments._prepare(config)
+    # Tools is there already; Default, which inventory reads use, is built.
+    assert built == ["default"]
+    monkeypatch.setattr(environments_module, "podman", lambda: None)
+    environments.prepare(config)
+    assert built == ["default"]
+
+
 def test_a_container_sees_only_what_is_mounted_at_the_same_paths(tmp_path: Path) -> None:
     private, project = tmp_path / "private", tmp_path / "project"
     private.mkdir()

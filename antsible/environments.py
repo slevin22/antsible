@@ -32,7 +32,7 @@ from typing      import Any
 import yaml
 
 from antsible.atomic             import write_private
-from antsible.config.model       import (DEFAULT_ENVIRONMENT, Environment, Instance,
+from antsible.config.model       import (DEFAULT_ENVIRONMENT, Config, Environment, Instance,
                                          Organization, Project)
 from antsible.library            import INSTALLED, Library
 from antsible.running.containers import (EnvironmentNotReady, network_options, podman,
@@ -244,11 +244,14 @@ class Environments:
     """Builds organizations' environments and finds the image a run uses."""
 
     def __init__(self, state_dir: Path, library: Library) -> None:
-        self._root    = state_dir / ORGS_FOLDER
-        self.library  = library
-        self._lock    = threading.Lock()
-        self._busy    : set[tuple[str, str]] = set()
-        self._exists  : dict[str, float] = {}
+        self._root      = state_dir / ORGS_FOLDER
+        self.library    = library
+        self._lock      = threading.Lock()
+        self._busy      : set[tuple[str, str]] = set()
+        self._exists    : dict[str, float] = {}
+        # The config waiting to be prepared for, and whether a preparing thread is going.
+        self._wanted    : Config | None = None
+        self._preparing = False
 
     # -- recipes --------------------------------------------------------------
 
@@ -401,6 +404,51 @@ class Environments:
     def _keep(folder: Path, status: BuildStatus) -> None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         write_private(folder / STATUS_FILE, json.dumps(asdict(status)))
+
+    # -- preparing ------------------------------------------------------------
+
+    def prepare(self, config: Config) -> None:
+        """Build, in the background and one at a time, every environment the organizations'
+        runs will use that is not built yet: each one's Default, and those its projects name.
+        So a new install, organization or project is ready before its first run or inventory
+        read rather than starting a build then. A build that failed for the same recipe is not
+        tried again; the Library page shows why and can retry."""
+        if podman() is None:
+            return
+        with self._lock:
+            self._wanted = config
+            if self._preparing:
+                return
+            self._preparing = True
+        threading.Thread(target=self._prepare_latest, daemon=True,
+                         name="prepare-environments").start()
+
+    def _prepare_latest(self) -> None:
+        while True:
+            with self._lock:
+                config, self._wanted = self._wanted, None
+                if config is None:
+                    self._preparing = False
+                    return
+            self._prepare(config)
+
+    def _prepare(self, config: Config) -> None:
+        for organization in config.organizations.values():
+            used = {DEFAULT_ENVIRONMENT, *(project.environment
+                                           for project in organization.projects.values())}
+            for slug in sorted(used):
+                environment = environment_of(organization, config.instance, slug)
+                recipe = self.recipe(organization, environment)
+                image  = self.image(organization.slug, environment, recipe)
+                status = self.status(organization.slug, environment.slug)
+                if self.image_exists(image) or (status.state == FAILED and status.image == image):
+                    continue
+                key = (organization.slug, environment.slug)
+                with self._lock:
+                    if key in self._busy:
+                        continue
+                    self._busy.add(key)
+                self._build(organization.slug, environment, recipe)
 
     # -- runs -----------------------------------------------------------------
 

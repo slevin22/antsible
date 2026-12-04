@@ -64,6 +64,7 @@ class ConfigWatcher:
         self._seen      = fingerprint(root)
         self._config    = load_config(root)
         self._stop      = threading.Event()
+        self._listeners: list[Callable[[Config], None]] = []
         if on_change is not None:
             on_change(self._config, None)
 
@@ -85,7 +86,15 @@ class ConfigWatcher:
         LOGGER.info("Config reloaded: %d problem(s)", len(config.problems))
         if self._on_change is not None:
             self._on_change(config, previous)
+        for listener in self._listeners:
+            listener(config)
         return True
+
+    def listen(self, listener: Callable[[Config], None]) -> None:
+        """Call ``listener`` with the config now and after every reload, for parts of the
+        server made after the watcher."""
+        self._listeners.append(listener)
+        listener(self.config)
 
     def start(self) -> None:
         """Check for changes every few seconds until ``stop``."""

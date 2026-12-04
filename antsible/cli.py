@@ -151,6 +151,8 @@ def serve(run_dir: Path, host: str, port: int, config_dir: Path, state_dir: Path
     files   = ProjectFiles(state_dir)
     library = Library(state_dir)
     environments = Environments(state_dir, library)
+    # Environments runs will use are built at once, not on a first run that then has to wait.
+    watcher.listen(environments.prepare)
     runner = Runner(run_dir, state_dir, vault, files, lambda slug: credentials_of(watcher, slug),
                     library=library, library_of=lambda slug: library_of(watcher, slug),
                     organization_of=lambda slug: watcher.config.organizations.get(slug),
