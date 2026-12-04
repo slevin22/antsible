@@ -200,6 +200,8 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
                                          "edit"),
     "/api/inventory/source-file/save" : ("inventories", InventoryRoutes.save_source_file,
                                          "edit"),
+    "/api/playbook/check"       : ("projects", ProjectRoutes.check_playbook, "edit"),
+    "/api/playbook/save"        : ("projects", ProjectRoutes.save_playbook, "edit"),
     "/api/environments/build"   : ("environments", EnvironmentRoutes.build, "admin"),
     "/api/environments/check"   : ("environments", EnvironmentRoutes.check, "admin"),
     "/api/environments/test"    : ("environments", EnvironmentRoutes.test, "admin"),

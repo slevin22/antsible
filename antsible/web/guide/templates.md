@@ -108,6 +108,14 @@ empty, and a limit that fills in to nothing is refused rather than reaching ever
 and it cannot build anything huge: at most 10,000 characters of text or 1,000 items of a list.
 
 
+## Editing the playbook
+
+**Edit playbook** on the Launch page opens the playbook a template runs in the editor, checked
+as you type (YAML that reads, and a list of plays). It saves only where the project's files are a
+folder on the server; a project from Git keeps a copy that the next sync replaces, so the page
+says to change the playbook in its repository instead. Saving needs permission to edit the
+project, and is refused if the file changed since it was opened.
+
 **Save as preset** on the Launch page turns what the form holds now into a preset (never
 passwords). Presets live in the template's file, or one per file in `presets.d/`.
 

@@ -214,6 +214,8 @@ token is refused there.
 | GET | `/api/groups` | `org` | Every group folder of the projects a person may see, empty ones too: each project's templates/ and workflows/ folders, by path. Links and split items' .d folders are not groups. |
 | GET | `/api/playbook` | `org`, `project`, `repository`, `path` | One playbook's text and plays, and the templates that run it. Only playbooks the project's scan found can be read, so no request can name another file. |
 | GET | `/api/playbook/tags` | `org`, `project`, `repository`, `path` | The tags a playbook offers, read from its files without an inventory (plays, blocks, roles in the repository, imported task files): `tags` and `complete`, false when something it pulls in could not be followed. |
+| POST | `/api/playbook/check` | `org`, `project`, `repository`, `path`, `text` | Problems a playbook's new text would have: YAML that does not read, or not a list of plays. |
+| POST | `/api/playbook/save` | `base`, `org`, `project`, `repository`, `path`, `text` | Write a playbook the project's scan found, where the project's files are a folder on the server (not a Git copy), the person may edit the project, and the file has not changed since it was read. |
 | GET | `/api/project` | `org`, `slug` | One project, with the playbooks in it. |
 | GET | `/api/project/layout` | `org`, `slug`, `repository` | How a project's repository is laid out: what a scan finds, the layout mapping that would use it as it is, and the moves (as Git commands) that would put it in Antsible's layout. |
 | GET | `/api/projects` | `org` | The projects a person may view in an organization. |

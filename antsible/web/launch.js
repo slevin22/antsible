@@ -18,6 +18,8 @@ import { confirmLaunch }                                     from "./launchconfi
 import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
 import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
+import { openEditor }                                        from "./editor.js";
+import { backBar }                                           from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
@@ -39,7 +41,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
    "views", "tree-hint", "templates-table", "back-to-table",
-   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "edit-playbook", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 // The list panel's two views: the tree, or a table in the main panel (kept in this browser).
 const VIEW_STORAGE = "antsible-launch-view";
@@ -305,6 +307,7 @@ function drawTemplate() {
   closeBuilder();
   page["edit-workflow"].hidden = !isWorkflow(template);
   page["edit-template"].hidden = !template || isWorkflow(template) || !template.can_edit;
+  page["edit-playbook"].hidden = !template || isWorkflow(template) || !template.can_edit;
   page["save-preset"].hidden   = !template || isWorkflow(template) || !template.can_edit;
   page["delete-thing"].hidden  = !template?.can_edit;
   page["delete-thing"].title   = template ? `Delete the ${isWorkflow(template) ? "workflow" : "template"} ${template.name}: shows what would be removed first` : "";
@@ -382,6 +385,7 @@ function openAway(title) {
   page.builder.hidden = false;
   page["edit-workflow"].hidden = true;
   page["edit-template"].hidden = true;
+  page["edit-playbook"].hidden = true;
   page["delete-thing"].hidden  = true;
   if (title) {
     setText(page["template-name"], title);
@@ -419,6 +423,33 @@ function editTemplate(template, options = {}) {
     if (saved) location.reload();
     else drawTemplate();
   }, options);
+}
+
+// The playbook a template runs, in the editor, where it can be written here: a project whose
+// files are a folder on this server. Otherwise, why not, with the way to its project.
+async function editPlaybook(template) {
+  openAway(`Playbook ${template.playbook}`);
+  const ask  = { project: template.project, repository: template.repository, path: template.playbook };
+  const done = (saved) => {
+    drawTemplate();
+    if (saved) say(page.refilled, `Saved ${template.playbook}.`);
+  };
+  let found;
+  try {
+    found = await fetchJson(inOrganization(`api/playbook?${new URLSearchParams(ask)}`, organization));
+  } catch (error) {
+    found = { writable: false, why: error.message };
+  }
+  if (found.writable) {
+    openEditor(page.builder, organization, { path: template.playbook, text: found.text, base: found.base }, done, null, null, {
+      endpoints: { check: "api/playbook/check", save: "api/playbook/save", extra: ask },
+    });
+    return;
+  }
+  const project = element("a", "", `Open ${template.project_name}`);
+  project.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(template.project)}`;
+  page.builder.replaceChildren(backBar(() => done(false)), element("p", "small", found.why || "This playbook cannot be changed here."),
+                               element("p", "small", project));
 }
 
 // What the launch form holds now, as a new preset: the launch values that differ from the
@@ -617,6 +648,7 @@ async function start() {
   page["new-workflow"].addEventListener("click", () => build(null));
   page["new-template"].addEventListener("click", () => editTemplate(null));
   page["edit-template"].addEventListener("click", () => editTemplate(chosen()));
+  page["edit-playbook"].addEventListener("click", () => editPlaybook(chosen()));
   page["delete-thing"].addEventListener("click", removeChosen);
   page["save-preset"].addEventListener("click", saveAsPreset);
   page["new-group"].addEventListener("click", () => {

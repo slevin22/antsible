@@ -255,3 +255,46 @@ def test_parsed_playbooks_are_cached_until_the_file_changes(tmp_path: Path,
     book.write_text("- hosts: all\n  name: Other\n")
     changed = ProjectFiles._playbooks_in("r", tmp_path, place, 10)
     assert changed[0].plays == ("Other",) and len(calls) == 2
+
+
+def test_a_playbook_is_changed_only_in_a_folder_project_by_those_who_may(tmp_path: Path) -> None:
+    from antsible.activity       import ActivityLog
+    from antsible.auth.identity  import Identity
+    from antsible.config.watcher import ConfigWatcher
+    from antsible.routes.orgs    import OrgRoutes
+    from antsible.routes.projects import ProjectRoutes
+    from test_config      import write as write_file
+    from test_routes_orgs import FakeAuth
+    folder = tmp_path / "site"
+    folder.mkdir()
+    (folder / "site.yml").write_text("- hosts: all\n  tasks: []\n")
+    root = tmp_path / "antsible.d"
+    write_file(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:root, pam:sam]\ngrants:\n"
+                                         "  - { to: pam:root, can: admin, on: all }\n"
+                                         "  - { to: pam:sam, can: run, on: all }\n")
+    write_file(root, "orgs/web/projects/site/project.yml",
+               f"name: Site\nrepository: {{ path: {folder} }}\n")
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "activity"), FakeAuth())
+    routes = ProjectRoutes(orgs, ProjectFiles(tmp_path / "state"))
+    root_person, sam = Identity("pam", "root"), Identity("pam", "sam")
+    shown = routes.playbook(root_person, "web", "site", "main", "site.yml").body
+    assert shown["writable"] and shown["why"] == ""
+    assert not routes.playbook(sam, "web", "site", "main", "site.yml").body["writable"]
+    ask = {"org": "web", "project": "site", "repository": "main", "path": "site.yml"}
+    bad = routes.check_playbook(root_person, None, {**ask, "text": "just: a mapping\n"}).body
+    assert "list of plays" in bad["problems"][0]["message"]
+    vaulted = ("- hosts: all\n  vars:\n    secret: !vault |\n"
+               "      $ANSIBLE_VAULT;1.1;AES256\n      61\n")
+    assert routes.check_playbook(root_person, None, {**ask, "text": vaulted}).body["problems"] == []
+    saved = routes.save_playbook(root_person, None, {**ask, "text": "- hosts: web\n",
+                                                     "base": shown["base"]})
+    assert saved.body == {"saved": True} and (folder / "site.yml").read_text() == "- hosts: web\n"
+    assert routes.save_playbook(sam, None, {**ask, "text": "- hosts: db\n",
+                                            "base": shown["base"]}).status == 409
+    stale = routes.save_playbook(root_person, None, {**ask, "text": "- hosts: db\n",
+                                                     "base": shown["base"]})
+    assert stale.status == 409 and "changed since" in stale.body["error"]
+    # Only a playbook the project's scan found: never another file of the folder.
+    (folder / "notes.txt").write_text("x")
+    assert routes.save_playbook(root_person, None, {**ask, "path": "notes.txt", "text": "y",
+                                                    "base": ""}).status == 404

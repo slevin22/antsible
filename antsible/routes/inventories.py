@@ -15,14 +15,12 @@ are a folder on the server (a Git repository's are a copy, changed in the reposi
 
 import hashlib
 import os
-import tempfile
 
 from dataclasses import asdict
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
 
-import yaml
 
 
 from antsible.access            import WHOLE_ORGANIZATION, Thing
@@ -34,6 +32,7 @@ from antsible.config.yaml_lines import YamlProblem, read_yaml
 from antsible.config.edits      import link_in
 from antsible.inventory_store   import InventoryStore
 from antsible.routes.orgs       import NOT_FOUND, OrgRoutes
+from antsible.repo_files        import file_problem, replace_text, text_problems
 
 
 # =============================================================================
@@ -48,49 +47,6 @@ MAX_FILE_BYTES = 1024 * 1024
 # =============================================================================
 # Helpers
 # =============================================================================
-
-def _file_problem(root: Path, path: Path) -> str:
-    """Why a project's file cannot be edited here, or "": it must be a file already there,
-    inside its repository's folder, reached through no link."""
-    try:
-        inside = path.resolve().is_relative_to(root.resolve())
-    except OSError:
-        inside = False
-    if not inside or link_in(root, path) is not None:
-        return "The file is outside the project's folder, or reached through a link."
-    if not path.is_file():
-        return "The file is not there; sync the project, or make the file in its folder."
-    return ""
-
-
-def _text_problems(path: Path, text: str) -> list[dict[str, Any]]:
-    """YAML that does not read, as the editor lists problems."""
-    if path.suffix not in (".yml", ".yaml"):
-        return []
-    try:
-        # Ansible's own file, so anchors are allowed, as Ansible allows them.
-        yaml.safe_load(text)
-    except yaml.YAMLError as wrong:
-        mark = getattr(wrong, "problem_mark", None)
-        return [{"file": path.name, "line": mark.line + 1 if mark else 1,
-                 "message": f"This is not valid YAML: {getattr(wrong, 'problem', wrong)}."}]
-    return []
-
-
-def _replace(path: Path, text: str) -> None:
-    """Replace a file's text all at once, keeping its permissions but never letting it be run
-    (an inventory file is read, not run; a script written here would run as whoever runs it)."""
-    mode = path.stat().st_mode & 0o7777 & ~0o111
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
-        os.chmod(temporary, mode)
-        os.replace(temporary, path)
-    except OSError:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-
 
 # =============================================================================
 # Core Logic
@@ -289,7 +245,7 @@ class InventoryRoutes:
                           "why": f"{project.name} reads {source.path} from {address}; Antsible "
                                  f"keeps a copy of it, which a sync replaces. Change the file in "
                                  f"the repository, then sync {project.name}."})
-        problem_text = _file_problem(root, path) or self._not_inventory(organization, project,
+        problem_text = file_problem(root, path) or self._not_inventory(organization, project,
                                                                         repository, source)
         if problem_text:
             return Reply({"where": "project", "shown": shown, "writable": False, "text": "",
@@ -317,7 +273,7 @@ class InventoryRoutes:
                                    str(body.get("source", "")))
         if isinstance(found, Reply):
             return found
-        return Reply({"problems": _text_problems(found[3], text), "summary": []})
+        return Reply({"problems": text_problems(found[3], text), "summary": []})
 
     def save_source_file(self, person: Identity | None, _signed_in_for: float | None,
                          body: dict[str, Any]) -> Reply:
@@ -336,12 +292,12 @@ class InventoryRoutes:
         if "path" not in project.repositories[repository]:
             return problem(f"{project.name}'s files come from a Git repository; change "
                            f"{source.path} there.", HTTPStatus.CONFLICT)
-        refused = _file_problem(root, path) or self._not_inventory(
+        refused = file_problem(root, path) or self._not_inventory(
             organization, project, repository, source) or (
             "The file is too large." if len(text.encode("utf-8")) > MAX_FILE_BYTES else "")
         if refused:
             return problem(refused, HTTPStatus.CONFLICT)
-        problems = _text_problems(path, text)
+        problems = text_problems(path, text)
         if problems:
             return Reply({"error": "The file has problems; it was not saved.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
@@ -350,7 +306,7 @@ class InventoryRoutes:
             return problem("The file changed since it was opened; open it again.",
                            HTTPStatus.CONFLICT)
         try:
-            _replace(path, text)
+            replace_text(path, text)
         except OSError as error:
             return problem(f"The file could not be written: {error.strerror}.",
                            HTTPStatus.CONFLICT)

@@ -7,6 +7,9 @@ it changes what runs.
 # Imports
 # =============================================================================
 
+import hashlib
+import os
+
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
@@ -19,7 +22,8 @@ from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
-from antsible.projects      import NO_FOLDER, ProjectFiles, status_view, within
+from antsible.projects      import NO_FOLDER, ProjectFiles, plays_of, status_view, within
+from antsible.repo_files    import file_problem, replace_text, text_problems
 
 
 # =============================================================================
@@ -57,6 +61,17 @@ def _group_folders(base: Path, depth: int) -> list[Path]:
 # =============================================================================
 # Core Logic
 # =============================================================================
+
+def _playbook_problems(file: Path, text: str) -> list[dict[str, Any]]:
+    """What stops a playbook's text being saved: YAML that does not read, or YAML that is not a
+    list of plays (each a mapping with hosts: or an import_playbook)."""
+    problems = text_problems(file, text)
+    if not problems and plays_of(text) is None:
+        problems = [{"file": file.name, "line": 1,
+                     "message": "A playbook is a list of plays, each with hosts: or "
+                                "import_playbook:."}]
+    return problems
+
 
 class ProjectRoutes:
     """Answers the project requests; the server only passes them on."""
@@ -197,10 +212,100 @@ class ProjectRoutes:
         templates = sorted(project.templates.values(), key=lambda item: item.name.lower())
         users = [{"slug": template.slug, "name": template.name} for template in templates
                  if template.playbook == path and template.repository == repository]
+        text = data[:MAX_SHOWN_BYTES].decode("utf-8", "replace")
+        why  = self._unwritable(organization, person, project, repository, root, file,
+                                len(data) > MAX_SHOWN_BYTES)
         return Reply({"repository": repository, "path": path, "plays": list(book.plays),
-                      "text": data[:MAX_SHOWN_BYTES].decode("utf-8", "replace"),
-                      "cut": len(data) > MAX_SHOWN_BYTES, "templates": users,
-                      "named": len(project.repositories) > 1})
+                      "text": text, "cut": len(data) > MAX_SHOWN_BYTES, "templates": users,
+                      "named": len(project.repositories) > 1,
+                      "base": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                      "writable": not why, "why": why})
+
+    # -- changing a playbook --------------------------------------------------
+
+    def _unwritable(self, organization: Organization, person: Identity | None, project: Project,
+                    repository: str, root: Path, file: Path, cut: bool = False) -> str:
+        """Why this person cannot change a playbook here, or "": it needs the right to change
+        the project, and a project whose files are a folder on the server (a Git repository's
+        are a copy that its next sync replaces)."""
+        if not (self.orgs.is_admin(person) or self.orgs.allows(
+                organization, person, "config.edit", Thing("project", project.name))):
+            return f"Changing {project.name}'s playbooks needs the right to change {project.name}."
+        source = project.repositories[repository]
+        if "path" not in source:
+            where = source.get("git", "a Git repository")
+            return (f"{project.name} reads its playbooks from {where}; "
+                    f"Antsible keeps a copy of it, which a sync replaces. Change the playbook in "
+                    f"the repository, then sync {project.name}.")
+        if cut:
+            return "This playbook is larger than Antsible edits."
+        if not os.access(file, os.W_OK) or not os.access(file.parent, os.W_OK):
+            return f"This server may not write {file}."
+        return file_problem(root, file)
+
+    def _playbook_file(self, person: Identity | None, body: dict[str, Any],
+                       ) -> tuple[Organization, Project, Path] | Reply:
+        """The organization, project and file a change to a playbook names, when the person may
+        change it there; or the reply saying why not. Only a playbook the project's scan found."""
+        found = self._found(person, str(body.get("org", "")), "project.view",
+                            str(body.get("project", "")))
+        repository, path = body.get("repository"), body.get("path")
+        if found is None or not found[1] or not isinstance(repository, str) \
+                or not isinstance(path, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        if not any(book.repository == repository and book.path == path
+                   for book in self.files.playbooks(organization.slug, project)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        root = self.files.files_of(organization.slug, project, repository)
+        file = root / path
+        why  = self._unwritable(organization, person, project, repository, root, file)
+        if why:
+            return problem(why, HTTPStatus.CONFLICT)
+        return organization, project, file
+
+    def check_playbook(self, person: Identity | None, _signed_in_for: float | None,
+                       body: dict[str, Any]) -> Reply:
+        """Problems a playbook's new text would have: YAML that does not read, or that is not a
+        list of plays."""
+        text  = body.get("text")
+        found = self._playbook_file(person, body)
+        if isinstance(found, Reply):
+            return found
+        if not isinstance(text, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return Reply({"problems": _playbook_problems(found[2], text), "summary": []})
+
+    def save_playbook(self, person: Identity | None, _signed_in_for: float | None,
+                      body: dict[str, Any]) -> Reply:
+        """Write a playbook, where its project's files are a folder on the server, if it has not
+        changed since it was read (``base``)."""
+        text, base = body.get("text"), body.get("base")
+        found = self._playbook_file(person, body)
+        if isinstance(found, Reply):
+            return found
+        if not isinstance(text, str) or not isinstance(base, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, project, file = found
+        if len(text.encode("utf-8")) > MAX_SHOWN_BYTES:
+            return problem("The playbook is too large.", HTTPStatus.CONFLICT)
+        problems = _playbook_problems(file, text)
+        if problems:
+            return Reply({"error": "The playbook has problems; it was not saved.",
+                          "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        now = file.read_text(encoding="utf-8", errors="replace")
+        if hashlib.sha256(now.encode("utf-8")).hexdigest() != base:
+            return problem("The playbook changed since it was opened; open it again.",
+                           HTTPStatus.CONFLICT)
+        try:
+            replace_text(file, text)
+        except OSError as error:
+            return problem(f"The playbook could not be written: {error.strerror}.",
+                           HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "project.file.edit",
+                                  thing=f"project:{project.name}",
+                                  detail=str(body.get("path")))
+        return Reply({"saved": True})
 
     def playbook_tags(self, person: Identity | None, slug: str, project_slug: str,
                        repository: str, path: str) -> Reply:
