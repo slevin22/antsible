@@ -25,6 +25,8 @@ ARTIFACTS_FOLDER = "artifacts"
 # Where an environment's image has its collections (environments.py, CONTAINERFILE): Ansible's
 # own place for them, which ANSIBLE_COLLECTIONS_PATH would otherwise leave out.
 IMAGE_COLLECTIONS = "/usr/share/ansible/collections"
+# The verbosity from which a run's SSH says how it connects (which keys it offers, say).
+SSH_DEBUG_FROM   = 4
 
 
 # =============================================================================
@@ -107,6 +109,8 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         # The names (never the values) of what the person launching typed, so the run can
         # tell when one of their values turns out to be a secret it knows: a probe.
         "ANTSIBLE_TYPED_VARIABLES"  : ",".join(sorted({*launch.variables, *launch.answers})),
+        # ansible-core 2.19 split ssh's own -vvv from -vvvv; a run at 4 gets it, as before.
+        **({"ANSIBLE_SSH_VERBOSITY": "3"} if launch.verbosity >= SSH_DEBUG_FROM else {}),
         **handoff.env,
     }
 

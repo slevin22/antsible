@@ -95,6 +95,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- A run at the most detail (-vvvv) has ssh say how it connects (ssh -vvv: the keys it offers, what
+  the host answers) again; ansible-core 2.19 made that a setting of its own.
 - A 1Password reference may have spaces (an SSH key item's field is "private key"), and an SSH
   credential's private key is read from 1Password in OpenSSH's format, which ssh-add always reads.
 - Collections built into an environment were readable only by root inside its image, so runs and

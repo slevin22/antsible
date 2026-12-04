@@ -283,3 +283,19 @@ def test_a_run_sees_the_collections_built_into_its_environment(
     # The project's and the library's first, so they win; the environment's own last.
     assert env["ANSIBLE_COLLECTIONS_PATH"].split(":") == [
         str(tmp_path / "site" / "collections"), str(tmp_path / "library"), IMAGE_COLLECTIONS]
+
+
+
+def test_a_run_at_the_most_detail_has_ssh_say_how_it_connects(
+        setup: tuple[Runner, Organization, Path]) -> None:
+    from dataclasses               import replace
+    from antsible.handoff          import Handoff
+    from antsible.running.commands import environment_for
+    _, organization, tmp_path = setup
+    private = tmp_path / "private"
+    private.mkdir()
+    def env(verbosity: int) -> dict[str, str]:
+        return environment_for(replace(launch(organization), verbosity=verbosity), "r1",
+                               tmp_path / "runs", private, {"main": tmp_path / "site"}, Handoff())
+    assert env(4)["ANSIBLE_SSH_VERBOSITY"] == "3"
+    assert "ANSIBLE_SSH_VERBOSITY" not in env(3)
