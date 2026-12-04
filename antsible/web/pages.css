@@ -496,13 +496,19 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
                        grid-auto-rows: auto; gap: 8px 16px; align-items: start; }
 .source-moves        { display: flex; gap: 8px; justify-content: end; }
 /* The Inventory page's sources: one row each, with how its last read went. */
-.source-list         { display: grid; gap: 4px; margin: 8px 0 12px; }
+.source-list         { display: grid; gap: 4px; margin: 8px 0 12px; container-type: inline-size; }
 .source-row          { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 4px 8px;
                        align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .source-actions      { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-wrap: wrap;
                        gap: 8px; justify-content: end; }
 .source-row > .small { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
 .source-what         { min-width: 0; overflow-wrap: anywhere; }
+/* In a narrow panel the words take the whole width, over the buttons, rather than a sliver
+   beside them; the spacing above and below stays as it is. */
+@container (max-width: 34rem) {
+  .source-row        { grid-template-columns: 12px minmax(0, 1fr); padding: 6px 0; }
+  .source-actions    { grid-column: 2; grid-row: auto; justify-content: start; }
+}
 .var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
 .wizard-body > .button { justify-self: start; }
 .link-table          { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 20rem) minmax(0, 12rem);
