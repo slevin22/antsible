@@ -11,6 +11,8 @@ import sys
 
 from pathlib import Path
 
+import pytest
+
 from antsible.events   import EVENTS_FILE
 from antsible.wrappers import (DEFAULT_RUNS, antsible_environment, command_environment,
                                default_runs, tool_for)
@@ -75,3 +77,29 @@ def test_runs_go_to_the_servers_shared_folder_only_when_it_may_be_written(tmp_pa
         assert default_runs(str(shared)) == DEFAULT_RUNS
     finally:
         shared.chmod(0o700)
+
+
+def test_antsible_inventories_are_found_in_every_form_of_inventory_argument() -> None:
+    from antsible.wrappers import inventory_arguments
+    given = ["site.yml", "-i", "antsible:lab", "--inventory=antsible:web/prod", "-iantsible:x",
+             "--inventory", "hosts.ini", "-i", "plain.yml"]
+    assert inventory_arguments(given) == [(2, "lab"), (3, "web/prod"), (4, "x")]
+
+
+def test_an_antsible_inventory_becomes_its_sources_paths(tmp_path: Path) -> None:
+    from antsible.wrappers import NotAnInventory, resolve_inventories
+    root = tmp_path / "etc" / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/inventories/lab/inventory.yml", "name: Lab\n")
+    write(root, "orgs/web/inventories/lab/hosts/hosts.yml", "all:\n  hosts:\n    web1:\n")
+    environ = {"ANTSIBLE_CONFIG_DIR": str(tmp_path / "etc"),
+               "ANTSIBLE_STATE_DIR": str(tmp_path / "state")}
+    arguments, owner = resolve_inventories(["-i", "antsible:lab", "site.yml"], environ,
+                                           tmp_path / "private")
+    assert owner == "web"
+    assert arguments == ["-i", str((root / "orgs/web/inventories/lab/hosts").resolve()),
+                         "site.yml"]
+    untouched = ["-i", "hosts.ini", "site.yml"]
+    assert resolve_inventories(untouched, environ, tmp_path / "private") == (untouched, "")
+    with pytest.raises(NotAnInventory, match="no inventory “gone”"):
+        resolve_inventories(["-i", "antsible:web/gone"], environ, tmp_path / "private")

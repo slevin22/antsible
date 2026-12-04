@@ -22,6 +22,25 @@ The short forms start with `ants-`: `ant` and `ant-*` are Apache Ant's commands.
 ants-playbook -i inventories/production site.yml --limit web --check
 ```
 
+## Antsible's inventories
+
+Give one of Antsible's named inventories to `-i` as `antsible:<name>`, or
+`antsible:<organization>/<name>` when several organizations have one of that name:
+
+```bash
+ants-playbook -i antsible:production site.yml --limit web
+ants-playbook -i antsible:web/production -i extra.ini site.yml
+```
+
+It is read from its sources the way the server's runs read them: its own files, files in
+projects kept in a folder on the server, other inventories it combines or filters, and its
+rules. The run is filed under the inventory's organization unless `ANTSIBLE_ORGANIZATION` says
+otherwise. This reads Antsible's configuration (`/etc/antsible`, or `ANTSIBLE_CONFIG_DIR`), so
+it needs the `antsible` group. A source in a Git project cannot be read from a shell, since
+those files are the server's own (the command stops and says so). A dynamic source that needs a
+credential gets none from Antsible, so it finds hosts only if your own environment gives it what
+it needs.
+
 ## Where runs go
 
 On a server installed from a package, members of the `antsible` group record their runs
