@@ -160,15 +160,16 @@ function drawProject() {
       { key: "note", label: "Note", value: (row) => row.note ?? "", className: "small muted" },
       { key: "last_read", label: "Last accessed", value: (row) => row.last_read ?? "", searched: false,
         render: (row) => (row.last_read ? when(row.last_read) : element("span", "muted", "Never")), className: "small" },
-      ...(isPublic ? [{ key: "link", label: "Link", value: (row) => (row.link ? linkOf(row) : ""), searched: false,
-                        render: (row) => (row.link ? copyLinkButton(row) : element("span", "small muted", "None")) }]
-        : [{ key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
-             sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) }]),
+      ...(isPublic ? [] : [{ key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
+                             sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) }]),
     ],
     filters: [{ key: "name", label: "Artifact", kind: "select", all: "Every artifact",
                 options: (rows) => [...new Set(rows.map((row) => row.name))].sort().map((name) => [name, name]),
                 match: (row, value) => row.name === value }],
-    actions: project.can_upload ? (row) => {
+    // Copy link stays in view at the right, for every member; the rest for those who may change them.
+    actions: project.can_upload || isPublic ? (row) => {
+      const copy = isPublic && row.link ? [copyLinkButton(row)] : [];
+      if (!project.can_upload) return copy;
       const remove = element("button", "button small-button", "Remove…");
       remove.type  = "button";
       remove.title = `Remove ${row.name} ${row.version}`;
@@ -192,7 +193,7 @@ function drawProject() {
         const result = await send("api/artifacts/new-link", { org: organization, name: row.name, version: row.version });
         if (result.ok) await refresh();
       });
-      return [relink, remove];
+      return [...copy, relink, remove];
     } : undefined,
   });
 }
