@@ -15,6 +15,8 @@ import shutil
 
 from pathlib import Path
 
+from antsible.config.modes import make_config_folder
+
 
 # =============================================================================
 # Constants
@@ -49,6 +51,23 @@ KINDS: dict[str, str] = {
     "preferences"       : "preferences/local/pat.yml",
 }
 
+# The organization a new server starts with, so there is somewhere to put projects at once.
+# Like the stand-in used when no organizations are configured, everyone who may sign in can
+# view it; instance administrators may do anything in it.
+DEFAULT_ORG_FILE = "orgs/default/org.yml"
+DEFAULT_ORG_TEXT = """\
+# The organization Antsible starts with. Add people and grants on its People page, and more
+# organizations under Configurations, Instance; examples/orgs/example/org.yml, beside
+# antsible.d/, shows every setting.
+name: Default
+members:
+  - everyone
+grants:
+  - to: everyone
+    can: view
+    on: all
+"""
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -76,4 +95,23 @@ def copy_examples(config_dir: Path) -> bool:
                        error.strerror or error)
         return False
     LOGGER.info("Example config files copied to %s", target)
+    return True
+
+
+def make_default_organization(config_root: Path) -> bool:
+    """Make ``antsible.d/`` with one organization, ``default``, when there is no ``antsible.d/``
+    yet: a first start. A folder that is there is left alone, even with no organizations in
+    it, since someone made it that way. Says whether it made one."""
+    if config_root.exists() or config_root.is_symlink():
+        return False
+    target = config_root / DEFAULT_ORG_FILE
+    try:
+        make_config_folder(target.parent, exist_ok=False)
+        target.write_text(DEFAULT_ORG_TEXT, encoding="utf-8")
+    except OSError as error:
+        # Not a reason to stop: without it the pages work in the stand-in organization.
+        LOGGER.warning("The default organization could not be made in %s: %s", config_root,
+                       error.strerror or error)
+        return False
+    LOGGER.info("Made the organization default in %s", config_root)
     return True

@@ -58,6 +58,15 @@ own_folders() {
     install -d -m 0700 -o antsible -g antsible "$STATE_DIR"
 }
 
+# The service makes config folders 0750, so the antsible group may read the config; older
+# releases made them 0700. Opens those once more on each upgrade; the config history (.git)
+# stays the service's own.
+open_config_folders() {
+    [ -d "$CONFIG_DIR/antsible.d" ] || return 0
+    find "$CONFIG_DIR/antsible.d" -name .git -prune -o -type d -user antsible -perm 0700 \
+        -exec chmod 0750 {} +
+}
+
 # The first free subordinate ID in a file such as /etc/subuid: past every range there.
 next_free_subid() {  # file
     awk -F: -v floor="$SUBID_FLOOR" '
@@ -92,6 +101,7 @@ compile_python() {
 make_user
 join_serial_group
 own_folders
+open_config_folders
 give_subids
 compile_python
 "$HOME_DIR/first-install"

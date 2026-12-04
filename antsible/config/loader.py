@@ -108,6 +108,7 @@ def _read(root: Path, path: Path, spec: Record) -> _Read:
     except OSError as error:
         # Said without the path or the system's words, which would name folders on the server.
         reason = "it is too large or not a plain file" if isinstance(error, IsADirectoryError) \
+            else "it is missing" if isinstance(error, FileNotFoundError) \
             else "the server cannot open it"
         return _Read(relative, None,
                      [FileProblem(relative, 1, f"This file cannot be read: {reason}.")])

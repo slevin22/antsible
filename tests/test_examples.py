@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from antsible.config.examples   import EXAMPLES_DIR, KINDS, copy_examples
+from antsible.config.examples   import (EXAMPLES_DIR, KINDS, copy_examples,
+                                       make_default_organization)
 from antsible.config.kinds      import (CREDENTIAL, CREDENTIAL_TYPE_FILE, CREDENTIALS_FILE,
                                         ENVIRONMENT_FILE, INSTANCE_FILE, INVENTORY_FILE,
                                         LIBRARY_FILE, ORGANIZATION_FILE, PROJECT_FILE)
@@ -140,6 +141,22 @@ def test_a_first_start_copies_the_examples_and_later_ones_leave_them(tmp_path: P
     assert not (copied / KINDS["workflow"]).exists()
     # Outside antsible.d, so nothing in it is loaded.
     assert load_config(tmp_path / "antsible.d").problems == []
+
+
+def test_a_first_start_makes_a_real_default_organization(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    assert make_default_organization(root)
+    config = load_config(root)
+    assert config.problems == []
+    default = config.organizations["default"]
+    assert default.name == "Default" and not default.is_stand_in
+    # Opened to the antsible group, whatever the service's umask.
+    assert (root / "orgs/default").stat().st_mode & 0o777 == 0o750
+    assert not make_default_organization(root)
+    # A folder someone emptied stays empty: the stand-in covers it.
+    shutil.rmtree(root / "orgs")
+    assert not make_default_organization(root)
+    assert not (root / "orgs").exists()
 
 
 def test_pages_read_each_example_by_kind() -> None:

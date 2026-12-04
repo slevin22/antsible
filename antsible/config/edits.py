@@ -28,6 +28,7 @@ from antsible.activity           import who
 from antsible.auth.identity      import Identity
 from antsible.routes.auth        import Reply, problem
 from antsible.change_summary     import describe
+from antsible.config.modes       import make_config_folder
 from antsible.config.loader      import load_config
 from antsible.config.model       import Config, Organization
 from antsible.config.yaml_lines  import MAX_FILE_BYTES
@@ -54,6 +55,10 @@ ORG_WIDE     = re.compile(r"^(?:org\.ya?ml|credentials\.ya?ml|library\.ya?ml|cre
 INSTANCE_FILE = "instance.yml"
 # The file that says who belongs to an organization and what they may do.
 GRANT_FILES   = frozenset({"org.yml", "org.yaml"})
+# Said when a file would go into an organization that has no org.yml: on a fresh install the
+# page works in a stand-in organization that has no folder, and saving there would make one.
+NO_ORGANIZATION = ("There is no organization “{slug}” to save this in. An instance administrator "
+                   "makes one under Configurations, Instance; then add this inside it.")
 SIGN_IN_AGAIN_GRANTS = ("Sign in again to change who may do what; your sign-in is more than 15 "
                         "minutes old.")
 # How each change reads in the config's history.
@@ -127,7 +132,7 @@ def link_in(root: Path, path: Path) -> Path | None:
 
 def _write(path: Path, text: str) -> None:
     """Replace a file's text all at once, keeping its permissions."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_config_folder(path.parent)
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".antsible-", suffix=".tmp")
     try:
@@ -237,7 +242,7 @@ class ConfigEdits:
         if problems:
             return Reply({"error": "Moving it would leave problems in the config.",
                           "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
-        folder.mkdir(parents=True, exist_ok=True)
+        make_config_folder(folder)
         os.rename(moving, landing)
         kind_root = self.root / "/".join(body["from"].split("/")[:5])
         emptied = moving.parent
@@ -275,7 +280,7 @@ class ConfigEdits:
             return problem("It is already in that group, or something there has its name.",
                            HTTPStatus.CONFLICT)
         before = {problem["message"] for problem in self._problems(self.orgs.watcher.config, slug)}
-        folder.mkdir(parents=True, exist_ok=True)
+        make_config_folder(folder)
         landing.symlink_to(os.path.relpath(item, folder), target_is_directory=item.is_dir())
         kind_root = (self.root / "/".join(body["from"].split("/")[:5])).resolve()
         if not landing.resolve().is_relative_to(kind_root):
@@ -338,7 +343,7 @@ class ConfigEdits:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if folder.exists():
             return problem("That group is already there.", HTTPStatus.CONFLICT)
-        folder.mkdir(parents=True)
+        make_config_folder(folder, exist_ok=False)
         (folder / KEEP_FILE).write_text(KEEP_TEXT, encoding="utf-8")
         self._record(place.group(1), who(person), "config.group", thing=f"file:{body['path']}",
                      detail="made", paths=[body["path"]], identity=person)
@@ -378,7 +383,7 @@ class ConfigEdits:
                 shutil.copy2(self.root / INSTANCE_FILE, trial / INSTANCE_FILE)
             old = trial / moving.relative_to(self.root)
             new = trial / landing.relative_to(self.root)
-            new.parent.mkdir(parents=True, exist_ok=True)
+            make_config_folder(new.parent)
             os.rename(old, new)
             return load_config(trial)
 
@@ -407,7 +412,7 @@ class ConfigEdits:
                     else:
                         written.unlink(missing_ok=True)
                     continue
-                written.parent.mkdir(parents=True, exist_ok=True)
+                make_config_folder(written.parent)
                 written.write_text(text, encoding="utf-8")
             for whole in folders or []:
                 _prune(trial / whole.relative_to(self.root))
@@ -495,6 +500,16 @@ class ConfigEdits:
                       "workflow": _workflow_steps(trial.organizations.get(slug), focus)
                                   if isinstance(focus, str) else None})
 
+    def _no_organization(self, slug: str, paths: Any) -> Reply | None:
+        """Refuse files for an organization that has no org.yml, unless the change makes it.
+        Removing is still allowed, so an administrator can clear out a broken folder."""
+        if not slug or not paths or any(Path(path).name in GRANT_FILES for path in paths):
+            return None
+        folder = self.root / "orgs" / slug
+        if any((folder / name).is_file() for name in GRANT_FILES):
+            return None
+        return problem(NO_ORGANIZATION.format(slug=slug), HTTPStatus.CONFLICT)
+
     def save_many(self, person: Identity | None, age: float | None,
                   body: dict[str, Any]) -> Reply:
         """Write and remove several files together, if none changed since they were opened and
@@ -503,6 +518,10 @@ class ConfigEdits:
         if isinstance(found, Reply):
             return found
         slug, changes, bases, folders = found
+        missing = self._no_organization(slug, [path for path, text in changes.items()
+                                               if text is not None])
+        if missing is not None:
+            return missing
         stale = self._signed_in_lately(person, age, list(changes))
         if stale is not None:
             return stale
@@ -600,6 +619,9 @@ class ConfigEdits:
         if isinstance(target, Reply):
             return target
         slug, path = target
+        missing = self._no_organization(slug, [path])
+        if missing is not None:
+            return missing
         stale = self._signed_in_lately(person, age, [path])
         if stale is not None:
             return stale

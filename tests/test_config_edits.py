@@ -201,6 +201,21 @@ def test_an_administrator_can_start_a_new_organization(edits: ConfigEdits) -> No
     assert "ops" in edits.orgs.watcher.config.organizations
 
 
+def test_nothing_is_saved_into_an_organization_that_has_no_org_file(edits: ConfigEdits) -> None:
+    project = {"path": "orgs/default/projects/site/project.yml",
+               "text": "name: Site\nrepository: { path: /srv }\n", "base": ""}
+    alone = edits.save(ROOT, 0, project)
+    assert alone.status == HTTPStatus.CONFLICT
+    assert "no organization “default”" in alone.body["error"]
+    assert not (edits.root / "orgs/default").exists()
+    many = edits.save_many(ROOT, 0, {"files": [project]})
+    assert many.status == HTTPStatus.CONFLICT
+    made = edits.save_many(ROOT, 0, {"files": [
+        {"path": "orgs/default/org.yml", "text": "name: Default\nmembers: [pam:root]\n",
+         "base": ""}, project]})
+    assert made.status == HTTPStatus.OK, made.body
+
+
 def test_an_item_can_be_linked_into_another_group_and_taken_out(edits: ConfigEdits) -> None:
     group = "orgs/web/projects/site/templates/Nightly"
     reply = edits.link(EDITOR, 0, {"from": PLACE, "to": group})
