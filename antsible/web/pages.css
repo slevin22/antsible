@@ -235,6 +235,11 @@ a.file-row          { color: var(--text); text-decoration: none; }
 #playbooks-section  { display: grid; gap: 4px; }
 .repositories       { display: grid; gap: 12px; }
 .repository         { display: grid; gap: 6px; }
+/* Environments: the side panel starts as wide as its table (the collections, say), so no column
+   is cut off, but never so wide that the details beside it are squeezed; dragging still sets it. */
+@media (min-width: 56.2em) {
+  .environments-page .side-list { width: var(--side-chosen, fit-content); min-width: 20rem; max-width: 60vw; }
+}
 @media (max-width: 56.19em) {
   .side-list        { width: auto; overflow: visible; }
   .projects-page .frame { overflow: auto; }

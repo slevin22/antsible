@@ -140,8 +140,8 @@ export function showEnvironment(detail, environment, context) {
     actions.append(build, check, test);
   }
   if (view.can_edit) {
-    const edit = rowButton(environment.builtin ? "Make it your own" : "Edit",
-      environment.builtin ? "Write environments/default.yml from the built-in default, to change it" : "Change it with a form, then review the file");
+    const edit = rowButton(environment.builtin ? "Customize" : "Edit",
+      environment.builtin ? "Change the built-in Default with a form; your version is kept as environments/default.yml" : "Change it with a form, then review the file");
     edit.addEventListener("click", () => openEnvironmentForm(detail, environment, context));
     actions.append(edit);
     if (!environment.builtin) {
