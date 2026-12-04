@@ -112,6 +112,16 @@ def test_the_token_credential_must_be_a_vault_token(tmp_path: Path) -> None:
     assert any("no credential “nope”" in text for text in missing)
 
 
+def test_the_token_credential_may_be_in_credentials_d(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/credentials.yml", "onepassword:\n  token: onepassword-token\n")
+    write(root, "orgs/web/credentials.d/onepassword-token.yml", "kind: token\n")
+    config = load_config(root)
+    assert config.problems == []
+    assert config.organizations["web"].credentials["onepassword-token"].manages == "onepassword"
+
+
 # A stand-in op that also lists, as 1Password's does in JSON: vaults, a vault's items, and an
 # item with its fields and their values (which Antsible must drop).
 VAULTS = json.dumps([{"id": "v1", "name": "Production"}, {"id": "v2", "name": "Lab"}])

@@ -459,28 +459,32 @@ class _OrgLoad:
     def _credentials(self) -> dict[str, Credential]:
         """Credentials from ``credentials.yml``, then one per file from ``credentials.d/``."""
         credentials: dict[str, Credential] = {}
-        path = self.folder / CREDENTIALS_NAME
+        path    = self.folder / CREDENTIALS_NAME
+        read    = None
+        located = None
         if path.is_file() and _inside(self.folder, path):
             read = _read(self.root, path, CREDENTIALS_FILE)
             self.reads[path] = ("credentials", read)
             located = read.clean()
             credentials = _credentials(read.relative, located) if located is not None else {}
-            token = located.value.get("onepassword", {}).get("token") if located else None
-            if token in credentials:
-                credentials[token] = replace(credentials[token], manages="onepassword")
-            elif token is not None and located is not None:
-                read.problems.append(FileProblem(read.relative, located.line_of(("onepassword",)),
-                                                 f"There is no credential “{token}” here to hold "
-                                                 f"the 1Password token."))
         pieces, reads = gather_credentials(self.folder, self._reader, self._inside)
         for _, piece_path, piece_read in reads:
             self.reads[piece_path] = ("credential", piece_read)
-        for name, (piece_read, located) in pieces.items():
+        for name, (piece_read, piece) in pieces.items():
             if name in credentials:
                 piece_read.problems.append(FileProblem(
                     piece_read.relative, 1, f"The credential “{name}” is also in credentials.yml."))
                 continue
-            credentials[name] = _credential(name, located.value, piece_read.relative, 1)
+            credentials[name] = _credential(name, piece.value, piece_read.relative, 1)
+        # The 1Password token's credential may be in credentials.yml or in credentials.d/, so
+        # it is looked for once both are read.
+        token = located.value.get("onepassword", {}).get("token") if located else None
+        if token in credentials:
+            credentials[token] = replace(credentials[token], manages="onepassword")
+        elif token is not None and located is not None and read is not None:
+            read.problems.append(FileProblem(read.relative, located.line_of(("onepassword",)),
+                                             f"There is no credential “{token}” here to hold "
+                                             f"the 1Password token."))
         return credentials
 
     def _projects(self) -> dict[str, Project]:
