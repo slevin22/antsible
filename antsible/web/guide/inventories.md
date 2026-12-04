@@ -1,34 +1,53 @@
 # Inventories
 
 An inventory says which hosts there are. Each is a folder `inventories/<name>/` with an
-`inventory.yml` for Antsible, and a `hosts/` folder that is Ansible's own inventory folder.
+`inventory.yml` for Antsible, and usually a `hosts/` folder that is Ansible's own inventory folder.
 
-## Kinds
+## Sources
 
-| Kind | `inventory.yml` | Hosts come from |
+An inventory has one or more **sources**, in order. Each has a name and is one of:
+
+| Source | In `sources:` | Hosts come from |
 |---|---|---|
-| Its own hosts | `name:` only | `hosts/`: hosts.yml, group_vars/, host_vars/, and dynamic source files |
-| From a project | `source:` with `project` and `path` | a file in a project's repository |
-| Filtered | `from: datacenter` and `limit: "web:&prod"` | the hosts of another inventory matching a host pattern |
-| Combined | `combine:` and a list of inventories | several inventories as one, as Ansible merges them |
+| Its own hosts or source file | `files: hosts` | a folder or file in the inventory's folder: hosts.yml, group_vars/, host_vars/, or a dynamic source's file such as `cloud/aws_ec2.yml` |
+| A file in a project | `project:` and `path:` | a file in a project's repository, kept up to date by its sync |
+| Another inventory | `inventory: datacenter` | that inventory's hosts; with `limit: "web:&prod"`, just those matching a host pattern |
+
+A run gets every source, one `--inventory` each in this order, and Ansible merges them: a host or
+group in several sources is one host or group, and where two sources set the same variable the
+later one wins (a host's own variables still beat its groups').
 
 ```yaml
-# inventories/from-site/inventory.yml
-name: From the site
-source:
-  project: website
-  path: inventory/prod.yml
-```
-
-```yaml
-# inventories/everything/inventory.yml
-name: Everything
-combine:
-  - datacenter
-  - cloud
+# inventories/datacenter/inventory.yml
+name: Datacenter
+sources:
+  - name: Racks
+    files: hosts
+  - name: Cloud
+    files: cloud/aws_ec2.yml
+  - name: CMDB export
+    project: website
+    path: inventory/prod.yml
 credentials:
   - cloud-token
 ```
+
+**New inventory** and **Edit inventory** add sources (**Add a source**), remove them, and move
+them **Up** and **Down**; each source's name and kind are set on its card.
+
+### Inventories written with one source
+
+An `inventory.yml` written before sources existed keeps working, read as its one source:
+
+| `inventory.yml` | Read as |
+|---|---|
+| `name:` only | a source `Hosts` with `files: hosts` |
+| `source:` with `project` and `path` | a source `Project file` reading that file |
+| `from: datacenter` and `limit: "web:&prod"` | a source `datacenter` with that `inventory` and `limit` |
+| `combine:` and a list of inventories | one source per inventory, each named after it |
+
+The form writes these short forms back whenever the sources are exactly one of them (so such a
+file is left as it was), and `sources:` otherwise.
 
 `credentials:` gives a dynamic source the credentials it needs (a cloud API token, say): they
 reach whatever reads the inventory, as they reach a run.
@@ -42,7 +61,8 @@ several** takes one host per line, or a range such as `web[01:20]`.
 
 ## Dynamic sources
 
-A dynamic source is a plugin config file in `hosts/`, such as `aws_ec2.yml`, edited as text.
+A dynamic source is a plugin config file, such as `aws_ec2.yml`, edited as text: in `hosts/`, read
+with the hosts there, or as a source of its own (`files: cloud/aws_ec2.yml`), read by itself.
 **Add a dynamic source** starts one from an example. The `constructed` plugin, for instance,
 makes groups from variables:
 
@@ -57,9 +77,19 @@ keyed_groups:
 
 ## Reading an inventory
 
-**Read again** runs `ansible-inventory` with the inventory's credentials and keeps its hosts, groups
-and variables for the page (as AWX's inventory update does). Runs never use this copy; they read
-their inventories afresh each time.
+Reading a source runs `ansible-inventory` on it with the inventory's credentials and keeps its
+hosts, groups and variables for the page (as AWX's inventory update does). Under **Sources**, each
+source shows when it was last read, how many hosts it gave, or why it could not be read; **Read
+again** beside one reads just that source, and **Read all again** (**Read again** for an
+inventory of one source) reads each in turn. A source that cannot be read keeps the hosts it gave
+last, and the inventory says it failed until it is read again.
+
+The inventory's hosts are its sources' last listings merged as Ansible merges them. With more
+than one source, the hosts table has a **Sources** column and filter, and a chosen host says which
+sources it came from. Runs never use this copy; they read their inventories afresh each time.
+
+A schedule reads an inventory with `read:`; add `source:` to read only one of its sources (in the
+form: **Sources**, *All of them* or one).
 
 ## All hosts
 

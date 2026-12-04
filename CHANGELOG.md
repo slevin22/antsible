@@ -17,6 +17,14 @@ All notable changes to Antsible are recorded here.
   that project and playbook chosen and a name made from the playbook's.
 - Environments that runs and inventory reads will use are built in the background as soon
   as the server starts or the config names a new one, not on the first run that needs them.
+- An inventory can have several named sources (`sources:` in `inventory.yml`): its own folders
+  or files (hosts, a dynamic source's file), files in projects, and other inventories, limited
+  or not. Runs get them all, merged as Ansible merges several `--inventory`. The Inventory page
+  reads each source alone or all together, shows each one's last read, host count and error,
+  and which sources each host came from; New and Edit inventory add, remove and reorder
+  sources; a schedule's `source:` reads just one. Inventories written with `source:`, `from:`,
+  `combine:` or none of them still load, as one source each, and the form keeps them in that
+  form while they have one source.
 
 ### Changed
 
