@@ -40,6 +40,55 @@ export function formatSeconds(seconds) {
 // Updating
 // =============================================================================
 
+// The name "Antsible" with its "Ants" in the brand color, wherever a page shows it as text: in
+// what scripts draw and in the Guide, as the static pages already write it. Not inside code, the
+// code editor, form fields or the like, whose text must stay as it is.
+const BRAND     = "Antsible";
+const LEAVE_BE  = "code, pre, kbd, samp, textarea, input, select, option, script, style, title, svg, "
+  + ".ant-part, .cm-editor, [contenteditable], [data-plain-name]";
+
+function colorName(text) {
+  const parent = text.parentElement;
+  if (!parent || !text.nodeValue.includes(BRAND) || parent.closest(LEAVE_BE)) return;
+  const parts = text.nodeValue.split(BRAND);
+  const nodes = parts.flatMap((part, index) => {
+    if (index === 0) return part ? [part] : [];
+    const ants = document.createElement("span");
+    ants.className   = "ant-part";
+    ants.textContent = "Ants";
+    return [ants, `ible${part}`];
+  });
+  text.replaceWith(...nodes);
+}
+
+function colorNamesIn(root) {
+  if (root.nodeType === Node.TEXT_NODE) {
+    colorName(root);
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE || root.closest?.(LEAVE_BE)) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT,
+    { acceptNode: (node) => (node.nodeValue.includes(BRAND) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+  const found = [];
+  while (walker.nextNode()) found.push(walker.currentNode);
+  for (const text of found) colorName(text);
+}
+
+let coloring = false;
+
+// Color the name in the page now and in whatever is drawn later. Once per page.
+export function colorBrandName() {
+  if (coloring || typeof MutationObserver === "undefined") return;
+  coloring = true;
+  colorNamesIn(document.body);
+  new MutationObserver((changes) => {
+    for (const change of changes) {
+      if (change.type === "characterData") colorName(change.target);
+      else for (const node of change.addedNodes) colorNamesIn(node);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
 export function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }

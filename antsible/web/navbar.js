@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { accentRow, syncAccent }    from "./accent.js";
-import { closeOnOutside, element }  from "./dom.js";
+import { closeOnOutside, colorBrandName, element } from "./dom.js";
 import { applyFolding, toggleArea } from "./folding.js";
 import { chosenOrganization, hasOrganizations, inOrganization, readOrganizations,
          switchOrganization }       from "./orgs.js";
@@ -515,6 +515,7 @@ async function accountEntry(slot) {
 
 export function drawNavbar(current) {
   startTooltips();
+  colorBrandName();
   installKeys(PAGES, () => new URLSearchParams(location.search).get("org") ?? "");
   const bar    = document.getElementById("slim-bar");
   const menu   = colorMenu();
