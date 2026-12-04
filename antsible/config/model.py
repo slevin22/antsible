@@ -152,6 +152,9 @@ class Template:
     # Launched by webhook: its provider and branch filter (the address and secret are kept by
     # Antsible).
     webhook    : dict[str, Any]       = field(default_factory=dict)
+    # How its plays go through their hosts (Ansible's strategy): "" leaves it to Ansible (linear)
+    # and to the plays; "free" lets each host go at its own pace.
+    strategy   : str                  = ""
 
     def question(self, name: str) -> Question | None:
         """The survey question whose answer is ``name``."""

@@ -6,6 +6,8 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- A template may choose its plays' strategy (Strategy in its defaults; `strategy: free`): each
+  host at its own pace, for plays that name none of their own.
 - Each organization keeps the SSH host keys its runs meet: recorded the first time, refused when
   changed. Credentials, Known hosts lists them with Forget for its administrators, and a run
   refused for a changed key links there from the host's line.

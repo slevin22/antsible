@@ -239,6 +239,7 @@ class LaunchRoutes:
                                         organization, person, "config.edit", thing),
                     "forks"       : template.forks, "become": template.become,
                     "time_limit"  : template.time_limit,
+                    "strategy"    : template.strategy,
                     "webhook"     : template.webhook,
                     "notify"      : template.notify,
                     "ansible_cfg" : self._cached_config(configs, organization.slug, project,

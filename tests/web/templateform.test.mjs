@@ -51,3 +51,13 @@ test("a template made from a playbook is named after it", async () => {
   assert.deepEqual(namesFromPlaybook("site.yml", "Check the homelab"), { name: "Check the homelab", slug: "check_the_homelab" });
   assert.deepEqual(namesFromPlaybook("Update_All.yml"), { name: "Update All", slug: "update_all" });
 });
+
+
+test("a template's strategy is written only when one is chosen", async () => {
+  const { templateYaml } = await import("../../antsible/web/templateform.js");
+  const template = { name: "Setup", description: "", playbook: "site.yml", repository: "", inventory: "", inventories: ["lab"],
+                     forks: 5, become: false, credentials: [], ask: [], allow_vars: [], survey: [], presets: [], strategy: "free",
+                     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} } };
+  assert.match(templateYaml(template), /^strategy: free$/m);
+  assert.doesNotMatch(templateYaml({ ...template, strategy: "" }), /strategy/);
+});

@@ -277,6 +277,7 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         time_limit  = value.get("time_limit"),
         notify      = dict(value.get("notify", {})),
         webhook     = dict(value.get("webhook", {})),
+        strategy    = value.get("strategy", ""),
         become      = value.get("become", False),
         credentials = _as_list(value.get("credentials")),
         vars        = dict(value.get("vars", {})),

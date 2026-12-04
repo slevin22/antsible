@@ -314,3 +314,24 @@ def test_ssh_keeps_its_connection_sockets_where_the_path_is_short(
     folder = env["ANSIBLE_SSH_CONTROL_PATH_DIR"]
     # Room for Ansible's hash and ssh's temporary suffix within a socket path's limit.
     assert folder.startswith("/tmp/antsible-cp-") and len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100
+
+
+
+def test_a_template_may_have_its_plays_go_through_hosts_freely(
+        setup: tuple[Runner, Organization, Path]) -> None:
+    from dataclasses               import replace
+    from antsible.config.survey    import TEMPLATE_FILE
+    from antsible.handoff          import Handoff
+    from antsible.running.commands import environment_for
+    _, organization, tmp_path = setup
+    private = tmp_path / "private"
+    private.mkdir()
+    plain = launch(organization)
+    free  = replace(plain, template=replace(plain.template, strategy="free"))
+    def env(chosen: Launch) -> dict[str, str]:
+        return environment_for(chosen, "r1", tmp_path / "runs", private,
+                               {"main": tmp_path / "site"}, Handoff())
+    assert env(free)["ANSIBLE_STRATEGY"] == "free"
+    assert "ANSIBLE_STRATEGY" not in env(plain)
+    assert not TEMPLATE_FILE.fields["strategy"].check("free", ())
+    assert TEMPLATE_FILE.fields["strategy"].check("anything", ())

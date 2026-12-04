@@ -71,6 +71,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     check: defaults.check || undefined, diff: defaults.diff || undefined,
     verbosity: defaults.verbosity || undefined,
     forks: template.forks !== 5 ? template.forks : undefined,
+    strategy: template.strategy || undefined,
     time_limit: template.time_limit || undefined,
     notify: template.notify?.to?.length ? { when: template.notify.when && template.notify.when !== "failure" ? template.notify.when : undefined,
                                             to: template.notify.to } : undefined,
@@ -147,7 +148,7 @@ export function openTemplateForm(container, organization, template, projects, gr
   // What each step holds, to tell which steps changed since the form opened.
   const parts = () => [
     [draft.name, draft.description, draft.project, draft.slug, draft.group, draft.playbook, draft.repository, draft.inventory, draft.inventories],
-    [draft.defaults, draft.forks, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
+    [draft.defaults, draft.forks, draft.strategy, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
     [draft.credentials], [draft.survey], [draft.presets]].map((part) => JSON.stringify(part));
   const opened = parts();
 
@@ -288,6 +289,11 @@ export function openTemplateForm(container, organization, template, projects, gr
     tags.addEventListener("input", () => { values.tags = words(tags.value); });
     const skip = input(values.skip_tags.join(", "), "None");
     skip.addEventListener("input", () => { values.skip_tags = words(skip.value); });
+    // How plays go through their hosts; a play that names its own strategy keeps it.
+    const strategy = choice([["", "Each task on every host, then the next (Ansible's default)"],
+                             ["free", "Free: each host at its own pace"],
+                             ["host_pinned", "Host pinned: free, on at most Forks hosts at once"]], draft.strategy ?? "");
+    strategy.addEventListener("change", () => { draft.strategy = strategy.value; });
     const forks = input(draft.forks, "5");
     forks.inputMode = "numeric";
     forks.addEventListener("input", () => { draft.forks = Number.parseInt(forks.value, 10) || 5; });
@@ -326,6 +332,7 @@ export function openTemplateForm(container, organization, template, projects, gr
                 withAsk(labelled("Tags", tags, "Separated by commas"), "tags"),
                 withAsk(labelled("Skipped tags", skip, "Separated by commas"), "skip_tags"),
                 labelled("Forks", forks, "Hosts worked on at once"),
+                labelled("Strategy", strategy, "For plays that name none of their own"),
                 labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its credentials go with it"),
                 withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));

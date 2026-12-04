@@ -116,6 +116,8 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         # may be at most about 100 characters and the run's home is deep. Each container has its
         # own /tmp; without one, the service's (PrivateTmp). A project may not set this itself.
         "ANSIBLE_SSH_CONTROL_PATH_DIR": control_folder(run_id),
+        # The template's strategy, for plays that name none of their own.
+        **({"ANSIBLE_STRATEGY": launch.template.strategy} if launch.template.strategy else {}),
         # ansible-core 2.19 split ssh's own -vvv from -vvvv; a run at 4 gets it, as before.
         **({"ANSIBLE_SSH_VERBOSITY": "3"} if launch.verbosity >= SSH_DEBUG_FROM else {}),
         **handoff.env,

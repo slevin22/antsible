@@ -207,6 +207,7 @@ function drawFacts(template) {
     holder.append(open, " · ", change);
     facts.append(element("dt", "", "Environment"), holder);
   }
+  if (template.strategy) fact(facts, "Strategy", { free: "Free: each host at its own pace", host_pinned: "Host pinned: each host at its own pace" }[template.strategy] ?? template.strategy);
   webhookFact(facts, organization, template, false);
   if (template.time_limit) fact(facts, "Time limit", plural(template.time_limit, "minute"));
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.

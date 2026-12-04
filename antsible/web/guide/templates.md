@@ -9,7 +9,8 @@ A template runs one playbook on one or more inventories, with credentials, defau
 1. **What it runs:** name, project, group, playbook (chosen from those the project's sync
    found) and where the hosts come from: named [inventories](inventories.md) (several are
    combined) or an inventory file.
-2. **Defaults:** limit, tags, skipped tags, forks, verbosity, check mode, diff, become, and
+2. **Defaults:** limit, tags, skipped tags, forks, strategy (**Free** lets each host go at its own
+   pace), verbosity, check mode, diff, become, and
    extra variables. **+ Add to survey** beside a value lets people change it at launch, with
    the default filled in.
 3. **Credentials:** the [credentials](credentials.md) it uses. Search for one by name and choose it; × takes it off.

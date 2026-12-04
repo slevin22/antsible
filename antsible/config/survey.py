@@ -32,6 +32,9 @@ TEXT_TYPES   = ("text", "long text", "password")
 CHOICE_TYPES = ("choice", "multiple choice")
 NUMBER_TYPES = ("whole number", "decimal")
 LIST_TYPE    = "list"
+# Ansible's strategies a template may choose: every host a task at a time, each host at its own
+# pace, or each host at its own pace on as many hosts as forks at once.
+STRATEGIES   = ("linear", "free", "host_pinned")
 TYPES        = (*TEXT_TYPES, LIST_TYPE, *CHOICE_TYPES, *NUMBER_TYPES)
 
 # A list answer is any number of one-line items, each following the question's pattern.
@@ -451,6 +454,8 @@ TEMPLATE_FILE = Record(
         "diff"       : Flag(),
         "verbosity"  : Whole(0, 4),
         "forks"      : Whole(1, 500),
+        # How its plays go through their hosts, for plays that name no strategy of their own.
+        "strategy"   : Choice(STRATEGIES),
         # Minutes a run may take before it is stopped, and its credentials with it.
         "time_limit" : Whole(1, 10080),
         # Who hears how its runs went, and when.
