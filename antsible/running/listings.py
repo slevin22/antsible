@@ -22,8 +22,8 @@ from typing  import Any
 from antsible.config.model        import Organization
 from antsible.handoff             import HandoffFailed, Handoff, hand_over, take_back
 from antsible.inventories         import credentials_for
-from antsible.running.commands    import (command_for, environment_for, inventory_of,
-                                          parse_listing)
+from antsible.running.commands    import (IMAGE_COLLECTIONS, command_for, environment_for,
+                                          inventory_of, parse_listing)
 from antsible.running.ansible_cfg import ProjectConfig, write_config
 from antsible.running.containers  import (EnvironmentNotReady, podman_environment,
                                           remove, wrap)
@@ -226,8 +226,9 @@ class Listings:
                 paths = prep.inventory_paths.paths(organization, [slug], private, env)
             # The plugins its dynamic sources name, from the library collections it lists.
             collections = prep.inventory_collections(organization.slug, slug, private)
-            if collections is not None:
-                env["ANSIBLE_COLLECTIONS_PATH"] = str(collections)
+            # Then those built into the environment, which this path would otherwise hide.
+            env["ANSIBLE_COLLECTIONS_PATH"] = os.pathsep.join(
+                [*([str(collections)] if collections is not None else []), IMAGE_COLLECTIONS])
             program = shutil.which("ansible-inventory") or "ansible-inventory"
             given   = [item for path in paths for item in ("--inventory", path)]
             # Of the handoff's arguments, ansible-inventory takes only vault password files.

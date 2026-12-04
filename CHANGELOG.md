@@ -87,6 +87,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Runs, selection checks and inventory reads see the collections built into their environment:
+  the collections path Antsible sets left out Ansible's own place for them, where environments
+  install them.
 - When Ansible takes too long (a selection check, an inventory read), the message says how long
   it was given and what Ansible said last, not only that it took too long.
 - When Ansible fails, the selection check and other previews say its error line and where it

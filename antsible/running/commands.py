@@ -22,6 +22,9 @@ from antsible.wrappers            import antsible_environment
 
 PACKAGE_FOLDER   = Path(__file__).resolve().parents[1]
 ARTIFACTS_FOLDER = "artifacts"
+# Where an environment's image has its collections (environments.py, CONTAINERFILE): Ansible's
+# own place for them, which ANSIBLE_COLLECTIONS_PATH would otherwise leave out.
+IMAGE_COLLECTIONS = "/usr/share/ansible/collections"
 
 
 # =============================================================================
@@ -75,6 +78,8 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
                    for folder in ["collections", *mapped(name, "collections")]]
     if library is not None:
         collections.append(str(library))
+    # Last, so the project's and the library's win: the collections built into the environment.
+    collections.append(IMAGE_COLLECTIONS)
     home = private / "home"
     home.mkdir(mode=0o700, exist_ok=True)
     # The repository's ansible.cfg, through the allowlist: Ansible reads only this file.

@@ -269,3 +269,17 @@ def test_a_run_counts_a_typed_value_that_holds_a_secret_it_knows(setup) -> None:
     assert counted == [("web", "pam:sam")]
     events = (tmp_path / "runs" / probing / "events.jsonl").read_text()
     assert '"type":"probe"' in events and TOKEN not in events
+
+
+def test_a_run_sees_the_collections_built_into_its_environment(
+        setup: tuple[Runner, Organization, Path]) -> None:
+    from antsible.handoff          import Handoff
+    from antsible.running.commands import IMAGE_COLLECTIONS, environment_for
+    _, organization, tmp_path = setup
+    private = tmp_path / "private"
+    private.mkdir()
+    env = environment_for(launch(organization), "r1", tmp_path / "runs", private,
+                          {"main": tmp_path / "site"}, Handoff(), tmp_path / "library")
+    # The project's and the library's first, so they win; the environment's own last.
+    assert env["ANSIBLE_COLLECTIONS_PATH"].split(":") == [
+        str(tmp_path / "site" / "collections"), str(tmp_path / "library"), IMAGE_COLLECTIONS]
