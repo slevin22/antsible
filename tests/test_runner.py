@@ -299,3 +299,18 @@ def test_a_run_at_the_most_detail_has_ssh_say_how_it_connects(
                                tmp_path / "runs", private, {"main": tmp_path / "site"}, Handoff())
     assert env(4)["ANSIBLE_SSH_VERBOSITY"] == "3"
     assert "ANSIBLE_SSH_VERBOSITY" not in env(3)
+
+
+
+def test_ssh_keeps_its_connection_sockets_where_the_path_is_short(
+        setup: tuple[Runner, Organization, Path]) -> None:
+    from antsible.handoff          import Handoff
+    from antsible.running.commands import environment_for
+    _, organization, tmp_path = setup
+    private = tmp_path / ("a-long-private-folder-" * 4)
+    private.mkdir()
+    env = environment_for(launch(organization), "20261203-234623-setup-135625-a784c7",
+                          tmp_path / "runs", private, {"main": tmp_path / "site"}, Handoff())
+    folder = env["ANSIBLE_SSH_CONTROL_PATH_DIR"]
+    # Room for Ansible's hash and ssh's temporary suffix within a socket path's limit.
+    assert folder.startswith("/tmp/antsible-cp-") and len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100

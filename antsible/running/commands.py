@@ -4,6 +4,7 @@
 # Imports
 # =============================================================================
 
+import hashlib
 import os
 import shutil
 
@@ -25,6 +26,8 @@ ARTIFACTS_FOLDER = "artifacts"
 # Where an environment's image has its collections (environments.py, CONTAINERFILE): Ansible's
 # own place for them, which ANSIBLE_COLLECTIONS_PATH would otherwise leave out.
 IMAGE_COLLECTIONS = "/usr/share/ansible/collections"
+# The start of a run's folder for ssh's reused connections (their sockets), kept short.
+CONTROL_FOLDER   = "/tmp/antsible-cp"
 # The verbosity from which a run's SSH says how it connects (which keys it offers, say).
 SSH_DEBUG_FROM   = 4
 
@@ -109,10 +112,19 @@ def environment_for(launch: Launch, run_id: str, run_dir: Path, private: Path,
         # The names (never the values) of what the person launching typed, so the run can
         # tell when one of their values turns out to be a secret it knows: a probe.
         "ANTSIBLE_TYPED_VARIABLES"  : ",".join(sorted({*launch.variables, *launch.answers})),
+        # Where ssh keeps the sockets of the connections it reuses: a short path, since a socket's
+        # may be at most about 100 characters and the run's home is deep. Each container has its
+        # own /tmp; without one, the service's (PrivateTmp). A project may not set this itself.
+        "ANSIBLE_SSH_CONTROL_PATH_DIR": control_folder(run_id),
         # ansible-core 2.19 split ssh's own -vvv from -vvvv; a run at 4 gets it, as before.
         **({"ANSIBLE_SSH_VERBOSITY": "3"} if launch.verbosity >= SSH_DEBUG_FROM else {}),
         **handoff.env,
     }
+
+
+def control_folder(run_id: str) -> str:
+    """A run's own short folder for ssh's reused connections."""
+    return f"{CONTROL_FOLDER}-{hashlib.sha256(run_id.encode()).hexdigest()[:10]}"
 
 
 def parse_listing(text: str) -> tuple[list[str], list[str]]:

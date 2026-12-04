@@ -95,6 +95,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Runs could not keep an SSH connection open for reuse: its socket's path, under the run's deep
+  private home, was longer than a socket's may be ("too long for Unix domain socket"). Runs now
+  keep those sockets in a short folder of their own.
 - A run at the most detail (-vvvv) has ssh say how it connects (ssh -vvv: the keys it offers, what
   the host answers) again; ansible-core 2.19 made that a setting of its own.
 - A 1Password reference may have spaces (an SSH key item's field is "private key"), and an SSH
