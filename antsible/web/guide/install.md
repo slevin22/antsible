@@ -95,7 +95,9 @@ The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other fold
 environment that sees only its own files. Without it, runs are plain processes of Antsible's user
 and can read what that user can, the vault's master key included. See [Security](security.md).
 
-Rootless Podman is fine. The environments runs will use are built in the background as soon as
+Rootless Podman is fine. The service has no login session, so the package sets Podman, for the
+antsible user, to manage cgroups itself (`/var/lib/antsible/.config/containers/containers.conf`).
+The environments runs will use are built in the background as soon as
 the server starts (and when the config names a new one); the Environments page shows how each went.
 Runs in containers see no host devices, so serial devices reach only runs outside them. A server
 that itself runs in a container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach

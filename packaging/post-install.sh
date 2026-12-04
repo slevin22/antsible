@@ -26,6 +26,7 @@ SUBID_FLOOR=100000
 SMALL_START=40000
 SMALL_MIN=10000
 STORAGE_CONF=$STATE_DIR/.config/containers/storage.conf
+CONTAINERS_CONF=$STATE_DIR/.config/containers/containers.conf
 # Rootless Podman gives containers their own network through /dev/net/tun; where there is none
 # (an unprivileged LXC, often) builds and runs use the server's network instead, set by this.
 NETWORK_DROP_IN=/etc/systemd/system/antsible.service.d/network.conf
@@ -151,6 +152,19 @@ compile_python() {
 }
 
 
+# The service has no systemd user session (no login, no lingering), so Podman's default of
+# asking systemd for each container's cgroup fails ("Interactive authentication required"):
+# Podman manages cgroups itself, and logs its events to a file rather than the journal. A
+# file already there is left alone.
+podman_settings() {
+    command -v podman >/dev/null 2>&1 || return 0
+    [ -e "$CONTAINERS_CONF" ] && return 0
+    install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"
+    printf '[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' > "$CONTAINERS_CONF"
+    chown antsible:antsible "$CONTAINERS_CONF"
+    chmod 0600 "$CONTAINERS_CONF"
+}
+
 # Without /dev/net/tun no container gets a network of its own, so environment builds cannot
 # reach their package mirrors: builds and runs share the server's network instead. A drop-in
 # already there (or one an administrator wrote) is left alone.
@@ -182,6 +196,7 @@ join_serial_group
 own_folders
 open_config_folders
 give_subids
+podman_settings
 use_host_network
 compile_python
 "$HOME_DIR/first-install"
