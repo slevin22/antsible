@@ -35,10 +35,6 @@
         <h2 class="section-title">What was asked</h2>
         <dl id="asked" class="facts"></dl>
       </section>
-      <section>
-        <h2 class="section-title">Other runs of workflows</h2>
-        <div id="others" class="home-list"></div>
-      </section>
     </section>
 
     <main id="graph-panel" class="panel detail-panel" aria-label="Steps" data-backdrop="log">
@@ -47,6 +43,10 @@
         <span class="small muted">Choose a step to open its run.</span>
       </div>
       <div id="graph" class="wf-holder wide"></div>
+      <section class="workflow-runs-part" aria-label="Workflow runs">
+        <h2 class="section-title">Workflow runs</h2>
+        <div id="workflow-runs"></div>
+      </section>
     </main>
   </div>
   <script src="workflow.js" type="module"></script>

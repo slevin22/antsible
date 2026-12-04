@@ -6,7 +6,8 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, addFact, sayProblem, emptyState }              from "./dom.js";
+import { dataTable }                                         from "./datatable.js";
+import { element, linkTo, setText, pageParts, addFact, sayProblem, emptyState }      from "./dom.js";
 import { listRow, markCurrent }                              from "./listrow.js";
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
@@ -14,11 +15,11 @@ import { chosenOrganization, inOrganization, readOrganizations, readWritable } f
 import { openLayout }                                        from "./layoutpanel.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
-import { statusShape, workflowShape }                        from "./shapes.js";
+import { statusShape }                                        from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
 import { openProjectForm }                                   from "./projectform.js";
 import { colourLines }                                       from "./editor.js";
-import { plural }                                            from "./format.js";
+import { plural, timeNode }                                  from "./format.js";
 
 
 // =============================================================================
@@ -29,10 +30,10 @@ const SYNC_POLL_MS = 1500;
 
 const page = pageParts(["count", "projects", "project-name", "project-owner", "project-about", "project-facts", "sync",
    "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "layout-project", "project-form", "children-section",
-   "children", "playbook-view"]);
+   "children", "playbook-view", "projects-table-section", "projects-table", "all-projects"]);
 
 // The parts of the detail panel the form takes the place of while it is open.
-const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section"];
+const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section", "projects-table-section"];
 
 let shownProject = null;
 
@@ -48,6 +49,16 @@ const STATES = {
 
 let organization = "";
 let projects     = [];
+// What the tables join the projects with, read beside them (empty when that could not be read):
+// every template and workflow the person may see, and each environment's name.
+let templates    = [];
+let workflows    = [];
+let environmentNames = {};
+// The tables, each kept while the same project is open so a search or sort survives a redraw.
+let projectsTable = null;
+let projectsLoaded = false;
+let playbooksTable = null;
+let childrenTable  = null;
 
 
 // =============================================================================
@@ -74,7 +85,7 @@ const URGENCY = ["missing", "failed", "syncing", "never", "synced", "in place"];
 function stateOf(status) {
   const [shape, words] = STATES[status.state] ?? [null, status.state];
   const when = status.at ? ` ${ago(Date.now() / 1000 - Date.parse(status.at) / 1000)}` : "";
-  return { status: shape, words: `${words}${when}` };
+  return { status: shape, words: `${words}${when}`, state: status.state };
 }
 
 function projectState(project) {
@@ -95,13 +106,6 @@ function projectRow(project) {
   return listRow({ href: `#${encodeURIComponent(project.slug)}`, data: { slug: project.slug }, name: project.name,
                    detail: count > 1 ? `${count} repositories · ${words}` : words, mark: statusShape(status),
                    title: project.description || project.name });
-}
-
-function playbookRow(book, named) {
-  return listRow({ href: playbookAddress(shownProject.slug, book), title: "Open this playbook", mono: true,
-                   name: named ? `${book.repository} / ${book.path}` : book.path, mark: statusShape("ok"),
-                   detail: book.plays.filter(Boolean).join(" · ") || "Unnamed play",
-                   end: `${plural(book.plays.length, "play")}` });
 }
 
 // One repository: where it comes from, how its files were last synced, and git's reason when a
@@ -126,11 +130,133 @@ function repositoryNode(repository, named) {
   return node;
 }
 
-// A project's templates and workflows, each linking to it on Launch.
-function childRow(item, workflow) {
-  return listRow({ href: `launch.html${inOrganization("", organization)}#${workflow ? "w:" : ""}${encodeURIComponent(shownProject.slug)}/${encodeURIComponent(item.slug)}`,
-                   name: item.name, detail: [workflow ? "Workflow" : "Template", ...item.group].join(" · "),
-                   mark: workflow ? workflowShape() : statusShape("ok"), title: `Open ${item.name} on Launch` });
+// The address of a template or workflow of a project on Launch.
+const launchAddress = (slug, item, workflow) =>
+  `launch.html${inOrganization("", organization)}#${workflow ? "w:" : ""}${encodeURIComponent(slug)}/${encodeURIComponent(item.slug)}`;
+
+// The sync state of a project's files, in its words without the age.
+const stateWords = (project) => STATES[projectState(project).state]?.[1] ?? projectState(project).state;
+
+// The most recent time any of a project's repositories was synced.
+const lastSync = (project) => project.repositories.map((repository) => repository.status.at).filter(Boolean).sort().at(-1) ?? "";
+
+const sourceOf = (repository) => (repository.kind === "git" ? repository.address : repository.path);
+
+const PROJECT_COLUMNS = [
+  { key: "name", label: "Name", fixed: true, value: (project) => project.name },
+  { key: "source", label: "Source", className: "small mono", value: (project) => project.repositories.map(sourceOf),
+    render: (project) => [project.repositories[0] ? sourceOf(project.repositories[0]) : "", project.repositories.length > 1 ? ` + ${plural(project.repositories.length - 1, "more repository", "more repositories")}` : ""].join("") },
+  { key: "branch", label: "Branch", className: "small", value: (project) => project.repositories.filter((repository) => repository.kind === "git")
+      .map((repository) => repository.branch ?? "the default branch") },
+  { key: "state", label: "Sync state", value: stateWords, render: (project) => {
+    const cell = element("span", "run-status");
+    cell.append(statusShape(projectState(project).status), element("span", "small", stateWords(project)));
+    return cell;
+  } },
+  { key: "synced", label: "Last sync", searched: false, value: lastSync, className: "small",
+    render: (project) => timeNode(lastSync(project), { never: "Not synced yet" }) },
+  { key: "templates", label: "Templates", number: true, searched: false, value: (project) => templates.filter((item) => item.project === project.slug).length },
+  { key: "workflows", label: "Workflows", number: true, searched: false, value: (project) => workflows.filter((item) => item.project === project.slug).length },
+  { key: "environment", label: "Environment", value: (project) => environmentNames[project.environment || "default"] ?? (project.environment || "Default") },
+  { key: "owner", label: "Owner", value: (project) => project.owner ?? "", className: "small" },
+];
+
+// Every project in the table engine, in the main panel while none is opened; choosing one sets
+// the address, as its row in the side list does.
+function drawProjectsTable() {
+  // Null rows show the marching ant until the first answer.
+  if (projectsTable) {
+    projectsTable.draw(projectsLoaded ? projects : null);
+    return;
+  }
+  const environmentOf = (project) => environmentNames[project.environment || "default"] ?? (project.environment || "Default");
+  projectsTable = dataTable(page["projects-table"], projectsLoaded ? projects : null, {
+    id: "projects", columns: PROJECT_COLUMNS, sort: "name", noun: "project", search: "Find projects",
+    rowKey: (project) => project.slug, pick: (project) => { location.hash = `#${encodeURIComponent(project.slug)}`; },
+    filters: [
+      { key: "state", label: "Sync state", all: "Every sync state", options: (found) => [...new Set(found.map(stateWords))].sort().map((words) => [words, words]),
+        match: (project, value) => stateWords(project) === value },
+      { key: "environment", label: "Environment", options: (found) => [...new Set(found.map(environmentOf))].sort().map((name) => [name, name]),
+        match: (project, value) => environmentOf(project) === value },
+    ],
+    empty: "No projects yet. A project says where playbooks come from: a Git repository or a folder on the server. Make one with New project.",
+    howTo: "projects", noMatch: "No project matches these filters.",
+  });
+}
+
+// A project's playbooks: the templates that run each one linked (none stands out), and Make a
+// template for those who may edit. Choosing a row opens the playbook.
+function drawPlaybooks(project, named, waiting) {
+  const runBy = (book) => templates.filter((item) => item.project === project.slug && item.playbook === book.path
+                                                       && (item.repository === book.repository || !item.repository));
+  const makeLink = (book) => {
+    const make = element("a", "button", "Make a template");
+    make.href  = inOrganization(`launch.html?${new URLSearchParams({
+      make: "template", project: project.slug, repository: named ? book.repository : "", playbook: book.path,
+      play: book.plays.find(Boolean) ?? "" })}`, organization);
+    make.title = `Make a template that runs ${book.path}`;
+    return make;
+  };
+  const columns = [
+    { key: "file", label: "File", fixed: true, className: "mono", value: (book) => book.path },
+    ...(named ? [{ key: "repository", label: "Repository", className: "small", value: (book) => book.repository }] : []),
+    { key: "plays", label: "Plays", value: (book) => book.plays.filter(Boolean), className: "small",
+      render: (book) => (book.plays.filter(Boolean).join(" · ") || "Unnamed play") },
+    { key: "count", label: "Play count", number: true, searched: false, value: (book) => book.plays.length },
+    { key: "runby", label: "Run by", value: (book) => runBy(book).map((item) => item.name), sortValue: (book) => runBy(book).length,
+      render: (book) => {
+        const users = runBy(book);
+        if (!users.length) return element("span", "small muted", "No template");
+        const links = element("span", "link-list");
+        links.append(...users.map((item) => linkTo(item.name, launchAddress(project.slug, item, false), `Open ${item.name} on Launch`)));
+        return links;
+      } },
+  ];
+  const key = [project.slug, named, waiting, project.can_edit].join("|");
+  if (playbooksTable?.key === key) {
+    playbooksTable.table.draw(project.playbooks ?? []);
+    return;
+  }
+  playbooksTable = { key, table: dataTable(page.playbooks, project.playbooks ?? [], {
+    id: named ? "playbooks-named" : "playbooks", columns, sort: "file", noun: "playbook", search: "Find playbooks",
+    rowKey: (book) => `${book.repository}/${book.path}`, pick: (book) => { location.hash = playbookAddress(project.slug, book); },
+    actions: project.can_edit ? (book) => [makeLink(book)] : null,
+    filters: [
+      ...(named ? [{ key: "repository", label: "Repository", options: (found) => [...new Set(found.map((book) => book.repository))].sort().map((name) => [name, name]),
+                     match: (book, value) => book.repository === value }] : []),
+      { key: "bare", label: "Not run by a template", kind: "tick", match: (book) => runBy(book).length === 0 },
+    ],
+    empty: waiting ? "Playbooks appear once the project has synced." : "No playbooks found at the top or in playbooks/.",
+    howTo: "projects", noMatch: "No playbook matches these filters.",
+  }) };
+}
+
+// A project's templates and workflows, each linking to its page on Launch.
+function drawChildren(project) {
+  const rows = [...(project.templates ?? []).map((item) => ({ ...item, workflow: false })),
+                ...(project.workflows ?? []).map((item) => ({ ...item, workflow: true }))];
+  if (childrenTable?.slug === project.slug) {
+    childrenTable.table.draw(rows);
+    return;
+  }
+  const kind = (item) => (item.workflow ? "Workflow" : "Template");
+  childrenTable = { slug: project.slug, table: dataTable(page.children, rows, {
+    id: "project-children", noun: "template or workflow", nouns: "templates and workflows", sort: "name", search: "Find templates and workflows",
+    rowKey: (item) => `${kind(item)}/${item.slug}`, pick: (item) => { location.href = launchAddress(project.slug, item, item.workflow); },
+    columns: [
+      { key: "name", label: "Name", fixed: true, value: (item) => item.name,
+        render: (item) => linkTo(item.name, launchAddress(project.slug, item, item.workflow), `Open ${item.name} on Launch`) },
+      { key: "kind", label: "Kind", value: kind },
+      { key: "group", label: "Group", value: (item) => item.group.join(" / "), className: "small" },
+    ],
+    filters: [
+      { key: "kind", label: "Kind", all: "Every kind", options: () => [["Template", "Template"], ["Workflow", "Workflow"]], match: (item, value) => kind(item) === value },
+      { key: "group", label: "Group", options: (found) => [...new Set(found.map((item) => item.group.join(" / ")).filter(Boolean))].sort().map((name) => [name, name]),
+        match: (item, value) => item.group.join(" / ") === value },
+    ],
+    empty: "No templates or workflows yet. Open a playbook below and choose Make a template.", howTo: "templates/making-one",
+    noMatch: "No template or workflow matches these filters.",
+  }) };
 }
 
 function closeForm() {
@@ -193,15 +319,13 @@ function drawDetail(project) {
   closeForm();
   page["edit-project"].hidden = page["delete-project"].hidden = !project.can_edit;
   page["layout-project"].hidden = false;
-  const children = [...(project.templates ?? []).map((item) => childRow(item, false)),
-                    ...(project.workflows ?? []).map((item) => childRow(item, true))];
   page["children-section"].hidden = false;
-  page.children.replaceChildren(...(children.length ? children
-    : [emptyState("No templates or workflows yet. Open a playbook below and choose Make a template.", "templates/making-one")]));
+  drawChildren(project);
   const named = project.repositories.length > 1;
   setText(page["project-name"], project.name);
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");
   setText(page["project-about"], project.description);
+  page["project-about"].hidden = page["project-facts"].hidden = false;
   page["project-facts"].replaceChildren(...project.repositories.map((repository) => repositoryNode(repository, named)));
   if (project.collections?.length) {
     const used = element("div", "chips");
@@ -217,12 +341,9 @@ function drawDetail(project) {
   page.sync.hidden   = !project.can_sync;
   page.sync.disabled = project.repositories.some((repository) => repository.status.state === "syncing");
 
-  const books   = project.playbooks ?? [];
   const waiting = project.repositories.some((repository) => repository.kind === "git" && repository.status.state !== "synced");
   page["playbooks-section"].hidden = false;
-  page.playbooks.replaceChildren(...(books.length ? books.map((book) => playbookRow(book, named))
-    : [element("p", "empty", waiting ? "Playbooks appear once the project has synced."
-                                     : "No playbooks found at the top or in playbooks/.")]));
+  drawPlaybooks(project, named, waiting);
 }
 
 // One playbook in place of the project's details: its plays, the templates that run it, and
@@ -275,10 +396,16 @@ async function showChosen() {
   const slug = chosenSlug();
   page["playbook-view"].hidden = true;
   markCurrent(page.projects, "slug", slug);
-  if (!projects.some((project) => project.slug === slug)) {
-    setText(page["project-name"], projects.length ? "Choose a project" : "No projects yet");
+  // No project opened: the table of them all, in the main panel.
+  const opened = projects.some((project) => project.slug === slug);
+  page["projects-table-section"].hidden = opened;
+  page["all-projects"].hidden = !opened;
+  if (!opened) {
+    setText(page["project-name"], "Projects");
+    setText(page["project-owner"], "");
     closeForm();
-    for (const id of ["edit-project", "delete-project", "layout-project", "sync"]) page[id].hidden = true;
+    for (const id of ["edit-project", "delete-project", "layout-project", "sync", "project-about", "project-facts", "children-section", "playbooks-section"]) page[id].hidden = true;
+    drawProjectsTable();
     return;
   }
   const project = await fetchJson(inOrganization(`api/project?slug=${encodeURIComponent(slug)}`, organization));
@@ -296,13 +423,17 @@ async function showChosen() {
 // =============================================================================
 
 async function refresh() {
-  projects = await fetchJson(inOrganization("api/projects", organization));
+  const optional = (path, fallback) => fetch(inOrganization(path, organization))
+    .then((response) => (response.ok ? response.json() : fallback)).catch(() => fallback);
+  let found;
+  [projects, found, workflows, templates] = await Promise.all([
+    fetchJson(inOrganization("api/projects", organization)), optional("api/environments", { environments: [] }),
+    optional("api/workflows", []), optional("api/templates", [])]);
+  projectsLoaded = true;
+  environmentNames = Object.fromEntries((found.environments ?? []).map((item) => [item.slug, item.name]));
   setText(page.count, `${plural(projects.length, "project")}`);
   page.projects.replaceChildren(...(projects.length ? projects.map(projectRow)
     : [emptyState("No projects yet. A project says where playbooks come from: a Git repository or a folder on the server. Make one with New project.", "projects")]));
-  if (!location.hash && projects.length) {
-    history.replaceState(history.state, "", `#${encodeURIComponent(projects[0].slug)}`);
-  }
   await showChosen();
 }
 
@@ -319,6 +450,7 @@ async function start() {
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
+  drawProjectsTable();
   page.sync.addEventListener("click", sync);
   page["new-project"].addEventListener("click", () => openForm(null));
   // Only for those who may save one: others would fill in the form and be refused.

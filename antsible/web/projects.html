@@ -27,12 +27,16 @@
 
     <main id="project-panel" class="panel detail-panel" aria-label="Project" data-backdrop="map">
       <div class="file-head">
-        <h2 id="project-name">Choose a project</h2>
+        <a id="all-projects" class="small" href="#" title="Back to the table of every project" hidden>‹ All projects</a>
+        <h2 id="project-name">Projects</h2>
         <span id="project-owner" class="small muted grow"></span>
         <button id="layout-project" class="button" type="button" hidden title="How the repository is laid out: map it as it is, or move it into Antsible's layout">Layout…</button>
         <button title="Change this project's repositories and settings" id="edit-project" class="button" type="button" hidden>Edit project</button>
         <button id="delete-project" class="button" type="button" hidden title="Delete this project and everything in it: shows what would be removed first">Delete…</button>
       </div>
+      <section id="projects-table-section" aria-label="All projects">
+        <div id="projects-table"></div>
+      </section>
       <div id="project-form" class="builder" hidden></div>
       <section id="playbook-view" class="playbook-view" aria-label="Playbook" hidden></section>
       <p id="project-about" class="small muted"></p>
@@ -42,11 +46,11 @@
       </div>
       <section id="children-section" hidden>
         <h3 class="section-title">Templates and workflows</h3>
-        <div id="children" class="home-list"></div>
+        <div id="children"></div>
       </section>
       <section id="playbooks-section" hidden>
         <h3 class="section-title">Playbooks</h3>
-        <div id="playbooks" class="home-list"></div>
+        <div id="playbooks"></div>
       </section>
     </main>
   </div>

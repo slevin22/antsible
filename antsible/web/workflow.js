@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                         from "./backdrop.js";
+import { dataTable }                                             from "./datatable.js";
 import { element, formatSeconds, setText, pageParts, linkTo, sayProblem }    from "./dom.js";
 import { drawGraph }                                             from "./graph.js";
 import { drawNavbar }                                            from "./navbar.js";
@@ -13,7 +14,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                           from "./panels.js";
 import { fetchJson, send }                                       from "./session.js";
 import { statusShape }                                           from "./shapes.js";
-import { plural, dateText }                                                from "./format.js";
+import { plural, timeNode }                                              from "./format.js";
 
 
 // =============================================================================
@@ -28,10 +29,19 @@ const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", canc
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
 const page = pageParts(["all-runs", "run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "problem", "steps",
-   "asked", "others", "graph"]);
+   "asked", "workflow-runs", "graph"]);
+
+// How a run's state is grouped for the State buttons: a failed or interrupted run is Failed, one
+// cancelled or succeeded is Finished, and anything waiting (for an approval, say) is Waiting.
+const RUN_GROUPS = [["", "All"], ["running", "Running"], ["waiting", "Waiting"], ["finished", "Finished"], ["failed", "Failed"]];
+const groupOf    = (state) => (state === "running" ? "running" : state.startsWith("waiting") ? "waiting"
+  : ["failed", "interrupted"].includes(state) ? "failed" : "finished");
 
 let organization = "";
 let drawnKey     = "";
+// The table of every workflow run, and what it was last drawn from (a key of the rows).
+let runsTable    = null;
+let runsKey      = "";
 
 
 // =============================================================================
@@ -127,17 +137,48 @@ function draw(run) {
   }
 }
 
-function drawOthers(runs) {
-  page.others.replaceChildren(...runs.slice(0, 20).map((run) => {
-    const row = element("a", "home-run file-row");
-    row.href  = `workflow.html${inOrganization("", organization)}#${encodeURIComponent(run.id)}`;
-    row.setAttribute("aria-current", String(run.id === runId()));
-    const text = element("span", "home-run-text");
-    text.append(element("span", "home-run-name", run.workflow),
-                element("span", "small muted", `${STATE_TEXT[run.state] ?? run.state} · ${dateText(run.started)}`));
-    row.append(statusShape(SHAPE[run.state] ?? null), text, element("span"));
-    return row;
-  }));
+// How long a run took, or has taken so far, in seconds (to sort by).
+const tookSeconds = (run) => {
+  const start = Date.parse(run.started);
+  return Number.isNaN(start) ? 0 : Math.max(0, ((run.ended ? Date.parse(run.ended) : Date.now()) - start) / 1000);
+};
+
+function stateCell(run) {
+  const cell = element("span", "run-status");
+  cell.append(statusShape(SHAPE[run.state] ?? "ignored"), element("span", "small", STATE_TEXT[run.state] ?? run.state));
+  return cell;
+}
+
+const RUN_COLUMNS = [
+  { key: "workflow", label: "Workflow", fixed: true, value: (run) => run.workflow },
+  { key: "project", label: "Project", value: (run) => run.project_name },
+  { key: "state", label: "State", value: (run) => STATE_TEXT[run.state] ?? run.state, render: stateCell },
+  { key: "started", label: "Started", value: (run) => run.started, searched: false, render: (run) => timeNode(run.started) },
+  { key: "took", label: "Took", number: true, searched: false, sortValue: tookSeconds, value: (run) => seconds(run.started, run.ended) },
+  { key: "who", label: "Started by", value: (run) => run.who, className: "small" },
+];
+
+// The table of every workflow run (the Runs page lists only playbook runs): the one run shown
+// is marked, and choosing another sets the address, as a link did.
+function drawRuns(runs) {
+  if (!runsTable) {
+    runsTable = dataTable(page["workflow-runs"], runs, {
+      id: "workflow-runs", columns: RUN_COLUMNS, sort: "started", down: true, noun: "workflow run", search: "Find workflow runs",
+      rowKey: (run) => run.id, pick: (run) => { location.hash = `#${encodeURIComponent(run.id)}`; },
+      rowClass: (run) => (run.id === runId() ? "current-run" : ""),
+      filters: [
+        { key: "state", label: "Show runs that are", kind: "toggles", options: () => RUN_GROUPS, match: (run, value) => groupOf(run.state) === value },
+        { key: "workflow", label: "Workflow", options: (found) => [...new Set(found.map((run) => run.workflow))].sort().map((name) => [name, name]),
+          match: (run, value) => run.workflow === value },
+        { key: "project", label: "Project", options: (found) => [...new Set(found.map((run) => run.project_name))].sort().map((name) => [name, name]),
+          match: (run, value) => run.project_name === value },
+      ],
+      empty: "No workflow runs yet. A workflow run is one go through a workflow's steps. Start one with Run on Launch.", howTo: "workflows",
+      noMatch: "No workflow run matches these filters.",
+    });
+    return;
+  }
+  runsTable.draw(runs);
 }
 
 
@@ -150,7 +191,12 @@ async function refresh() {
   try {
     const runs = await fetchJson(inOrganization("api/workflow-runs", organization));
     if (!runId() && runs.length) history.replaceState(history.state, "", `#${encodeURIComponent(runs[0].id)}`);
-    drawOthers(runs);
+    // Drawn again when something changed, and every few seconds while one goes on (for its time).
+    const key = JSON.stringify(runs) + (runs.some((item) => item.state === "running") ? Math.floor(Date.now() / 5000) : "");
+    if (key !== runsKey) {
+      runsKey  = key;
+      drawRuns(runs);
+    }
     if (runId()) {
       const run = await fetchJson(inOrganization(`api/workflow-run?run=${encodeURIComponent(runId())}`, organization));
       draw(run);
@@ -201,8 +247,10 @@ async function start() {
     page.problem.hidden = false;
     sayProblem(page.problem, result.body, "It could not be deleted.");
   });
+  drawRuns(null);
   addEventListener("hashchange", () => {
     drawnKey = "";
+    runsKey  = "";
     refresh();
   });
   poll();

@@ -21,7 +21,7 @@ import { statusShape }                                       from "./shapes.js";
 import { drawEnvironmentList, newEnvironment, openEnvironmentForm, showEnvironment } from "./envtab.js";
 import { drawPackageList, lookUp }                           from "./pythontab.js";
 import { toYaml }                                            from "./yamlout.js";
-import { plural }                                            from "./format.js";
+import { plural, timeNode }                                  from "./format.js";
 import { dataTable }                                        from "./datatable.js";
 
 
@@ -31,7 +31,7 @@ import { dataTable }                                        from "./datatable.js
 
 const page = pageParts(["count", "collections", "edit-library", "search-form", "search", "search-note", "results",
    "library-form", "heading", "library-tabs", "packages", "environments", "new-environment", "pypi-form", "pypi-name",
-   "pypi-note", "pypi-result", "environment-detail"]);
+   "pypi-note", "pypi-result", "environment-detail", "environments-table", "all-environments"]);
 
 const HEADINGS = { collections: "Find on Galaxy", python: "Find on PyPI", environments: "Environment" };
 
@@ -43,6 +43,10 @@ let library      = null;
 let poller       = null;
 // The environments, as api/environments gives them, once a tab that shows them is opened.
 let environments = null;
+// The table of every environment, shown in the main panel while none is opened, and the timer that
+// keeps it current while one builds.
+let environmentsTable = null;
+let tablePoller       = null;
 
 
 // =============================================================================
@@ -248,6 +252,57 @@ function address() {
   return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "environments", slug, edit: action === "edit" };
 }
 
+// How an environment stands, as its mark and its word (the same words as the side list's detail).
+function environmentState(environment) {
+  if (!environments.podman) return { mark: "skipped", words: "Podman is not installed" };
+  if (environment.status.state === "building") return { mark: "running", words: "Building…" };
+  if (environment.ready) return { mark: "ok", words: "Ready" };
+  if (environment.status.state === "failed" && environment.status.image === environment.image) return { mark: "failed", words: "Its build failed" };
+  return { mark: null, words: environment.status.state === "built" ? "Changed since its build" : "Not built yet" };
+}
+
+const environmentWords = (environment) => environmentState(environment).words;
+
+const ENVIRONMENT_COLUMNS = [
+  { key: "name", label: "Name", fixed: true, value: (item) => item.name },
+  { key: "state", label: "State", value: environmentWords, render: (item) => {
+    const { mark, words } = environmentState(item);
+    const cell = element("span", "run-status");
+    cell.append(statusShape(mark), element("span", "small", words));
+    return cell;
+  } },
+  { key: "ansible", label: "ansible-core", value: (item) => item.ansible, className: "small mono" },
+  { key: "collections", label: "Collections", number: true, searched: false, value: (item) => item.collections.length },
+  { key: "python", label: "Python packages", number: true, searched: false, value: (item) => Object.keys(item.python).length },
+  { key: "system", label: "System packages", number: true, searched: false, value: (item) => item.system.length },
+  { key: "projects", label: "Used by", value: (item) => item.projects.map((project) => project.name), sortValue: (item) => item.projects.length,
+    render: (item) => {
+      if (!item.projects.length) return element("span", "small muted", item.slug === "default" ? "Every project that names none" : "No project yet");
+      const used = element("div", "chips");
+      used.append(...item.projects.map(projectLink));
+      return used;
+    } },
+  { key: "built", label: "Last build", searched: false, value: (item) => item.status.at ?? "",
+    render: (item) => timeNode(item.status.at, { never: "Never built" }), className: "small" },
+];
+
+// Every environment in the table engine, opening one as its row in the side list does.
+function drawEnvironmentTable() {
+  const rows = environments?.environments ?? null;
+  if (!environmentsTable) {
+    environmentsTable = dataTable(page["environments-table"], rows, {
+      id: "environments", columns: ENVIRONMENT_COLUMNS, sort: "name", noun: "environment", search: "Find environments",
+      rowKey: (item) => item.slug, pick: (item) => { location.hash = `#environments/${encodeURIComponent(item.slug)}`; },
+      filters: [{ key: "state", label: "State", all: "Every state", options: (found) => [...new Set(found.map(environmentWords))].sort().map((words) => [words, words]),
+                  match: (item, value) => environmentWords(item) === value }],
+      empty: "No environments yet. An environment is what a project's runs have installed: Ansible, collections and packages. Make one with New environment.",
+      howTo: "library/environments", noMatch: "No environment matches these filters.",
+    });
+    return;
+  }
+  environmentsTable.draw(rows);
+}
+
 function environmentContext() {
   return { organization, view: environments, detail: page["environment-detail"], refresh: refreshEnvironments,
            edit: (path, draft) => editEnvironmentFile(path, draft) };
@@ -283,6 +338,7 @@ function showTab() {
     drawLibrary();
     return;
   }
+  if (tab === "environments" && !environments) drawEnvironmentTable();
   if (!environments) {
     refreshEnvironments().catch((error) => setText(page.count, `The environments could not be read: ${error.message}`));
     return;
@@ -292,10 +348,20 @@ function showTab() {
     setText(page.count, "Packages the environments install");
     return;
   }
-  const chosen = environments.environments.find((item) => item.slug === slug) ?? environments.environments[0];
+  // No environment named in the address: the table of them all, in the main panel.
+  const chosen = environments.environments.find((item) => item.slug === slug);
   setText(page.count, plural(environments.environments.length, "environment"));
   drawEnvironmentList(page.environments, environments, chosen?.slug);
   setText(page.heading, chosen ? chosen.name : "Environments");
+  page["environment-detail"].hidden  = !chosen;
+  page["environments-table"].hidden  = Boolean(chosen);
+  page["all-environments"].hidden    = !chosen;
+  clearTimeout(tablePoller);
+  if (!chosen) {
+    page["environment-detail"].replaceChildren();
+    drawEnvironmentTable();
+    if (environments.environments.some((item) => item.status.state === "building")) tablePoller = setTimeout(() => refreshEnvironments().catch(() => {}), POLL_MS);
+  }
   if (chosen) showEnvironment(page["environment-detail"], chosen, environmentContext());
   // #environments/<name>/edit (Launch's Edit link) opens its form; the address then drops
   // /edit, so going back or reloading shows the environment.
@@ -324,6 +390,8 @@ async function start() {
   page["edit-library"].addEventListener("click", () => openText(null));
   page["new-environment"].addEventListener("click", () => {
     setText(page.heading, "New environment");
+    page["environment-detail"].hidden = false;
+    page["environments-table"].hidden = true;
     newEnvironment(page["environment-detail"], environmentContext());
   });
   page["pypi-form"].addEventListener("submit", (event) => {

@@ -36,6 +36,7 @@
 
     <main id="galaxy-panel" class="panel detail-panel" aria-label="Galaxy" data-backdrop="map">
       <div class="file-head">
+        <a id="all-environments" class="small" href="#environments" title="Back to the table of every environment" hidden>‹ All environments</a>
         <h2 id="heading" class="grow">Find on Galaxy</h2>
       </div>
       <div data-view="collections" hidden>
@@ -62,7 +63,8 @@
         <p id="pypi-note" class="small muted" role="status"></p>
         <div id="pypi-result"></div>
       </div>
-      <div id="environment-detail" class="environment-detail" data-view="environments"></div>
+      <div id="environments-table" class="environments-table" data-view="environments"></div>
+      <div id="environment-detail" class="environment-detail" data-view="environments" hidden></div>
       <div id="library-form" class="builder" hidden></div>
     </main>
   </div>
