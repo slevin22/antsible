@@ -1,6 +1,6 @@
 # Next release: to do
 
-What is planned for the release after 0.9.0. Finished items move to `CHANGELOG.md`.
+What is planned for the release after 0.10.0. Finished items move to `CHANGELOG.md`.
 
 ## Alerting
 

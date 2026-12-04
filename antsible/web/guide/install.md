@@ -9,8 +9,8 @@ Packages are built for Ubuntu 24.04, Debian 13, Fedora 43 and newer, and RHEL, A
 Rocky 9 and 10:
 
 ```bash
-sudo apt install ./antsible_0.9.0_all.deb               # Ubuntu, Debian
-sudo dnf install ./antsible-0.9.0-1.fc43.noarch.rpm     # Fedora, RHEL and its rebuilds
+sudo apt install ./antsible_0.10.0_all.deb               # Ubuntu, Debian
+sudo dnf install ./antsible-0.10.0-1.fc43.noarch.rpm     # Fedora, RHEL and its rebuilds
 ```
 
 A package installs Antsible under `/usr/lib/antsible`, with its commands in `/usr/bin`, and
@@ -45,7 +45,7 @@ cd /path/to/antsible && python3 -m antsible serve
 
 The image runs the server as a non-root user (uid 10001), with `/etc/antsible` and
 `/var/lib/antsible` as volumes. Build it from the source with
-`podman build -t antsible:0.9.0 -f packaging/container/Containerfile .`.
+`podman build -t antsible:0.10.0 -f packaging/container/Containerfile .`.
 
 The master key comes from a secret, never from the image. Make one, keep a copy somewhere safe,
 and start the server with a tmpfs for credentials in memory (`:U` gives it to the server's user):
@@ -54,7 +54,7 @@ and start the server with a tmpfs for credentials in memory (`:U` gives it to th
 openssl rand -hex 32 | podman secret create antsible-master-key -
 podman run -d --name antsible --secret antsible-master-key --tmpfs /run/antsible:U \
     -p 8765:8765 -v antsible-config:/etc/antsible -v antsible-state:/var/lib/antsible \
-    antsible:0.9.0
+    antsible:0.10.0
 ```
 
 Without the secret the container stops and says how to make one. With Docker, use

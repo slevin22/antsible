@@ -13,8 +13,8 @@ Install a package (it makes the `antsible` user and starts a systemd service as 
 run from this source with Python 3.10 or newer and ansible-core:
 
 ```bash
-sudo apt install ./antsible_0.9.0_all.deb               # Ubuntu 24.04, Debian 13
-sudo dnf install ./antsible-0.9.0-1.fc43.noarch.rpm     # Fedora, RHEL / AlmaLinux / Rocky 9 and 10
+sudo apt install ./antsible_0.10.0_all.deb               # Ubuntu 24.04, Debian 13
+sudo dnf install ./antsible-0.10.0-1.fc43.noarch.rpm     # Fedora, RHEL / AlmaLinux / Rocky 9 and 10
 python3 -m antsible serve                               # from source
 ```
 

@@ -29,7 +29,7 @@
 # =============================================================================
 
 Name:           antsible
-Version:        0.9.0
+Version:        0.10.0
 Release:        1%{?dist}
 Summary:        Web front end for running Ansible playbooks as a team
 License:        AGPL-3.0-or-later AND GPL-3.0-or-later AND BSD-3-Clause AND ISC AND (Apache-2.0 OR BSD-2-Clause) AND MIT AND OFL-1.1
@@ -133,5 +133,8 @@ fi
 
 
 %changelog
+* Fri Dec 04 2026 Sam Levine <sam@oak.home> - 0.10.0-1
+- Groups and rules for inventories, Auto interpret, public artifacts, the audits' fixes
+
 * Thu Dec 03 2026 Sam Levine <sam@oak.home> - 0.9.0-1
 - First release candidate: .deb, .rpm and container image

@@ -1,7 +1,7 @@
 # Antsible as a container image, laid out by the same packaging/install-tree.sh as the .deb and
 # the .rpm so the three cannot drift apart.
 #
-#   podman build -t antsible:0.9.0 -t antsible:latest -f packaging/container/Containerfile .
+#   podman build -t antsible:0.10.0 -t antsible:latest -f packaging/container/Containerfile .
 #
 # Run from the source tree's top. Runs inside the image are plain processes (no Podman inside
 # Podman): the container is their boundary, which is why there is no podman here for Antsible
@@ -32,7 +32,7 @@ RUN pip wheel --no-cache-dir --wheel-dir /wheels -r /requirements.txt
 
 FROM ${PYTHON_IMAGE}
 
-ARG VERSION=0.9.0
+ARG VERSION=0.10.0
 
 LABEL org.opencontainers.image.title="Antsible" \
       org.opencontainers.image.description="A web front end for Ansible" \

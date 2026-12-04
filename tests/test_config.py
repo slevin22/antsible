@@ -175,3 +175,16 @@ def test_folder_names_may_have_underscores(tmp_path: Path) -> None:
     config = load_config(root)
     assert config.problems == []
     assert "deploy_web" in config.organizations["web_team"].projects["web_site"].templates
+
+
+def test_a_template_with_no_inventory_asks_for_inventories(tmp_path: Path) -> None:
+    write(tmp_path, "orgs/web/org.yml", "name: Web\n")
+    write(tmp_path, "orgs/web/projects/site/project.yml",
+          "name: Site\nrepository: { path: /srv }\n")
+    write(tmp_path, "orgs/web/projects/site/templates/bare.yml",
+          "name: Bare\nplaybook: site.yml\n")
+    write(tmp_path, "orgs/web/projects/site/templates/named.yml",
+          "name: Named\nplaybook: site.yml\ninventory: hosts.yml\nask: [limit]\n")
+    templates = load_config(tmp_path).organizations["web"].projects["site"].templates
+    assert templates["bare"].ask == ("inventories",)
+    assert templates["named"].ask == ("limit",)

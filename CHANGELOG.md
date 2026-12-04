@@ -4,6 +4,8 @@ All notable changes to Antsible are recorded here.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
 ### Security
 
 - A workflow's webhook step may name only a credential its writer may use, and must be https
@@ -17,6 +19,29 @@ All notable changes to Antsible are recorded here.
 - Filtering an inventory (`from:` with `limit:`, or a source with a limit) runs Ansible in the
   read's or run's container, like everything else. Before, it ran on the server, so an
   inventory script in a project's repository could run as the service user.
+- A run's search with a regular expression runs apart from the server, with a time limit, so a
+  viewer's expression cannot stall it.
+- Container variables (credential types' secrets among them) go to Podman by name, never on its
+  command line, where other users of the machine could read them.
+- An API token keeps to its organization, and approves only where its owner may run; known
+  hosts' reads keep to the token's scope too.
+- The setup code works only while there is no administrator, or when asked for on the server;
+  the sign-in page shows its box only while one works.
+- Where a run belongs is the server's own record, never what the run wrote.
+- Edit file changes only a project's files that its scan lists as inventories, and never leaves
+  one runnable.
+- Three redaction gaps are closed: an inventory read's log, secrets holding `{{`, and the
+  passphrase file.
+- A limit in the config may not start with `@` or `-`.
+- Previews and selection checks never read inventory sources: they use the saved listing, work
+  ordinary patterns out in the server, start Ansible only when they must, and are capped per
+  person.
+- The packages' install scripts no longer follow links, the systemd units are hardened as
+  SECURITY.md says, the container refuses to start when /run is not in memory, and the
+  dependencies are declared and pinned.
+- Rules (an inventory's `rules` source) are Jinja expressions held to a strict allowlist, checked
+  when saved and on every read and run; runs read the checked copy.
+- Public artifacts' links answer only the local network.
 
 ### Added
 
@@ -81,6 +106,41 @@ All notable changes to Antsible are recorded here.
   included) are offered.
 - The schedule form links to making a template when its project has none, starts new schedules
   at *day at 02:00*, and shows the preview of the rule last typed.
+- **Groups…** on an inventory: hosts added by hand and groups of ticked hosts (a plain Ansible
+  YAML file of the inventory's own), groups by regex or glob, and if/then rules that set
+  variables or add hosts to groups (a `rules` source: Ansible's constructed plugin), built in the
+  page or edited as text. Rules see `group_vars/` and `host_vars/`.
+- **Auto interpret…** on a project makes templates of its playbooks and inventories of its
+  inventory files, many at once: names filled in, each template's inventory chosen, and the
+  variables a playbook reads but does not set offered as survey questions.
+- **Edit playbook** on Launch opens the playbook a template runs in the editor, where the
+  project's files are a folder on the server.
+- The editor has the config reference in a panel beside the text, scrolled to the file's
+  section; **Add a setting** lists the settings that fit at the cursor; settings are suggested
+  as a key is typed.
+- A template may ask for its inventories and credentials at launch; one that names no inventory
+  always asks.
+- Runs table: **Relaunch** (Edit and relaunch) and **Relaunch failed** (the same values, at once,
+  on only the hosts that failed or were unreachable).
+- **Public artifacts**: files tied to no project, each version with a link (Copy link, New link)
+  that downloads it without signing in, from the local network.
+- Artifacts show when each version was **Last accessed** and which templates **use** it.
+- **Add to environment…** on Environments, Collections builds a collection into an
+  environment's image; projects' ticked collections still reach their runs as before.
+- A run just launched shows a pop-up with a marching ant and what it is doing (waiting its turn,
+  reading the inventory first, loading), with Cancel, until it starts.
+- The task map's place: **Auto**, **Top** or **Right**; Auto keeps it beside the log while there
+  is room.
+- Home lists approvals to answer (Approve and Deny there) and workflow runs; it notes
+  environments whose build failed or that changed since they were built.
+- Tables for workflow runs, approvals, environments, projects, inventories, people and
+  templates (beside the tree on Launch), with Clear filters and numbers to the right;
+  Credentials as two tabbed tables.
+- Number fields, radio buttons, chips and search-and-select in the forms; text boxes drop spaces
+  at either end.
+- A new template's name and file name follow the playbook chosen.
+- People lists grants to people who are not members, and names the instance administrators.
+- Each template carries its latest run; a playbook's tags are read without the inventory.
 
 ### Changed
 
@@ -114,8 +174,36 @@ All notable changes to Antsible are recorded here.
 - Config folders the server makes are 0750, so the antsible group may read the config; upgrades
   open folders older releases made 0700.
 
+- Saving is one step, the review a click away, and the pages use one set of words (New, Save,
+  Edit as text, Run).
+- Forms for inventories, projects, schedules, environments and credentials open in a pop-up over
+  the page.
+- Environments are built by themselves only when never built; a failed build is not retried until
+  asked, and says so on Home.
+- Organizations is a table under Admin (server administrators); each opens its This organization
+  page.
+- The page bar keeps its labels at every height; panel handles show only at their strip.
+- Rows of panels always fill their width, the table's panel growing first.
+- The log fills its space from the first line.
+- "Ants" is in the brand color wherever Antsible is named.
+- Faster: HTTP/1.1 with compression, unchanged files and lists not sent again, the runs list a
+  page at a time, a run's log built only when the run changed, accounts read once per change,
+  playbooks parsed once, inventories merged once until they change, a quieter config watcher and
+  scheduler.
+
 ### Fixed
 
+- Saved inventory copies keep Ansible's variable precedence; `ansible_group_priority` stays out
+  of merged hosts' variables.
+- Hosts that set their own ssh arguments still use the organization's known hosts.
+- A collection still installing is not a failed build.
+- Inventory reads no longer close an open form or hide a refusal.
+- Run again and Edit and relaunch keep the inventories and credentials chosen at launch.
+- A run just launched no longer gives way to the newest run after 20 seconds while it reads its
+  inventory.
+- Pop-ups' close button is centred; a source's words no longer squeeze beside its buttons.
+- Five smaller bug-check findings, and the overflow check's squeezed panels, cut menus and phone
+  forms.
 - Runs using an inventory as last read get the variables Ansible gives from its files again.
   The saved copy holds only what the source itself says; its `group_vars/` and `host_vars/` are
   read beside it, ranked as before. Before, they were folded into the copy and ranked lower (a

@@ -29,7 +29,7 @@ antsible: no master key at $SECRET, so the vault cannot start.
 
 Make one (64 hex characters) and store it as a secret; it is never written to disk:
 
-    podman run --rm --entrypoint sh antsible:0.9.0 -c \\
+    podman run --rm --entrypoint sh antsible:0.10.0 -c \\
         'antsible-server make-master-key /tmp/key >&2 && cat /tmp/key' \\
         | podman secret create antsible-master-key -
     (or: openssl rand -hex 32 | podman secret create antsible-master-key -)
@@ -39,7 +39,7 @@ the container, with a tmpfs, owned by the antsible user (:U, Podman's chown), fo
 
     podman run -d --name antsible --secret antsible-master-key --tmpfs $TMPFS \\
         -p 127.0.0.1:8765:8765 -v antsible-config:/etc/antsible -v antsible-state:/var/lib/antsible \\
-        antsible:0.9.0
+        antsible:0.10.0
 
 (Docker: no :U there, so --tmpfs /run/antsible:uid=10001,gid=10001,mode=0700, and bind-mount
 a file holding the key, read-only, at $SECRET.)
