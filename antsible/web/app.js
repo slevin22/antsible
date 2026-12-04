@@ -218,7 +218,8 @@ function renderMapPane() {
   if (fullPage) return;
   const kind = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH);
   document.body.dataset.map = kind;
-  redraw(page.lanes, () => renderMap(page.lanes, kind), false);
+  // Following keeps the map at its newest task too, as it keeps the log at its end.
+  redraw(page.lanes, () => renderMap(page.lanes, kind), isFollowing());
 }
 
 function render() {
@@ -610,6 +611,8 @@ function connectControls() {
     onScrollUp(page[tab], () => setFollow(false));
     onResize(page[tab], holdEnd);
   }
+  // Scrolling the task map back to read it stops following too, so it is not pulled away.
+  if (page.lanes) onScrollUp(page.lanes, () => setFollow(false));
   page.log.addEventListener("scroll", updateNewBelow);
   page["run-picker"].addEventListener("change", report(async () => {
     openRun(page["run-picker"].value);

@@ -70,6 +70,8 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- On a run's page, Follow keeps the task map at its newest task as well as the log at its end;
+  scrolling the map back stops following, as scrolling the log does.
 - Saving an inventory, or a file it reads, no longer reads it at once: Read again does, or a run
   past the cache timeout.
 - The selection check on Launch runs only from its Run selection check button (it reads the
