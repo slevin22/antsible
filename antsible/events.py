@@ -27,6 +27,21 @@ SCHEMA_VERSION = 1
 MAX_TEXT       = 1_000_000
 PRIVATE_DIR    = 0o700
 PRIVATE_FILE   = 0o600
+# A run recorded into the server's shared runs folder (ants-playbook, by a member of the
+# antsible group) is the group's too, so the server can read it and, later, remove it.
+SHARED_VARIABLE = "ANTSIBLE_RUN_SHARED"
+SHARED_DIR      = 0o2770
+SHARED_FILE     = 0o660
+
+
+def run_dir_mode() -> int:
+    """The mode a run's folder is made with: private, or the group's in the shared folder."""
+    return SHARED_DIR if os.environ.get(SHARED_VARIABLE) == "1" else PRIVATE_DIR
+
+
+def run_file_mode() -> int:
+    """The mode a run's files are made with: private, or the group's in the shared folder."""
+    return SHARED_FILE if os.environ.get(SHARED_VARIABLE) == "1" else PRIVATE_FILE
 
 # Identifiers the pages need intact to match events to hosts and tasks. They hold names
 # Ansible already shows, never task output.
@@ -81,13 +96,13 @@ class EventWriter:
     def __init__(self, run_dir: Path, redactor: Redactor) -> None:
         # Antsible makes a run's folder before it starts (to mount it into the run's container),
         # so the folder may exist; its events file never does, so no run is written twice.
-        run_dir.mkdir(mode=PRIVATE_DIR, parents=True, exist_ok=True)
+        run_dir.mkdir(mode=run_dir_mode(), parents=True, exist_ok=True)
         self.run_dir  = run_dir
         self.redactor = redactor
         self._handle  = os.open(
             run_dir / EVENTS_FILE,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND | os.O_CLOEXEC | os.O_NOFOLLOW,
-            PRIVATE_FILE,
+            run_file_mode(),
         )
 
     def write(self, kind: str, **fields: Any) -> None:
@@ -133,7 +148,7 @@ class EventWriter:
             return
         handle = os.open(self.run_dir / FACTS_FILE,
                          os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW,
-                         PRIVATE_FILE)
+                         run_file_mode())
         with os.fdopen(handle, "w", encoding="ascii") as file:
             json.dump(safe, file, ensure_ascii=True)
 

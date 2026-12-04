@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib     import Path
 from typing      import Any
 
-from antsible.events    import LOG_FILE, PRIVATE_FILE, EventReader
+from antsible.events    import LOG_FILE, EventReader, run_file_mode
 from antsible.run_model import RUNNING, Cell, Play, RunModel, TaskGroup, output_line
 
 
@@ -263,7 +263,7 @@ def write_ordered_log(run_dir: Path) -> Path:
     handle, temporary = tempfile.mkstemp(dir=run_dir, prefix=f".{LOG_FILE}.")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         stream.write(render(model))
-    os.chmod(temporary, PRIVATE_FILE)
+    os.chmod(temporary, run_file_mode())
 
     target = run_dir / LOG_FILE
     os.replace(temporary, target)

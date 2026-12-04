@@ -246,8 +246,10 @@ def main(argv: list[str] | None = None) -> None:
         environment["ANTSIBLE_ORGANIZATION"] = owner
     runs = environment.get("ANTSIBLE_RUN_DIR", "")
     if tool in RECORDED and runs == SHARED_RUNS:
-        # Files the server may remove later (retention, Delete): the group's to write.
+        # The run is the group's, so the server can read it and remove it later (retention,
+        # Delete); the folder is sticky, so other members cannot.
         os.umask(0o002)
+        environment["ANTSIBLE_RUN_SHARED"] = "1"
     elif tool in RECORDED and os.path.isdir(SHARED_RUNS) and "ANTSIBLE_RUN_DIR" not in os.environ:
         print(f"{Path(given[0]).name}: recording to {runs}, which the server does not read. "
               "Join the antsible group to have runs show on its Runs page.", file=sys.stderr)
