@@ -93,6 +93,12 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
         return [Problem(path, "A switch needs “cases”, and only a switch has them.")]
     if actions != ["approve"] and any(name in value for name in ("message", "wait", "when_late")):
         return [Problem(path, "Only an approval takes “message”, “wait” and “when_late”.")]
+    webhook = value.get("webhook")
+    if isinstance(webhook, dict) and "credential" in webhook \
+            and str(webhook.get("url", "")).startswith("http://"):
+        return [Problem((*path, "webhook", "url"), "A webhook that sends a credential needs an "
+                                                   "https:// address, so the token is never "
+                                                   "sent in the clear.")]
     if "default" in value.get("cases", []):
         return [Problem((*path, "cases"), "“default” is always a case; leave it out.")]
     return []

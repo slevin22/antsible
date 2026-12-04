@@ -270,6 +270,22 @@ def test_an_editor_cannot_reach_beyond_their_own_rights(edits: ConfigEdits) -> N
     assert save(edits, EDITOR, PLACE, TEMPLATE + "description: Changed\n").status == HTTPStatus.OK
 
 
+def test_a_webhook_step_may_send_only_a_credential_its_writer_may_use(edits: ConfigEdits) -> None:
+    save(edits, ROOT, "orgs/web/credentials.yml", "credentials:\n  deploy: { kind: token }\n")
+    place = "orgs/web/projects/site/workflows/tell.yml"
+    step  = "name: Tell\nsteps:\n  tell:\n    webhook: { url: \"%s\", credential: deploy }\n"
+    reply = save(edits, EDITOR, place, step % "https://example.test/x")
+    assert reply.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert any("a webhook you write may not send it" in item["message"]
+               for item in reply.body["problems"])
+    # Never in the clear, whoever writes it; and a step already there stays for other edits.
+    clear = save(edits, ROOT, place, step % "http://example.test/x")
+    assert any("https:// address" in item["message"] for item in clear.body["problems"])
+    assert save(edits, ROOT, place, step % "https://example.test/x").status == HTTPStatus.OK
+    later = (step % "https://example.test/x").replace("name: Tell", "name: Tell them")
+    assert save(edits, EDITOR, place, later).status == HTTPStatus.OK
+
+
 def test_a_link_cannot_be_made_to_reach_outside_its_folder(edits: ConfigEdits) -> None:
     kind = edits.root / "orgs/web/projects/site/templates"
     (kind / "g").mkdir()
