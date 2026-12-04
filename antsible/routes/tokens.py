@@ -17,7 +17,6 @@ from antsible.auth.identity      import Identity
 from antsible.auth.tokens        import MAX_DAYS, TokenStore
 from antsible.routes.auth        import Reply, problem
 from antsible.config.model       import LEVELS
-from antsible.routes.credentials import RECENT_SIGN_IN_SECONDS
 from antsible.routes.launch      import thing_of
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 
@@ -27,7 +26,6 @@ from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 # =============================================================================
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$")
-SIGN_IN_AGAIN = "Sign in again to make a token; your sign-in is more than 15 minutes old."
 
 
 # =============================================================================
@@ -56,8 +54,6 @@ class TokenRoutes:
         if person is None or person.scope is not None or not self.orgs.requires_sign_in(person):
             return problem("Tokens are made by a signed-in person, on a server that asks people "
                            "to sign in.", HTTPStatus.FORBIDDEN)
-        if signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS:
-            return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
         # A token never acts through a group (they cannot be asked again without the person),
         # so what it may carry is what the person holds as themselves.
         through_groups = self.orgs.member_of(person, body.get("org", ""))

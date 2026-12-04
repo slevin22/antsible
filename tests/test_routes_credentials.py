@@ -110,12 +110,9 @@ def test_only_people_who_may_edit_a_credential_change_it_and_refusals_are_record
     assert ActivityLog(tmp_path / "state").latest("web-team")[0]["action"] == "refused"
 
 
-def test_changing_a_secret_needs_a_recent_sign_in(tmp_path: Path) -> None:
+def test_an_older_sign_in_may_still_change_a_secret(tmp_path: Path) -> None:
     credentials, _ = routes(tmp_path)
-    for age in (STALE, None):
-        reply = credentials.set_secret(SAM, age, ssh_key())
-        assert reply.status == HTTPStatus.FORBIDDEN
-        assert reply.body["sign_in_again"]
+    assert credentials.set_secret(SAM, STALE, ssh_key()).status == HTTPStatus.OK
 
 
 @pytest.mark.parametrize(("values", "words"), [

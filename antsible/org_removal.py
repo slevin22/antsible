@@ -24,7 +24,6 @@ from antsible.activity           import who
 from antsible.auth.identity      import Identity
 from antsible.routes.auth        import Reply, problem
 from antsible.environments       import IMAGE_PREFIX, STATUS_FILE, podman
-from antsible.routes.credentials import RECENT_SIGN_IN_SECONDS
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 from antsible.processes          import run_bounded
 from antsible.running            import Runner
@@ -37,7 +36,6 @@ from antsible.runs               import RunStore
 
 ORGS_FOLDER = "orgs"
 SLUG        = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
-SIGN_IN_AGAIN = "Sign in again to delete an organization; your sign-in is more than 15 minutes old."
 IMAGE_TIMEOUT_S = 60
 
 LOGGER = logging.getLogger(__name__)
@@ -116,9 +114,6 @@ class OrgRemoval:
         if not self.orgs.is_admin(person) or not isinstance(slug, str) \
                 or not SLUG.fullmatch(slug) or not (root / ORGS_FOLDER / slug).is_dir():
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        if self.orgs.requires_sign_in(person) and (
-                signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS):
-            return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
         loaded = self.orgs.watcher.config.organizations.get(slug)
         name   = loaded.name if loaded is not None else slug
         if body.get("confirm") != name:

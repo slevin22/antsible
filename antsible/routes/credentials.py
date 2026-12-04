@@ -13,7 +13,7 @@ from typing          import Any
 from antsible.access        import WHOLE_ORGANIZATION, Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
-from antsible.routes.auth   import RECENT_SIGN_IN_SECONDS, Reply, problem
+from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import LEVELS, Credential, CredentialType, Organization, builtin_types
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.redaction     import MIN_KNOWN_LENGTH
@@ -37,7 +37,6 @@ COMMON_SECRETS = frozenset({
 })
 IN_VAULT               = "vault"
 
-SIGN_IN_AGAIN = "Sign in again to change secrets; your sign-in is more than 15 minutes old."
 VAULT_CLOSED  = ("The vault has no master key, so secrets cannot be stored. See the Credentials "
                  "page for how to make one.")
 ROUTINE       = ("{fields} is something people type every day here (a host or group name, or a "
@@ -211,15 +210,12 @@ class CredentialRoutes:
                            f"vault.", HTTPStatus.CONFLICT)
         if not self.vault.is_open:
             return problem(VAULT_CLOSED, HTTPStatus.CONFLICT)
-        # A person must have signed in lately; a script's token must be one made at edit level
-        # or above (its person's own right to the credential was checked above, capped by it).
-        if person is not None and person.scope is not None:
-            if LEVELS.index(person.scope.level) < LEVELS.index("edit"):
-                return problem("Only a token made at edit level or above may change secrets.",
-                               HTTPStatus.FORBIDDEN)
-        elif self.orgs.requires_sign_in(person) and (
-                signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS):
-            return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
+        # A script's token must be one made at edit level or above (its person's own right to
+        # the credential was checked above, capped by it).
+        if person is not None and person.scope is not None \
+                and LEVELS.index(person.scope.level) < LEVELS.index("edit"):
+            return problem("Only a token made at edit level or above may change secrets.",
+                           HTTPStatus.FORBIDDEN)
         return organization, credential
 
     def set_secret(self, person: Identity | None, signed_in_for: float | None,

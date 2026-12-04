@@ -11,7 +11,7 @@ from typing  import Any
 import pytest
 
 from antsible.activity       import ActivityLog
-from antsible.auth.identity  import Identity
+from antsible.auth.identity  import Identity, TokenScope
 from antsible.config.watcher import ConfigWatcher
 from antsible.config.edits   import ConfigEdits, fingerprint
 from antsible.routes.orgs    import OrgRoutes
@@ -132,13 +132,12 @@ def test_people_need_edit_on_what_the_file_belongs_to(edits: ConfigEdits) -> Non
     assert save(edits, ROOT, "orgs/web/org.yml", ORG).status == HTTPStatus.OK
 
 
-def test_changing_who_may_do_what_needs_a_recent_sign_in(edits: ConfigEdits) -> None:
-    stale = save(edits, ROOT, "orgs/web/org.yml", ORG, age=3600.0)
-    assert stale.status == HTTPStatus.FORBIDDEN and stale.body["sign_in_again"]
-    # A script's token is never a recent sign-in.
-    assert save(edits, ROOT, "orgs/web/org.yml", ORG, age=None).status == HTTPStatus.FORBIDDEN
-    # Other files are not about access, so an older sign-in may still change them.
-    assert save(edits, ROOT, PLACE, TEMPLATE, age=3600.0).status == HTTPStatus.OK
+def test_who_may_do_what_is_changed_by_people_not_tokens(edits: ConfigEdits) -> None:
+    token = Identity("pam", "root", frozenset(), TokenScope("t1", "bot", "web", "admin"))
+    refused = save(edits, token, "orgs/web/org.yml", ORG, age=None)
+    assert refused.status == HTTPStatus.FORBIDDEN and refused.body["code"] == "not-for-tokens"
+    # However long ago its person signed in.
+    assert save(edits, ROOT, "orgs/web/org.yml", ORG, age=3600.0).status == HTTPStatus.OK
 
 
 def test_moving_into_a_group_folder(edits: ConfigEdits) -> None:

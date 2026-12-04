@@ -32,7 +32,6 @@ from antsible.config.modes       import make_config_folder
 from antsible.config.loader      import load_config
 from antsible.config.model       import Config, Organization
 from antsible.config.yaml_lines  import MAX_FILE_BYTES
-from antsible.routes.credentials import RECENT_SIGN_IN_SECONDS
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 from antsible.probes             import PAUSED, REFUSED, ProbeGuard, matches_secret
 from antsible.reach              import refusals
@@ -59,8 +58,7 @@ GRANT_FILES   = frozenset({"org.yml", "org.yaml"})
 # page works in a stand-in organization that has no folder, and saving there would make one.
 NO_ORGANIZATION = ("There is no organization “{slug}” to save this in. An instance administrator "
                    "makes one under Oversight, Organizations; then add this inside it.")
-SIGN_IN_AGAIN_GRANTS = ("Sign in again to change who may do what; your sign-in is more than 15 "
-                        "minutes old.")
+TOKENS_AND_GRANTS = "API tokens cannot change who may do what."
 # How each change reads in the config's history.
 HISTORY_VERBS = {"config.save": "Saved", "config.move": "Moved", "config.link": "Linked",
                  "config.unlink": "Unlinked", "config.group": "Group"}
@@ -522,9 +520,9 @@ class ConfigEdits:
                                                if text is not None])
         if missing is not None:
             return missing
-        stale = self._signed_in_lately(person, age, list(changes))
-        if stale is not None:
-            return stale
+        refused = self._refused_to_tokens(person, list(changes))
+        if refused is not None:
+            return refused
         refused = self._probe(person, slug, changes)
         if refused is not None:
             return refused
@@ -600,15 +598,13 @@ class ConfigEdits:
                       "loads": slug in trial.organizations,
                       "workflow": _workflow_steps(trial.organizations.get(slug), body["path"])})
 
-    def _signed_in_lately(self, person: Identity | None, age: float | None,
-                          paths: Any) -> Reply | None:
-        """Changing who may do what (an organization's ``org.yml``, its members and grants)
-        needs a sign-in in the last 15 minutes, as changing a secret does; a token never
-        counts as one. None when that is not needed or holds."""
+    def _refused_to_tokens(self, person: Identity | None, paths: Any) -> Reply | None:
+        """Changing who may do what (an organization's ``org.yml``, its members and grants) is
+        for people, never an API token. None when that is not needed or holds."""
         if not any(Path(path).name in GRANT_FILES for path in paths):
             return None
-        if self.orgs.requires_sign_in(person) and (age is None or age > RECENT_SIGN_IN_SECONDS):
-            return Reply({"error": SIGN_IN_AGAIN_GRANTS, "sign_in_again": True},
+        if person is not None and person.scope is not None:
+            return Reply({"error": TOKENS_AND_GRANTS, "code": "not-for-tokens"},
                          HTTPStatus.FORBIDDEN)
         return None
 
@@ -622,9 +618,9 @@ class ConfigEdits:
         missing = self._no_organization(slug, [path])
         if missing is not None:
             return missing
-        stale = self._signed_in_lately(person, age, [path])
-        if stale is not None:
-            return stale
+        refused = self._refused_to_tokens(person, [path])
+        if refused is not None:
+            return refused
         refused = self._probe(person, slug, {path: body["text"]})
         if refused is not None:
             return refused

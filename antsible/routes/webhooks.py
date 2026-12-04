@@ -30,7 +30,6 @@ from antsible.auth.identity      import Identity
 from antsible.routes.auth        import Reply, problem
 from antsible.config.model       import Organization, Project
 from antsible.config.survey      import answers_problem, with_defaults
-from antsible.routes.credentials import RECENT_SIGN_IN_SECONDS
 from antsible.routes.launch      import LaunchRoutes, launch_values, thing_of
 from antsible.routes.orgs        import NOT_FOUND
 from antsible.running            import Launch, LaunchRefused
@@ -54,7 +53,6 @@ MAX_DELIVERIES  = 5000
 # The header each provider names a delivery by; a call without one is known by its body.
 DELIVERY_HEADERS = ("X-GitHub-Delivery", "X-Gitea-Delivery", "X-Forgejo-Delivery",
                     "X-Gitlab-Event-UUID", "X-Antsible-Delivery")
-SIGN_IN_AGAIN = "Sign in again to make a webhook secret; your sign-in is more than 15 minutes old."
 
 
 # =============================================================================
@@ -198,9 +196,8 @@ class WebhookRoutes:
         if isinstance(found, Reply):
             return found
         organization, _, thing, target = found
-        if self.orgs.requires_sign_in(person) and (
-                signed_in_for is None or signed_in_for > RECENT_SIGN_IN_SECONDS):
-            return Reply({"error": SIGN_IN_AGAIN, "sign_in_again": True}, HTTPStatus.FORBIDDEN)
+        if person is not None and person.scope is not None:
+            return problem("API tokens cannot make webhook secrets.", HTTPStatus.FORBIDDEN)
         if not self.vault.is_open:
             return problem("The vault has no master key, so a webhook secret cannot be kept.",
                            HTTPStatus.CONFLICT)

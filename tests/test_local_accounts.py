@@ -252,17 +252,14 @@ def test_admins_see_who_is_signed_in_and_can_sign_them_out(address: str) -> None
     assert request(f"{address}/api/accounts", Cookie=other)[0] == 401
 
 
-def test_changing_accounts_or_settings_needs_a_recent_sign_in(
+def test_an_older_sign_in_may_still_change_accounts_and_settings(
         address: str, auth: AuthService, monkeypatch: pytest.MonkeyPatch) -> None:
     admin = sign_in(address, "root", GOOD)
     monkeypatch.setattr(auth, "signed_in_for", lambda _token: 3600.0)
     for path, body in (("/api/accounts/save", {"username": "pat", "name": "Pat", "email": ""}),
-                       ("/api/accounts/delete", {"username": "root"}),
                        ("/api/settings", {})):
         status, said, _ = request(f"{address}{path}", body, Cookie=admin)
-        assert status == 403 and json.loads(said)["sign_in_again"], path
-    # Reading them, or changing one's own preferences, needs no fresh sign-in.
-    assert request(f"{address}/api/accounts", Cookie=admin)[0] == 200
+        assert status == 200, (path, said)
 
 
 def test_a_new_account_gets_its_password_and_admin_rights_in_one_save(
