@@ -77,6 +77,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Containers' output (an inventory read's variables, a run's output) no longer also goes to the
+  system journal; and in an LXC, containers with a network of their own no longer fail to start
+  over sysctls. The package keeps its Podman settings file up to date.
 - A credential's Kept in could not be set to 1Password, a file or an environment variable in
   the form; it went back to the vault.
 - Launch offered no project when making a first template.

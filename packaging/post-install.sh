@@ -152,15 +152,33 @@ compile_python() {
 }
 
 
-# The service has no systemd user session (no login, no lingering), so Podman's default of
-# asking systemd for each container's cgroup fails ("Interactive authentication required"):
-# Podman manages cgroups itself, and logs its events to a file rather than the journal. A
-# file already there is left alone.
+# Podman's settings for the antsible user, in a file the package keeps up to date while its
+# first line marks it as the package's (an administrator's own file is left alone):
+#  - The service has no systemd user session (no login, no lingering), so asking systemd for
+#    each container's cgroup fails ("Interactive authentication required"): Podman manages
+#    cgroups itself, and logs its events to a file rather than the journal.
+#  - Containers' output goes to Antsible, which masks secrets in it, and to a log file removed
+#    with the container; never also to the system journal, Podman's default.
+#  - Where /proc/sys cannot be written (an unprivileged LXC), a container with a network of its
+#    own cannot get Podman's default sysctls and fails to start, so it is given none.
+PODMAN_MARK="# Written by Antsible's package, which keeps this file up to date while this line is here."
+# The file 0.9.0 and its first fixes wrote, before it had the mark: replaced as the package's own.
+PODMAN_EARLIER='[engine]
+cgroup_manager = "cgroupfs"
+events_logger = "file"'
 podman_settings() {
     command -v podman >/dev/null 2>&1 || return 0
-    [ -e "$CONTAINERS_CONF" ] && return 0
+    if [ -e "$CONTAINERS_CONF" ] && [ "$(head -n 1 "$CONTAINERS_CONF")" != "$PODMAN_MARK" ] \
+            && [ "$(cat "$CONTAINERS_CONF")" != "$PODMAN_EARLIER" ]; then
+        return 0
+    fi
+    sysctls=""
+    if ! sh -c 'cat /proc/sys/net/ipv4/ping_group_range > /proc/sys/net/ipv4/ping_group_range' 2>/dev/null; then
+        sysctls='default_sysctls = []\n'
+    fi
     install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"
-    printf '[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' > "$CONTAINERS_CONF"
+    printf '%s\n[containers]\nlog_driver = "k8s-file"\n%b\n[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' \
+        "$PODMAN_MARK" "$sysctls" > "$CONTAINERS_CONF"
     chown antsible:antsible "$CONTAINERS_CONF"
     chmod 0600 "$CONTAINERS_CONF"
 }

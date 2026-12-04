@@ -107,7 +107,9 @@ environment that sees only its own files. Without it, runs are plain processes o
 and can read what that user can, the vault's master key included. See [Security](security.md).
 
 Rootless Podman is fine. The service has no login session, so the package sets Podman, for the
-antsible user, to manage cgroups itself (`/var/lib/antsible/.config/containers/containers.conf`).
+antsible user, to manage cgroups itself (`/var/lib/antsible/.config/containers/containers.conf`),
+to keep containers' output out of the system journal, and, where `/proc/sys` cannot be written (an
+unprivileged LXC), to set no sysctls. Remove its first line to keep your own changes to it.
 The environments runs will use are built in the background as soon as
 the server starts (and when the config names a new one); the Environments page shows how each went.
 Runs in containers see no host devices, so serial devices reach only runs outside them. A server
