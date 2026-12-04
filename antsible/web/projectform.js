@@ -149,7 +149,14 @@ export function openProjectForm(container, organization, project, done, availabl
         kind.append(option);
       }
       kind.value = repository.kind;
-      kind.addEventListener("change", () => { repository.kind = kind.value; drawRepositories(); });
+      // What was typed goes with the change of kind, so a path typed before choosing "Folder on
+      // the server" is not lost.
+      kind.addEventListener("change", () => {
+        if (kind.value === "path" && !repository.path) repository.path = repository.address ?? "";
+        if (kind.value === "git" && !repository.address) repository.address = repository.path ?? "";
+        repository.kind = kind.value;
+        drawRepositories();
+      });
       const where = input(repository.kind === "path" ? repository.path : repository.address,
                           repository.kind === "path" ? "/srv/playbooks/website" : "https://git.example.com/web/site.git");
       where.addEventListener("input", () => {
