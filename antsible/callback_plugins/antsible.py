@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import atexit
+import getpass
 import functools
 import json
 import os
@@ -94,6 +95,14 @@ PASSWORD_VARIABLES = (
 
 ORGANIZATION_VARIABLE = "ANTSIBLE_ORGANIZATION"
 PROJECT_VARIABLE      = "ANTSIBLE_PROJECT"
+
+
+def _shell_user() -> str:
+    """Who started a run from a shell, as ``shell:<user>``; empty when that cannot be told."""
+    try:
+        return f"shell:{getpass.getuser()}"
+    except (KeyError, OSError):
+        return ""
 RUN_ID_VARIABLE       = "ANTSIBLE_RUN_ID"
 
 
@@ -221,7 +230,9 @@ class CallbackModule(CallbackBase):
         # belongs, and without them only instance administrators see it.
         self._writer.write_start(self._playbook, ansible_version,
                                  organization = os.environ.get(ORGANIZATION_VARIABLE, ""),
-                                 project      = os.environ.get(PROJECT_VARIABLE, ""))
+                                 project      = os.environ.get(PROJECT_VARIABLE, ""),
+                                 # A run Antsible did not start (ants-playbook): who ran it.
+                                 launched_by  = "" if given else _shell_user())
 
         atexit.register(self._finish_if_interrupted)
         if self.get_option("capture_debug"):

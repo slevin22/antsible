@@ -298,6 +298,9 @@ class RunStore:
             "outcome"     : outcome_of(recorded, first, path.parent),
             "trouble"     : hosts_in_trouble(tail),
             "hosts"       : host_results(tail),
+            # Who started it, for a run started from a shell (ants-playbook); Antsible's own
+            # runs say so in their launch records instead.
+            "started_by"  : place["launched_by"] if not place["inventory"] else None,
             "organization": place["organization"],
             "project"     : place["project"],
             # Of an inventory's read: the inventory and the source read.

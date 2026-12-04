@@ -958,7 +958,7 @@ class AntsibleServer(ThreadingHTTPServer):
                     del self._facts[key]
             self._facts[run["id"]] = made
         if made is None:
-            return {"launched_by": None, "template": None, "inventory": None}
+            return {"launched_by": run.get("started_by"), "template": None, "inventory": None}
         who, project_slug, template_slug = made
         config   = self.orgs.watcher.config.organizations.get(organization or "")
         project  = config.projects.get(project_slug) if config else None

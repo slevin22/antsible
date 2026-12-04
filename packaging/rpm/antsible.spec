@@ -130,6 +130,7 @@ fi
 %{_unitdir}/antsible.service
 %{_sysusersdir}/antsible.conf
 %dir %attr(0750, antsible, antsible) /etc/antsible
+%dir %attr(3770, antsible, antsible) /var/lib/antsible-runs
 
 
 %changelog

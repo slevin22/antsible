@@ -24,9 +24,16 @@ ants-playbook -i inventories/production site.yml --limit web --check
 
 ## Where runs go
 
-By default runs are recorded in `/var/lib/antsible/runs`. To see them on a
-server's Runs page, record them where that server reads runs (its `--run-dir`), and say which
-organization and project they belong to:
+On a server installed from a package, members of the `antsible` group record their runs
+straight into the server's runs folder, `/var/lib/antsible-runs`, so they show on its Runs page;
+add yourself with `sudo usermod -aG antsible $USER` (and sign in again). Everyone else's runs go
+to their own `~/.local/share/antsible/runs`, which no server reads, and the command says so.
+Members see each other's runs there (the server's own runs stay private to it) and can remove
+only their own; the group can also read the configuration, so add only people trusted with
+that.
+
+Say which organization and project a run belongs to, or set another folder (a server's
+`--run-dir`) with `ANTSIBLE_RUN_DIR`:
 
 ```bash
 export ANTSIBLE_RUN_DIR=/srv/antsible/runs
@@ -35,7 +42,8 @@ export ANTSIBLE_PROJECT=site
 ants-playbook -i inventory.ini site.yml
 ```
 
-A run with no organization is shown only to server administrators.
+A run with no organization is shown only to server administrators. The Runs page says who started a run from a shell
+(`shell:<user>`).
 
 ## The same as Antsible's own runs
 

@@ -5,13 +5,15 @@ person's own settings kept; and the server's runs given the same setup."""
 # Imports
 # =============================================================================
 
+import os
 import subprocess
 import sys
 
 from pathlib import Path
 
 from antsible.events   import EVENTS_FILE
-from antsible.wrappers import antsible_environment, command_environment, tool_for
+from antsible.wrappers import (DEFAULT_RUNS, antsible_environment, command_environment,
+                               default_runs, tool_for)
 
 from test_config import write
 
@@ -55,4 +57,21 @@ def test_ant_playbook_records_its_run(tmp_path: Path) -> None:
              "ANTSIBLE_RUN_DIR": str(runs)})
     assert done.returncode == 0, done.stderr[-2000:]
     (run,) = runs.iterdir()
-    assert "hello from antsible" in (run / EVENTS_FILE).read_text()
+    events = (run / EVENTS_FILE).read_text()
+    assert "hello from antsible" in events
+    # A run started from a shell says who started it, for the Runs page.
+    assert '"launched_by":"shell:' in events
+
+
+def test_runs_go_to_the_servers_shared_folder_only_when_it_may_be_written(tmp_path: Path) -> None:
+    shared = tmp_path / "antsible-runs"
+    assert default_runs(str(shared)) == DEFAULT_RUNS
+    shared.mkdir()
+    assert default_runs(str(shared)) == str(shared)
+    if os.geteuid() == 0:
+        return  # root may write anywhere
+    shared.chmod(0o500)
+    try:
+        assert default_runs(str(shared)) == DEFAULT_RUNS
+    finally:
+        shared.chmod(0o700)

@@ -50,19 +50,16 @@ const ICONS = {
   signIn  : "M14 4h5v16h-5M10 8l4 4-4 4M14 12H4",
 };
 
-// The bar's groups, in plan order: work, things, and looking after the place. An entry with no
-// address is not built yet; it is shown dimmed, with when it arrives.
+// The bar's groups, in plan order: work, things, and looking after the place. Pages not built
+// yet (Runners, Alerts, Activity: docs/next-release.md) are left out until they are.
 const GROUPS = [
   [["home", "Home", "./"], ["runs", "Runs", "runs.html"], ["launch", "Launch", "launch.html"]],
   [["inventory", "Inventory", "inventory.html"]],
-  [["runners", "Runners", null, "a later milestone"]],
 ];
 // Who may act, when runs start on their own, who signs off, and what to hear and look back on:
 // folded into one entry.
 const OVERSIGHT = [["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
-                   ["approvals", "Approvals", "approvals.html"],
-                   ["alerts", "Alerts", null, "a later milestone"],
-                   ["activity", "Activity", null, "a later milestone"]];
+                   ["approvals", "Approvals", "approvals.html"]];
 // Looking after the place, for server administrators (Configurations also for organization
 // administrators), and one's own settings. Short labels fit the bar; tooltips give the names.
 const ADMIN    = [["organizations", "Orgs", "organizations.html", "", "Organizations"],

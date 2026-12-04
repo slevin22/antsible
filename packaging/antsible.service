@@ -16,7 +16,7 @@ Type=simple
 User=antsible
 Group=antsible
 WorkingDirectory=/var/lib/antsible
-ExecStart=/usr/bin/antsible-server --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
+ExecStart=/usr/bin/antsible-server --run-dir /var/lib/antsible-runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
 
 # The master key comes from the encrypted credential /etc/antsible-sealed/master-key.cred, loaded by
 # the drop-in antsible.service.d/master-key.conf that the package writes once the key is sealed
@@ -43,7 +43,7 @@ ProtectHome=yes
 LimitCORE=0
 RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-ReadWritePaths=/etc/antsible
+ReadWritePaths=/etc/antsible /var/lib/antsible-runs
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

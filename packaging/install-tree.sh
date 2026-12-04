@@ -75,6 +75,8 @@ install -Dm0644 packaging/sysusers.conf    "$DEST/usr/lib/sysusers.d/antsible.co
 install -Dm0755 packaging/first-install.sh "$DEST$HOME_DIR/first-install"
 install -Dm0755 packaging/post-install.sh  "$DEST$HOME_DIR/post-install"
 install -dm0750 "$DEST/etc/antsible"
+# Runs, shared with the antsible group (ants-playbook records there); post-install owns it.
+install -dm3770 "$DEST/var/lib/antsible-runs"
 
 # Licences: Antsible's, and each bundled package's.
 install -Dm0644 LICENSE "$DEST/usr/share/licenses/antsible/LICENSE"

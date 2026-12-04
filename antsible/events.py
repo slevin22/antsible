@@ -104,8 +104,9 @@ class EventWriter:
         os.close(self._handle)
 
     def write_start(self, playbook: str, ansible_version: str, organization: str = "",
-                    project: str = "") -> None:
-        """Append the event that opens a run, with the organization and project it belongs to."""
+                    project: str = "", launched_by: str = "") -> None:
+        """Append the event that opens a run, with the organization and project it belongs to
+        and, for a run started from a shell, who started it."""
         pid = os.getpid()
         self.write(
             "run_start",
@@ -114,6 +115,7 @@ class EventWriter:
             ansible      = ansible_version,
             organization = organization,
             project      = project,
+            launched_by  = launched_by,
             machine      = socket.gethostname(),
             # In a container its process is the container's own; Antsible tracks the holder.
             contained    = os.environ.get("ANTSIBLE_CONTAINED") == "1",

@@ -56,7 +56,6 @@ refuses browsing 1Password, and makes a run or an inventory read that needs a se
 stop with "1Password is switched off on this server (Server settings, Secret integrations)"
 instead of asking `op`. Nothing is removed: switching it on again restores everything.
 
-**CyberArk (CCP)** is listed as coming in a later release; its switch cannot be used yet.
 
 ## Profile
 

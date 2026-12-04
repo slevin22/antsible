@@ -80,7 +80,9 @@ The same `strategy: free` run, both ways.
 - Inventories combine several **sources** (project files, dynamic plugins, other inventories) and
   are read on their own schedule, so runs start from a known host list.
 - Every table can tick several rows to delete, clone, run or sync at once.
-- `ants-playbook` records runs you start yourself from a shell.
+- `ants-playbook` runs a playbook from a shell and records it in the Runs history (for members
+  of the `antsible` group on an installed server). Launching with all of Antsible's features
+  from a shell is planned.
 
 ## Install and run
 

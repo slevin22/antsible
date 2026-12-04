@@ -266,8 +266,7 @@ class CredentialRoutes:
                  "offered": config.instance.offers("onepassword"),
                  "installed": version is not None or op_installed(), "version": version,
                  "organizations": connected},
-                {"id": "cyberark", "name": "CyberArk (CCP)", "built": False, "offered": False,
-                 "installed": False, "version": None, "organizations": []},
+                # CyberArk (CCP) joins here when it is built (docs/next-release.md).
             ]})
 
     def _onepassword_token(self, organization: Organization, given: Any) -> bytearray | Reply:

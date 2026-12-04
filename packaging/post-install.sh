@@ -18,6 +18,9 @@ set -eu
 HOME_DIR=/usr/lib/antsible
 CONFIG_DIR=/etc/antsible
 STATE_DIR=/var/lib/antsible
+# Runs, outside the private state folder: the antsible group may record runs here too
+# (ants-playbook), so they show on the Runs page.
+RUNS_DIR=/var/lib/antsible-runs
 SYSUSERS=/usr/lib/sysusers.d/antsible.conf
 SUBID_COUNT=65536
 SUBID_FLOOR=100000
@@ -75,6 +78,22 @@ own_folders() {
     install -d -m 0750 -o antsible -g antsible "$CONFIG_DIR"
     chown antsible:antsible "$CONFIG_DIR"
     install -d -m 0700 -o antsible -g antsible "$STATE_DIR"
+}
+
+# The shared runs folder: the service's, and the antsible group's to add runs to (setgid, so
+# what they add stays the group's, and sticky, so each removes only their own runs; the
+# service owns the folder and may remove any). Runs kept in the state folder by older releases move here,
+# moved by the service's user, never root, since that folder is the service's own.
+shared_runs() {
+    install -d -m 3770 -o antsible -g antsible "$RUNS_DIR"
+    [ -d "$STATE_DIR/runs" ] && [ ! -L "$STATE_DIR/runs" ] || return 0
+    runuser -u antsible -- sh -c '
+        set -e
+        for item in "$1"/* "$1"/.[!.]*; do
+            [ -e "$item" ] || continue
+            [ -e "$2/${item##*/}" ] || mv "$item" "$2/"
+        done
+        rmdir "$1" 2>/dev/null || true' sh "$STATE_DIR/runs" "$RUNS_DIR"
 }
 
 # The service makes config folders 0750, so the antsible group may read the config; older
@@ -231,6 +250,7 @@ CONF
 make_user
 join_serial_group
 own_folders
+shared_runs
 open_config_folders
 give_subids
 podman_settings

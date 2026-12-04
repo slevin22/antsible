@@ -10,7 +10,9 @@ same whether a person starts it here or Antsible does.
 Settings, from the environment:
 
 ``ANTSIBLE_RUN_DIR``       where runs are recorded (the server's ``--run-dir`` to show them
-                           on its Runs page; by default ~/.local/share/antsible/runs)
+                           on its Runs page). By default the installed server's shared
+                           /var/lib/antsible-runs, for members of the antsible group, or
+                           else ~/.local/share/antsible/runs, which no server reads
 ``ANTSIBLE_ORGANIZATION``  the organization a run belongs to (its folder name)
 ``ANTSIBLE_PROJECT``       the project a run belongs to (its folder name)
 """
@@ -34,6 +36,8 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR   = Path(__file__).resolve().parent / "callback_plugins"
 LOOKUP_DIR   = Path(__file__).resolve().parent / "lookup_plugins"
 DEFAULT_RUNS = "~/.local/share/antsible/runs"
+# Where an installed server keeps runs, which the antsible group may add to.
+SHARED_RUNS  = "/var/lib/antsible-runs"
 CALLBACK     = "antsible"
 
 # Each Antsible command and the Ansible command it runs.
@@ -90,12 +94,21 @@ def command_environment(tool: str, environ: dict[str, str] | None = None) -> dic
     """The person's environment with Antsible's setup added, keeping their own plugin paths and
     callbacks too."""
     base = dict(os.environ if environ is None else environ)
-    runs = os.path.expanduser(base.get("ANTSIBLE_RUN_DIR", DEFAULT_RUNS))
+    runs = os.path.expanduser(base.get("ANTSIBLE_RUN_DIR") or default_runs())
     for name, value in antsible_environment(tool, runs).items():
         joins = name in ("PYTHONPATH", "ANSIBLE_LOOKUP_PLUGINS", "ANSIBLE_CALLBACK_PLUGINS",
                          "ANSIBLE_CALLBACKS_ENABLED")
         base[name] = _joined(name, value, base.get(name)) if joins else value
     return base
+
+
+def default_runs(shared: str = SHARED_RUNS) -> str:
+    """Where runs are recorded when ANTSIBLE_RUN_DIR is not set: the installed server's shared
+    folder when this person may add to it (the antsible group), so they show on its Runs page;
+    else their own folder."""
+    if os.path.isdir(shared) and os.access(shared, os.W_OK | os.X_OK):
+        return shared
+    return DEFAULT_RUNS
 
 
 def tool_for(program: str) -> str | None:
@@ -117,8 +130,16 @@ def main(argv: list[str] | None = None) -> None:
     program = shutil.which(tool)
     if program is None:
         sys.exit(f"{Path(given[0]).name}: {tool} is not installed here. Install ansible-core.")
+    environment = command_environment(tool)
+    runs = environment.get("ANTSIBLE_RUN_DIR", "")
+    if tool in RECORDED and runs == SHARED_RUNS:
+        # Files the server may remove later (retention, Delete): the group's to write.
+        os.umask(0o002)
+    elif tool in RECORDED and os.path.isdir(SHARED_RUNS) and "ANTSIBLE_RUN_DIR" not in os.environ:
+        print(f"{Path(given[0]).name}: recording to {runs}, which the server does not read. "
+              "Join the antsible group to have runs show on its Runs page.", file=sys.stderr)
     # The person's own command, as they typed it, in place of this one.
-    os.execve(program, [program, *given[1:]], command_environment(tool))  # noqa: S606
+    os.execve(program, [program, *given[1:]], environment)  # noqa: S606
 
 
 __all__ = ["TOOLS", "antsible_environment", "command_environment", "main", "tool_for"]
