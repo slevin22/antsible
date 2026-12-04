@@ -334,7 +334,12 @@ export function openEnvironmentForm(detail, environment, context) {
   drawPackages();
   const addPackage = rowButton("Add a package");
   addPackage.addEventListener("click", () => { draft.python[`package-${Object.keys(draft.python).length + 1}`] = "latest"; drawPackages(); });
-  const system = input(draft.system.join(", "), "rsync, jq");
+  // System packages as chips: each as the server accepts one (config/kinds.py), typed.
+  const system = pickMany({
+    options: [], chosen: draft.system, change: (list) => { draft.system = list; },
+    placeholder: "rsync, jq", label: "Add a system package",
+    free: (typed) => /^[a-z0-9][a-z0-9.+-]{0,99}$/.test(typed) || "Lowercase letters, digits and . + - only, up to 100",
+  });
   const problem = element("p", "small failed");
   problem.hidden = true;
   const save = rowButton("Save", "Check the change and save it; if something stands in the way, it says what", "button-primary");
@@ -348,7 +353,7 @@ export function openEnvironmentForm(detail, environment, context) {
   detail.replaceChildren(element("h3", "section-title", fresh && !environment ? "New environment" : `Change ${draft.name}`), head,
     element("h3", "section-title", "Collections"), context.view.library.length ? ticks : element("p", "small muted", "The library has no collections yet; add them on the Collections tab."),
     element("h3", "section-title", "Python packages"), packages, addPackage,
-    labelled("System packages", system, "Separated by commas"), problem, actions);
+    labelled("System packages", system, "Type a package name and press Enter"), problem, actions);
   quit.addEventListener("click", () => context.refresh());
   // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
   const write = (direct) => {
@@ -358,7 +363,7 @@ export function openEnvironmentForm(detail, environment, context) {
       return;
     }
     const text = environmentYaml({ ...draft, name: name.value.trim(), description: about.value.trim(), ansible: release.value,
-      base: base.value.trim(), system: system.value.split(",").map((item) => item.trim()).filter(Boolean) });
+      base: base.value.trim() });
     editText(detail, environmentPath(context.organization, file), text, context, direct);
   };
   save.addEventListener("click", () => write(true));

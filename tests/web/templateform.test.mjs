@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
+import { numberProblem, readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
 import { questionYaml, surveyProblem }        from "../../antsible/web/surveyeditor.js";
+import { presetsProblem, tagFits }            from "../../antsible/web/preseteditor.js";
 
 const BASE = {
   name: "Deploy web", description: "", playbook: "site.yml", repository: "main", inventory: "hosts.ini",
@@ -60,4 +61,29 @@ test("a template's strategy is written only when one is chosen", async () => {
                      defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} } };
   assert.match(templateYaml(template), /^strategy: free$/m);
   assert.doesNotMatch(templateYaml({ ...template, strategy: "" }), /strategy/);
+});
+
+test("a number box that holds something the server would refuse is named in a sentence", () => {
+  assert.equal(numberProblem({}), "");
+  assert.equal(numberProblem({ forks: "", time_limit: "90" }), "");
+  assert.equal(numberProblem({ forks: "0" }), "Forks: At least 1");
+  assert.equal(numberProblem({ forks: "501" }), "Forks: At most 500");
+  assert.equal(numberProblem({ forks: "5", time_limit: "20000" }), "Time limit: At most 10080");
+  assert.equal(numberProblem({ time_limit: "e" }), "Time limit: A whole number");
+});
+
+test("a tag chip is accepted only when it is a tag the server accepts", () => {
+  assert.equal(tagFits("deploy:web-2.0"), true);
+  assert.equal(typeof tagFits("two words"), "string");
+  assert.equal(typeof tagFits(""), "string");
+});
+
+test("a survey or preset number that was wrong stops the save, naming the question", () => {
+  const question = { name: "port", label: "Port", type: "whole number", options: null, source: null, invalid: { min: "Smallest: A whole number" } };
+  assert.equal(surveyProblem([question]), "“Port”: Smallest: A whole number");
+  assert.equal(surveyProblem([{ ...question, invalid: {}, min: 10, max: 2 }]), "“Port”: Smallest is larger than Largest.");
+  assert.equal(surveyProblem([{ ...question, invalid: {} }]), "");
+  const preset = { slug: "night", label: "Night", invalid: { port: "Port: A whole number" } };
+  assert.equal(presetsProblem([preset]), "“Night”: Port: A whole number");
+  assert.equal(presetsProblem([{ ...preset, invalid: {} }]), "");
 });

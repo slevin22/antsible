@@ -12,6 +12,7 @@ import { backBar, folderFollows, folderName, input, labelled, pointAtMissing, ti
 import { openEditor }                                 from "./editor.js";
 import { openExample }                                from "./examples.js";
 import { inOrganization }                             from "./orgs.js";
+import { pickMany }                                   from "./pickmany.js";
 import { toYaml }                                     from "./yamlout.js";
 
 
@@ -101,8 +102,12 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
       label.addEventListener("input", () => { item.label = label.value; });
       const help = input(item.help, "A hint shown under the field");
       help.addEventListener("input", () => { item.help = help.value; });
-      const choices = input((item.choices ?? []).join(", "), "Any value");
-      choices.addEventListener("input", () => { item.choices = choices.value.split(",").map((part) => part.trim()).filter(Boolean); });
+      // Each choice is one line of text up to 200 long (config/kinds.py); typed, never from a list.
+      const choices = pickMany({
+        options: [], chosen: item.choices ?? [], change: (list) => { item.choices = list; },
+        placeholder: "Any value; type a choice and press Enter", label: "Add a choice",
+        free: (typed) => (typed.length <= 200 || "At most 200 characters"),
+      });
       const fallback = input(item.default, "None");
       fallback.addEventListener("input", () => { item.default = fallback.value; });
       const ticks = element("div", "ticks");
@@ -110,7 +115,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
                    tick("Required", item.required, (on) => { item.required = on; }),
                    tick("Multiline", item.multiline, (on) => { item.multiline = on; }));
       grid.append(labelled("Field", name, "Lowercase letters, digits and _", { required: true }), labelled("Label", label), labelled("Help", help),
-                  labelled("Choices", choices, "Separated by commas"), labelled("Default", fallback), ticks);
+                  labelled("Choices", choices, "Empty allows any value"), labelled("Default", fallback), ticks);
       const moves = element("div", "survey-moves");
       const remove = element("button", "button", "Remove");
       remove.type = "button";

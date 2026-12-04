@@ -8,15 +8,15 @@
 // =============================================================================
 
 import { element, setText }                                         from "./dom.js";
-import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, pointAtMissing, suggest } from "./forms.js";
+import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, numberField, numberIn, pointAtMissing, radios, suggest } from "./forms.js";
 import { openEditor }                                               from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
 import { openExample }                                              from "./examples.js";
 import { attachFill }                                               from "./fillpreview.js";
 import { inOrganization }                                           from "./orgs.js";
-import { pickMany }                                                 from "./pickmany.js";
+import { pickMany, pickOne }                                         from "./pickmany.js";
 import { pickPeople }                                               from "./principals.js";
-import { drawPresetEditor, presetYaml, presetsProblem }             from "./preseteditor.js";
+import { drawPresetEditor, presetYaml, presetsProblem, tagFits }   from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem }            from "./surveyeditor.js";
 import { webhookFields, webhookYaml }                               from "./webhookfields.js";
 import { toYaml }                                                   from "./yamlout.js";
@@ -27,6 +27,11 @@ import { toYaml }                                                   from "./yaml
 // =============================================================================
 
 const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+// A variable's name as the server accepts it (config/kinds.py VARIABLE).
+const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+// The template's number settings as the server accepts them (config/survey.py).
+const LIMITS = { forks: { min: 1, max: 500 }, time_limit: { min: 1, max: 10080 } };
+const NUMBER_NAMES = { forks: "Forks", time_limit: "Time limit" };
 const ASK   = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"],
                ["diff", "Diff"], ["verbosity", "Verbosity"], ["vars", "Extra variables"]];
 const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "Credentials"],
@@ -37,7 +42,16 @@ const STEPS = [["runs", "What it runs"], ["defaults", "Defaults"], ["access", "C
 // Helpers
 // =============================================================================
 
-const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
+// Why a number setting cannot be saved, as a sentence naming it, or "": ``typed`` holds what
+// each box held when last typed in (a letter in a number box as "e").
+export function numberProblem(typed) {
+  for (const key of Object.keys(LIMITS)) {
+    if (!(key in typed)) continue;
+    const found = numberIn(typed[key], LIMITS[key]).problem;
+    if (found) return `${NUMBER_NAMES[key]}: ${found}`;
+  }
+  return "";
+}
 
 // A variable's value as typed: true, false, numbers and JSON lists or mappings are read as
 // such; anything else is text.
@@ -114,6 +128,9 @@ export function openTemplateForm(container, organization, template, projects, gr
   let credentials = [];
   let named = [];
   draft.inventories ??= [];
+  // What the number boxes held when last typed in, by setting: a wrong number leaves the draft
+  // unset, so this is how it is remembered across steps and refused on save.
+  const typed = {};
 
   const steps = element("ol", "wizard-steps");
   const body  = element("div", "wizard-body");
@@ -161,6 +178,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     else if (!template && !SLUG.test(draft.slug)) found[0] = "Give the template a file name.";
     else if (!draft.playbook) found[0] = "Choose the playbook it runs.";
     else if (!draft.inventory && !draft.inventories.length) found[0] = "Choose where its hosts come from.";
+    found[1] = numberProblem(typed) || null;
     found[3] = surveyProblem(draft.survey) || null;
     found[4] = presetsProblem(draft.presets) || null;
     return found;
@@ -236,27 +254,28 @@ export function openTemplateForm(container, organization, template, projects, gr
     let playbook;
     if (books.length) {
       if (!draft.playbook) draft.playbook = books[0].path;
-      const listed = books.some((book) => book.path === draft.playbook) ? [] : [[draft.playbook, draft.playbook]];
-      playbook = choice([...listed, ...books.map((book) => [book.path, book.path])], draft.playbook);
-      playbook.addEventListener("change", () => { draft.playbook = playbook.value; });
+      const listed = books.some((book) => book.path === draft.playbook) ? [] : [draft.playbook];
+      // Searched by path or by the names of its plays.
+      playbook = pickOne({
+        options: [...listed, ...books.map((book) => book.path)], value: draft.playbook, change: (path) => { draft.playbook = path; },
+        // A playbook's named plays beside its path; a play with no name adds nothing to say.
+        labels: Object.fromEntries(books.filter((book) => book.plays?.some(Boolean))
+          .map((book) => [book.path, `${book.path} (${book.plays.filter(Boolean).join(", ")})`])),
+        placeholder: "Search the playbooks", label: "Playbook",
+      });
     } else {
       playbook = input(draft.playbook, "site.yml");
       playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
     }
     runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list", { required: true }));
     const usesNamed = draft.inventories.length > 0 || (!draft.inventory && named.length > 0);
-    const from = element("select", "field");
-    for (const [value, text] of [["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]]) {
-      const option = element("option", "", text);
-      option.value = value;
-      from.append(option);
-    }
-    from.value = usesNamed ? "named" : "path";
-    from.addEventListener("change", () => {
-      if (from.value === "path") draft.inventories = [];
+    let mode = usesNamed ? "named" : "path";
+    const from = radios([["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]], mode, (value) => {
+      mode = value;
+      if (value === "path") draft.inventories = [];
       else draft.inventory = "";
-      drawWhere(from.value);
-    });
+      drawWhere(value);
+    }, "Hosts from");
     runs.append(labelled("Hosts from", from, "", { required: true }));
     const where = element("div", "template-hosts");
     function drawWhere(mode) {
@@ -278,7 +297,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       });
       where.replaceChildren(element("p", "small muted", "Several are combined, as Ansible does."), picker);
     }
-    drawWhere(from.value);
+    drawWhere(mode);
     body.replaceChildren(head, element("h3", "section-title", "Playbook and hosts"), runs, where);
   }
 
@@ -287,21 +306,30 @@ export function openTemplateForm(container, organization, template, projects, gr
     const grid = element("div", "builder-head");
     const limit = input(values.limit, "Every host");
     limit.addEventListener("input", () => { values.limit = limit.value.trim(); });
-    const tags = input(values.tags.join(", "), "All tasks");
-    tags.addEventListener("input", () => { values.tags = words(tags.value); });
-    const skip = input(values.skip_tags.join(", "), "None");
-    skip.addEventListener("input", () => { values.skip_tags = words(skip.value); });
+    // Tags as chips: the playbook's own tags are not known to this page, so none are offered.
+    const tags = pickMany({
+      options: [], chosen: values.tags, change: (list) => { values.tags = list; },
+      placeholder: "All tasks", label: "Add a tag", free: tagFits,
+    });
+    const skip = pickMany({
+      options: [], chosen: values.skip_tags, change: (list) => { values.skip_tags = list; },
+      placeholder: "None", label: "Add a skipped tag", free: tagFits,
+    });
     // How plays go through their hosts; a play that names its own strategy keeps it.
-    const strategy = choice([["", "Each task on every host, then the next (Ansible's default)"],
+    const strategy = radios([["", "Each task on every host, then the next (Ansible's default)"],
                              ["free", "Free: each host at its own pace"],
-                             ["host_pinned", "Host pinned: free, on at most Forks hosts at once"]], draft.strategy ?? "");
-    strategy.addEventListener("change", () => { draft.strategy = strategy.value; });
-    const forks = input(draft.forks, "5");
-    forks.inputMode = "numeric";
-    forks.addEventListener("input", () => { draft.forks = Number.parseInt(forks.value, 10) || 5; });
-    const timeLimit = input(draft.time_limit ?? "", "None");
-    timeLimit.inputMode = "numeric";
-    timeLimit.addEventListener("input", () => { draft.time_limit = Number.parseInt(timeLimit.value, 10) || undefined; });
+                             ["host_pinned", "Host pinned: free, on at most Forks hosts at once"]], draft.strategy ?? "",
+                            (value) => { draft.strategy = value; }, "Strategy");
+    // A number box: empty means the placeholder's value; a wrong number is said at the box, left
+    // unset in the draft, remembered in ``typed`` and refused when the form is saved.
+    const numberBox = (key, label, unit, placeholder, current, empty, set) => {
+      const field = numberField(key in typed ? typed[key] : current ?? "", { ...LIMITS[key], unit, placeholder, empty, label, change: set });
+      field.input.addEventListener("input", () => { typed[key] = field.input.validity.badInput ? "e" : field.input.value; });
+      if (key in typed) field.input.dispatchEvent(new Event("input"));
+      return field;
+    };
+    const forks = numberBox("forks", "Forks", "hosts at once", "5", draft.forks, 5, (value) => { draft.forks = value; });
+    const timeLimit = numberBox("time_limit", "Time limit", "minutes", "None", draft.time_limit, undefined, (value) => { draft.time_limit = value; });
     const verbosity = choice([0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"]), String(values.verbosity));
     verbosity.addEventListener("change", () => { values.verbosity = Number(verbosity.value); });
     // Each value that may be changed at launch has an "Add to survey" tick: ticked, the launch
@@ -331,11 +359,11 @@ export function openTemplateForm(container, organization, template, projects, gr
       return field;
     };
     grid.append(withAsk(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), "limit"),
-                withAsk(labelled("Tags", tags, "Separated by commas"), "tags"),
-                withAsk(labelled("Skipped tags", skip, "Separated by commas"), "skip_tags"),
+                withAsk(labelled("Tags", tags, "Type a tag and press Enter"), "tags"),
+                withAsk(labelled("Skipped tags", skip, "Type a tag and press Enter"), "skip_tags"),
                 labelled("Forks", forks, "Hosts worked on at once"),
                 labelled("Strategy", strategy, "For plays that name none of their own"),
-                labelled("Time limit (minutes)", timeLimit, "A run is stopped after this; its credentials go with it"),
+                labelled("Time limit", timeLimit, "A run is stopped after this; its credentials go with it"),
                 withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");
@@ -346,7 +374,12 @@ export function openTemplateForm(container, organization, template, projects, gr
     const add = element("button", "button", "Add a variable");
     add.type = "button";
     const rows = Object.entries(values.vars).map(([name, value]) => ({ name, value: showValue(value) }));
-    const sync = () => { values.vars = Object.fromEntries(rows.filter((row) => row.name).map((row) => [row.name, readValue(row.value)])); };
+    // The variable names this page knows, for "may be set at launch": the rows above and the
+    // survey's questions (the list is changed in place, as the picker reads it when it opens).
+    const known = [];
+    const learn = () => known.splice(0, known.length, ...new Set([...rows.map((row) => row.name), ...draft.survey.map((question) => question.name)].filter((item) => VARIABLE.test(item))));
+    learn();
+    const sync = () => { values.vars = Object.fromEntries(rows.filter((row) => row.name).map((row) => [row.name, readValue(row.value)])); learn(); };
     function drawVars() {
       vars.replaceChildren(...rows.map((row, index) => {
         const line = element("div", "repo-row var-row");
@@ -367,13 +400,16 @@ export function openTemplateForm(container, organization, template, projects, gr
     draft.notify ??= {};
     const tell = element("div", "builder-head");
     const tellTo = pickPeople(organization, { chosen: draft.notify.to ?? [], change: (list) => { draft.notify.to = list; }, label: "Add a recipient" });
-    const tellWhen = choice([["failure", "When a run fails"], ["fixed", "When it works again"], ["always", "After every run"]], draft.notify.when ?? "failure");
-    tellWhen.addEventListener("change", () => { draft.notify.when = tellWhen.value; });
+    const tellWhen = radios([["failure", "When a run fails"], ["fixed", "When it works again"], ["always", "After every run"]],
+                            draft.notify.when ?? "failure", (value) => { draft.notify.when = value; }, "When");
     tell.append(labelled("Email", tellTo, "People, groups or teams (their accounts' addresses), or addresses the organization allows"),
                 labelled("When", tellWhen));
-    const allowed = input(draft.allow_vars.join(", "), "Any variable");
-    allowed.addEventListener("input", () => { draft.allow_vars = words(allowed.value); });
-    const allowedHolder = labelled("Variables that may be set at launch", allowed, "Separated by commas; empty allows any");
+    const allowed = pickMany({
+      options: known, chosen: draft.allow_vars, change: (list) => { draft.allow_vars = list; },
+      placeholder: "Any variable", label: "Add a variable that may be set",
+      free: (text) => VARIABLE.test(text) || "Letters, digits and _, not starting with a digit",
+    });
+    const allowedHolder = labelled("Variables that may be set at launch", allowed, "Type a name or choose one above; empty allows any");
     allowedHolder.hidden = !draft.ask.includes("vars");
     const varsHead = element("div", "section-head");
     varsHead.append(element("h3", "section-title", "Variables"), askTick("vars"));
@@ -445,6 +481,8 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits, dashes and underscores."];
     if (!draft.playbook) return [0, "Choose the playbook it runs."];
     if (!draft.inventory && !draft.inventories.length) return [0, "Choose the inventories it runs on, or an inventory file."];
+    const badNumber = numberProblem(typed);
+    if (badNumber) return [1, badNumber];
     const wrong = surveyProblem(draft.survey);
     if (wrong) return [3, wrong];
     const badPreset = presetsProblem(draft.presets);

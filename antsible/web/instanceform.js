@@ -7,8 +7,8 @@
 // Imports
 // =============================================================================
 
-import { element }          from "./dom.js";
-import { input, labelled }  from "./forms.js";
+import { element, setText } from "./dom.js";
+import { input, labelled, numberField, numberIn, pointAt } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
@@ -18,7 +18,12 @@ import { toYaml }           from "./yamlout.js";
 // Helpers
 // =============================================================================
 
-const whole = (text) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
+// How long things are kept, as the server accepts it (config/kinds.py); the activity log may
+// also be 0 (for ever) but never 1 to 29 days.
+const RUNS_DAYS     = { min: 0, max: 36500 };
+const RUNS_KEEP     = { min: 0, max: 1_000_000 };
+const ACTIVITY_DAYS = { min: 0, max: 36500 };
+const ACTIVITY_FLOOR = 30;
 
 export function instanceYaml(instance) {
   const defined = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
@@ -63,19 +68,27 @@ export async function drawInstance(node, orgs) {
   settings.append(labelled("Instance name", name, "Shown in the bar and the page titles"),
                   labelled("Default organization", fallback, "Where runs that name no organization belong"));
   const keeping = element("div", "builder-head");
-  const number = (value, placeholder, change) => {
-    const box = input(value ?? "", placeholder);
-    box.inputMode = "numeric";
-    box.addEventListener("input", () => change(whole(box.value)));
-    return box;
-  };
+  const number = (value, limits, unit, placeholder, label, change) => numberField(value, { ...limits, unit, placeholder, label, change });
+  const runsDays     = number(draft.retention.runs.days, RUNS_DAYS, "days", "Forever", "Keep runs for", (value) => { draft.retention.runs.days = value; });
+  const runsKeep     = number(draft.retention.runs.keep, RUNS_KEEP, "runs per project", "No limit", "Keep at most", (value) => { draft.retention.runs.keep = value; });
+  const activityDays = number(draft.retention.activity.days, ACTIVITY_DAYS, "days", "Forever", "Keep the activity log for", (value) => { draft.retention.activity.days = value; });
   keeping.append(
-    labelled("Keep runs for (days)", number(draft.retention.runs.days, "Forever", (value) => { draft.retention.runs.days = value; }),
-             "Runs older than this are removed, with what they left. 0 or empty: forever"),
-    labelled("Keep at most (runs per project)", number(draft.retention.runs.keep, "No limit", (value) => { draft.retention.runs.keep = value; }),
-             "A project may set its own in its settings. 0 or empty: no limit"),
-    labelled("Keep the activity log for (days)", number(draft.retention.activity.days, "Forever", (value) => { draft.retention.activity.days = value; }),
-             "At least 30, so the audit trail cannot be quietly emptied. 0 or empty: forever"));
+    labelled("Keep runs for", runsDays, "Runs older than this are removed, with what they left. 0 or empty: forever"),
+    labelled("Keep at most", runsKeep, "A project may set its own in its settings. 0 or empty: no limit"),
+    labelled("Keep the activity log for", activityDays, "At least 30, so the audit trail cannot be quietly emptied. 0 or empty: forever"));
+  const note = element("p", "small failed");
+  note.hidden = true;
+  // The first retention box holding something the server would refuse, as a sentence, or "".
+  function problem() {
+    for (const [name, field, limits] of [["Keep runs for", runsDays, RUNS_DAYS], ["Keep at most", runsKeep, RUNS_KEEP],
+                                         ["Keep the activity log for", activityDays, ACTIVITY_DAYS]]) {
+      const found = field.input.validity.badInput ? "A whole number" : numberIn(field.input.value, limits).problem;
+      if (found) { pointAt(field.input); return `${name}: ${found}`; }
+    }
+    const logDays = numberIn(activityDays.input.value, ACTIVITY_DAYS).value;
+    if (logDays > 0 && logDays < ACTIVITY_FLOOR) { pointAt(activityDays.input); return `Keep the activity log for: At least ${ACTIVITY_FLOOR}, or 0 for ever`; }
+    return "";
+  }
   const saveInstance = element("button", "button", "Save");
   const lookInstance = element("button", "button", "Review the change");
   for (const button of [saveInstance, lookInstance]) button.type = "button";
@@ -88,7 +101,7 @@ export async function drawInstance(node, orgs) {
   const parts = [element("h3", "section-title", "This instance"), settings,
                  element("h3", "section-title", "How long things are kept"), keeping,
                  element("p", "small muted", "A sweep applies these once a day and notes what it removed in each organization's activity log."),
-                 instanceActions, editor];
+                 note, instanceActions, editor];
   node.replaceChildren(...parts);
 
   // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
@@ -100,10 +113,19 @@ export async function drawInstance(node, orgs) {
       else drawInstance(node, orgs);
     }, text, null, { review: true, direct, onBack: () => drawInstance(node, orgs) });
   };
+  // A retention box the server would refuse stops the save with a sentence naming it.
+  const refused = () => {
+    const found = problem();
+    note.hidden = !found;
+    setText(note, found);
+    return Boolean(found);
+  };
   saveInstance.addEventListener("click", () => {
+    if (refused()) return;
     openFile("instance.yml", current, instanceYaml(draft), () => location.reload(), true);
   });
   lookInstance.addEventListener("click", () => {
+    if (refused()) return;
     openFile("instance.yml", current, instanceYaml(draft), () => location.reload());
   });
 }

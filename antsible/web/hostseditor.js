@@ -8,8 +8,9 @@
 // Imports
 // =============================================================================
 
-import { element, setText, fillOptions }    from "./dom.js";
+import { element, setText }                 from "./dom.js";
 import { input, backBar }                            from "./forms.js";
+import { pickMany }                      from "./pickmany.js";
 import { openEditor }                       from "./editor.js";
 import { readExample }                      from "./examples.js";
 import { reviewFiles }                      from "./filereview.js";
@@ -33,7 +34,8 @@ const SOURCE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 // Helpers
 // =============================================================================
 
-const words = (text) => text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
+// What a typed group name must look like to be added as a chip.
+const fitsGroup = (text) => GROUP.test(text) || "Letters, digits and _, not starting with a digit";
 
 // hosts.yml as plain data → every group with its hosts, children and inline variables, and
 // every host with its inline variables. Groups nested under children are flattened.
@@ -155,8 +157,12 @@ export async function openHostsEditor(container, organization, inventory, done, 
   const hostList  = element("div", "edit-hosts");
   const groupList = element("div", "edit-groups");
   const allPart   = element("div");
-  const names     = element("datalist");
-  names.id = "inventory-groups";
+  // The groups' names as they are now, shared by every chip box as its options (changed in place).
+  const groupNames = [];
+  // The chip boxes drawn for hosts and for groups, to be drawn again when a group is renamed
+  // (a chip box keeps its own copy of what it holds).
+  let hostChips  = [];
+  let groupChips = [];
   const note = element("p", "small failed");
   note.hidden = true;
   const addHost  = element("button", "button", "Add a host");
@@ -197,28 +203,42 @@ export async function openHostsEditor(container, organization, inventory, done, 
       return parts;
     }));
   }
-  container.replaceChildren(backBar(() => done(false), "Leave without saving", `‹ ${inventory.name ?? inventory.slug}`), names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", `‹ ${inventory.name ?? inventory.slug}`), element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
                             element("h3", "section-title", "Groups"), groupList, addGroup,
                             element("h3", "section-title", "Variables for every host"), allPart,
                             ...(sources ? [sources] : []), note, actions);
   const changed = () => {};
 
   function drawNames() {
-    fillOptions(names, groups.map((group) => group.name));
+    groupNames.splice(0, groupNames.length, ...groups.map((group) => group.name).filter(Boolean));
+  }
+
+  // Chips for the groups of ``owner[key]`` (a host's groups, a group's children), picked from
+  // the groups here or typed: a typed one must still be added under Groups before saving.
+  // ``again`` lists the chip boxes to draw afresh on a rename.
+  function groupChoice(owner, key, label, placeholder, again) {
+    const holder = element("span", "group-chips");
+    const build  = () => holder.replaceChildren(pickMany({
+      options: groupNames, chosen: owner[key], change: (list) => { owner[key] = list; }, label, placeholder,
+      unknown: "Not a group here; add it under Groups", free: fitsGroup,
+    }));
+    build();
+    again.push(build);
+    return holder;
   }
 
   function drawHosts() {
+    hostChips = [];
     hostList.replaceChildren(...hosts.map((host, index) => {
       const row  = element("details", "edit-host");
       const head = element("summary");
       const name = input(host.name, "web01", { label: "Host name" });
       name.addEventListener("input", () => { host.name = name.value.trim(); });
       name.addEventListener("click", (event) => event.preventDefault());
-      const groupsBox = input(host.groups.join(", "), "web, prod", { label: `Groups of ${host.name}` });
-      groupsBox.setAttribute("list", names.id);
+      const groupsBox = groupChoice(host, "groups", `Groups of ${host.name}`, "web, prod", hostChips);
+      // The row opens and closes by its caret; clicks and typing in the chips are not for it.
       groupsBox.addEventListener("click", (event) => event.preventDefault());
       groupsBox.addEventListener("keydown", (event) => { if (event.key === " ") event.stopPropagation(); });
-      groupsBox.addEventListener("input", () => { host.groups = words(groupsBox.value); });
       const count  = element("span", "small muted", `${plural(Object.keys(host.vars).length, "variable")}`);
       const remove = element("button", "button small-button", "Remove");
       remove.type  = "button";
@@ -233,6 +253,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
   }
 
   function drawGroups() {
+    groupChips = [];
     groupList.replaceChildren(...groups.map((group, index) => {
       const card = element("div", "survey-card");
       const line = element("div", "edit-group-head");
@@ -243,10 +264,9 @@ export async function openHostsEditor(container, organization, inventory, done, 
         for (const host of hosts) host.groups = host.groups.map((item) => (item === before ? group.name : item));
         for (const other of groups) other.children = other.children.map((item) => (item === before ? group.name : item));
         drawNames();
+        for (const build of [...hostChips, ...groupChips]) build();
       });
-      const children = input(group.children.join(", "), "Groups inside it", { label: `Groups inside ${group.name}` });
-      children.setAttribute("list", names.id);
-      children.addEventListener("input", () => { group.children = words(children.value); });
+      const children = groupChoice(group, "children", `Groups inside ${group.name}`, "Groups inside it", groupChips);
       const members = element("span", "small muted", `${hosts.filter((host) => host.groups.includes(group.name)).length} hosts`);
       const remove = element("button", "button small-button", "Remove");
       remove.type = "button";
@@ -273,18 +293,19 @@ export async function openHostsEditor(container, organization, inventory, done, 
       if (seen.has(host.name)) return `${host.name} is listed twice.`;
       seen.add(host.name);
     }
-    const groupNames = new Set();
+    const known = new Set();
     for (const group of groups) {
       if (!GROUP.test(group.name)) return `“${group.name || "(empty)"}” is not a group name: letters, digits and _.`;
-      if (groupNames.has(group.name)) return `There are two groups called ${group.name}.`;
-      groupNames.add(group.name);
+      if (known.has(group.name)) return `There are two groups called ${group.name}.`;
+      known.add(group.name);
     }
     for (const host of hosts) {
-      const unknown = host.groups.find((name) => !groupNames.has(name));
+      const unknown = host.groups.find((name) => !known.has(name));
       if (unknown) return `${host.name} is in ${unknown}, which is not a group here; add it under Groups.`;
     }
     for (const group of groups) {
-      const unknown = group.children.find((name) => !groupNames.has(name));
+      if (group.children.includes(group.name)) return `${group.name} cannot hold itself.`;
+      const unknown = group.children.find((name) => !known.has(name));
       if (unknown) return `${group.name} holds ${unknown}, which is not a group here.`;
     }
     return "";
@@ -332,8 +353,13 @@ export async function openHostsEditor(container, organization, inventory, done, 
     const box = element("textarea", "field");
     box.rows = 5;
     box.placeholder = "One host per line, or a range such as web[01:20]";
-    const groupsBox = input("", "Groups for all of them: web, prod");
-    groupsBox.setAttribute("list", names.id);
+    // Groups for every host added; chips, as on a host's own row.
+    const together = [];
+    const groupsBox = pickMany({
+      options: groupNames, chosen: [], change: (list) => { together.splice(0, together.length, ...list); },
+      label: "Groups for all of them", placeholder: "Groups for all of them: web, prod",
+      unknown: "Not a group here; add it under Groups", free: fitsGroup,
+    });
     const done2 = element("button", "button", "Add them");
     done2.type = "button";
     const part = element("div", "add-many");
@@ -345,7 +371,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
         const range = line.match(/^(.*)\[(\d+):(\d+)\](.*)$/);
         const made = range ? Array.from({ length: Number(range[3]) - Number(range[2]) + 1 }, (_, index) =>
           `${range[1]}${String(Number(range[2]) + index).padStart(range[2].length, "0")}${range[4]}`) : [line];
-        for (const name of made) if (!hosts.some((host) => host.name === name)) hosts.push({ name, vars: {}, groups: words(groupsBox.value) });
+        for (const name of made) if (!hosts.some((host) => host.name === name)) hosts.push({ name, vars: {}, groups: [...together] });
       }
       part.remove();
       drawHosts();

@@ -6,7 +6,8 @@
 // =============================================================================
 
 import { element, fillOptions } from "./dom.js";
-import { input, labelled } from "./forms.js";
+import { input, labelled, numberField, numberIn } from "./forms.js";
+import { pickMany } from "./pickmany.js";
 
 
 // =============================================================================
@@ -26,7 +27,41 @@ const TEXTS    = new Set(["text", "long text", "password"]);
 // Helpers
 // =============================================================================
 
+// A whole number answer or limit has no bound in the config; this is how far a number box goes.
+const SAFE = Number.MAX_SAFE_INTEGER;
+
 const number = (text) => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
+
+// What is wrong with a box is kept in ``owner.invalid`` (a question or preset, by the box's
+// name) while the draft holds nothing for it, so the problem check can refuse the save with a
+// sentence; cards are built afresh with the draft's values, so it starts empty each time.
+function mark(owner, key, name, problem) {
+  owner.invalid ??= {};
+  if (problem) owner.invalid[key] = `${name}: ${problem}`;
+  else delete owner.invalid[key];
+}
+
+// A box for a whole number of any size, for an answer or a limit: ``change(value)`` is told the
+// number, or null when empty or wrong.
+export function wholeBox(owner, key, name, value, change, placeholder = "None") {
+  const field = numberField(value ?? "", { min: -SAFE, max: SAFE, placeholder, empty: null, label: name, change });
+  field.input.addEventListener("input", () => {
+    mark(owner, key, name, field.input.validity.badInput ? "A whole number" : numberIn(field.input.value, { min: -SAFE, max: SAFE }).problem);
+  });
+  return field;
+}
+
+// The same for a decimal number, in a plain box (a number box would only take whole ones).
+export function decimalBox(owner, key, name, value, change, placeholder = "None") {
+  const box = input(value ?? "", placeholder, { label: name });
+  box.inputMode = "decimal";
+  box.addEventListener("input", () => {
+    const found = number(box.value);
+    mark(owner, key, name, box.value.trim() !== "" && found === null ? "A number" : "");
+    change(found);
+  });
+  return box;
+}
 
 // One question as its entry in the file: only what differs from the defaults. Options worked
 // out at launch keep their source as written.
@@ -48,6 +83,11 @@ export function surveyProblem(questions) {
     if (!VARIABLE.test(question.name)) return `“${question.name || "(empty)"}” is not a variable name: letters, digits and _, not starting with a digit.`;
     if (seen.has(question.name)) return `Two questions set “${question.name}”.`;
     seen.add(question.name);
+    const wrong = Object.values(question.invalid ?? {})[0];
+    if (wrong) return `“${question.label || question.name}”: ${wrong}`;
+    if (question.min !== null && question.min !== undefined && question.max !== null && question.max !== undefined && question.min > question.max) {
+      return `“${question.label || question.name}”: Smallest is larger than Largest.`;
+    }
     if (CHOOSING.has(question.type) && !question.source && !question.options?.length) return `“${question.label || question.name}” needs options to choose from.`;
   }
   return "";
@@ -67,6 +107,7 @@ export function drawSurveyEditor(container, questions) {
 
   function card(question, index) {
     const box  = element("div", "survey-card");
+    question.invalid = {};
     const name = input(question.name, "variable_name");
     name.addEventListener("input", () => { question.name = name.value.trim(); });
     const label = input(question.label, "What the person is asked");
@@ -96,13 +137,8 @@ export function drawSurveyEditor(container, questions) {
       }
     }
     if (NUMBERS.has(question.type)) {
-      const low  = input(question.min ?? "", "None");
-      const high = input(question.max ?? "", "None");
-      low.inputMode  = "decimal";
-      high.inputMode = "decimal";
-      low.addEventListener("input", () => { question.min = number(low.value); });
-      high.addEventListener("input", () => { question.max = number(high.value); });
-      fields.push(labelled("Smallest", low), labelled("Largest", high));
+      const bound = (key, name) => (question.type === "decimal" ? decimalBox : wholeBox)(question, key, name, question[key], (value) => { question[key] = value; });
+      fields.push(labelled("Smallest", bound("min", "Smallest")), labelled("Largest", bound("max", "Largest")));
     }
     if (TEXTS.has(question.type) && question.type !== "password") {
       const pattern = input(question.pattern, "Any text");
@@ -111,15 +147,23 @@ export function drawSurveyEditor(container, questions) {
     }
     if (question.type !== "password") {
       const given = question.default;
-      const fallback = input(Array.isArray(given) ? given.join(", ") : given ?? "", "Nothing");
-      fallback.addEventListener("input", () => {
-        const text = fallback.value.trim();
-        if (!text) question.default = null;
-        else if (question.type === "multiple choice" || question.type === "list") question.default = text.split(",").map((item) => item.trim()).filter(Boolean);
-        else if (NUMBERS.has(question.type)) question.default = number(text);
-        else question.default = fallback.value;
-      });
-      fields.push(labelled("Default", fallback, question.type === "list" || question.type === "multiple choice" ? "Separated by commas" : ""));
+      let fallback;
+      if (question.type === "multiple choice" || question.type === "list") {
+        // Several answers: chips; a multiple choice's come from its options, a list's are typed.
+        fallback = pickMany({
+          options: question.type === "multiple choice" ? question.options ?? [] : [], chosen: Array.isArray(given) ? given : given ? [given] : [],
+          change: (list) => { question.default = list.length ? list : null; },
+          placeholder: "Nothing", label: "Add a default answer", free: () => true,
+        });
+      } else if (question.type === "whole number") {
+        fallback = wholeBox(question, "default", "Default", given, (value) => { question.default = value; }, "Nothing");
+      } else if (question.type === "decimal") {
+        fallback = decimalBox(question, "default", "Default", given, (value) => { question.default = value; }, "Nothing");
+      } else {
+        fallback = input(Array.isArray(given) ? given.join(", ") : given ?? "", "Nothing");
+        fallback.addEventListener("input", () => { question.default = fallback.value.trim() ? fallback.value : null; });
+      }
+      fields.push(labelled("Default", fallback, question.type === "list" || question.type === "multiple choice" ? "Type an answer and press Enter" : ""));
     }
     const required = element("input");
     required.type = "checkbox";

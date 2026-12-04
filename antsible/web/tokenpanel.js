@@ -10,7 +10,7 @@ import { dataTable }                 from "./datatable.js";
 import { confirmAction }             from "./confirm.js";
 import { element, fillOptions, say, sayProblem } from "./dom.js";
 import { dateText }                  from "./format.js";
-import { input, labelled }           from "./forms.js";
+import { input, labelled, numberField, numberIn, pointAt } from "./forms.js";
 import { inOrganization }            from "./orgs.js";
 import { pickMany }                  from "./pickmany.js";
 import { send }                      from "./session.js";
@@ -88,8 +88,7 @@ export async function drawTokens(holder, organizations) {
   const level = element("select", "field");
   fillOptions(level, LEVELS);
   level.value = "run";
-  const days = input("90", "90");
-  days.inputMode = "numeric";
+  const days = numberField("90", { min: 1, max: view.max_days, unit: "days", placeholder: "90", label: "Expires in" });
   let templates = [];
   const pickHolder = element("div");
   async function drawPicker() {
@@ -106,13 +105,21 @@ export async function drawTokens(holder, organizations) {
   drawPicker();
   form.append(labelled("Name", name, "What uses it, such as the deploy pipeline", { required: true }), labelled("Organization", org),
               labelled("Level", level, "At most your own there"),
-              labelled("Expires in (days)", days, `1 to ${view.max_days}`, { required: true }));
+              labelled("Expires in", days, `1 to ${view.max_days}`, { required: true }));
   const make = element("button", "button-primary", "Make a token");
   make.type = "button";
   const shown = element("div");
   make.addEventListener("click", async () => {
+    // The lifetime is needed, and must be what the server accepts; nothing is put right silently.
+    const limits = { min: 1, max: view.max_days };
+    const wrong = days.input.validity.badInput ? "A whole number" : days.input.value.trim() ? numberIn(days.input.value, limits).problem : "Say how long it lasts";
+    if (wrong) {
+      say(said, `Expires in: ${wrong}`);
+      pointAt(days.input);
+      return;
+    }
     const result = await send("api/tokens/create", { org: org.value, name: name.value.trim(), level: level.value,
-                                                     days: Number.parseInt(days.value, 10), templates });
+                                                     days: numberIn(days.input.value, limits).value, templates });
     if (!result.ok) {
       sayProblem(said, result.body, `The server said ${result.status}.`);
       return;

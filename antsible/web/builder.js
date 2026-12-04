@@ -7,15 +7,16 @@
 // =============================================================================
 
 import { element, setText, emptyState }                  from "./dom.js";
-import { backBar, choice, folderFollows, folderName, input, labelled, pointAt }  from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, numberField, numberIn, pointAt, radios }  from "./forms.js";
 import { openEditor }                                    from "./editor.js";
 import { openExample }                                   from "./examples.js";
 import { pieceName, piecesIn, reviewFiles }              from "./filereview.js";
 import { attachFill }                                    from "./fillpreview.js";
 import { drawGraph, markNode }                           from "./graph.js";
 import { inOrganization }                                from "./orgs.js";
+import { pickMany, pickOne }                              from "./pickmany.js";
 import { pickPeople }                                    from "./principals.js";
-import { drawPresetEditor, presetYaml, presetsProblem }  from "./preseteditor.js";
+import { drawPresetEditor, presetYaml, presetsProblem, tagFits } from "./preseteditor.js";
 import { drawSurveyEditor, questionYaml, surveyProblem } from "./surveyeditor.js";
 import { readValue, showValue }                          from "./templateform.js";
 import { webhookFields, webhookYaml }                    from "./webhookfields.js";
@@ -31,6 +32,16 @@ const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["swi
 const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
 const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const SLUG     = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+// What a switch's case may be (config/workflows.py), and what a step's tag may be: a tag, or
+// one of the workflow's answers filled in at launch.
+const CASE     = /^[A-Za-z0-9_.:-]{1,60}$/;
+const ANSWER   = /^\{\{\s*workflow\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}$/;
+// How long an approval waits, in minutes (config/workflows.py).
+const WAIT     = { min: 1, max: 43200 };
+
+export const caseFits = (text) => (text === "default" ? "“default” is always a case; leave it out"
+  : CASE.test(text) || "Letters, digits and . : _ - only, up to 60");
+export const stepTagFits = (text) => (ANSWER.test(text) ? true : tagFits(text));
 
 
 // =============================================================================
@@ -161,7 +172,18 @@ export function openBuilder(container, organization, workflow, templates, projec
                 fold("Launch by webhook", draft.webhook?.provider ? "on" : "off", (holder) => holder.replaceChildren(webhookFields(draft))));
   container.replaceChildren(backBar(() => done(false), "Leave without saving", workflow ? `‹ ${workflow.name}` : "‹ Launch"), head, body, extras, note, actions);
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
-  const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets);
+  // What is wrong in a step's number boxes while the draft holds nothing for it, by step: the
+  // problem checks then refuse to save, and the step is marked.
+  const wrongs = new Map();
+  const stepWrong = (step) => Object.values(wrongs.get(step) ?? {})[0] ?? "";
+  const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets)
+    || draft.steps.map((step) => (stepWrong(step) ? `${step.name}: ${stepWrong(step)}` : "")).find(Boolean) || "";
+  // The organization's token credentials, for a webhook step; filled in once fetched (the
+  // picker reads this list whenever it opens).
+  const tokens = [];
+  fetch(inOrganization("api/credentials", organization)).then((reply) => (reply.ok ? reply.json() : { credentials: [] }))
+    .then((view) => tokens.push(...view.credentials.filter((credential) => credential.kind === "token").map((credential) => credential.name).sort()))
+    .catch(() => {});
 
   // Templates a step may run, the workflow's own project's first.
   const targets = () => templates.filter((item) => item.kind !== "workflow")
@@ -194,6 +216,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   // Each step as the builder opened it, to mark what changed; and what a step lacks.
   const openedSteps = new Map(draft.steps.map((step) => [step.name, JSON.stringify(step)]));
   function stepProblem(step) {
+    if (stepWrong(step)) return stepWrong(step);
     if (step.action === "run" && !templateOf(step.target)) return "Choose a template it runs.";
     if (step.action === "switch" && !step.cases?.length) return "Name the cases it chooses between.";
     if (step.action === "approve" && !step.approvers?.length) return "Name who may approve.";
@@ -216,7 +239,8 @@ export function openBuilder(container, organization, workflow, templates, projec
   }
   for (const kind of ["input", "change"]) form.addEventListener(kind, () => queueMicrotask(refreshMarks));
 
-  function drawSteps() {
+  // ``keepForm``: the step's form stays as it is, for a change made while typing in it.
+  function drawSteps(keepForm = false) {
     if (!draft.steps.length && !draft.notes.length) {
       graph.replaceChildren(emptyState("No steps yet. Add a step to start; each new step waits for the one chosen before it.", "workflows/steps", "empty builder-empty"));
       drawForm();
@@ -259,7 +283,7 @@ export function openBuilder(container, organization, workflow, templates, projec
         drawSteps();
       },
     });
-    drawForm();
+    if (!keepForm) drawForm();
   }
 
   function drawNoteForm(note) {
@@ -344,20 +368,29 @@ export function openBuilder(container, organization, workflow, templates, projec
     for (const [name, label] of [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"]]) {
       if (!asked.has(name)) continue;
       const value = step.values[name];
-      const shown = Array.isArray(value) ? value.join(", ") : value ?? "";
       const fallback = Array.isArray(defaults[name]) ? defaults[name].join(", ") : defaults[name];
-      const box = input(shown, fallback || (name === "limit" ? "Every host" : "The template's"));
-      box.addEventListener("input", () => {
-        keep(name, name === "limit" ? box.value.trim() : box.value.split(",").map((item) => item.trim()).filter(Boolean));
+      if (name === "limit") {
+        // The limit stays plain text: Ansible's own pattern syntax.
+        const box = input(value ?? "", fallback || "Every host");
+        box.addEventListener("input", () => { keep(name, box.value.trim()); });
+        parts.push(labelled(label, box, "Empty: the template's"));
+        attachFill(box, null, names);
+        continue;
+      }
+      // Chips; the template's own tags are not known here, so none are offered. A tag may also be
+      // one of the workflow's answers, as {{ workflow.name }}, typed or put in with { }.
+      const picker = pickMany({
+        options: [], chosen: Array.isArray(value) ? value : [], change: (list) => keep(name, list),
+        placeholder: fallback || "The template's", label: `Add to ${label.toLowerCase()}`, free: stepTagFits,
       });
-      parts.push(labelled(label, box, name === "limit" ? "Empty: the template's" : "Separated by commas; empty: the template's"));
-      attachFill(box, null, names);
+      parts.push(labelled(label, picker, "Type a tag and press Enter; empty: the template's"));
+      attachFill(picker.querySelector("input"), null, names);
     }
     for (const [name, label] of [["check", "Check mode"], ["diff", "Diff"]]) {
       if (!asked.has(name)) continue;
-      const pick = choice([["", `The template's (${defaults[name] ? "on" : "off"})`], ["true", "On"], ["false", "Off"]],
-                          step.values[name] === undefined ? "" : String(step.values[name]));
-      pick.addEventListener("change", () => keep(name, pick.value === "" ? undefined : pick.value === "true"));
+      const pick = radios([["", `The template's (${defaults[name] ? "on" : "off"})`], ["true", "On"], ["false", "Off"]],
+                          step.values[name] === undefined ? "" : String(step.values[name]),
+                          (value) => keep(name, value === "" ? undefined : value === "true"), label);
       parts.push(labelled(label, pick));
     }
     if (asked.has("verbosity")) {
@@ -457,8 +490,12 @@ export function openBuilder(container, organization, workflow, templates, projec
     parts.push(labelled("Does", does));
 
     if (step.action === "run") {
-      const which = choice(targets(), step.target);
-      which.addEventListener("change", () => { step.target = which.value; drawSteps(); });
+      const found = targets();
+      const which = pickOne({
+        options: found.map(([value]) => value), value: step.target, change: (value) => { step.target = value; drawSteps(); },
+        labels: Object.fromEntries(found), placeholder: "Search the templates", label: "Template",
+        none: "No templates in this project yet.",
+      });
       parts.push(labelled("Template", which, "", { required: true }));
       const template = templateOf(step.target);
       if (template) parts.push(...launchParts(step, template));
@@ -466,13 +503,13 @@ export function openBuilder(container, organization, workflow, templates, projec
     if (step.action === "switch") {
       const expression = input(step.target, "workflow.environment");
       expression.addEventListener("change", () => { step.target = expression.value; drawSteps(); });
-      const cases = input(step.cases.join(", "), "staging, production");
-      cases.addEventListener("change", () => {
-        step.cases = cases.value.split(",").map((item) => item.trim()).filter(Boolean);
-        drawSteps();
+      // Each add or removal redraws the graph only, so the box keeps its focus for the next case.
+      const cases = pickMany({
+        options: [], chosen: step.cases, change: (list) => { step.cases = list; drawSteps(true); },
+        placeholder: "staging, production", label: "Add a case", free: caseFits,
       });
       parts.push(labelled("Choose by", expression, "An expression, as in Ansible's when"),
-                 labelled("Cases", cases, "Separated by commas; default is always one too", { required: true }));
+                 labelled("Cases", cases, "Type a case and press Enter; default is always one too", { required: true }));
     }
 
     if (step.action === "email") {
@@ -497,8 +534,11 @@ export function openBuilder(container, organization, workflow, templates, projec
       url.addEventListener("input", () => { step.call.url = url.value.trim(); });
       const method = choice([["POST", "POST"], ["PUT", "PUT"], ["PATCH", "PATCH"], ["GET", "GET"]], step.call.method ?? "POST");
       method.addEventListener("change", () => { step.call.method = method.value; });
-      const credential = input(step.call.credential ?? "", "None");
-      credential.addEventListener("input", () => { step.call.credential = credential.value.trim() || undefined; });
+      const credential = pickOne({
+        options: tokens, value: step.call.credential ?? "", change: (value) => { step.call.credential = value || undefined; },
+        placeholder: "Search the token credentials", label: "Token credential", empty: "None",
+        none: "This organization has no token credentials yet.",
+      });
       parts.push(labelled("Address", url, "https://; an internal host must be allowed in org.yml (outbound: hosts)", { required: true }),
                  labelled("Method", method),
                  labelled("Token credential", credential, "A token credential sent as the bearer authorization; the body is edited as text"));
@@ -507,14 +547,19 @@ export function openBuilder(container, organization, workflow, templates, projec
       const who = pickPeople(organization, { chosen: step.approvers ?? [], change: (list) => { step.approvers = list; }, label: "Add an approver" });
       const asked = input(step.message ?? "", "Ship it to production?");
       asked.addEventListener("input", () => { step.message = asked.value; });
-      const wait = input(step.wait ?? "", "For ever");
-      wait.inputMode = "numeric";
-      wait.addEventListener("input", () => { step.wait = Number.parseInt(wait.value, 10) || undefined; });
-      const late = choice([["deny", "Deny it"], ["wait", "Keep waiting"]], step.when_late ?? "deny");
-      late.addEventListener("change", () => { step.when_late = late.value; });
+      // A wrong number leaves the wait unset and is remembered, so saving is refused.
+      wrongs.delete(step);
+      const wait = numberField(step.wait ?? "", { ...WAIT, unit: "minutes", placeholder: "For ever", label: "Waits",
+                                                  change: (value) => { step.wait = value; } });
+      wait.input.addEventListener("input", () => {
+        const found = wait.input.validity.badInput ? "A whole number" : numberIn(wait.input.value, WAIT).problem;
+        if (found) wrongs.set(step, { wait: `Waits: ${found}` });
+        else wrongs.delete(step);
+      });
+      const late = radios([["deny", "Deny it"], ["wait", "Keep waiting"]], step.when_late ?? "deny", (value) => { step.when_late = value; }, "When nobody answers in time");
       parts.push(labelled("Who may approve", who, "People, groups or teams", { required: true }),
                  labelled("Asks", asked, "Shown on the Approvals page"),
-                 labelled("Waits (minutes)", wait, "Empty waits for ever"),
+                 labelled("Waits", wait, "Empty waits for ever"),
                  labelled("When nobody answers in time", late));
     }
 
@@ -546,8 +591,8 @@ export function openBuilder(container, organization, workflow, templates, projec
     parts.push(labelled("Starts when", waits, Object.keys(step.after).length
       ? "Add more inputs with Wait for…; then choose the convergence" : "Nothing: it starts at once"));
     if (Object.keys(step.after).length > 1) {
-      const join = choice([["all", "All: wait for every input"], ["any", "Any: start on the first input"]], step.join);
-      join.addEventListener("change", () => { step.join = join.value; drawSteps(); });
+      const join = radios([["all", "All: wait for every input"], ["any", "Any: start on the first input"]], step.join,
+                          (value) => { step.join = value; drawSteps(); }, "Convergence");
       parts.push(labelled("Convergence", join, "How a step with several inputs starts, as in AWX"));
     }
     const when = input(step.when, "workflow.environment == 'production'");

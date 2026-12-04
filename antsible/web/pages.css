@@ -960,3 +960,31 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 #tokens              { display: grid; gap: 12px; }
 #tokens > .button-primary { justify-self: start; }
 .account-editing:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+/* Tables rollout 1 */
+/* Workflow runs: the table of every run below the graph, the run shown marked. */
+.workflow-runs-part  { display: flex; flex-direction: column; gap: 6px; flex: 0 1 45%; min-height: 8rem; }
+.workflow-runs-part > div { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.workflow-runs-part .table-scroll { flex: 1; }
+.data-table tr.current-run td { background: color-mix(in oklab, var(--brand) 10%, var(--panel)); }
+/* Approvals: a table as wide as the page, and a reason box that fits its row. */
+.sheet-inner.wide-sheet { max-width: none; }
+.approval-reason     { width: 14rem; max-width: 100%; }
+/* Environments and Projects: the table of all of them in the main panel, and a link back to it. */
+.environments-table, #projects-table-section { min-width: 0; }
+#all-environments, #all-projects { white-space: nowrap; }
+/* Tables rollout 2 */
+/* The two-button view choices (Inventory's Inventories / All hosts, Launch's Tree / Table). */
+.view-toggles        { align-self: flex-start; margin: 4px 0 8px; }
+/* People's members and grants: a name with its raw identity beneath, and a level with a note. */
+.who-cell, .level-cell { display: grid; gap: 2px; justify-items: start; }
+.who-cell .mono      { overflow-wrap: anywhere; }
+#back-to-table       { display: inline-block; margin-bottom: 8px; }
+/* Input controls rollout */
+/* The groups of a host or group in the hosts editor, as chips in the row's own column. */
+.group-chips        { display: block; min-width: 0; }
+.group-chips .pick-many { max-width: none; }
+.radios .radio      { overflow-wrap: anywhere; }
+/* While the Inventory page lists inventories, the host panel has nothing to show and gives
+   its room to the table. */
+@media (min-width: 56.2em) { .listing-inventories #host-panel { display: none; } }

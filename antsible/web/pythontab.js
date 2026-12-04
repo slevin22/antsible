@@ -13,6 +13,7 @@ import { environmentYaml }                     from "./envtab.js";
 import { sizeText }                            from "./format.js";
 import { labelled }                            from "./forms.js";
 import { inOrganization }                      from "./orgs.js";
+import { pickOne }                             from "./pickmany.js";
 
 
 // =============================================================================
@@ -72,14 +73,18 @@ export async function lookUp(name, holder, note, context) {
   const editable = context.view.environments.filter((item) => !item.builtin);
   const parts = [element("h3", "section-title mono", found.name), facts];
   if (context.view.can_edit && editable.length) {
-    const version = element("select", "field");
-    fillOptions(version, [["latest", `latest (${found.latest})`], ...found.versions.map((item) => [item, item])]);
+    // Hundreds of releases may exist: searched, not scrolled.
+    let chosen = "latest";
+    const version = pickOne({
+      options: ["latest", ...found.versions], value: chosen, change: (item) => { chosen = item; },
+      labels: { latest: `latest (${found.latest})` }, placeholder: "Search the versions", label: "Version",
+    });
     const target = element("select", "field");
     fillOptions(target, editable.map((item) => [item.slug, item.name]));
     const add = rowButton("Review and add", "Show the environment's file with this package, then save it", "button-primary");
     add.addEventListener("click", () => {
       const environment = editable.find((item) => item.slug === target.value);
-      context.edit(environment.file, environmentYaml(environment, { python: { [found.name]: version.value } }));
+      context.edit(environment.file, environmentYaml(environment, { python: { [found.name]: chosen } }));
     });
     const row = element("div", "form-actions");
     row.append(labelled("Version", version), labelled("Add to", target), add);

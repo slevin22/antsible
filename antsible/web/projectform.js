@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, fillOptions, setText }        from "./dom.js";
-import { backBar, folderFollows, folderName, input, labelled, pointAt } from "./forms.js";
+import { backBar, folderFollows, folderName, input, labelled, numberField, numberIn, pointAt, radios } from "./forms.js";
 import { openExample }                          from "./examples.js";
 import { openEditor }                           from "./editor.js";
 import { inOrganization }                       from "./orgs.js";
@@ -22,6 +22,9 @@ import { toYaml }                               from "./yamlout.js";
 const SLUG      = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const REPO_NAME = /^[a-z0-9][a-z0-9_-]{0,30}$/;
 const MAIN      = "main";
+// How long runs are kept, as the server accepts it (config/kinds.py RUN_RETENTION).
+const DAYS      = { min: 0, max: 36500 };
+const KEEP      = { min: 0, max: 1_000_000 };
 
 
 // =============================================================================
@@ -106,6 +109,10 @@ export function openProjectForm(container, organization, project, done, availabl
     }));
   }
 
+  // The retention boxes, kept to check them when the form is saved.
+  let days;
+  let keep;
+
   function drawHead() {
     const name = input(draft.name, "Website");
     name.addEventListener("input", () => { draft.name = name.value; });
@@ -113,14 +120,12 @@ export function openProjectForm(container, organization, project, done, availabl
     about.addEventListener("input", () => { draft.description = about.value; });
     const owner = input(draft.owner, "team:web-ops");
     owner.addEventListener("input", () => { draft.owner = owner.value.trim(); });
-    const whole = (text) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
     draft.retention ??= {};
-    const days = input(draft.retention.days ?? "", "The instance's");
-    days.inputMode = "numeric";
-    days.addEventListener("input", () => { draft.retention.days = whole(days.value); });
-    const keep = input(draft.retention.keep ?? "", "The instance's");
-    keep.inputMode = "numeric";
-    keep.addEventListener("input", () => { draft.retention.keep = whole(keep.value); });
+    // A wrong number leaves the setting unset; problem() then refuses to save it.
+    days = numberField(draft.retention.days, { ...DAYS, unit: "days", placeholder: "The instance's", label: "Keep runs for",
+                                               change: (value) => { draft.retention.days = value; } });
+    keep = numberField(draft.retention.keep, { ...KEEP, unit: "runs", placeholder: "The instance's", label: "Keep at most",
+                                               change: (value) => { draft.retention.keep = value; } });
     // A new project's folder name sits beside its name, since the two are chosen together.
     const naming = [labelled("Name", name, "", { required: true })];
     if (!project) {
@@ -131,8 +136,8 @@ export function openProjectForm(container, organization, project, done, availabl
     }
     head.replaceChildren(...naming, labelled("Description", about),
                          labelled("Owner", owner, "A team such as team:web-ops, or a person"),
-                         labelled("Keep runs for (days)", days, "Empty follows the instance's setting; 0: forever"),
-                         labelled("Keep at most (runs)", keep, "Empty follows the instance's setting; 0: no limit"));
+                         labelled("Keep runs for", days, "Empty follows the instance's setting; 0: forever"),
+                         labelled("Keep at most", keep, "Empty follows the instance's setting; 0: no limit"));
   }
 
   function drawRepositories() {
@@ -143,21 +148,14 @@ export function openProjectForm(container, organization, project, done, availabl
       name.disabled = !several;
       name.title = several ? "" : "A project with one repository calls it main";
       name.addEventListener("input", () => { repository.name = name.value.trim(); });
-      const kind = element("select", "field");
-      for (const [value, text] of [["git", "Git address"], ["path", "Folder on the server"]]) {
-        const option = element("option", "", text);
-        option.value = value;
-        kind.append(option);
-      }
-      kind.value = repository.kind;
       // What was typed goes with the change of kind, so a path typed before choosing "Folder on
       // the server" is not lost.
-      kind.addEventListener("change", () => {
-        if (kind.value === "path" && !repository.path) repository.path = repository.address ?? "";
-        if (kind.value === "git" && !repository.address) repository.address = repository.path ?? "";
-        repository.kind = kind.value;
+      const kind = radios([["git", "Git address"], ["path", "Folder on the server"]], repository.kind, (value) => {
+        if (value === "path" && !repository.path) repository.path = repository.address ?? "";
+        if (value === "git" && !repository.address) repository.address = repository.path ?? "";
+        repository.kind = value;
         drawRepositories();
-      });
+      }, "Kind");
       const where = input(repository.kind === "path" ? repository.path : repository.address,
                           repository.kind === "path" ? "/srv/playbooks/website" : "https://git.example.com/web/site.git");
       where.addEventListener("input", () => {
@@ -211,6 +209,16 @@ export function openProjectForm(container, organization, project, done, availabl
     if (draft.repositories.length > 1 && draft.repositories.some((repository) => !REPO_NAME.test(repository.name))) {
       note.hidden = false;
       setText(note, "Name each repository with lowercase letters, digits, dashes and underscores.");
+      return;
+    }
+    const wrong = !fromForm ? "" : [["Keep runs for", days, DAYS], ["Keep at most", keep, KEEP]].map(([name, field, limits]) => {
+      const found = field.input.validity.badInput ? "A whole number" : numberIn(field.input.value, limits).problem;
+      return found ? `${name}: ${found}` : "";
+    }).find(Boolean);
+    if (wrong) {
+      note.hidden = false;
+      setText(note, wrong);
+      pointAt(wrong.startsWith("Keep runs") ? days.input : keep.input);
       return;
     }
     const path = project ? draft.file : `orgs/${organization}/projects/${draft.slug}/project.yml`;

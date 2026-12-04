@@ -9,7 +9,7 @@
 // =============================================================================
 
 import { element, setText }                             from "./dom.js";
-import { backBar, choice, folderFollows, folderName, input, labelled, pointAtMissing, suggest } from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, numberField, numberIn, pointAt, pointAtMissing, radios, suggest } from "./forms.js";
 import { openEditor }                                   from "./editor.js";
 import { openExample, readExample }                     from "./examples.js";
 import { reviewFiles }                                  from "./filereview.js";
@@ -25,6 +25,8 @@ import { toYaml }                                       from "./yamlout.js";
 const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 // A folder or file inside the inventory's own folder: never inventory.yml, "." or "..".
 const OWN_PATH = /^(?!inventory\.yml$)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}$/;
+// The cache timeout as the server accepts it (config/kinds.py).
+const CACHE         = { min: 0, max: 525_600 };
 const SOURCE_KINDS = [["files", "Its own hosts or source file"], ["project", "A file in a project"],
                       ["inventory", "Another inventory"]];
 // Names of the one source of an inventory written in a short form (see inventoryYaml).
@@ -163,20 +165,21 @@ export async function openInventoryForm(container, organization, inventory, list
   // Each project's files that look like inventories, by project, as they are fetched.
   const inventoryFiles = new Map();
 
+  // The cache timeout box, kept to check it when the form is saved.
+  let cache;
+
   function drawHead() {
     const name = input(draft.name, "Datacenter");
     name.addEventListener("input", () => { draft.name = name.value; });
     const about = input(draft.description, "What these hosts are");
     about.addEventListener("input", () => { draft.description = about.value; });
     // How long runs may use the hosts as last read before reading them again first.
-    const cache = input(Number.isInteger(draft.cache_minutes) ? String(draft.cache_minutes) : "", "Only when asked");
-    cache.inputMode = "numeric";
-    cache.addEventListener("input", () => {
-      const typed = cache.value.trim();
-      draft.cache_minutes = /^\d+$/.test(typed) ? Number(typed) : null;
-    });
+    // Empty is "only when asked" (null); a wrong number is refused by problem().
+    cache = numberField(Number.isInteger(draft.cache_minutes) ? draft.cache_minutes : "", {
+      ...CACHE, unit: "minutes", placeholder: "Only when asked", label: "Cache timeout", empty: null,
+      change: (value) => { draft.cache_minutes = value; } });
     head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about),
-                         labelled("Cache timeout (minutes)", cache, "Runs use the hosts as last read; older than this, they read them first. Empty: only when you read them; 0: before every run"));
+                         labelled("Cache timeout", cache, "Runs use the hosts as last read; older than this, they read them first. Empty: only when you read them; 0: before every run"));
     if (!inventory) {
       const slug = folderName(input(draft.slug, "datacenter"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
@@ -190,13 +193,12 @@ export async function openInventoryForm(container, organization, inventory, list
     const redraw = () => drawWhere();
     const name = input(source.name, "Hosts");
     name.addEventListener("input", () => { source.name = name.value.trim(); });
-    const kind = choice(SOURCE_KINDS, source.kind);
-    kind.addEventListener("change", () => {
+    const kind = radios(SOURCE_KINDS, source.kind, (value) => {
       // A name still as given by default follows the kind; one typed in stays.
-      const fresh = newSource(kind.value, draft.sources.filter((other) => other !== source).map((other) => other.name));
+      const fresh = newSource(value, draft.sources.filter((other) => other !== source).map((other) => other.name));
       Object.assign(source, fresh, DEFAULT_NAME.test(source.name) ? {} : { name: source.name });
       redraw();
-    });
+    }, "Hosts come from");
     const fields = [labelled("Name", name, "", { required: true }), labelled("Hosts come from", kind)];
     if (source.kind === "files") {
       const files = input(source.files, "hosts");
@@ -290,6 +292,8 @@ export async function openInventoryForm(container, organization, inventory, list
     if (!inventory && !SLUG.test(draft.slug)) return "Give the inventory a folder name of lowercase letters, digits, dashes and underscores.";
     if (!inventory && listing.inventories.some((item) => item.slug === draft.slug)) return "There is already an inventory in that folder.";
     if (!draft.name.trim()) return "Give the inventory a name.";
+    const slow = cache.input.validity.badInput ? "A whole number" : numberIn(cache.input.value, CACHE).problem;
+    if (slow) return `Cache timeout: ${slow}`;
     return sourcesProblem(draft.sources);
   }
 
@@ -311,7 +315,8 @@ export async function openInventoryForm(container, organization, inventory, list
     if (found) {
       note.hidden = false;
       setText(note, found);
-      pointAtMissing(container);
+      if (found.startsWith("Cache timeout")) pointAt(cache.input);
+      else pointAtMissing(container);
       return;
     }
     const path = `${folder()}/inventory.yml`;

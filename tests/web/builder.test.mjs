@@ -6,7 +6,7 @@ import test   from "node:test";
 
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { documentElement: {}, getElementById: () => null, addEventListener() {} };
-const { workflowYaml } = await import("../../antsible/web/builder.js");
+const { caseFits, stepTagFits, workflowYaml } = await import("../../antsible/web/builder.js");
 
 const step = (name, action, extra = {}) => ({ name, action, target: "", after: {}, join: "all", when: "",
                                                cases: [], values: {}, answers: {}, ...extra });
@@ -27,4 +27,17 @@ test("approvals, emails, webhooks and notify survive a save", () => {
                       "notify:\n  when: fixed\n  to:\n    - team:ops\n"]) {
     assert.ok(text.includes(line), `missing:\n${line}`);
   }
+});
+
+test("a switch case must be a plain word, and never default", () => {
+  assert.equal(caseFits("staging"), true);
+  assert.equal(caseFits("eu-west.1"), true);
+  assert.equal(typeof caseFits("default"), "string");
+  assert.equal(typeof caseFits("two words"), "string");
+});
+
+test("a step's tag may be a tag or one of the workflow's answers", () => {
+  assert.equal(stepTagFits("deploy"), true);
+  assert.equal(stepTagFits("{{ workflow.tag }}"), true);
+  assert.equal(typeof stepTagFits("{{ steps.a.state }}"), "string");
 });
