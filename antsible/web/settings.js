@@ -138,8 +138,13 @@ function sectionNode(section, values) {
   if (TESTABLE.has(section.id)) {
     const button = element("button", "button", "Test saved connection");
     button.type  = "button";
-    button.addEventListener("click", () => test(section.id));
-    node.append(button);
+    // The outcome shows beside the button, where the eye is, not at the top of the page.
+    const said = element("p", "small");
+    said.setAttribute("role", "status");
+    button.addEventListener("click", () => test(section.id, said));
+    const row = element("div", "test-row");
+    row.append(button, said);
+    node.append(row);
   }
   return node;
 }
@@ -222,6 +227,14 @@ async function load() {
     goToLogin();
     return;
   }
+  if (response.status === 403) {
+    // Signed in, but not an administrator: the page says so and offers nothing to change.
+    const { error } = await response.json();
+    page.tabs.hidden = page.save.hidden = true;
+    report("notice", [error]);
+    form.replaceChildren();
+    return;
+  }
   const { values, schema: sections } = await response.json();
   schema = sections;
   form.replaceChildren(...sections.map((section) => sectionNode(section, values[section.id])));
@@ -278,10 +291,14 @@ async function save() {
   report("ok", ["Saved, and in effect now.", ...(result.body.restart ? ["Restart the server to use the new certificate."] : [])]);
 }
 
-async function test(method) {
-  report("notice", ["Testing…"]);
+// The test uses the saved settings, so with changes not yet saved it says to save first.
+async function test(method, said) {
+  const unsaved = saved.textContent === "Unsaved changes";
+  said.className = "small notice";
+  setText(said, "Testing…");
   const result = await send("api/settings/test", { method });
-  report(result.ok ? "ok" : "failed", [result.body.message ?? result.body.error]);
+  said.className = `small ${result.ok ? "ok" : "failed"}`;
+  setText(said, `${result.body.message ?? result.body.error}${unsaved ? " This tested the saved settings; save to test your changes." : ""}`);
 }
 
 

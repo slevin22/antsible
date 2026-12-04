@@ -45,7 +45,7 @@ export async function drawAccounts(holder) {
   if (!view.enabled) parts.push(element("p", "note small", "Local accounts are switched off. Switch them on under Sign-in methods, Local accounts."));
   if (view.accounts.some((account) => account.allowed === false)) {
     parts.push(element("p", "note small", "Some accounts are not let in by the access rules, so they cannot sign in. "
-      + "Add local:* (every local account) or local:name under Server settings, Access, Who may view."));
+      + "Add local:* (every local account) or local:name under Server settings, Access, Who may sign in and view."));
   }
 
   // The accounts in the table engine; Edit opens a row's fields in its place, and a form under

@@ -99,9 +99,11 @@ FIELDS: dict[str, dict[str, Field]] = {
                                  help="A browser left unused this long must sign in again; 0 "
                                       "for no limit. An open page that refreshes itself counts "
                                       "as use."),
-        "allow"          : Field("Who may view", [], RULE_HELP),
-        "admins"         : Field("Who may view and change settings", ["local:admin"],
-                                 "Same format, but * is not accepted here."),
+        "allow"          : Field("Who may sign in and view", [], RULE_HELP),
+        "admins"         : Field("Administrators", ["local:admin"],
+                                 "Who may also change these settings and accounts, and do anything "
+                                 "in every organization. Same format, but * is not accepted here; "
+                                 "they need not be in the box above too."),
     },
     "https": {
         "public_url"     : Field("Public address", "",

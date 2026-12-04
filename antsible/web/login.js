@@ -18,7 +18,7 @@ const PROBLEMS = {
   unavailable: "That sign-in method is not working right now.",
 };
 
-const page = pageParts(["problem", "plain-http", "first-run", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
+const page = pageParts(["problem", "plain-http", "first-run", "setup-summary", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
    "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
    "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
    "new-password", "new-password-again", "current-label", "first-admin-form", "admin-username", "admin-name",
@@ -49,6 +49,8 @@ function showMethods(session) {
   page.setup.open = !session.oidc && !session.methods.length;
   // A fresh install has no account to sign in with: the setup code is the only way in, so it
   // comes first and the password form waits.
+  // Once there are accounts, the setup code is the way back in for an administrator locked out.
+  if (!session.firstRun) setText(page["setup-summary"], "Lost access? Use a setup code");
   if (session.firstRun) {
     page["first-run"].hidden     = false;
     page["password-form"].hidden = true;

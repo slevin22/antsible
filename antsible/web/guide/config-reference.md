@@ -599,8 +599,8 @@ sent to the pages. Each section is a mapping:
 | `access.require_sign_in` | true/false | | true | Off means anyone who can reach the page can read runs. |
 | `access.session_hours` | whole number | 1 to 720 | 8 | How long a sign-in lasts. |
 | `access.idle_minutes` | whole number | 0 to 10080 | 120 | Signed out after no use for this long; 0 for no limit. |
-| `access.allow` | list | rules such as `pam:sam`, `ldap:@admins`, `oidc:*` | none | Who may view. |
-| `access.admins` | list | rules as above; `*` is refused | `local:admin` | Who may view and change these settings. |
+| `access.allow` | list | rules such as `pam:sam`, `ldap:@admins`, `oidc:*` | none | Who may sign in and view. |
+| `access.admins` | list | rules as above; `*` is refused | `local:admin` | Administrators: who may also change these settings and accounts. |
 | `https.public_url` | text | such as `https://antsible.example.com` | none | The address as typed in a browser. Needed for OpenID Connect. |
 | `https.certificate` | text | a PEM file on the server | none | The certificate. Empty: a self-signed one Antsible makes. |
 | `https.key` | text | a PEM file on the server | none | The certificate's key. |

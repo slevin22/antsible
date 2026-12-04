@@ -898,3 +898,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .known-host > .known-key { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .known-host > button { grid-column: 2; grid-row: 1 / span 2; }
 .known-host.marked   { background: color-mix(in oklab, var(--changed) 14%, transparent); border-radius: calc(6px * var(--smooth)); }
+
+/* A settings section's Test button with its outcome beside it (settings.js). */
+.test-row            { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.test-row > p        { margin: 0; flex: 1 1 16rem; min-width: 0; }

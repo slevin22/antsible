@@ -15,7 +15,7 @@ enter, how long it lasts, local accounts) is in [Signing in and accounts](accoun
    accounts on, makes the account an administrator and signs you in with it.
 4. To sign in with system, directory or OpenID Connect accounts instead, choose **Skip: set up
    another sign-in method**, configure it under **Server settings**, use **Test saved
-   connection**, and add yourself under **Access**, Who may view and change settings.
+   connection**, and add yourself under **Access**, Administrators.
 
 If a setting locks you out, or an administrator forgets their password, the setup code still
 works: making the administrator account again with the same username sets a new password.

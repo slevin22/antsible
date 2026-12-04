@@ -164,7 +164,7 @@ def test_signing_in_returns_only_to_antsibles_own_pages(address: str, kept: str)
 def test_a_viewer_can_read_runs_but_not_settings(address: str) -> None:
     cookie = cookie_for(address, "olga")
     assert request(f"{address}/api/runs",     Cookie=cookie)[0] == 200
-    assert request(f"{address}/api/settings", Cookie=cookie)[0] == 401
+    assert request(f"{address}/api/settings", Cookie=cookie)[0] == 403
     assert request(f"{address}/api/settings", {}, Cookie=cookie)[0] == 401
     assert request(f"{address}/api/settings/test", {"method": "ldap"}, Cookie=cookie)[0] == 401
 

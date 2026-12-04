@@ -312,7 +312,8 @@ class AuthService:
         rule   = f"{METHOD}:{username}"
         admins = self.settings["access"]["admins"]
         # Local accounts are made only by administrators, so having one means being let in:
-        # without local:* in Who may view, every account but an administrator's is refused.
+        # without local:* in Who may sign in and view, every account but an administrator's is
+        # refused.
         allow = self.settings["access"]["allow"]
         if not any(entry.startswith(f"{METHOD}:") for entry in allow):
             allow = [*allow, f"{METHOD}:*"]

@@ -28,6 +28,8 @@ LOGGER          = logging.getLogger(__name__)
 PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account", "local": "Local account"}
 REFUSED         = "Sign-in failed."
 PAUSED          = "Too many attempts. Try again in a few minutes."
+NOT_ADMIN       = ("Only the server's administrators change its settings. Ask one to add you under "
+                   "Access, Administrators.")
 # Where signing in may return to: one of Antsible's own pages (or Home), with its query and
 # fragment; never another site or a path that leaves the page folder.
 OWN_PAGE        = re.compile(r"(?:[a-z][a-z-]*\.html)?(?:\?[^#\s\\]*)?(?:#[^\s\\]*)?")
@@ -96,8 +98,11 @@ class AuthRoutes:
 
     def get_settings(self, who: Identity | None) -> Reply:
         """Return settings for an admin, without any secret."""
-        if not self._auth.is_admin(who):
+        if who is None:
             return problem("Admin sign-in is required.", HTTPStatus.UNAUTHORIZED)
+        # Signed in, but not an administrator: said so, rather than sent to sign in again.
+        if not self._auth.is_admin(who):
+            return problem(NOT_ADMIN, HTTPStatus.FORBIDDEN)
         return Reply({"values": without_secrets(self._auth.settings), "schema": schema()})
 
     def post(self, path: str, body: dict[str, Any], info: RequestInfo,

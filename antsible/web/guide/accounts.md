@@ -26,8 +26,8 @@ After that, administrators make accounts under **People, Accounts**, each with i
 Add `local:*` (or `local:name`) to an access rule, and the person to an organization's members.
 
 - **Must choose their own at the next sign-in** makes the password a temporary one.
-- **Administrator** adds the account's own rule (`local:name`) to Who may view and change
-  settings, or takes it away. An account that is an administrator through another rule shows it,
+- **Administrator** adds the account's own rule (`local:name`) to Administrators under
+  **Server settings, Access**, or takes it away. An account that is an administrator through another rule shows it,
   greyed; change that rule under **Server settings, Access**. Nobody takes away their own
   administrator rights; another administrator does.
 - **Edit** changes the name, email, password, administrator rights and whether the account may
