@@ -30,6 +30,7 @@ from http.server     import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib         import Path
 from typing          import Any
 
+from antsible                     import STAGE, __version__
 from antsible.artifacts           import ArtifactProblem
 from antsible.auth.identity       import Identity
 from antsible.auth.service        import AuthService
@@ -612,8 +613,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_reply(orgs.template_defaults(who))
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
-                self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),
-                                          time.time()))
+                # With Antsible's own version, shown quietly on Home to those signed in.
+                self._send_json({**home_view(runs, self.server.store,
+                                             orgs.visible_problems(who, org), time.time()),
+                                 "version": f"{__version__} ({STAGE})" if STAGE else __version__})
             case ["api", "artifacts", "file"] if self.server.artifacts is not None:
                 found = self.server.artifacts.file(who, org, query.get("project", ""),
                                                    query.get("name", ""), query.get("version", ""))

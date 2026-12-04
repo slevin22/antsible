@@ -23,7 +23,7 @@ import { plural }                                            from "./format.js";
 const LIVE_MS  = 2000;
 const QUIET_MS = 10000;
 
-const page = pageParts(["get-started", "get-started-steps", "history-part", "history", "organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
+const page = pageParts(["get-started", "get-started-steps", "history-part", "history", "organization", "headline", "freshness", "running", "needs", "finished", "all-runs", "version"]);
 
 let organization = "";
 
@@ -166,6 +166,7 @@ function draw(home) {
   setText(page.headline, homeHeadline({ ...home, running: [...home.running, ...Array(flowing).fill(null)],
                                         needs_you: [...home.needs_you, ...Array(forMe + environmentNotes.length).fill(null)] }));
   setText(page.freshness, `Updated ${new Date(now * 1000).toLocaleTimeString()}`);
+  if (home.version) setText(page.version, `Antsible ${home.version}`);
 
   const liveFlows = workflowRuns.filter((run) => run.state === "running" || run.state.startsWith("waiting"));
   const doneFlows = workflowRuns.filter((run) => !liveFlows.includes(run) && run.ended).slice(0, SHOWN_FLOWS);
