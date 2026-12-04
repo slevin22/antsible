@@ -61,6 +61,10 @@
         <button title="Make the account, make it an administrator and sign in with it" class="button-primary">Make it and sign in</button>
         <a class="small" href="settings.html" title="For signing in with system, directory or OpenID Connect accounts instead">Skip: set up another sign-in method</a>
       </form>
+      <div id="first-run" hidden>
+        <h2>Welcome to <span class="ant-part">Ants</span>ible</h2>
+        <p class="help">There are no accounts yet. Enter the setup code the server wrote to its log (<code>journalctl -u antsible</code>) to make the administrator account.</p>
+      </div>
       <details id="setup">
         <summary>Use a setup code</summary>
         <form id="setup-form">

@@ -18,7 +18,7 @@ const PROBLEMS = {
   unavailable: "That sign-in method is not working right now.",
 };
 
-const page = pageParts(["problem", "plain-http", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
+const page = pageParts(["problem", "plain-http", "first-run", "oidc", "password-form", "method-row", "method", "username", "password", "setup",
    "setup-form", "code", "forgot-open", "forgot-form", "forgot-username", "forgot-said", "forgot-close",
    "new-password-form", "new-password-title", "new-password-about", "current-row", "current-password",
    "new-password", "new-password-again", "current-label", "first-admin-form", "admin-username", "admin-name",
@@ -47,6 +47,13 @@ function showMethods(session) {
     return option;
   }));
   page.setup.open = !session.oidc && !session.methods.length;
+  // A fresh install has no account to sign in with: the setup code is the only way in, so it
+  // comes first and the password form waits.
+  if (session.firstRun) {
+    page["first-run"].hidden     = false;
+    page["password-form"].hidden = true;
+    page.setup.open              = true;
+  }
 }
 
 // Choosing a new password: after a temporary one (``current`` is asked), or from an emailed
@@ -147,6 +154,7 @@ page["setup-form"].addEventListener("submit", async (event) => {
   }
   for (const id of ["oidc", "password-form", "forgot-form", "setup"]) page[id].hidden = true;
   page["first-admin-form"].hidden = false;
+  page["first-run"].hidden = true;
   page["admin-password"].focus();
 });
 page["first-admin-form"].addEventListener("submit", async (event) => {

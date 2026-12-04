@@ -94,6 +94,7 @@ class AuthRoutes:
             "admin"   : self._auth.is_admin(who),
             "mayView" : self._auth.may_view(who),
             "required": settings["access"]["require_sign_in"],
+            "firstRun": self._auth.first_run(),
             "secure"  : info.secure,
             "methods" : [{"id": method, "label": PASSWORD_LABELS[method]}
                          for method in enabled if method in PASSWORD_LABELS],

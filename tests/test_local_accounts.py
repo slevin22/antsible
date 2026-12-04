@@ -325,3 +325,10 @@ def test_a_setup_code_makes_the_first_administrator_and_signs_it_in(tmp_path: Pa
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_fresh_install_says_the_setup_code_is_the_way_in(tmp_path: Path) -> None:
+    fresh = AuthService(tmp_path / "first")
+    assert fresh.first_run()
+    fresh.accounts.save("someone", "Someone", "", False)
+    assert not fresh.first_run()

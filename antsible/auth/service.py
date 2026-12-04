@@ -120,6 +120,11 @@ class AuthService:
         return identity is not None and identity.method == METHOD \
             and self.accounts.must_change(identity.username)
 
+    def first_run(self) -> bool:
+        """Whether nobody can sign in yet: local accounts are the only method and none exists,
+        so the setup code is the way in."""
+        return self.enabled_methods() == [METHOD] and not self.accounts.accounts()
+
     def enabled_methods(self) -> list[str]:
         """Return the sign-in methods that are switched on."""
         return [method for method in METHODS if self.settings[method]["enabled"]]
