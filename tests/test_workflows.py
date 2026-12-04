@@ -392,3 +392,20 @@ def test_conditions_and_switches_never_read_the_workflows_passwords(routes: Work
     # The switch cannot read the password at all, so it chooses no letter of it.
     assert body["steps"]["guess"]["route"] != "h"
     assert "hunter22-secret" not in json.dumps(body)
+
+
+def test_workflow_runs_name_their_step_and_approvals_list_what_was_decided(
+        routes: WorkflowRoutes) -> None:
+    run_id = launch(routes, "gated")
+    waiting_for(routes, VIEWER, run_id)
+    [listed] = [run for run in routes.runs_of(SAM, "web").body if run["id"] == run_id]
+    assert listed["project"] == "site" and listed["workflow_slug"] == "gated"
+    assert listed["step"] == {"name": "ask", "state": "waiting for approval",
+                              "waiting_for_approval": True}
+    assert routes.approvals_of(VIEWER, "web").body["decided"] == []
+    routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask", "approve": True,
+                                 "reason": "Looks fine"})
+    [done] = routes.approvals_of(SAM, "web").body["decided"]
+    assert (done["decision"], done["by"], done["reason"], done["step"]) == (
+        "approved", "pam:viewer", "Looks fine", "ask")
+    ended(routes, run_id)

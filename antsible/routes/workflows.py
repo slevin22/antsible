@@ -23,12 +23,26 @@ from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values,
                                                  question_view
 from antsible.routes.orgs     import NOT_FOUND
 from antsible.running         import Launch, LaunchRefused
-from antsible.workflow_engine import WorkflowEngine, WorkflowRecord, record_view
+from antsible.workflow_engine import (ASKING, RUNNING, WorkflowEngine, WorkflowRecord,
+                                      record_view)
+
+# How many answered approvals the approvals list carries.
+MAX_DECIDED = 50
 
 
 # =============================================================================
 # Helpers
 # =============================================================================
+
+def current_step(record: WorkflowRecord) -> dict[str, Any] | None:
+    """The step a workflow run is at: the first one going or waiting for an answer, or None
+    when none is (not started, or ended)."""
+    for name, state in record.steps.items():
+        if state.state in (ASKING, RUNNING):
+            return {"name": name, "state": state.state,
+                    "waiting_for_approval": state.state == ASKING}
+    return None
+
 
 def thing_of(project: Project, workflow: Workflow) -> Thing:
     return Thing("workflow", workflow.name, project=project.name)
@@ -206,7 +220,9 @@ class WorkflowRoutes:
                 shown.append({"id": record.run_id, "workflow": workflow.name,
                               "project_name": project.name, "state": record.state,
                               "started": record.started_at, "ended": record.ended_at,
-                              "who": record.who})
+                              "who": record.who, "project": record.project,
+                              "workflow_slug": record.workflow,
+                              "step": current_step(record)})
         return Reply(shown)
 
     def run_of(self, person: Identity | None, slug: str, run_id: str) -> Reply:
@@ -250,6 +266,28 @@ class WorkflowRoutes:
         return Reply({"deleted": record.run_id})
 
     # -- approvals ------------------------------------------------------------
+
+    def decided_of(self, organization: Organization, person: Identity | None,
+                   ) -> list[dict[str, Any]]:
+        """The approvals answered lately in workflows the person may see, newest first."""
+        found = []
+        for record in self.engine.records(organization.slug):
+            project  = organization.projects.get(record.project)
+            workflow = project.workflows.get(record.workflow) if project else None
+            if project is None or workflow is None or not self.orgs.allows(
+                    organization, person, "workflow.view", thing_of(project, workflow)):
+                continue
+            for name, state in record.steps.items():
+                asked = state.approval
+                if state.state == ASKING or not asked.get("decision"):
+                    continue
+                found.append({"run": record.run_id, "step": name, "workflow": workflow.name,
+                              "project": project.name, "decision": asked["decision"],
+                              "by": asked.get("who", ""), "at": asked.get("at", ""),
+                              "reason": asked.get("reason", ""),
+                              "message": asked.get("message", ""), "own": bool(asked.get("own"))})
+        found.sort(key=lambda item: str(item["at"]), reverse=True)
+        return found[:MAX_DECIDED]
 
     def _may_answer(self, organization: Organization, person: Identity | None,
                     record: WorkflowRecord, step: str) -> tuple[bool, bool]:
@@ -295,7 +333,7 @@ class WorkflowRoutes:
                            "asked_at": asked.get("asked_at"), "wait": asked.get("wait"),
                            "when_late": asked.get("when_late"), "can_answer": may,
                            "own": own})
-        return Reply({"approvals": listed})
+        return Reply({"approvals": listed, "decided": self.decided_of(organization, person)})
 
     def decide(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Approve or deny an approval step, with an optional reason."""
