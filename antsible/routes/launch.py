@@ -628,6 +628,8 @@ class LaunchRoutes:
             "workflow_run": record.extra.get("workflow_run", ""),
             "step"      : record.extra.get("step", ""),
             "asked"     : record.asked, "state": record.state, "message": record.message,
+            # Before its run folder exists: reading its inventories first, or starting.
+            "phase"     : self.runner.phase(record.run_id),
             "cancelled_by": record.cancelled_by,
             "labels"    : {question.name: question.label for question in template.survey},
             "preset_label": (template.presets[record.asked["preset"]].label

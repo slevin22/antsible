@@ -6,7 +6,7 @@
 
 import { MAX_ANTS, drawAnthill, placeAnts }   from "./antlayer.js";
 import { drawBackdrops }                      from "./backdrop.js";
-import { element, flash, linkTo, setClass, setText, pageParts, say } from "./dom.js";
+import { element, flash, linkTo, marchingAnt, setClass, setText, pageParts, say } from "./dom.js";
 import { dateText }                           from "./format.js";
 import { matcher, regexToggle }               from "./search.js";
 import { chooseMap, renderMap }               from "./lanemap.js";
@@ -47,7 +47,7 @@ const page = pageParts(["run-links", "brand", "strip-headline", "run-picker", "r
    "skipped", "toggle-all", "status-filter", "track", "log-bar", "all-hosts", "log-note", "hits",
    "full-page", "download", "log", "log-empty", "result", "latest", "new-below", "layout", "lanes",
    "time-content", "message", "replay", "run-again", "run-edit", "cancel-run", "launch-problem", "asked-section",
-   "asked"]);
+   "asked", "launch-wait"]);
 
 const unseen        = new Set();
 let runListKey      = "";
@@ -311,6 +311,31 @@ async function refreshRun() {
   if (state.result && update.cells.some((cell) => cell.id === state.selected)) await renderResult();
 }
 
+// A run just launched has no folder until Ansible starts: until then, a marching ant and what it
+// is doing (waiting its turn, reading its inventory first, or getting ready), from its launch
+// record. True while there is such a launch to wait for (or to say why it never started).
+const WAITING_WORDS = { inventory: "Reading the inventory first", starting: "Loading", "": "Waiting for its turn" };
+let waitKey = "";
+
+async function launchWait(runId) {
+  const launch = await fetchJson(inOrganization(`api/launch-of?run=${encodeURIComponent(runId)}`, organization)).catch(() => null);
+  const holder = page["launch-wait"];
+  if (!launch) return false;
+  const pending = ["queued", "running"].includes(launch.state);
+  const words = pending ? (launch.state === "running" ? WAITING_WORDS[launch.phase] ?? "Loading" : WAITING_WORDS[launch.phase] ?? WAITING_WORDS[""])
+    : launch.message || `It ended without starting (${launch.state}).`;
+  const key = `${pending}|${words}`;
+  if (key !== waitKey) {
+    waitKey = key;
+    holder.replaceChildren(...(pending ? [marchingAnt(words)] : []), element("span", pending ? "" : "failed", words));
+    holder.classList.toggle("failed", !pending);
+  }
+  holder.hidden = false;
+  state.waitingFor = launch.template;
+  setText(page.headline, launch.template);
+  return true;
+}
+
 async function refreshRunList() {
   const runs = await fetchJson(inOrganization("api/runs", organization));
   const key  = JSON.stringify(runs);
@@ -327,8 +352,13 @@ async function refreshRunList() {
   // Also covers a run whose folder was deleted while it was being viewed.
   // A run just launched has no folder until Ansible starts, so wait a little for it before
   // showing the newest run instead.
-  if (runs.length && !runs.some((run) => run.id === state.runId)) {
-    const wanted = decodeURIComponent(location.hash.slice(1));
+  const wanted  = decodeURIComponent(location.hash.slice(1));
+  const waiting = Boolean(wanted) && !state.runId && !runs.some((run) => run.id === wanted) && await launchWait(wanted);
+  if (!waiting) {
+    page["launch-wait"].hidden = true;
+    state.waitingFor = null;
+  }
+  if (runs.length && !waiting && !runs.some((run) => run.id === state.runId)) {
     const listed = runs.some((run) => run.id === wanted);
     if (listed || !wanted || state.runId || performance.now() > START_WAIT_MS) {
       openRun(listed ? wanted : runs[0].id);

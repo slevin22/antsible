@@ -14,6 +14,8 @@ import { hasOnlySkips, isSkippedEverywhere, startsFolded } from "./logic.js";
 
 export const state = {
   runId       : null,
+  // The template of a run just launched, shown while it gets ready (app.js launchWait).
+  waitingFor  : null,
   run         : {},
   version     : 0,
   clockOffset : 0,

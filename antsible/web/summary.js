@@ -74,7 +74,7 @@ function renderHeadline(page, attention, hosts) {
   setText(page["run-state"], `${said} ${elapsed(state.run)}`);
   setClass(page["run-state"], outcome ?? "");
   setText(page["run-version"], ansible ? ` · ansible-core ${ansible}` : "");
-  setText(page.headline, state.runId ? found.text : "No runs yet");
+  setText(page.headline, state.runId ? found.text : state.waitingFor ?? "No runs yet");
   setText(page["strip-headline"], page.headline.textContent);
   setText(page.reason, found.cell ? found.cell.summary || taskName(found.cell) : "");
   page.reason.hidden         = !found.cell;

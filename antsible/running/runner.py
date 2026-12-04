@@ -97,6 +97,9 @@ class Runner:
         self._saving   = threading.Lock()
         self._running  : dict[str, subprocess.Popen[bytes]] = {}
         self._cancels  : set[str] = set()
+        # What a run that has its turn is doing before Ansible starts (its run folder appears
+        # only then): reading its inventories, or starting. For the run page's waiting line.
+        self._phases   : dict[str, str] = {}
         self._timed_out: set[str] = set()
         self._prep.sweep()
         self._interrupt_left_over()
@@ -138,6 +141,11 @@ class Runner:
         for process in processes:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGTERM)
+
+    def phase(self, run_id: str) -> str:
+        """``inventory`` while a run reads its inventories first, ``starting`` while it gets
+        ready otherwise, or empty (waiting its turn, or under way)."""
+        return self._phases.get(run_id, "")
 
     def record(self, organization: str, run_id: str) -> LaunchRecord | None:
         """How a launch in this organization went, or ``None`` for a run Antsible did not start."""
@@ -209,6 +217,7 @@ class Runner:
                 self._update(record, state=CANCELLED, ended_at=now())
                 return
             try:
+            self._phases[record.run_id] = "starting"
                 self._start_and_wait(launch, record)
             except (HandoffFailed, VaultClosed, OSError, EnvironmentNotReady) as error:
                 LOGGER.warning("Run %s could not start: %s", record.run_id, error)
@@ -229,6 +238,7 @@ class Runner:
         finally:
             self._cancels.discard(record.run_id)
             if started:
+            self._phases.pop(record.run_id, None)
                 self.queue.done()
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
@@ -252,7 +262,10 @@ class Runner:
             env     = environment_for(launch, record.run_id, self.run_dir, private, roots, handoff,
                                       prep.collections(launch, private),
                                       prep.artifact_library(launch))
-            command = command_for(launch, root, handoff, prep.inventories(launch, private, env))
+            self._phases[record.run_id] = "inventory"
+            inventories = prep.inventories(launch, private, env)
+            self._phases[record.run_id] = "starting"
+            command = command_for(launch, root, handoff, inventories)
             # A host's key is recorded the first time and must match after. The run checks
             # against its own copy; what it adds is taken from there when it ends
             # (known_hosts.py), so the organization's file is never the run's to write.

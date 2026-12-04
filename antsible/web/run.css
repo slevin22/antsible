@@ -522,3 +522,7 @@ body[data-full] #log-pane         { display: flex; }
 @media (max-height: 40em) and (min-width: 56.2em) {
   #map { max-height: 35vh; overflow: auto; }
 }
+
+/* A run just launched, before Ansible starts: a marching ant and what it is doing. */
+.launch-wait         { display: flex; align-items: center; gap: 8px; margin: 0; }
+.launch-wait .marching { padding: 4px; }

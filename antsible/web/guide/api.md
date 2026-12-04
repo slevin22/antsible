@@ -180,7 +180,7 @@ token is refused there.
 |---|---|---|---|
 | POST | `/api/fill/preview` | `org`, `project`, `template`, `answers`, `text` | What a text with {{ }} becomes, with what {{ }} can read there: for a template's launch values (its survey, given answers or each question's default) or, with no template, the time and who is asking. |
 | POST | `/api/launch` | `org`, `project`, `template`, `values`, `answers`, `preset` | Start a run of a template. |
-| GET | `/api/launch-of` | `org`, `run` | What was asked of a run Antsible started, and whether the person may cancel or rerun it. |
+| GET | `/api/launch-of` | `org`, `run` | What was asked of a run Antsible started, and whether the person may cancel or rerun it; before Ansible starts, `phase` says what it is doing: `inventory` (reading its inventories first), `starting`, or empty (waiting its turn). |
 | POST | `/api/launch/preview` | `org`, `project`, `template`, `values`, `answers` | Which hosts a launch would run on, and the playbook's tags. |
 | GET | `/api/queue` | `org` | The organization's runs waiting to start that a person may see: each with its place in the whole line, and why it waits. |
 | POST | `/api/queue/next` | `org`, `run` | Move a waiting run forward: server administrators to the front of the line, an organization's administrators ahead of that organization's other waiting runs. |
