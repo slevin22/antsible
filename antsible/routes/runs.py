@@ -6,6 +6,7 @@
 
 import json
 import time
+import weakref
 
 from typing import Any
 
@@ -123,12 +124,31 @@ def detail_view(model: RunModel, cell_id: str) -> dict[str, Any] | None:
     }
 
 
+# Each run's log as last built, in each order, with the run's version then: polled every
+# second while a run goes, it is built again only when the run has changed.
+_BUILT: "weakref.WeakKeyDictionary[RunModel, dict[str, tuple[int, Any]]]" = \
+    weakref.WeakKeyDictionary()
+
+
+def _groups_of(model: RunModel, order: str) -> Any:
+    kept = _BUILT.setdefault(model, {})
+    found = kept.get(order)
+    if found is None or found[0] != model.version:
+        found = (model.version, log_groups(model, order))
+        kept[order] = found
+    return found[1]
+
+
 def log_view(model: RunModel, order: str, since: int) -> dict[str, Any]:
     """Return the log in an order, with only the groups that changed after a version.
 
-    Groups in arrival order shift as results come in, so any change sends all of them.
+    Groups in arrival order shift as results come in, so any change sends all of them. A
+    page that already has the latest version is answered without building anything again.
     """
-    groups = log_groups(model, order)
+    groups = _groups_of(model, order)
+    if model.version <= since:
+        return {"version": model.version, "order": [group.id for group in groups],
+                "groups": []}
     if order == ARRIVAL_ORDER:
         changed = groups if model.version > since else []
     else:

@@ -237,3 +237,17 @@ def test_runs_come_a_page_at_a_time_when_asked(tmp_path: Path, address: str) -> 
     rest = get(f"{address}/api/runs?limit=3&before=run-4")
     assert [run["id"] for run in rest["runs"]] == ["run-3", "run-2", "run-1"]
     assert not rest["more"]
+
+
+def test_a_run_log_with_nothing_new_is_not_built_again(tmp_path: Path, address: str,
+                                                       monkeypatch: Any) -> None:
+    import antsible.routes.runs as runs_module
+    built: list[str] = []
+    real = runs_module.log_groups
+    monkeypatch.setattr(runs_module, "log_groups",
+                        lambda model, order: (built.append(order), real(model, order))[1])
+    first = get(f"{address}/api/runs/run-1/lines")
+    assert first["groups"] and built
+    count = len(built)
+    again = get(f"{address}/api/runs/run-1/lines?since={first['version']}")
+    assert again["groups"] == [] and again["order"] == first["order"] and len(built) == count
