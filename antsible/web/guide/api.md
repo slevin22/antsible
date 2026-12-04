@@ -219,9 +219,12 @@ Fields in **Sends** are query values for `GET`, body fields for `POST`. Every ro
 | GET | `/api/host` | `org`, `name` | One host, as the person may see it. |
 | GET | `/api/hosts` | `org` | Every host in the inventories a person may see, once per name, with each inventory it is in and its groups and variables there. |
 | GET | `/api/inventories` | `org` | The inventories a person may see, with how each was last read. |
-| POST | `/api/inventories/sync` | `inventory`, `org` | Read an inventory again, in the background. |
+| POST | `/api/inventories/sync` | `inventory`, `org`, `source` | Read an inventory again, in the background: all its sources, or the one named. Each read is kept as a run. |
 | GET | `/api/inventory` | `org`, `slug` | One inventory, with its hosts and groups as last read. |
-| GET | `/api/inventory/files` | `org`, `slug` | An inventory's own Ansible files, read as data for the hosts editor: hosts.yml, each group's and host's variables, and the other files (dynamic sources) by name. Only for those who may change them, since variables there are shown as written. |
+| GET | `/api/inventory/files` | `org`, `slug`, `source` | An inventory's own Ansible files, read as data for the hosts editor: hosts.yml, each group's and host's variables, and the other files (dynamic sources) by name, in its hosts/ folder or the folder the named source reads. Only for those who may change them, since variables there are shown as written. |
+| GET | `/api/inventory/source-file` | `org`, `slug`, `source` | Where the file a source reads can be changed: a config path (its own file), a folder (the hosts editor), or a project's file with its text, whether it can be written here, and why not. |
+| POST | `/api/inventory/source-file/check` | `inventory`, `org`, `source`, `text` | Problems a project source's new text would have (YAML that does not read). |
+| POST | `/api/inventory/source-file/save` | `base`, `inventory`, `org`, `source`, `text` | Write a project source's file, where the project's files are a folder on the server and the file has not changed since it was read. |
 
 ### Schedules
 
