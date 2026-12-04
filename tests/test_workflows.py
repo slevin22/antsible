@@ -398,7 +398,14 @@ def test_workflow_runs_name_their_step_and_approvals_list_what_was_decided(
         routes: WorkflowRoutes) -> None:
     run_id = launch(routes, "gated")
     waiting_for(routes, VIEWER, run_id)
-    [listed] = [run for run in routes.runs_of(SAM, "web").body if run["id"] == run_id]
+    # The approval can show before the run's record says so; the page asks again, as this does.
+    listed: dict[str, Any] = {}
+    for _ in range(100):
+        listed = next((run for run in routes.runs_of(SAM, "web").body if run["id"] == run_id
+                       and run["step"] and run["step"]["waiting_for_approval"]), {})
+        if listed:
+            break
+        time.sleep(0.1)
     assert listed["project"] == "site" and listed["workflow_slug"] == "gated"
     assert listed["step"] == {"name": "ask", "state": "waiting for approval",
                               "waiting_for_approval": True}
