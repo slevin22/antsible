@@ -157,6 +157,10 @@ a.file-row          { color: var(--text); text-decoration: none; }
 /* Room for the selection bar, so the status shape never presses against it. */
 .home-run.file-row  { padding: 6px 8px 6px 12px; }
 .home-run-text      { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+/* An approval answered from Home: its reason box and buttons on one line under its words. */
+.home-approval:hover { background: none; }
+.home-answer        { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.home-answer .field { flex: 1 1 10rem; min-width: 8rem; }
 .home-run-name      { font-weight: 600; }
 .home-run-when      { white-space: nowrap; }
 .home-ant           { align-self: start; margin-top: 1px; color: var(--live); }

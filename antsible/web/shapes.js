@@ -18,6 +18,8 @@ const STATUS_SHAPES = {
   interrupted: ["M5 0A6 6 0 0 0 5 12ZM8 0H10V12H8Z",        "solid"],
   open       : ["M2 3H10L6 10Z",                            "solid"],
   closed     : ["M3 2L10 6L3 10Z",                          "solid"],
+  // A clock: waiting for a person (an approval), neither running nor done.
+  waiting    : ["M6 1A5 5 0 1 1 6 11A5 5 0 1 1 6 1ZM6 3.5V6L8 7.5", "line"],
 };
 
 const ARCH_LENGTH = 40.9;
