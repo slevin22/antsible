@@ -157,21 +157,45 @@ function placeBetween(handle, host, first, second, axis) {
 // Splits for flex rows and columns, and two-track grids
 // =============================================================================
 
+// Whether a panel grows into the room its row leaves, by its own stylesheet (not by a size
+// given it here before).
+function growsByItself(node) {
+  const given = node.style.flex;
+  node.style.flex = "";
+  const grows = parseFloat(getComputedStyle(node).flexGrow) > 0;
+  node.style.flex = given;
+  return grows;
+}
+
+// The handle between two panels in a row gives one of them a size; it is the one that does not
+// grow by itself, so the one that does takes up whatever is left. Sizing the growing one instead
+// would leave its neighbour at its own width, sliding along with the handle and leaving empty
+// room at the end of the row.
 function flexSplit(page, host, group, first, second, axis, saved) {
-  const name = `${groupKey(group)}:${keyOf(first)}`;
-  const size = (value) => { first.style.flex = `0 0 ${value}px`; };
+  const sized = growsByItself(first) && !growsByItself(second) ? second : first;
+  const other = sized === first ? second : first;
+  const name  = `${groupKey(group)}:${keyOf(sized)}`;
+  const along = axis === "x" ? "width" : "height";
+  const measure = (node) => node.getBoundingClientRect()[along];
+  const size = (value) => { sized.style.flex = `0 0 ${value}px`; };
+  // A size kept for the growing panel (by a page before this rule) would hold it still.
+  if (saved.sizes?.[`${groupKey(group)}:${keyOf(other)}`] && growsByItself(other)) other.style.flex = "";
   if (saved.sizes?.[name]) size(saved.sizes[name]);
   return {
+    // Dragging moves the line between the two, so it is the first panel's size that is read
+    // and set; the sized one gets what that leaves.
     axis, scale: (pixels) => pixels,
-    get: () => first.getBoundingClientRect()[axis === "x" ? "width" : "height"],
+    get: () => measure(first),
     set(value) {
-      const room = group.getBoundingClientRect()[axis === "x" ? "width" : "height"];
-      const next = Math.round(clamp(value, MIN_PX, Math.max(MIN_PX, room - MIN_PX - 2 * HANDLE)));
+      const room = group.getBoundingClientRect()[along];
+      const most = Math.max(MIN_PX, room - MIN_PX - 2 * HANDLE);
+      const wanted = sized === first ? value : measure(first) + measure(second) - value;
+      const next = Math.round(clamp(wanted, MIN_PX, most));
       size(next);
       keep(page, (layout) => ({ ...layout, sizes: { ...layout.sizes, [name]: next } }));
     },
     reset() {
-      first.style.flex = "";
+      sized.style.flex = "";
       keep(page, (layout) => {
         delete layout.sizes?.[name];
         return layout;
