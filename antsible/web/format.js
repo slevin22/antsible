@@ -4,7 +4,7 @@
 // Imports
 // =============================================================================
 
-import { formatSeconds }    from "./dom.js";
+import { element, formatSeconds } from "./dom.js";
 import { serverNow, state } from "./state.js";
 
 
@@ -52,4 +52,26 @@ export function dateText(value, style = "short", never = "never") {
   const shape = { ...(DATE_STYLES[style] ?? DATE_STYLES.short) };
   if (date.getFullYear() !== new Date().getFullYear()) shape.year = "numeric";
   return date.toLocaleString([], shape);
+}
+
+// The exact moment, to the second, with the zone it is told in: what a time's tooltip says.
+export function exactTime(value) {
+  if (value === null || value === undefined || value === "") return "";
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+  return date.toLocaleString([], { weekday: "short", year: "numeric", month: "short", day: "numeric",
+                                   hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
+}
+
+// A time as an element: its words (``text``, or the date in ``style``), the moment itself for
+// programs (datetime), and the exact time and zone on hover or focus. Every time on every page
+// is shown through this, so every one answers "when exactly, and in which zone?".
+export function timeNode(value, { style = "short", text = null, never = "never" } = {}) {
+  const node = element("time", "", text ?? dateText(value, style, never));
+  if (value === null || value === undefined || value === "") return node;
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+  if (Number.isNaN(date.getTime())) return node;
+  node.dateTime = date.toISOString();
+  node.title    = exactTime(value);
+  node.tabIndex = 0;
+  return node;
 }

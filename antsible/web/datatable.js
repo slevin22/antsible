@@ -4,7 +4,8 @@
 //
 //   dataTable(holder, rows, {
 //     id:      "hosts",                       // remembers the chosen columns
-//     columns: [{ key, label, value(row), render(row), shown: true, fixed: false, className }],
+//     columns: [{ key, label, value(row), render(row), shown: true, fixed: false, className,
+//                 number: true }],            // an amount: right-aligned, in even figures
 //     more:    (rows) => [column, …],         // columns that may be added (a host's variables)
 //     search:  "Find hosts",                  // placeholder; text searched is every column's value
 //     filters: [{ key, label, kind: "select"|"text"|"tick", options(rows), match(row, value) }],
@@ -16,13 +17,17 @@
 //   A filter may start with a ``value``; kind "toggles" shows its options as buttons.
 //   })
 //
+// ``rows`` may be null while they are being fetched: the table then shows a marching ant, and
+// draws them when ``draw(rows)`` brings them. Each filter's choices follow the rows drawn, and
+// Clear filters appears whenever a search or filter is narrowing the table.
+//
 // Returns { draw(rows) } to draw new rows with the same choices.
 
 // =============================================================================
 // Imports
 // =============================================================================
 
-import { element, setText, emptyState } from "./dom.js";
+import { element, setText, emptyState, marchingAnt } from "./dom.js";
 import { placeUnder }       from "./newmenu.js";
 import { plural }           from "./format.js";
 import { pickMany }         from "./pickmany.js";
@@ -88,7 +93,10 @@ function select(label, options, value) {
 // Core logic
 // =============================================================================
 
-export function dataTable(holder, rows, options) {
+export function dataTable(holder, given, options) {
+  // Not fetched yet: nothing to count or filter, and the ant says so.
+  let loading = given === null || given === undefined;
+  let rows    = given ?? [];
   const { id, search = null, filters = [], rowKey = (row) => row.id, pick = null, actions = null,
           empty = "Nothing here yet.", howTo = "", noMatch = "Nothing matches these filters.", more = null } = options;
   const state = { words: "", values: Object.fromEntries(filters.filter((filter) => filter.value).map((filter) => [filter.key, filter.value])),
@@ -121,13 +129,18 @@ export function dataTable(holder, rows, options) {
     bar.append(holder);
     const mode = regexToggle(box, () => { state.regex = mode.regex(); mode.test(); draw(); });
     box.addEventListener("input", () => { state.words = box.value; mode.test(); draw(); });
+    clearers.push(() => { box.value = ""; });
   }
+  // Select filters, whose choices are worked out again from each set of rows drawn.
+  const following = [];
+  const clearers  = [];
   for (const filter of filters) {
     if (filter.kind === "tick") {
       const tick = element("label", "tick");
       const box = element("input");
       box.type = "checkbox";
       box.addEventListener("change", () => { state.values[filter.key] = box.checked; draw(); });
+      clearers.push(() => { box.checked = false; });
       tick.append(box, element("span", "", filter.label));
       if (filter.when?.(rows) !== false) bar.append(tick);
     } else if (filter.kind === "toggles") {
@@ -147,6 +160,7 @@ export function dataTable(holder, rows, options) {
         button.setAttribute("aria-pressed", String(value === (filter.value ?? "")));
         return button;
       });
+      clearers.push(() => buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(index === 0))));
       group.append(...buttons);
       bar.append(group);
     } else if (filter.kind === "text") {
@@ -155,12 +169,13 @@ export function dataTable(holder, rows, options) {
       box.setAttribute("aria-label", filter.label);
       box.spellcheck = false;
       box.addEventListener("input", () => { state.values[filter.key] = box.value; draw(); });
+      clearers.push(() => { box.value = ""; });
       bar.append(box);
     } else {
-      const choices = filter.options(rows);
-      const box = select(filter.label, [["", filter.all ?? `Every ${filter.label.toLowerCase()}`], ...choices], filter.value ?? "");
+      const box = select(filter.label, [], "");
       box.addEventListener("change", () => { state.values[filter.key] = box.value; draw(); });
-      if (choices.length > 1 || filter.always) bar.append(box);
+      bar.append(box);
+      following.push({ filter, box, drawn: "" });
     }
   }
   const columnsHolder = element("div", "table-columns");
@@ -178,7 +193,37 @@ export function dataTable(holder, rows, options) {
     placeUnder(menu, opener);
   });
   columnsHolder.append(opener, menu);
-  bar.append(columnsHolder, ...(options.tools ?? []));
+  // One button undoes every search and filter; shown only while something is narrowing.
+  const clear = element("button", "button", "Clear filters");
+  clear.type   = "button";
+  clear.title  = "Show every row again";
+  clear.hidden = true;
+  clear.addEventListener("click", () => {
+    state.words  = "";
+    state.values = {};
+    for (const reset of clearers) reset();
+    for (const item of following) item.box.value = "";
+    draw();
+  });
+  bar.append(clear, columnsHolder, ...(options.tools ?? []));
+
+  // Each select filter offers what the rows now hold; a choice no longer among them is kept
+  // while it is the one chosen, so the table does not jump.
+  function followRows() {
+    for (const item of following) {
+      const value   = state.values[item.filter.key] ?? item.filter.value ?? "";
+      const choices = item.filter.options(rows);
+      if (value && !choices.some(([key]) => key === value)) choices.push([value, value]);
+      const key = JSON.stringify(choices);
+      if (key !== item.drawn) {
+        item.drawn = key;
+        item.box.replaceChildren(...[["", item.filter.all ?? `Every ${item.filter.label.toLowerCase()}`], ...choices]
+          .map(([option, text]) => new Option(text, option)));
+        item.box.value = value;
+      }
+      item.box.hidden = !(choices.length > 1 || item.filter.always || value);
+    }
+  }
 
   function setKeys(keys) {
     state.keys = keys;
@@ -224,6 +269,13 @@ export function dataTable(holder, rows, options) {
   }
 
   function draw() {
+    if (loading) {
+      bar.hidden = count.hidden = true;
+      scroll.replaceChildren(marchingAnt());
+      return;
+    }
+    followRows();
+    clear.hidden = !(state.words || Object.values(state.values).some(Boolean));
     const found = filtered();
     const columns = shownColumns();
     const total = options.noun ? plural(rows.length, options.noun, options.nouns) : String(rows.length);
@@ -233,7 +285,7 @@ export function dataTable(holder, rows, options) {
     const table = element("table", "data-table");
     const head = element("tr");
     for (const column of columns) {
-      const cell = element("th");
+      const cell = element("th", column.number ? "num" : "");
       const sort = element("button", "sort-button", column.label);
       sort.type = "button";
       sort.title = `Sort by ${column.label.toLowerCase()}`;
@@ -255,7 +307,7 @@ export function dataTable(holder, rows, options) {
       const key = rowKey(row);
       line.dataset.key = key;
       line.append(...columns.map((column) => {
-        const cell = element("td", column.className ?? "");
+        const cell = element("td", [column.className, column.number ? "num" : ""].filter(Boolean).join(" "));
         const shown = column.render ? column.render(row) : plainText(column.value(row));
         if (Array.isArray(shown)) cell.append(...shown);
         else if (shown instanceof Node) cell.append(shown);
@@ -303,7 +355,8 @@ export function dataTable(holder, rows, options) {
   if (id) chosenColumns(id).then((keys) => { if (keys) { state.keys = keys; draw(); } });
   return {
     draw(next) {
-      rows = next;
+      loading = next === null || next === undefined;
+      rows    = next ?? [];
       draw();
     },
   };

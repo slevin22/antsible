@@ -1,4 +1,4 @@
-// Choosing several things from a long list by searching: what is chosen shows as chips with
+// Choosing from a long list by searching. ``pickMany``, several things: what is chosen shows as chips with
 // a × each; typing narrows the list underneath, and a click or Enter adds one. Arrow keys move
 // through the list, Escape closes it, and Backspace in an empty box takes off the last chip.
 
@@ -136,7 +136,9 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
     } else if (event.key === "Enter" || (event.key === "," && free)) {
       if (event.key === "Enter" || box.value.trim()) event.preventDefault();
       if (found[active]) add(found[active]);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && !list.hidden) {
+      // Closes the list only; the form's own Escape (leave the form) is for the next press.
+      event.stopPropagation();
       show(false);
     } else if (event.key === "Backspace" && !box.value && picked.length) {
       picked.pop();
@@ -147,5 +149,91 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
   const field = element("div", "pick-field");
   field.append(box, list);
   root.append(chips, field);
+  return root;
+}
+
+
+// One thing from a long list, by searching: the box shows what is chosen; focusing it selects
+// that text so typing starts a search; the list underneath narrows as it is typed, and a click
+// or Enter chooses. Leaving the box without choosing puts back what was chosen. ``options`` are
+// the values; ``labels`` shows a value by its name; ``change(value)`` follows a choice. With
+// ``empty`` (a word such as "None"), choosing nothing is offered first.
+export function pickOne({ options, value = "", change, labels = {}, placeholder = "Search…", label = "Search",
+                          none = "Nothing to choose from.", empty = "" }) {
+  const labelOf = (item) => (item === "" ? empty : labels[item] ?? item);
+  let chosen = value;
+  let found  = [];
+  let active = 0;
+  const root = element("div", "pick-one pick-field");
+  const box  = element("input", "field");
+  box.placeholder  = placeholder;
+  box.autocomplete = "off";
+  box.spellcheck   = false;
+  box.value        = labelOf(chosen);
+  const list = element("ul", "pick-list");
+  list.id     = `pick-list-${++lists}`;
+  list.hidden = true;
+  list.setAttribute("role", "listbox");
+  box.setAttribute("role", "combobox");
+  box.setAttribute("aria-label", label);
+  box.setAttribute("aria-controls", list.id);
+  box.setAttribute("aria-expanded", "false");
+
+  function show(open) {
+    list.hidden = !open;
+    box.setAttribute("aria-expanded", String(open));
+  }
+
+  function choose(item) {
+    chosen    = item;
+    box.value = labelOf(item);
+    show(false);
+    change(item);
+  }
+
+  // Everything while the box still shows the chosen thing; what matches once something is typed.
+  function drawList(searching) {
+    const test = matcher(searching ? box.value : "");
+    found = [...(empty ? [""] : []), ...options].filter((item) => test(`${item} ${labelOf(item)}`)).slice(0, MAX_SHOWN);
+    active = Math.min(active, Math.max(found.length - 1, 0));
+    list.replaceChildren(...(found.length ? found.map((item, index) => {
+      const row = element("li", index === active ? "active" : "", labelOf(item));
+      row.id    = `${list.id}-${index}`;
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(item === chosen));
+      // Pressed before the box loses focus, so the list is still there to take the click.
+      row.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        choose(item);
+      });
+      return row;
+    }) : [element("li", "muted", options.length ? "Nothing matches." : none)]));
+    if (found.length) box.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    else box.removeAttribute("aria-activedescendant");
+  }
+
+  box.addEventListener("focus", () => { box.select(); active = Math.max(0, found.indexOf(chosen)); drawList(false); show(true); });
+  box.addEventListener("blur", () => { show(false); box.value = labelOf(chosen); });
+  box.addEventListener("input", () => { active = 0; drawList(true); show(true); });
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) drawList(false);
+      else if (found.length) active = (active + (event.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
+      drawList(box.value !== labelOf(chosen));
+      show(true);
+    } else if (event.key === "Enter" && !list.hidden) {
+      event.preventDefault();
+      if (found[active] !== undefined) choose(found[active]);
+    } else if (event.key === "Escape" && !list.hidden) {
+      // Closes the list only; the form's own Escape (leave the form) is for the next press.
+      event.stopPropagation();
+      show(false);
+      box.value = labelOf(chosen);
+    }
+  });
+  root.append(box, list);
+  // For a form that sets the choice itself (another field narrowed what may be chosen).
+  root.set = (item) => { chosen = item; box.value = labelOf(item); };
   return root;
 }

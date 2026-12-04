@@ -349,7 +349,12 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
 @keyframes flash { from { background-color: var(--raised); box-shadow: 0 0 0 2px var(--text); } }
 .walking .ant    { animation: walk .5s steps(2, jump-none) infinite alternate; }
 .flash           { animation: flash .45s ease-out; }
-@media (prefers-reduced-motion: reduce) { .walking .ant, .flash { animation: none; } }
+/* A marching ant where something is being fetched (dom.js marchingAnt): it walks on the spot
+   and drifts a little way along, so it is seen to be busy even when it is small. */
+@keyframes march { from { transform: translateX(0); } to { transform: translateX(24px); } }
+.marching        { display: inline-flex; padding: 12px 4px; color: var(--brand);
+                   animation: march 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .walking .ant, .flash, .marching { animation: none; } }
 
 
 /* =============================================================================

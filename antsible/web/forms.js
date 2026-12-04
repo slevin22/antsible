@@ -168,6 +168,74 @@ export function choice(options, value, label = "") {
   return box;
 }
 
+// Two or three choices, all in view: radio buttons in a row. ``options`` are [value, text]
+// pairs (a third item is a line of help under the text); ``change(value)`` follows a choice.
+// Use ``choice`` (a list that opens) for four or more.
+let radioGroups = 0;
+export function radios(options, value, change, label = "") {
+  const group = element("div", "radios");
+  group.setAttribute("role", "radiogroup");
+  if (label) group.setAttribute("aria-label", label);
+  const name = `radios-${++radioGroups}`;
+  for (const [key, text, help = ""] of options) {
+    const box = element("input");
+    box.type    = "radio";
+    box.name    = name;
+    box.value   = key;
+    box.checked = key === value;
+    box.addEventListener("change", () => { if (box.checked) change(key); });
+    const item = element("label", "radio");
+    item.append(box, element("span", "", text));
+    if (help) item.title = help;
+    group.append(item);
+  }
+  return group;
+}
+
+// The number a box holds, or why it will not do: empty is ``empty`` (the default, undefined),
+// anything else must be a whole number within ``min`` and ``max``.
+export function numberIn(text, { min = 0, max = Infinity, empty = undefined } = {}) {
+  const typed = String(text ?? "").trim();
+  if (!typed) return { value: empty, problem: "" };
+  if (!/^-?\d+$/.test(typed)) return { value: empty, problem: "A whole number" };
+  const value = Number.parseInt(typed, 10);
+  if (value < min) return { value: empty, problem: `At least ${min}` };
+  if (value > max) return { value: empty, problem: `At most ${max}` };
+  return { value, problem: "" };
+}
+
+// A box for an amount, with its unit beside it: only numbers go in, the limits are the
+// browser's to enforce as well, and what is wrong is said at the field, never silently put
+// right. ``change(value)`` is told the number, or ``empty`` when the box is empty or wrong.
+// The element returned goes where a text box would (in ``labelled``); its ``input`` is the box.
+export function numberField(value, { min = 0, max = undefined, unit = "", placeholder = "", empty = undefined,
+                                     label = "", change = () => {} } = {}) {
+  const box = element("input", "field");
+  box.type        = "number";
+  box.inputMode   = "numeric";
+  box.min         = String(min);
+  if (max !== undefined) box.max = String(max);
+  box.step        = "1";
+  box.value       = value ?? "";
+  box.placeholder = placeholder;
+  if (label) box.setAttribute("aria-label", label);
+  const note = element("span", "field-problem small failed");
+  note.hidden = true;
+  box.addEventListener("input", () => {
+    // A number box holding letters reports "" with badInput set; that is wrong, not empty.
+    const found = box.validity.badInput ? { value: empty, problem: "A whole number" }
+      : numberIn(box.value, { min, max: max ?? Infinity, empty });
+    note.hidden = !found.problem;
+    note.textContent = found.problem;
+    box.setAttribute("aria-invalid", String(Boolean(found.problem)));
+    change(found.value);
+  });
+  const holder = element("span", "number-field");
+  holder.append(box, ...(unit ? [element("span", "unit small muted", unit)] : []), note);
+  holder.input = box;
+  return holder;
+}
+
 // A compact check box with its words, for rows of them.
 export function tick(text, checked, change) {
   const box = element("input");

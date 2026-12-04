@@ -27,6 +27,17 @@
 .form-field input[type="checkbox"], .choices input { width: 18px; height: 18px; accent-color: var(--live); }
 .choices            { display: flex; gap: 16px; margin: 0; padding: 0; border: 0; }
 .choices label      { display: flex; gap: 8px; align-items: center; min-height: 24px; }
+/* Two or three choices side by side (forms.js radios), level with a text box beside them. */
+.radios             { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; min-height: 34px; }
+.radios .radio      { display: inline-flex; gap: 6px; align-items: center; }
+.radios input       { width: 18px; height: 18px; accent-color: var(--live); }
+/* An amount with its unit (forms.js numberField): the box only as wide as its number needs. */
+.number-field       { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.number-field .field { flex: 0 1 8rem; width: auto; min-width: 5rem; text-align: right;
+                      font-variant-numeric: tabular-nums; }
+.number-field .field-problem { flex-basis: 100%; }
+/* A single choice picked by search (pickmany.js pickOne). */
+.pick-one           { position: relative; max-width: 32rem; }
 .help               { font-size: 0.75rem; color: var(--muted); }
 .preset             { padding: 8px 12px; border: 1px solid var(--edge); border-radius: calc(12px * var(--smooth)); }
 .preset summary     { min-height: 24px; cursor: pointer; font-weight: 600; }
@@ -884,6 +895,8 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .data-table          { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
 .data-table th       { position: sticky; top: 0; z-index: 1; padding: 0; text-align: left; background: var(--panel); }
 .data-table th .sort-button { width: 100%; padding: 6px 12px 6px 8px; text-align: left; color: var(--muted); font-weight: 600; }
+/* Amounts line up on the right, in figures of one width, so they can be compared down a column. */
+.data-table .num, .data-table th.num .sort-button { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table td       { padding: 6px 12px 6px 8px; border-top: 1px solid var(--line); vertical-align: top;
                        min-width: 4rem; max-width: 24rem; overflow-wrap: break-word; }
 .data-table td.mono  { white-space: nowrap; }

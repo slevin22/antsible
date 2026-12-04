@@ -68,3 +68,13 @@ test("a folder name made from a name keeps only what folder names allow", async 
   assert.equal(folderNameFrom("-- Nightly"), "nightly");
   assert.equal(folderNameFrom("x".repeat(80)).length, 63);
 });
+
+test("a number box says what is wrong instead of putting it right", async () => {
+  const { numberIn } = await import("../../antsible/web/forms.js");
+  assert.deepEqual(numberIn("12", { min: 1, max: 500 }), { value: 12, problem: "" });
+  assert.deepEqual(numberIn("", { min: 1, empty: null }), { value: null, problem: "" });
+  assert.deepEqual(numberIn("0", { min: 1 }), { value: undefined, problem: "At least 1" });
+  assert.deepEqual(numberIn("900", { min: 1, max: 500 }), { value: undefined, problem: "At most 500" });
+  assert.deepEqual(numberIn("five", { min: 1 }), { value: undefined, problem: "A whole number" });
+  assert.deepEqual(numberIn("1.5", { min: 1 }), { value: undefined, problem: "A whole number" });
+});

@@ -153,6 +153,17 @@ export function emptyState(text, guide, className = "empty") {
 
 // Pop-ups and menus that close on a click outside them or on Escape. One pair of listeners
 // serves them all, and one whose part has left the page is forgotten, so lists redrawn every
+// What stands where something is being fetched: a small ant marching on the spot. Never the
+// word "Loading"; the ant is the product's own sign that work is under way. Its words are for
+// screen readers.
+export function marchingAnt(words = "Fetching") {
+  const holder = element("span", "marching walking");
+  holder.setAttribute("role", "status");
+  holder.setAttribute("aria-label", words);
+  holder.append(element("span", "ant"));
+  return holder;
+}
+
 // few seconds never pile listeners up.
 const closers = new Set();
 
