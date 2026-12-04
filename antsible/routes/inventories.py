@@ -1,25 +1,35 @@
 """Web routes for inventories: each one with its hosts and groups as last read, reading one
-again, and every host across the organization's inventories, one row per host name.
+again, every host across the organization's inventories, one row per host name, and the file a
+source reads, to change it.
 
 Viewing needs ``view`` on the inventory and reading it again needs ``run``, since that asks
-its dynamic sources. Variables that look like secrets are never shown.
+its dynamic sources. Variables that look like secrets are never shown. A source's file is shown
+only to those who may change it: the inventory's own files through the config editor, a
+project's file to those who may change the project, and written only where the project's files
+are a folder on the server (a Git repository's are a copy, changed in the repository).
 """
 
 # =============================================================================
 # Imports
 # =============================================================================
 
+import hashlib
+import os
+import tempfile
+
 from dataclasses import asdict
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
+
+import yaml
 
 
 from antsible.access            import WHOLE_ORGANIZATION, Thing
 from antsible.activity          import who
 from antsible.auth.identity     import Identity
 from antsible.routes.auth       import Reply, problem
-from antsible.config.model      import Inventory, Organization
+from antsible.config.model      import Inventory, InventorySource, Organization, Project
 from antsible.config.yaml_lines import YamlProblem, read_yaml
 from antsible.config.edits      import link_in
 from antsible.inventory_store   import InventoryStore
@@ -36,15 +46,63 @@ MAX_FILE_BYTES = 1024 * 1024
 
 
 # =============================================================================
+# Helpers
+# =============================================================================
+
+def _file_problem(root: Path, path: Path) -> str:
+    """Why a project's file cannot be edited here, or "": it must be a file already there,
+    inside its repository's folder, reached through no link."""
+    try:
+        inside = path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        inside = False
+    if not inside or link_in(root, path) is not None:
+        return "The file is outside the project's folder, or reached through a link."
+    if not path.is_file():
+        return "The file is not there; sync the project, or make the file in its folder."
+    return ""
+
+
+def _text_problems(path: Path, text: str) -> list[dict[str, Any]]:
+    """YAML that does not read, as the editor lists problems."""
+    if path.suffix not in (".yml", ".yaml"):
+        return []
+    try:
+        # Ansible's own file, so anchors are allowed, as Ansible allows them.
+        yaml.safe_load(text)
+    except yaml.YAMLError as wrong:
+        mark = getattr(wrong, "problem_mark", None)
+        return [{"file": path.name, "line": mark.line + 1 if mark else 1,
+                 "message": f"This is not valid YAML: {getattr(wrong, 'problem', wrong)}."}]
+    return []
+
+
+def _replace(path: Path, text: str) -> None:
+    """Replace a file's text all at once, keeping its permissions."""
+    mode = path.stat().st_mode & 0o7777
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except OSError:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+# =============================================================================
 # Core Logic
 # =============================================================================
 
 class InventoryRoutes:
     """Answers inventory requests; the server only passes them on."""
 
-    def __init__(self, orgs: OrgRoutes, store: InventoryStore) -> None:
+    def __init__(self, orgs: OrgRoutes, store: InventoryStore, files: Any = None) -> None:
         self.orgs  = orgs
         self.store = store
+        # Where projects' files are (ProjectFiles), for sources that read one.
+        self.project_files = files
 
     def _organization(self, person: Identity | None, slug: str) -> Organization | None:
         return self.orgs.member_of(person, slug)
@@ -75,9 +133,13 @@ class InventoryRoutes:
             "message": saved.get("message", ""), "host_count": len(saved.get("hosts", [])),
             "templates": users,
             "can_sync": self.orgs.allows(organization, person, "inventory.sync", thing),
-            "can_edit": self.orgs.is_admin(person) or self.orgs.allows(
-                organization, person, "config.edit", thing),
+            "can_edit": self._can_edit(organization, person, inventory),
         }
+
+    def _can_edit(self, organization: Organization, person: Identity | None,
+                  inventory: Inventory) -> bool:
+        return self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "config.edit", Thing("inventory", inventory.name))
 
     def inventories_of(self, person: Identity | None, slug: str) -> Reply:
         """The inventories a person may see, with how each was last read."""
@@ -101,16 +163,23 @@ class InventoryRoutes:
         return Reply({**self._view(organization, person, found),
                       "hosts": saved.get("hosts", []), "groups": saved.get("groups", {})})
 
-    def files(self, person: Identity | None, slug: str, inventory_slug: str) -> Reply:
+    def files(self, person: Identity | None, slug: str, inventory_slug: str,
+              source: str = "") -> Reply:
         """An inventory's own Ansible files, read as data for the hosts editor: hosts.yml, each
-        group's and host's variables, and the other files (dynamic sources) by name. Only for
-        those who may change them, since variables there are shown as written."""
+        group's and host's variables, and the other files (dynamic sources) by name, in its
+        hosts/ folder or the folder another source of its own names. Only for those who may
+        change them, since variables there are shown as written."""
         organization = self._organization(person, slug)
         found = organization.inventories.get(inventory_slug) if organization else None
-        if organization is None or found is None or found.source_files(HOSTS_FOLDER) is None \
+        chosen = (found.source(source) if source else found.source_files(HOSTS_FOLDER)) \
+            if found else None
+        if organization is None or found is None or chosen is None or chosen.kind != "files" \
                 or not self._view(organization, person, found)["can_edit"]:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        hosts = self.orgs.watcher.root / found.folder / HOSTS_FOLDER
+        place = chosen.files.rstrip("/")
+        hosts = self.orgs.watcher.root / found.folder / place
+        if hosts.exists() and not hosts.is_dir():
+            return problem(f"{chosen.name} is a file, not a folder of hosts.", HTTPStatus.NOT_FOUND)
 
         # Files are read with the config reader's limits (no anchors or aliases, which could
         # grow without bound once sent as JSON), and never through a link.
@@ -138,12 +207,136 @@ class InventoryRoutes:
                 if not line.startswith("#"):
                     break
                 header.append(line)
-        return Reply({"folder": f"{found.folder}/{HOSTS_FOLDER}", "header": header,
-                      "hosts_file": f"{found.folder}/{HOSTS_FOLDER}/{HOSTS_FILE}",
+        return Reply({"folder": f"{found.folder}/{place}", "header": header,
+                      "hosts_file": f"{found.folder}/{place}/{HOSTS_FILE}",
                       "hosts": read(main) if main.is_file() else None,
                       "readable": not main.is_file() or read(main) is not None,
                       "group_vars": variables("group_vars"), "host_vars": variables("host_vars"),
                       "sources": others})
+
+    # -- a source's file -------------------------------------------------------
+
+    def _project_file(self, organization: Organization, person: Identity | None,
+                      inventory_slug: str, name: str,
+                      ) -> tuple[Project, InventorySource, Path, Path] | Reply:
+        """The project, source, repository root and file a project source reads, if the person
+        may change that project; or the reply saying why not."""
+        inventory = organization.inventories.get(inventory_slug)
+        source    = inventory.source(name) if inventory else None
+        if inventory is None or source is None or not any(
+                item.slug == inventory.slug for item in self._visible(organization, person)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if source.kind != "project":
+            return problem(f"{source.name} is not a project's file.", HTTPStatus.NOT_FOUND)
+        project = organization.projects.get(source.project)
+        if project is None or self.project_files is None:
+            return problem(f"There is no project “{source.project}”.", HTTPStatus.NOT_FOUND)
+        if not (self.orgs.is_admin(person) or self.orgs.allows(
+                organization, person, "config.edit", Thing("project", project.name))):
+            return problem(f"Changing {project.name}'s files needs the right to change "
+                           f"{project.name}.", HTTPStatus.FORBIDDEN)
+        repository = source.repository or next(iter(project.repositories))
+        root = self.project_files.files_of(organization.slug, project, repository)
+        return project, source, root, root / source.path
+
+    def source_file(self, person: Identity | None, slug: str, inventory_slug: str,
+                    name: str) -> Reply:
+        """Where the file a source reads can be changed. A source of the inventory's own is
+        changed in the config editor (a file) or the hosts editor (a folder); a project's file
+        is sent here with whether it can be written, and why not."""
+        organization = self._organization(person, slug)
+        inventory = organization.inventories.get(inventory_slug) if organization else None
+        source = inventory.source(name) if inventory else None
+        if organization is None or inventory is None or source is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if source.kind == "inventory":
+            return Reply({"where": "inventory", "inventory": source.inventory})
+        if source.kind == "files":
+            if not self._can_edit(organization, person, inventory):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            path = self.orgs.watcher.root / inventory.folder / source.files
+            relative = f"{inventory.folder}/{source.files.rstrip('/')}"
+            if path.is_dir() or not path.suffix:
+                return Reply({"where": "folder", "folder": relative})
+            return Reply({"where": "config", "path": relative})
+        found = self._project_file(organization, person, inventory_slug, name)
+        if isinstance(found, Reply):
+            return found
+        project, source, root, path = found
+        repository = source.repository or next(iter(project.repositories))
+        shown = f"{source.path} in {project.name}"
+        if "path" not in project.repositories[repository]:
+            address = project.repositories[repository].get("git", "its Git repository")
+            return Reply({"where": "project", "shown": shown, "writable": False, "text": "",
+                          "why": f"{project.name} reads {source.path} from {address}; Antsible "
+                                 f"keeps a copy of it, which a sync replaces. Change the file in "
+                                 f"the repository, then sync {project.name}."})
+        problem_text = _file_problem(root, path)
+        if problem_text:
+            return Reply({"where": "project", "shown": shown, "writable": False, "text": "",
+                          "why": problem_text})
+        data = path.read_bytes()[:MAX_FILE_BYTES + 1]
+        if len(data) > MAX_FILE_BYTES:
+            return Reply({"where": "project", "shown": shown, "writable": False, "text": "",
+                          "why": f"{source.path} is larger than Antsible edits."})
+        text = data.decode("utf-8", "replace")
+        writable = os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)
+        return Reply({"where": "project", "shown": shown, "path": source.path, "text": text,
+                      "base": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                      "writable": writable,
+                      "why": "" if writable else f"This server may not write {path}."})
+
+    def check_source_file(self, person: Identity | None, _signed_in_for: float | None,
+                          body: dict[str, Any]) -> Reply:
+        """Problems a project source's new text would have: YAML that does not read. (INI and
+        other formats are Ansible's to judge.)"""
+        text = body.get("text")
+        organization = self._organization(person, str(body.get("org", "")))
+        if organization is None or not isinstance(text, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._project_file(organization, person, str(body.get("inventory", "")),
+                                   str(body.get("source", "")))
+        if isinstance(found, Reply):
+            return found
+        return Reply({"problems": _text_problems(found[3], text), "summary": []})
+
+    def save_source_file(self, person: Identity | None, _signed_in_for: float | None,
+                         body: dict[str, Any]) -> Reply:
+        """Write a project source's file, where the project's files are a folder on the
+        server, if it has not changed since it was read (``base``)."""
+        text, base = body.get("text"), body.get("base")
+        organization = self._organization(person, str(body.get("org", "")))
+        if organization is None or not isinstance(text, str) or not isinstance(base, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._project_file(organization, person, str(body.get("inventory", "")),
+                                   str(body.get("source", "")))
+        if isinstance(found, Reply):
+            return found
+        project, source, root, path = found
+        repository = source.repository or next(iter(project.repositories))
+        if "path" not in project.repositories[repository]:
+            return problem(f"{project.name}'s files come from a Git repository; change "
+                           f"{source.path} there.", HTTPStatus.CONFLICT)
+        refused = _file_problem(root, path) or (
+            "The file is too large." if len(text.encode("utf-8")) > MAX_FILE_BYTES else "")
+        if refused:
+            return problem(refused, HTTPStatus.CONFLICT)
+        problems = _text_problems(path, text)
+        if problems:
+            return Reply({"error": "The file has problems; it was not saved.",
+                          "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        now = path.read_text(encoding="utf-8", errors="replace")
+        if hashlib.sha256(now.encode("utf-8")).hexdigest() != base:
+            return problem("The file changed since it was opened; open it again.",
+                           HTTPStatus.CONFLICT)
+        try:
+            _replace(path, text)
+        except OSError as error:
+            return problem(f"The file could not be written: {error.strerror}.",
+                           HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "project.file.edit",
+                                  thing=f"project:{project.name}", detail=source.path)
+        return Reply({"saved": True})
 
     def hosts(self, person: Identity | None, slug: str) -> Reply:
         """Every host in the inventories a person may see, once per name, with each inventory
@@ -183,7 +376,7 @@ class InventoryRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if source and found.source(source) is None:
             return problem(f"{found.name} has no source “{source}”.", HTTPStatus.NOT_FOUND)
-        started = self.store.sync(organization, found.slug, source)
+        started = self.store.sync(organization, found.slug, source, who(person))
         if started:
             self.orgs.activity.record(organization.slug, who(person), "inventory.sync",
                                       thing=f"inventory:{found.name}",

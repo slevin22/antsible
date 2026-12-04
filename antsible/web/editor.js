@@ -100,6 +100,9 @@ function problemList(problems, path, jump) {
 // summary, its lines, any problems, and Save. Two clicks from the form to saved. Back to the
 // form puts the form back as it was left; Edit as text opens this editor with the same text.
 //
+// With ``endpoints`` ({check, save, extra}), the file is not a config file (a project's file an
+// inventory reads, say): it is checked and saved through those addresses, sent ``extra`` beside
+// the text, instead of api/config/check and api/config/save.
 // With ``newFile`` ({place, name, pattern, explain, follow, problem}), the file is new and its
 // name can be changed above the text: ``place(name)`` is its path, ``pattern`` what a name must
 // match on saving (``explain`` says it in words), and with ``follow`` the name follows the text's name: line until it is typed
@@ -121,7 +124,7 @@ export function keepHeading(original, written) {
 }
 
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
-                                 { review: reviewFirst = false, newFile = null } = {}) {
+                                 { review: reviewFirst = false, newFile = null, endpoints = null } = {}) {
   if (draft !== null) draft = keepHeading(file.text, draft);
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
@@ -222,7 +225,7 @@ export async function openEditor(container, organization, file, done, draft = nu
 
   async function check() {
     const mine  = ++asked;
-    const reply = await send("api/config/check", { org: organization, path: file.path, text: editor.text() });
+    const reply = await send(endpoints?.check ?? "api/config/check", { org: organization, path: file.path, text: editor.text(), ...endpoints?.extra });
     if (mine !== asked) return;
     if (!reply.ok) {
       clean = false;
@@ -297,7 +300,7 @@ export async function openEditor(container, organization, file, done, draft = nu
       return;
     }
     save.disabled = true;
-    const reply = await send("api/config/save", { org: organization, path: file.path, text: editor.text(), base: file.base });
+    const reply = await send(endpoints?.save ?? "api/config/save", { org: organization, path: file.path, text: editor.text(), base: file.base, ...endpoints?.extra });
     if (reply.ok) {
       if (newFile) done(true, newFile.name);
       else done(true);

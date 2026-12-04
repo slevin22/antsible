@@ -124,8 +124,10 @@ function variableRows(container, vars, changed) {
 // =============================================================================
 
 // ``inventory`` is the inventory's view (an inventory of its own files).
-export async function openHostsEditor(container, organization, inventory, done) {
-  const response = await fetch(inOrganization(`api/inventory/files?slug=${encodeURIComponent(inventory.slug)}`, organization));
+// ``folderSource`` names another folder of the inventory's own to edit; by default its hosts/.
+export async function openHostsEditor(container, organization, inventory, done, folderSource = "") {
+  const which = folderSource ? `&source=${encodeURIComponent(folderSource)}` : "";
+  const response = await fetch(inOrganization(`api/inventory/files?slug=${encodeURIComponent(inventory.slug)}${which}`, organization));
   if (!response.ok) {
     container.replaceChildren(element("p", "failed", "This inventory's files could not be read."));
     return;

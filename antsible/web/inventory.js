@@ -16,6 +16,8 @@ import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable, varsList }                           from "./hosttable.js";
 import { openInventoryForm }                                 from "./inventoryform.js";
 import { openHostsEditor }                                   from "./hostseditor.js";
+import { openEditor }                                        from "./editor.js";
+import { backBar }                                           from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
@@ -37,6 +39,8 @@ const page = pageParts(["next-read", "count", "inventories", "new-inventory", "m
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
                 filtered: "Filtered", combined: "Combined", several: "Several sources" };
 const POLL_MS = 2500;
+// Up to this many hosts found are named after a read.
+const FEW_HOSTS = 5;
 
 let organization = "";
 let listing      = null;
@@ -161,6 +165,12 @@ function sourceWhere(source, inventory) {
   return [inventoryLink(source.inventory), ...(source.limit ? [` matching ${source.limit}`] : [])];
 }
 
+// The hosts a read found, in words, named when there are few.
+function foundText(hosts) {
+  const names = hosts.map((item) => item.name);
+  return `${plural(names.length, "host")} found${names.length && names.length <= FEW_HOSTS ? `: ${names.join(", ")}` : ""}.`;
+}
+
 // How a source's last read went, in words.
 function sourceState(source) {
   if (source.state === "syncing") return "Reading…";
@@ -178,15 +188,28 @@ function drawSources(inventory) {
     const what = element("span", "source-what");
     what.append(element("strong", "", source.name), " · ", ...sourceWhere(source, inventory));
     const state = element("span", `small ${source.state === "failed" ? "failed" : "muted"}`, sourceState(source));
-    row.append(...(mark ? [mark] : []), what, state);
+    const actions = element("span", "source-actions");
+    if (source.run) {
+      // The last read is a run of its own: what was read, what was found, Ansible's warnings.
+      actions.append(Object.assign(linkTo("Output", `run.html${inOrganization("", organization)}#${encodeURIComponent(source.run)}`,
+                                          `What the last read of ${source.name} said`), { className: "button" }));
+    }
+    if (inventory.can_edit && source.kind !== "inventory") {
+      const change = element("button", "button", "Edit file");
+      change.type = "button";
+      change.title = source.kind === "project" ? `Change ${source.path} in ${source.project}` : `Change ${source.files}`;
+      change.addEventListener("click", () => openForm("source", source).catch(() => {}));
+      actions.append(change);
+    }
     if (inventory.can_sync && inventory.sources.length > 1) {
-      const read = element("button", "button", "Read again");
+      const read = element("button", "button", source.state === "not synced" ? "Read hosts" : "Read again");
       read.type = "button";
-      read.title = `Read only ${source.name} again now`;
+      read.title = `Read only ${source.name} now`;
       read.disabled = source.state === "syncing";
       read.addEventListener("click", () => sync(source.name).catch(() => {}));
-      row.append(read);
+      actions.append(read);
     }
+    row.append(mark, what, state, actions);
     return row;
   });
   page.sources.replaceChildren(element("h3", "section-title", inventory.sources.length > 1 ? "Sources, merged in this order" : "Source"), ...rows);
@@ -221,7 +244,8 @@ async function drawMain() {
   setText(page["main-sub"], KINDS[shown.kind]);
   page.sync.hidden = !shown.can_sync;
   page.sync.disabled = shown.sources.every((source) => source.state === "syncing");
-  setText(page.sync, shown.sources.length > 1 ? "Read all again" : "Read again");
+  const unread = shown.sources.every((source) => source.state === "not synced");
+  setText(page.sync, unread ? "Read hosts" : shown.sources.length > 1 ? "Read all again" : "Read again");
   page["edit-inventory"].hidden = page["delete-inventory"].hidden = !shown.can_edit;
   page["edit-hosts"].hidden = !shown.can_edit || !shown.sources.some((source) => source.kind === "files" && source.files === "hosts");
   setText(page.about, shown.description);
@@ -229,15 +253,17 @@ async function drawMain() {
   drawFacts(shown);
   setText(page.status, shown.state === "syncing" ? "Reading…"
     : shown.state === "failed" ? `Could not be read ${when(shown.at)}: ${shown.message}`
-    : shown.state === "synced" ? `Read ${when(shown.at)} (${freshness(shown.at)?.text.replace(/^read /, "") ?? ""}).`
+    : shown.state === "synced" ? `${foundText(shown.hosts)} Read ${when(shown.at)} (${freshness(shown.at)?.text.replace(/^read /, "") ?? ""}).`
       + (freshness(shown.at)?.stale ? ` That is more than ${STALE_DAYS} days; read it again to be sure of its hosts.` : "")
     : shown.sources.some((source) => source.state === "synced")
       ? `Not every source has been read yet: ${shown.sources.filter((source) => source.state !== "synced").map((source) => source.name).join(", ")}.`
-    : "Not read yet. Read it to see its hosts.");
+    : "Not read yet. Read hosts reads them.");
   page.status.className = `small ${shown.state === "failed" ? "failed" : freshness(shown.at)?.stale ? "stale-text" : "muted"}`;
   drawSources(shown);
   drawGroups(shown.groups ?? {});
   drawHostTable(page.table, rowsOf(shown.hosts, shown.name), { chosen: host, sources: shown.sources.length > 1,
+                                                               empty: shown.state === "syncing" ? "Reading its hosts…"
+                                                                 : shown.state === "not synced" && !shown.hosts.length ? "Not read yet." : "No hosts yet.",
                                                                pick: (name) => { go(inventory, name); drawHost(); } });
   drawHost();
   if (shown.state === "syncing") poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
@@ -293,16 +319,59 @@ function closeForm() {
   for (const id of ["about", "facts", "status", "table"]) page[id].hidden = false;
 }
 
-function openForm(kind) {
+// After a change is saved, its hosts are read at once: all the inventory's sources, or the one
+// whose file changed. An inventory just made is read once the server has loaded it.
+async function readAfterSaving(slug, source = "") {
+  await refresh();
+  const found = listing.inventories.find((item) => item.slug === slug);
+  if (!found?.can_sync) return;
+  const reply = await send("api/inventories/sync", { org: organization, inventory: slug, ...(source ? { source } : {}) });
+  if (reply.ok) await refresh();
+}
+
+// The file a source reads, in the editor that suits it: the config editor for a file of the
+// inventory's own, the hosts editor for a folder, and a project's file through the inventory
+// routes, which say why when it cannot be written here.
+async function editSource(container, source, done) {
+  const reply = await fetchJson(inOrganization(`api/inventory/source-file?slug=${encodeURIComponent(shown.slug)}&source=${encodeURIComponent(source.name)}`, organization))
+    .catch((error) => ({ where: "refused", why: error.message }));
+  if (reply.where === "folder") {
+    openHostsEditor(container, organization, shown, done, source.name);
+  } else if (reply.where === "config") {
+    const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(reply.path)}`, organization));
+    const file = response.ok ? await response.json() : { text: "", base: "" };
+    openEditor(container, organization, { ...file, path: reply.path }, done);
+  } else if (reply.where === "project" && reply.writable) {
+    openEditor(container, organization, { path: reply.path, text: reply.text, base: reply.base }, done, null, null, {
+      endpoints: { check: "api/inventory/source-file/check", save: "api/inventory/source-file/save",
+                   extra: { inventory: shown.slug, source: source.name } },
+    });
+  } else if (reply.where === "inventory") {
+    go(reply.inventory);
+    await drawMain();
+  } else {
+    const project = element("p", "small");
+    if (source.project) project.append(linkTo(`Open ${source.project}`, `projects.html${inOrganization("", organization)}#${encodeURIComponent(source.project)}`));
+    container.replaceChildren(backBar(() => done(false)), element("h3", "section-title", `${source.name}: ${reply.shown ?? "its file"}`),
+                              element("p", "small", reply.why || "This file cannot be changed here."), project);
+  }
+}
+
+async function openForm(kind, source = null) {
   for (const id of ["about", "facts", "status", "sources", "table", "groups-part"]) page[id].hidden = true;
   for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
-    await refresh();
+    if (saved) await readAfterSaving(slug ?? shown.slug, source?.name ?? "");
+    else await refresh();
   };
+  if (kind === "source") {
+    await editSource(page["inventory-form"], source, (saved) => done(saved, shown.slug));
+    return;
+  }
   if (kind === "hosts") {
-    openHostsEditor(page["inventory-form"], organization, shown, done);
+    openHostsEditor(page["inventory-form"], organization, shown, done, shown.sources.find((item) => item.kind === "files" && item.files === "hosts")?.name ?? "");
     return;
   }
   // Deleting an inventory removes its folder, host files included. Templates or combined

@@ -59,6 +59,21 @@ each. Hosts and groups are kept in `hosts.yml`; variables you add go in `group_v
 and `host_vars/<host>.yml`, and variables already written in `hosts.yml` stay there. **Add
 several** takes one host per line, or a range such as `web[01:20]`.
 
+## Changing a source's file
+
+**Edit file** beside a source opens the file it reads. A file of the inventory's own (a dynamic
+source's settings, say) opens in the code editor and a folder in the hosts editor, both saved
+into the config as any change is. A project's file opens in the code editor too, checked (YAML
+must read) and shown line by line before it is saved, for those who may change the project,
+but only when the project's files are a folder on the server: a Git repository's files are a
+copy that its next sync replaces, so they are changed in the repository and synced. Saving
+reads the source again.
+
+Where a project's file is chosen (a source here, or a template's *Inventory file*), the files
+in the project that look like inventories are offered: INI files, files named `hosts` or
+`inventory`, files in an `inventory/` or `inventories/` folder, and YAML starting with `all:` or
+`plugin:`. Any other path can still be typed.
+
 ## Dynamic sources
 
 A dynamic source is a plugin config file, such as `aws_ec2.yml`, edited as text: in `hosts/`, read
@@ -87,6 +102,11 @@ last, and the inventory says it failed until it is read again.
 The inventory's hosts are its sources' last listings merged as Ansible merges them. With more
 than one source, the hosts table has a **Sources** column and filter, and a chosen host says which
 sources it came from. Runs never use this copy; they read their inventories afresh each time.
+
+A new inventory is read as soon as it is saved, and a source as soon as its file is changed
+here. Until a source has been read, its button says **Read hosts**. **Output** beside a source
+opens its last read, which is a run of its own in Runs: what was read, what was found, and what
+Ansible warned about.
 
 A schedule reads an inventory with `read:`; add `source:` to read only one of its sources (in the
 form: **Sources**, *All of them* or one).

@@ -56,7 +56,7 @@ export function matchesVariable(vars, wanted) {
 // ``several`` says whether hosts can be in several inventories (the all-hosts view); ``sources``
 // whether to show which of one inventory's sources each host came from. The table engine draws it:
 // any variable can be added as a column (Columns…); secrets stay hidden as they are listed.
-export function drawHostTable(container, rows, { pick, chosen = "", several = false, sources = false } = {}) {
+export function drawHostTable(container, rows, { pick, chosen = "", several = false, sources = false, empty = "No hosts yet." } = {}) {
   const variables = (found) => [...new Set(found.flatMap((row) => Object.keys(row.vars)))].sort()
     .map((name) => ({ key: `var:${name}`, label: name, value: (row) => row.vars[name] ?? "", className: "small mono" }));
   return dataTable(container, rows, {
@@ -84,6 +84,6 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
       { key: "variable", label: "Variable, or name=value", kind: "text", match: (row, value) => matchesVariable(row.vars, value) },
       ...(several ? [{ key: "many", label: "In more than one inventory", kind: "tick", match: (row) => row.inventories.length > 1 }] : []),
     ],
-    empty: "No hosts yet.", howTo: "inventories/hosts-groups-and-variables", noMatch: "No host matches these filters.",
+    empty, howTo: "inventories/hosts-groups-and-variables", noMatch: "No host matches these filters.",
   });
 }

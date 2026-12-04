@@ -70,6 +70,7 @@ QUERIES = {
     "/api/project/layout" : {"slug": "site"},
     "/api/inventory"      : {"slug": "web"},
     "/api/inventory/files": {"slug": "web"},
+    "/api/inventory/source-file": {"slug": "web", "source": "Hosts"},
     "/api/library/search" : {"q": ""},
     "/api/examples"       : {"kind": "template"},
     "/api/workflow-run"   : {"run": "none"},

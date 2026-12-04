@@ -466,7 +466,8 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .source-list         { display: grid; gap: 4px; margin: 8px 0 12px; }
 .source-row          { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 4px 8px;
                        align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
-.source-row .button  { grid-column: 3; grid-row: 1 / span 2; }
+.source-actions      { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-wrap: wrap;
+                       gap: 8px; justify-content: end; }
 .source-row > .small { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
 .source-what         { min-width: 0; overflow-wrap: anywhere; }
 .var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }

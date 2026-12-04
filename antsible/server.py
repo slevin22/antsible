@@ -173,6 +173,10 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/library/install"      : ("library", LibraryRoutes.install, "admin"),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete, "edit"),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync, "run"),
+    "/api/inventory/source-file/check": ("inventories", InventoryRoutes.check_source_file,
+                                         "edit"),
+    "/api/inventory/source-file/save" : ("inventories", InventoryRoutes.save_source_file,
+                                         "edit"),
     "/api/environments/build"   : ("environments", EnvironmentRoutes.build, "admin"),
     "/api/environments/check"   : ("environments", EnvironmentRoutes.check, "admin"),
     "/api/environments/test"    : ("environments", EnvironmentRoutes.test, "admin"),
@@ -210,7 +214,9 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/schedules"      : ("schedules",   "schedules_of",    ("org",), "view"),
     "/api/inventories"    : ("inventories", "inventories_of",  ("org",), "view"),
     "/api/inventory"      : ("inventories", "inventory",       ("org", "slug"), "view"),
-    "/api/inventory/files": ("inventories", "files",           ("org", "slug"), "edit"),
+    "/api/inventory/files": ("inventories", "files",           ("org", "slug", "source"), "edit"),
+    "/api/inventory/source-file": ("inventories", "source_file",
+                                   ("org", "slug", "source"), "edit"),
     "/api/hosts"          : ("inventories", "hosts",           ("org",), "view"),
     "/api/host"           : ("hosts",       "host",            ("org", "name"), "view"),
     "/api/library"        : ("library",     "library_of",      ("org",), "view"),
@@ -424,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
             answering = getattr(self.server, routes)
             if answering is None:
                 raise NotFound
-            # A token never counts as a recent sign-in, so it cannot change secrets.
+            # The sign-in's age, or None for an API token.
             age = None if by_token else self.server.auth.signed_in_for(info.session_token)
             limit = self.server.limits.get(path)
             person = f"{who.method}:{who.username}" if who is not None else "the one user"
@@ -571,7 +577,8 @@ class Handler(BaseHTTPRequestHandler):
             run.refresh()
             start = run.model.start
         if not self.server.orgs.may_see_run(who, start.get("organization") or None,
-                                            start.get("project") or None):
+                                            start.get("project") or None,
+                                            start.get("inventory") or None):
             raise NotFound
         return run
 
@@ -708,7 +715,8 @@ class AntsibleServer(ThreadingHTTPServer):
         self.people       = PeopleRoutes(orgs)
         self.artifacts    = (ArtifactRoutes(orgs, runner.artifacts)
                              if runner is not None and runner.artifacts is not None else None)
-        self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner))
+        self.inventories  = (InventoryRoutes(orgs, InventoryStore(runner.state_dir, runner),
+                                             runner.files)
                              if runner is not None else None)
         if self.inventories is not None:
             listings = self.inventories.store
@@ -794,6 +802,10 @@ class AntsibleServer(ThreadingHTTPServer):
         run Antsible did not start). The record is read once; the names come from the config
         as it is now, so a renamed template shows its new name."""
         organization = run.get("organization")
+        if run.get("read_inventory"):
+            # An inventory's read: who read it, and which inventory.
+            return {"launched_by": run.get("read_by"), "template": None,
+                    "inventory": run.get("inventory_name") or run["read_inventory"]}
         if run["id"] in self._facts:
             made = self._facts[run["id"]]
         else:
