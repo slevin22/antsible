@@ -5,6 +5,7 @@
 # =============================================================================
 
 import http.cookies
+import ipaddress
 import urllib.parse
 
 from dataclasses   import dataclass
@@ -18,6 +19,12 @@ from email.message import Message
 LOOPBACK_CLIENTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
 LOOPBACK_HOSTS   = frozenset({"localhost", "127.0.0.1", "::1"})
 PROXY_HEADERS    = ("X-Forwarded-For", "X-Forwarded-Proto", "Forwarded")
+# The local network, for public artifacts' links: private ranges, this machine and link-local
+# (named here rather than taken from ipaddress's is_private, which also counts documentation
+# and other reserved ranges).
+LOCAL_NETWORKS   = tuple(ipaddress.ip_network(network) for network in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
+    "::1/128", "fc00::/7", "fe80::/10"))
 SECURE_COOKIE    = "__Host-antsible"
 PLAIN_COOKIE     = "antsible"
 STATE_COOKIE     = "antsible-oidc"
@@ -104,3 +111,21 @@ def describe(
         client   = headers.get("X-Forwarded-For", peer).split(",")[-1].strip()
         over_tls = own_tls or headers.get("X-Forwarded-Proto", "").lower() == "https"
     return RequestInfo(client, over_tls, local, host, read_cookies(headers.get("Cookie")))
+
+
+def on_local_network(info: RequestInfo, peer: str, headers: Message,
+                     trusted_proxies: list[str]) -> bool:
+    """Whether a request comes from the local network: a private address (10/8, 172.16/12,
+    192.168/16, fc00::/7), this machine, or a link-local one. A request relayed by a proxy that
+    is not trusted (it carries forwarding headers) does not count, since where it really came
+    from cannot be known: list the proxy in trusted_proxies, which then says."""
+    if peer not in trusted_proxies and any(name in headers for name in PROXY_HEADERS):
+        return False
+    try:
+        address = ipaddress.ip_address(info.client.strip("[]"))
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return any(address in network for network in LOCAL_NETWORKS)
+

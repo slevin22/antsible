@@ -46,7 +46,7 @@ from antsible.preferences         import Preferences
 from antsible.probes              import ProbeGuard
 from antsible.problems            import CONTENT_TYPE as PROBLEM_TYPE, as_problem, is_problem
 from antsible.projects            import ProjectFiles
-from antsible.request_info        import RequestInfo, describe
+from antsible.request_info        import RequestInfo, describe, on_local_network
 from antsible.routes.artifacts    import ArtifactRoutes
 from antsible.routes.auth         import AuthRoutes, Reply, sign_in_address
 from antsible.routes.credentials  import CredentialRoutes
@@ -412,7 +412,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path in STATIC_FILES and path not in PRIVATE_PAGES:
             self._send_static(path)
         elif path.startswith(SHARED_PATH) and self.server.artifacts is not None:
-            # A public artifact's link: the link itself is the permission, so no sign-in.
+            # A public artifact's link: the link itself is the permission, so no sign-in, but
+            # only from the local network; elsewhere the link is as if it did not exist.
+            if not on_local_network(info, self.client_address[0], self.headers,
+                                    self.server.auth.settings["https"]["trusted_proxies"]):
+                raise NotFound
             found = self.server.artifacts.shared(path[len(SHARED_PATH):])
             if found is None:
                 raise NotFound

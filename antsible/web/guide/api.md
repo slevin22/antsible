@@ -152,7 +152,7 @@ token is refused there.
 | GET | `/api/runs/<run>/artifact` | `name` | One of them, as a download. |
 | GET | `/api/artifacts/file` | `project`, `name`, `version` | A kept artifact version, as a download. |
 | POST | `/api/artifacts/upload` | query: `project`, `name`, `version`, `file`, `note`; body: the file | Keep an uploaded file as a new version of a project's artifact; with `project` empty, a public artifact, kept for the whole organization with a link (needs upload on the whole organization). |
-| GET | `/shared/<link>` | none: the link is the permission | A public artifact's file, without signing in. |
+| GET | `/shared/<link>` | none: the link is the permission | A public artifact's file, without signing in, from the local network only. |
 | GET | `/api/session` | — | Who is asking, and how they signed in. |
 | POST | `/hooks/<address>` | the provider's payload, signed | Launch by webhook (no token; the signature proves it). |
 
