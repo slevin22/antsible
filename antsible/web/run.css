@@ -300,7 +300,11 @@ button.host:hover   { text-decoration: underline; }
 .task-progress .ignored     { background: var(--ignored); }
 .task-progress .skipped     { background: var(--edge); }
 /* One ant per running host, standing in a row on the bar of the task it is running. */
+/* The log and Latest output are their whole space from the first line, not only as far as the
+   lines reach: the area is veiled as the lines are, down to the bar under it. */
 #log                { position: relative; }
+#log, #latest       { background: var(--veil, var(--panel)); }
+#log .log-group, #log .log-line, #latest .latest-line { --veil: transparent; }
 .ant-layer          { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
 .host-ant           { position: absolute; left: 0; top: 0; color: var(--live); }
 .host-ant .ant      { display: block; width: 10px; height: 10px;
