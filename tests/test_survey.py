@@ -295,6 +295,8 @@ def test_templates_list_their_survey_and_presets(routes: LaunchRoutes) -> None:
     servers = next(question for question in listed["survey"] if question["name"] == "servers")
     assert servers["worked_out"] and servers["depends_on"] == ["environment_name"]
     assert listed["presets"][0]["label"] == "Staging hotfix"
+    # The environment its project runs in, for Launch's link to it.
+    assert listed["environment"] == {"slug": "default", "name": "Default"}
     assert json.dumps(listed)
 
 

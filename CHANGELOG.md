@@ -6,6 +6,8 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- Launch says which environment a template's project runs in, linked, with Edit to change it
+  (environments.html#environments/<name>/edit opens its form).
 - An inventory's page shows the read's output live, line by line, in a foldable Read output
   panel at the bottom; afterwards it shows the last read's.
 - Inventories list the library collections their dynamic sources' plugins need

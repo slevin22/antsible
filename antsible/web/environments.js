@@ -18,7 +18,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
-import { drawEnvironmentList, newEnvironment, showEnvironment } from "./envtab.js";
+import { drawEnvironmentList, newEnvironment, openEnvironmentForm, showEnvironment } from "./envtab.js";
 import { drawPackageList, lookUp }                           from "./pythontab.js";
 import { toYaml }                                            from "./yamlout.js";
 import { plural }                                            from "./format.js";
@@ -240,8 +240,8 @@ async function openText(changes) {
 // The address names the tab (and the environment shown): #environments/<name>, #collections,
 // #python. Environments come first; the library tabs are what they are built from.
 function address() {
-  const [tab = "environments", slug = ""] = decodeURIComponent(location.hash.slice(1)).split("/");
-  return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "environments", slug };
+  const [tab = "environments", slug = "", action = ""] = decodeURIComponent(location.hash.slice(1)).split("/");
+  return { tab: ["collections", "python", "environments"].includes(tab) ? tab : "environments", slug, edit: action === "edit" };
 }
 
 function environmentContext() {
@@ -291,6 +291,12 @@ function showTab() {
   drawEnvironmentList(page.environments, environments, chosen?.slug);
   setText(page.heading, chosen ? chosen.name : "Environments");
   if (chosen) showEnvironment(page["environment-detail"], chosen, environmentContext());
+  // #environments/<name>/edit (Launch's Edit link) opens its form; the address then drops
+  // /edit, so going back or reloading shows the environment.
+  if (chosen && address().edit) {
+    history.replaceState(history.state, "", `${location.pathname}${location.search}#environments/${encodeURIComponent(chosen.slug)}`);
+    if (environments.can_edit) openEnvironmentForm(page["environment-detail"], chosen, environmentContext());
+  }
 }
 
 

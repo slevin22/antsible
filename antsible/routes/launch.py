@@ -244,6 +244,9 @@ class LaunchRoutes:
                     "ansible_cfg" : self._cached_config(configs, organization.slug, project,
                                                         template.repository),
                     "allow_vars"  : list(template.allow_vars),
+                    # The environment its project runs in, to open or change from the page.
+                    "environment" : {"slug": project.environment, "name": getattr(
+                        organization.environments.get(project.environment), "name", "Default")},
                 })
         return Reply(listed)
 

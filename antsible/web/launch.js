@@ -197,6 +197,16 @@ function drawFacts(template) {
     facts.append(element("dt", "", "Inventories"), holder);
   } else fact(facts, "Inventory", template.inventory);
   fact(facts, "Credentials", template.credentials.join(", "));
+  if (template.environment) {
+    // Where its project's runs happen, with a way straight to changing it.
+    const { slug, name } = template.environment;
+    const place  = `environments.html${inOrganization("", organization)}#environments/${encodeURIComponent(slug)}`;
+    const holder = element("dd");
+    const open   = Object.assign(element("a", "", name), { href: place, title: `Open the ${name} environment` });
+    const change = Object.assign(element("a", "small", "Edit"), { href: `${place}/edit`, title: `Change what the ${name} environment installs` });
+    holder.append(open, " · ", change);
+    facts.append(element("dt", "", "Environment"), holder);
+  }
   webhookFact(facts, organization, template, false);
   if (template.time_limit) fact(facts, "Time limit", plural(template.time_limit, "minute"));
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.
