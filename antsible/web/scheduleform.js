@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText, fillOptions }                from "./dom.js";
+import { element, setText, fillOptions, linkTo }        from "./dom.js";
 import { backBar, choice, folderFollows, folderName, input, labelled, pointAt } from "./forms.js";
 import { openEditor }                                   from "./editor.js";
 import { openExample }                                  from "./examples.js";
@@ -22,6 +22,9 @@ import { toYaml }                                       from "./yamlout.js";
 
 const SLUG          = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const PREVIEW_MS    = 400;
+// A new schedule's rule: every day, so one kept by mistake still runs on the days expected.
+const DEFAULT_RULE  = "day at 02:00";
+const DEFAULT_CRON  = "0 2 * * *";
 const IF_RUNNING    = [["skip", "Skip this time"], ["queue", "Queue another run"], ["run anyway", "Run anyway"]];
 const EXAMPLES      = "Such as: day at 02:00 · weekday at 02:00 · monday and thursday at 18:30 · "
                     + "first monday of the month at 09:00 · hour at :15 · 15 minutes";
@@ -65,7 +68,7 @@ export function scheduleYaml(schedule) {
 export function openScheduleForm(container, organization, schedule, targets, projects, done, start = {}) {
   const draft = structuredClone(schedule ?? { ...{
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", kind: "template",
-    target: "", rule: "weekday at 02:00", cron: false,
+    target: "", rule: DEFAULT_RULE, cron: false,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", if_running: "skip",
     values: {}, answers: {}, paused: false, file: "",
   }, ...start });
@@ -99,12 +102,12 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     if (!schedule && draft.kind !== "read") {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
-      const file = folderName(input(draft.slug, "nightly-patch"));
+      const file = folderName(input(draft.slug, "nightly_patch"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       folderFollows(name, file);
       head.append(labelled("Project", project, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }));
     } else if (!schedule) {
-      const file = folderName(input(draft.slug, "read-datacenter"));
+      const file = folderName(input(draft.slug, "read_datacenter"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       folderFollows(name, file);
       head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder", { required: true }));
@@ -130,17 +133,29 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     source.addEventListener("change", () => { draft.source = source.value; });
     const running = choice(IF_RUNNING, draft.if_running);
     running.addEventListener("change", () => { draft.if_running = running.value; });
+    // No template in the project yet: say where one is made, rather than leave a dead end.
+    const none = [];
+    if (!options.length && draft.kind === "template" && draft.project) {
+      const note = element("p", "small", "This project has no templates yet. ");
+      note.append(linkTo("Make a template", inOrganization(`launch.html?${new URLSearchParams({ make: "template", project: draft.project })}`, organization),
+                         "Open a new template's form for this project on the Launch page"));
+      none.push(note);
+    }
     runs.replaceChildren(labelled("Runs", kind),
                          labelled({ workflow: "Workflow", read: "Inventory" }[draft.kind] ?? "Template", target,
                                   draft.kind === "read" ? "Read again, as Read again on the Inventory page does" : "", { required: true }),
                          ...(sources.length > 1 || draft.source ? [labelled("Sources", source, "Read them all, or just one")] : []),
+                         ...none,
                          ...(draft.kind === "read" ? [] : [labelled("If the last run is still going", running)]));
   }
 
   let timer = null;
+  // Only the answer to the latest rule is drawn: an earlier, slower answer never replaces it.
+  let previewAsked = 0;
   async function showPreview() {
+    const mine  = ++previewAsked;
     const reply = await send("api/schedules/preview", { rule: draft.rule, cron: draft.cron, timezone: draft.timezone });
-    if (!reply.ok) return;
+    if (!reply.ok || mine !== previewAsked) return;
     if (reply.body.error) {
       preview.replaceChildren(element("p", "small failed", reply.body.error));
       return;
@@ -162,10 +177,10 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const mode = choice([["every", "In words"], ["cron", "Cron"]], draft.cron ? "cron" : "every");
     mode.addEventListener("change", () => {
       draft.cron = mode.value === "cron";
-      draft.rule = draft.cron ? "0 2 * * 1-5" : "weekday at 02:00";
+      draft.rule = draft.cron ? DEFAULT_CRON : DEFAULT_RULE;
       drawWhen();
     });
-    const rule = input(draft.rule, draft.cron ? "0 2 * * 1-5" : "weekday at 02:00");
+    const rule = input(draft.rule, draft.cron ? DEFAULT_CRON : DEFAULT_RULE);
     rule.addEventListener("input", () => { draft.rule = rule.value.trim(); previewSoon(); });
     const timezone = input(draft.timezone, "UTC");
     const list = element("datalist");

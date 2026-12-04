@@ -267,7 +267,7 @@ async function start() {
     const inventory = targets.find((target) => target.kind === "read" && target.slug === reading);
     const what = inventory ? `${inventory.name}${source ? ` ${source}` : ""}` : "";
     openForm(null, { kind: "read", project: "", target: reading, source, rule: "day at 05:00",
-                     name: what ? `Read ${what}` : "", slug: `read-${reading}${source ? `-${source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}` });
+                     name: what ? `Read ${what}` : "", slug: `read_${reading}${source ? `_${source.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}` : ""}`.slice(0, 63) });
   }
   // Kept current, but never while a schedule is being edited.
   setInterval(() => {
