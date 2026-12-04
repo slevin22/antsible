@@ -237,14 +237,13 @@ pre                             { --bar-start: calc(8px * var(--smooth));  --bar
                  color: var(--text); font-size: 0.75rem; text-align: center; text-decoration: none; }
 .bar-entry:hover             { background: var(--panel); }
 .bar-entry[aria-current]     { background: var(--brand); color: var(--on-brand); }
-/* A label may run a little past its tile, into the bar's own padding. When the window is too
-   short for every entry, the bar shows icons alone, with each label as a tooltip. */
+/* A label may run a little past its tile, into the bar's own padding. Every entry keeps its
+   label at every window height: an icon alone says too little. On a short window the entries
+   are a little lower, and the bar scrolls (never the page) when one open group is still more
+   than fits. */
 @media (min-width: 56.2em) and (max-height: 58rem) {
-  .bar-entry               { height: 30px; }
-  .bar-entry > span:not(.org-badge) { display: none; }
-  .bar-entry.org-entry     { min-height: 36px; }
-  /* Icons alone hang nowhere outside the bar, so a window too short even for them scrolls
-     the bar rather than the page. */
+  .bar-entry               { height: 36px; }
+  .bar-group               { padding-bottom: 4px; }
   .slim-bar                { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 }
 /* Pages not built yet keep their place in the bar, dimmed and not clickable. */
@@ -459,12 +458,13 @@ body.resizing         { user-select: none; cursor: grabbing; }
 .wf-node.failed .wf-state    { fill: var(--failed); }
 
 /* Panel tools: a grip (drag onto another panel to swap them) and a fold button, at the top
-   middle of each panel, shown on hover or focus. */
+   middle of each panel. They show when the pointer is on that strip of the panel's top edge,
+   or on focus: over the rest of the panel they would read as stray marks above its heading. */
 .panel               { position: relative; }
-.panel-tools         { position: absolute; z-index: 4; top: 2px; left: 50%; transform: translateX(-50%);
+.panel-tools         { position: absolute; z-index: 4; top: 0; left: 50%; transform: translateX(-50%);
                        display: flex; gap: 6px; align-items: center; opacity: 0;
-                       transition: opacity var(--quick, 150ms); }
-.panel:hover > .panel-tools, .panel-tools:focus-within, body.moving-panel .panel-tools,
+                       padding: 2px 32px 4px; transition: opacity var(--quick, 150ms); }
+.panel-tools:hover, .panel-tools:focus-within, body.moving-panel .panel-tools,
 .panel-collapsed > .panel-tools { opacity: 0.8; }
 .panel-grip          { width: 40px; height: 14px; padding: 0; border: 0; border-radius: 6px; cursor: grab;
                        background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 8px 6px repeat-x;
