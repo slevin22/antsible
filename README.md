@@ -8,7 +8,7 @@
 > commands on your machines: **do not expose it to the internet.** Keep it on a trusted network,
 > behind a VPN if you must reach it from elsewhere, and read `docs/SECURITY.md` first.
 
-Antsible is a small, self-hosted front end for Ansible, in the spirit of AWX: templates with
+**Ants**ible is a small, self-hosted front end for Ansible, in the spirit of AWX: templates with
 surveys, workflows with approvals, schedules, inventories, credentials, a Galaxy library, an
 artifact server, and organizations with grants. It runs on plain ansible-core with a Python
 standard-library server and plain HTML pages.
@@ -24,7 +24,7 @@ where the time went. Secrets are masked before anything is written.
 
 The log is in **playbook order**: each host's result sits under its task, in the order the
 playbook runs them. With `strategy: free`, where every host goes at its own pace, Ansible's own
-output interleaves tasks from different hosts; Antsible regroups it as results arrive, so a
+output interleaves tasks from different hosts; **Ants**ible regroups it as results arrive, so a
 free-running play reads like a linear one. **As it happened** shows the raw order.
 
 | Playbook order | As it happened |
@@ -44,7 +44,7 @@ keep it in Git.
   file that would not load is reported with its line.
 - **History is kept**, with who changed what, and any version can be restored.
 - **Ansible's files stay Ansible's.** Playbooks, inventories, `group_vars` and `host_vars` work
-  with `ansible-playbook` alone. Even Antsible's own inventory features (hosts added by hand,
+  with `ansible-playbook` alone. Even **Ants**ible's own inventory features (hosts added by hand,
   groups by pattern, if/then rules) are written as an Ansible inventory and a `constructed`
   config.
 - **A database only for what is not configuration**, if ever: run records and logs, not settings.
@@ -69,7 +69,7 @@ keep it in Git.
 - HTTPS and sign-in from the first start: local accounts, PAM, LDAP or OpenID Connect.
 - With Podman, every run is a container that sees only its own files, built from an
   **environment** you define (ansible-core version, collections, Python and system packages).
-- Credentials stay in Antsible's vault (or 1Password) and reach a run only for its length.
+- Credentials stay in **Ants**ible's vault (or 1Password) and reach a run only for its length.
 - Approvals, per-organization grants, scoped API tokens, and an activity log.
 - No build step and few dependencies, so the whole thing can be read and audited.
 
@@ -80,9 +80,9 @@ keep it in Git.
 - Inventories combine several **sources** (project files, dynamic plugins, other inventories) and
   are read on their own schedule, so runs start from a known host list.
 - Every table can tick several rows to delete, clone, run or sync at once.
-- `ants-playbook` runs a playbook from a shell, on Antsible's inventories if you like
+- `ants-playbook` runs a playbook from a shell, on **Ants**ible's inventories if you like
   (`-i antsible:production`), and records it in the Runs history (for members of the
-  `antsible` group on an installed server). Launching with all of Antsible's features
+  `antsible` group on an installed server). Launching with all of **Ants**ible's features
   from a shell is planned.
 
 ## Install and run
