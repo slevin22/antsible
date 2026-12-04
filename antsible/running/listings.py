@@ -52,10 +52,17 @@ CAUSED_BY           = "<<< caused by >>>"
 # =============================================================================
 
 def last_error(done: subprocess.CompletedProcess[str]) -> str:
-    """The last line Ansible said on failure, or nothing when it succeeded."""
+    """What Ansible said went wrong, or nothing when it succeeded: its last error line and where
+    it points (``Origin:``), rather than the excerpt of a file it ends with ("^ column 3")."""
     if done.returncode == 0:
         return ""
-    return (done.stderr.strip().splitlines() or ["failed"])[-1][:500]
+    lines = [line.strip() for line in done.stderr.strip().splitlines()]
+    at = next((index for index in range(len(lines) - 1, -1, -1)
+               if lines[index].startswith(("[ERROR]", "ERROR!"))), None)
+    if at is None:
+        return (next((line for line in reversed(lines) if line), "failed"))[:500]
+    origin = next((line for line in lines[at + 1:] if line.startswith("Origin:")), "")
+    return (f"{lines[at]} ({origin})" if origin else lines[at])[:500]
 
 
 def read_listing(done: subprocess.CompletedProcess[str]) -> dict[str, Any] | str:

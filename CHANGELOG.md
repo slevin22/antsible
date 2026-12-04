@@ -79,6 +79,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- When Ansible fails, the selection check and other previews say its error line and where it
+  points, not the last line of its file excerpt ("^ column 3"); and upgrades let the antsible
+  group into config folders made 0760 by hand.
 - Editing an environment (Default once customized, say) no longer clears its file name and
   refuses to save; an existing environment's file name is kept.
 - A source Ansible cannot parse at all (a plugin missing a Python package, say) is a failed

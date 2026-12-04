@@ -68,12 +68,13 @@ own_folders() {
 }
 
 # The service makes config folders 0750, so the antsible group may read the config; older
-# releases made them 0700. Opens those once more on each upgrade; the config history (.git)
-# stays the service's own.
+# releases made them 0700. Each upgrade lets the group open any of the service's folders it
+# cannot (0700, or a hand-made 0760), changing nothing else; the config history (.git) stays
+# the service's own.
 open_config_folders() {
     [ -d "$CONFIG_DIR/antsible.d" ] || return 0
-    find "$CONFIG_DIR/antsible.d" -name .git -prune -o -type d -user antsible -perm 0700 \
-        -exec chmod 0750 {} +
+    find "$CONFIG_DIR/antsible.d" -name .git -prune -o -type d -user antsible ! -perm -g=rx \
+        -exec chmod g+rx {} +
 }
 
 # The first free subordinate ID in a file such as /etc/subuid: past every range there.
