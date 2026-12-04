@@ -63,6 +63,15 @@ place in the line. **Cancel** takes one out before it starts. **Run next** moves
 a server administrator's to the front of the line, an organization's administrator's ahead of
 that organization's other waiting runs only, never past another organization's.
 
+## Inventory reads
+
+Each read of an inventory's source (**Read again** on the Inventory page, or a schedule) is a
+run of its own, called *Read <inventory>: <source>*, with the inventory's name under it. Its
+log says what was read, how many hosts and which groups were found (or why it could not be
+read), and anything Ansible warned about; a read that could not read its source shows as
+*Failed*. **Output** beside the source on the Inventory page opens its last read. Those who may
+see the inventory see its reads, and they are kept and cleared as runs of no project are.
+
 ## More on the Runs page
 
 **Columns…** adds columns to the Runs page, remembered for you: *Launched by* (who, or

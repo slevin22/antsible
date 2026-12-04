@@ -27,6 +27,7 @@ test("times read in the largest whole unit", () => {
 test("runs are described by outcome and progress", () => {
   assert.deepEqual(outcomeOf({ outcome: "finished", trouble: 2 }), { status: "failed", text: "2 hosts in trouble" });
   assert.deepEqual(outcomeOf({ outcome: "interrupted", trouble: null }), { status: "interrupted", text: "Interrupted" });
+  assert.deepEqual(outcomeOf({ outcome: "failed", trouble: 0 }), { status: "failed", text: "Failed" });
   assert.equal(progressText({ busy: 3, hosts: 4, trouble: 1 }), "3 of 4 hosts busy · 1 in trouble");
 });
 

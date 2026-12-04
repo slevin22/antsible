@@ -238,4 +238,7 @@ class RunStore:
             "hosts"       : host_results(tail),
             "organization": first.get("organization") or None,
             "project"     : first.get("project") or None,
+            # Of an inventory's read: the inventory and the source read.
+            **({"read_inventory": first["inventory"], "read_source": first.get("source", ""),
+                "read_by": first.get("launched_by") or None} if first.get("inventory") else {}),
         }

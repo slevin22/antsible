@@ -10,6 +10,7 @@ went. The inventory's hosts are its sources' listings merged as Ansible merges s
 # =============================================================================
 
 import json
+import logging
 import os
 import re
 import threading
@@ -18,13 +19,15 @@ import time
 from pathlib import Path
 from typing  import Any
 
-from antsible.config.model import Inventory, Organization
+from antsible.config.model    import Inventory, Organization
+from antsible.inventory_runs import ReadRun, found_note
 
 
 # =============================================================================
 # Constants
 # =============================================================================
 
+LOGGER      = logging.getLogger(__name__)
 ORGS_FOLDER = "orgs"
 FOLDER      = "inventories"
 SYNCING     = "syncing"
@@ -240,9 +243,11 @@ class InventoryStore:
         except (OSError, ValueError):
             return {}
 
-    def sync(self, organization: Organization, slug: str, source: str = "") -> bool:
-        """Start reading an inventory's sources again, or just the one named. False when they
-        are all being read already (or there is no such source)."""
+    def sync(self, organization: Organization, slug: str, source: str = "",
+             by: str = "") -> bool:
+        """Start reading an inventory's sources again, or just the one named, for ``by`` (a
+        person, or a schedule), as said in each read's run. False when they are all being read
+        already (or there is no such source)."""
         inventory = organization.inventories.get(slug)
         if inventory is None:
             return False
@@ -252,33 +257,63 @@ class InventoryStore:
             self._busy |= {(organization.slug, slug, name) for name in names}
         if not names:
             return False
-        threading.Thread(target=self._sync, args=(organization, slug, names), daemon=True,
+        threading.Thread(target=self._sync, args=(organization, slug, names, by), daemon=True,
                          name=f"inventory-{slug}").start()
         return True
 
-    def _sync(self, organization: Organization, slug: str, names: list[str]) -> None:
+    def _start_run(self, organization: Organization, slug: str, name: str,
+                   by: str) -> ReadRun | None:
+        """The run this read is written as, when the runner keeps runs."""
+        run_dir   = getattr(self._runner, "run_dir", None)
+        inventory = organization.inventories.get(slug)
+        if not isinstance(run_dir, Path) or inventory is None:
+            return None
+        try:
+            return ReadRun(run_dir, organization.slug, inventory.name, slug, name, by)
+        except OSError:
+            LOGGER.exception("The read of %s could not be kept as a run", slug)
+            return None
+
+    def _sync(self, organization: Organization, slug: str, names: list[str], by: str) -> None:
         for name in names:
             try:
-                self._sync_source(organization, slug, name)
+                self._sync_source(organization, slug, name, by)
             finally:
                 with self._lock:
                     self._busy.discard((organization.slug, slug, name))
 
-    def _sync_source(self, organization: Organization, slug: str, name: str) -> None:
-        effective = self._runner.list_inventory(organization, slug, export=False, source=name)
-        exported  = self._runner.list_inventory(organization, slug, export=True, source=name) \
-            if isinstance(effective, dict) else effective
+    def _sync_source(self, organization: Organization, slug: str, name: str, by: str) -> None:
+        inventory = organization.inventories.get(slug)
+        run       = self._start_run(organization, slug, name, by)
+        report: dict[str, Any] = {}
+        try:
+            effective = self._runner.list_inventory(organization, slug, export=False,
+                                                    source=name, report=report)
+            exported  = self._runner.list_inventory(organization, slug, export=True,
+                                                    source=name) \
+                if isinstance(effective, dict) else effective
+        except Exception as error:  # Said in the read's run, and kept as the source's error.
+            effective = exported = f"The read stopped: {type(error).__name__}."
+        read = isinstance(effective, dict) and isinstance(exported, dict)
+        why  = "" if read else effective if isinstance(effective, str) else str(exported)
+        if run is not None:
+            for path in report.get("paths", []):
+                run.note(f"Read {path} with ansible-inventory --list.")
+            run.note(found_note(listing_of(effective, exported)) if read
+                     else f"Could not be read: {why}")
+            for line in report.get("said", []):
+                run.note(line)
+            run.end(failed=not read)
         with self._lock:
             kept    = self._read(organization.slug, slug)
             sources = kept.get("sources", {}) if isinstance(kept.get("sources"), dict) else {}
-            if isinstance(effective, dict) and isinstance(exported, dict):
+            if read:
                 sources[name] = {"state": SYNCED, "at": _now(), "message": "",
                                  "listing": listing_of(effective, exported)}
             else:
-                message = effective if isinstance(effective, str) else str(exported)
                 sources[name] = {**sources.get(name, {}), "state": FAILED, "at": _now(),
-                                 "message": message}
-            inventory = organization.inventories.get(slug)
+                                 "message": why}
+            sources[name]["run"] = run.run_id if run is not None else ""
             known     = {item.name for item in inventory.sources} if inventory else set()
             path = self._file(organization.slug, slug)
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -81,6 +81,8 @@ export function homeHeadline(home) {
 // A finished run's outcome in words and as a status: what to show beside its name.
 export function outcomeOf(run) {
   if (run.outcome === "interrupted") return { status: "interrupted", text: "Interrupted" };
+  // An inventory's read that could not read its source.
+  if (run.outcome === "failed") return { status: "failed", text: "Failed" };
   if (run.trouble) return { status: "failed", text: `${count(run.trouble, "host")} in trouble` };
   return { status: "ok", text: "Finished" };
 }

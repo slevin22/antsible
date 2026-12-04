@@ -59,11 +59,12 @@ def thing_of_file(organization: Organization, file: ConfigFile) -> Thing:
 
 
 def run_place(config: Config, organization: str | None, project: str | None,
-              ) -> tuple[Organization | None, Thing]:
+              inventory: str | None = None) -> tuple[Organization | None, Thing]:
     """The organization a run belongs to, and what a person must be able to view to see it.
 
     A run that names no organization belongs to the instance's default one, or to the stand-in
     used when none are configured. One that still has no home is for instance administrators.
+    An inventory's read is seen by those who may see the inventory.
     """
     slug     = organization or config.instance.default_organization
     stand_in = config.organizations.get(DEFAULT_ORG)
@@ -72,6 +73,9 @@ def run_place(config: Config, organization: str | None, project: str | None,
     found = config.organizations.get(slug or "")
     if found is None:
         return None, WHOLE_ORGANIZATION
+    read = found.inventories.get(inventory or "")
+    if read is not None:
+        return found, Thing("inventory", read.name)
     named = found.projects.get(project or "")
     return found, Thing("project", named.name) if named is not None else WHOLE_ORGANIZATION
 
@@ -144,9 +148,10 @@ class OrgRoutes:
     # -- runs -----------------------------------------------------------------
 
     def may_see_run(self, person: Identity | None, organization: str | None,
-                    project: str | None) -> bool:
-        """Whether a person may see a run that names this organization and project."""
-        found, thing = run_place(self.watcher.config, organization, project)
+                    project: str | None, inventory: str | None = None) -> bool:
+        """Whether a person may see a run that names this organization and project (or, for an
+        inventory's read, inventory)."""
+        found, thing = run_place(self.watcher.config, organization, project, inventory)
         if found is None:
             return self.is_admin(person)
         return self._can(found, person, "run.view", thing)
@@ -162,13 +167,16 @@ class OrgRoutes:
         slug   = slug or (mine[0].slug if mine else "")
         shown  = []
         for run in runs:
-            found, thing = run_place(config, run.get("organization"), run.get("project"))
+            found, thing = run_place(config, run.get("organization"), run.get("project"),
+                                     run.get("read_inventory"))
             if found is None and self.is_admin(person):
                 shown.append({**run, "organization": None})
             elif (found is not None and found.slug == slug
                   and self._can(found, person, "run.view", thing)):
-                project = found.projects.get(run.get("project") or "")
-                shown.append({**run, "project_name": project.name if project else None})
+                project   = found.projects.get(run.get("project") or "")
+                inventory = found.inventories.get(run.get("read_inventory") or "")
+                shown.append({**run, "project_name": project.name if project else None,
+                              **({"inventory_name": inventory.name} if inventory else {})})
         return shown
 
     # -- organizations --------------------------------------------------------

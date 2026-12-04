@@ -56,7 +56,8 @@ class RunHistory:
         for run in self.orgs.runs_in(person, slug, self.store.list_runs()):
             if run["outcome"] == RUNNING:
                 continue
-            organization, thing = run_place(config, run.get("organization"), run.get("project"))
+            organization, thing = run_place(config, run.get("organization"), run.get("project"),
+                                            run.get("read_inventory"))
             allowed = (self.orgs.is_admin(person) if organization is None
                        else self.orgs.allows(organization, person, "run.delete", thing))
             if allowed:

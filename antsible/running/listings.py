@@ -39,6 +39,8 @@ from antsible.processes           import run_bounded
 
 PREVIEW_TIMEOUT_S   = 30
 INVENTORY_TIMEOUT_S = 120
+# How many of the last lines Ansible writes beside an inventory listing are kept for its read.
+REPORT_LINES        = 40
 
 
 # =============================================================================
@@ -152,11 +154,12 @@ class Listings:
         return self._ask_ansible(launch, command_of, seconds, with_credentials=False)
 
     def list_inventory(self, organization: Organization, slug: str, export: bool,
-                       seconds: float = INVENTORY_TIMEOUT_S,
-                       source: str = "") -> dict[str, Any] | str:
+                       seconds: float = INVENTORY_TIMEOUT_S, source: str = "",
+                       report: dict[str, Any] | None = None) -> dict[str, Any] | str:
         """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
         group variables on their groups), with the credentials its sources need, or why not.
-        Given a source's name, just that source of it."""
+        Given a source's name, just that source of it. ``report``, when given, is filled with
+        the paths read and what Ansible said besides the listing (its warnings)."""
         prep = self._prep
         if prep.inventory_paths is None:
             return "Named inventories cannot be read on this server."
@@ -197,6 +200,9 @@ class Listings:
                 command, env = wrap(command, env, private, sandbox), podman_environment()
             done = run_bounded(command, cwd=private, env=env, capture_output=True,
                                   text=True, timeout=seconds, check=False)
+            if report is not None:
+                report.update(paths=paths,
+                              said=done.stderr.strip().splitlines()[-REPORT_LINES:])
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."
         except (HandoffFailed, EnvironmentNotReady) as error:

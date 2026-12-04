@@ -200,7 +200,9 @@ export function describeLog(node, log) {
 export function emptyText(log) {
   if (log.groups.some((group) => group.task)) return "";
   if (isFiltering() || state.soloHost)        return "Nothing matches these filters.";
-  return state.runId ? "Waiting for the first task." : "No runs recorded yet.";
+  if (!state.runId) return "No runs recorded yet.";
+  // A finished run with no tasks (an inventory's read) has only its notices to show.
+  return state.run?.outcome && state.run.outcome !== "running" ? "" : "Waiting for the first task.";
 }
 
 // How many drawn lines contain the search text.

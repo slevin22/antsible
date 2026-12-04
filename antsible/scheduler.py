@@ -202,7 +202,7 @@ class Scheduler:
         if schedule.source and inventory.source(schedule.source) is None:
             record["last_result"] = f"refused: {inventory.name} has no source {schedule.source}"
             return f"refused {schedule.slug}"
-        started = self.inventories.sync(organization, inventory.slug, schedule.source)
+        started = self.inventories.sync(organization, inventory.slug, schedule.source, who)
         record["last_result"] = "started" if started else "skipped: it was being read already"
         self.orgs.activity.record(organization.slug, who, "inventory.sync" if started
                                   else "schedule.skip", thing=f"inventory:{inventory.name}",

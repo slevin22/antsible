@@ -227,7 +227,7 @@ class Reads:
     def __init__(self) -> None:
         self.read: list[str] = []
 
-    def sync(self, _organization: Any, slug: str, source: str = "") -> bool:
+    def sync(self, _organization: Any, slug: str, source: str = "", _by: str = "") -> bool:
         self.read.append(f"{slug}/{source}" if source else slug)
         return True
 

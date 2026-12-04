@@ -342,6 +342,10 @@ function drawRunLinks(run) {
   if (run?.project) {
     parts.push(linkTo(run.project_name ?? run.project, `${inOrg("projects.html")}#${encodeURIComponent(run.project)}`, "Open its project"));
   }
+  if (run?.read_inventory) {
+    parts.push(linkTo(run.inventory_name ?? run.read_inventory, `${inOrg("inventory.html")}#${encodeURIComponent(`i:${run.read_inventory}`)}`,
+                      "Open the inventory that was read"));
+  }
   if (run?.template && run.template_slug) {
     parts.push(linkTo(run.template, `${inOrg("launch.html")}#${encodeURIComponent(run.project)}/${encodeURIComponent(run.template_slug)}`,
                       "Open its template on Launch"));

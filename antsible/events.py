@@ -98,6 +98,11 @@ class EventWriter:
         while data:
             data = data[os.write(self._handle, data):]
 
+    def close(self) -> None:
+        """Stop writing. A run written by the server (an inventory read) closes its file; one
+        written by Ansible's callback ends with the process."""
+        os.close(self._handle)
+
     def write_start(self, playbook: str, ansible_version: str, organization: str = "",
                     project: str = "") -> None:
         """Append the event that opens a run, with the organization and project it belongs to."""

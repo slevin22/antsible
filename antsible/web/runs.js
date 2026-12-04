@@ -94,7 +94,8 @@ function nameCell(run) {
   const cell = element("span", "home-run-text");
   const link = linkTo(run.playbook, runAddress(run), dateText(run.started, "exact"));
   link.className = "home-run-name";
-  cell.append(link, element("span", "small muted", run.project_name ?? run.project ?? (run.organization === null ? "No organization" : "")));
+  const place = run.project_name ?? run.project ?? (run.read_inventory ? `Inventory ${run.inventory_name ?? run.read_inventory}` : null);
+  cell.append(link, element("span", "small muted", place ?? (run.organization === null ? "No organization" : "")));
   return cell;
 }
 
@@ -132,7 +133,7 @@ function runActions(run) {
 
 const COLUMNS = [
   { key: "status", label: "Result", value: (run) => (run.outcome === "running" ? "Running" : outcomeOf(run).text), render: statusCell },
-  { key: "run", label: "Run", fixed: true, value: (run) => [run.playbook, run.project_name ?? run.project ?? ""], render: nameCell },
+  { key: "run", label: "Run", fixed: true, value: (run) => [run.playbook, run.project_name ?? run.project ?? run.inventory_name ?? ""], render: nameCell },
   { key: "launched_by", label: "Launched by", shown: false, value: (run) => run.launched_by ?? "by hand", className: "small" },
   { key: "template", label: "Template", shown: false, value: (run) => run.template ?? "", className: "small" },
   { key: "inventory", label: "Inventory", shown: false, value: (run) => run.inventory ?? "", className: "small" },
