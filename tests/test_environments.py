@@ -242,3 +242,57 @@ def test_collections_built_into_an_image_are_readable_by_runs(tmp_path: Path) ->
     assert module.stat().st_mode & 0o777 == 0o644
     assert script.stat().st_mode & 0o777 == 0o755
     assert (copied / "plugins").stat().st_mode & 0o777 == 0o755
+
+
+def test_a_collection_still_installing_is_not_a_failed_build_and_preparing_survives_errors(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    import time
+    from antsible.config.loader import load_config
+    from antsible.library       import INSTALLED, Library
+    import antsible.environments as module
+    root = tmp_path / "antsible.d"
+    org  = root / "orgs" / "default"
+    (org / "environments").mkdir(parents=True)
+    (org / "projects" / "site").mkdir(parents=True)
+    (org / "org.yml").write_text("name: Default\nmembers: [everyone]\n")
+    (org / "library.yml").write_text("collections:\n  ansible.posix:\n    version: 1.6.2\n")
+    (org / "environments" / "tools.yml").write_text(
+        "name: Tools\ncollections:\n  - ansible.posix\n")
+    (org / "projects" / "site" / "project.yml").write_text(
+        "name: Site\nenvironment: tools\nrepositories:\n  main:\n    path: /tmp\n")
+    config = load_config(root)
+    assert config.problems == []
+    library = Library(tmp_path / "state")
+    found = module.Environments(tmp_path / "state", library)
+    monkeypatch.setattr(module, "podman", lambda: "/usr/bin/podman")
+    monkeypatch.setattr(found, "image_exists", lambda _image: False)
+    built: list[str] = []
+    monkeypatch.setattr(found, "_run_build",
+                        lambda *args, **_: (built.append(args[1].slug), (True, "Built."))[1])
+    installed = {"state": "installing"}
+    monkeypatch.setattr(library, "status", lambda *_a, **_k: type(
+        "Status", (), {"state": property(lambda _self: installed["state"])})())
+
+    def settled() -> None:
+        for _ in range(100):
+            if not found._preparing:
+                return
+            time.sleep(0.02)
+
+    found.prepare(config)
+    settled()
+    # Nothing is built, and nothing is recorded as failed, while the collection installs...
+    assert "tools" not in built and found.status("default", "tools").state != "failed"
+    # ...and once it is installed, preparing again builds it, and a run is not refused.
+    installed["state"] = INSTALLED
+    found.prepare(config)
+    settled()
+    assert "tools" in built
+    # An error while preparing never ends preparing for good.
+    def boom(_image: str) -> bool:
+        raise subprocess.TimeoutExpired("podman image exists", 60)
+    monkeypatch.setattr(found, "image_exists", boom)
+    found.prepare(config)
+    settled()
+    assert not found._preparing

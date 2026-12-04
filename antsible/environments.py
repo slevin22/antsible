@@ -17,6 +17,7 @@ with a message and the build is started, rather than run outside a container.
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -71,6 +72,9 @@ CONFLICT       = re.compile(r"^(?P<by>\S+) (?P<by_version>\S+) (?:has requiremen
 NEVER    = "not built"
 BUILDING = "building"
 BUILT    = "built"
+# What a build that waited for collections to be installed says (a later install ends it).
+LOGGER   = logging.getLogger(__name__)
+MISSING_MESSAGE = "Install these on the Environments page, Collections, first:"
 FAILED   = "failed"
 
 # apt runs as root throughout rather than dropping to _apt and nogroup: in rootless Podman with
@@ -376,17 +380,30 @@ class Environments:
                          daemon=True, name=f"build-{environment.slug}").start()
         return True
 
+    def _missing(self, organization: str, recipe: dict[str, Any]) -> list[str]:
+        """The recipe's collections that are not installed in the library yet."""
+        return [name for name, version in recipe["collections"].items()
+                if not version or self.library.status(organization, name, version).state
+                != INSTALLED]
+
+    def _failed_for_now(self, status: BuildStatus, organization: str, image: str,
+                        recipe: dict[str, Any]) -> bool:
+        """Whether a build failed for this recipe (and is not worth trying again): not one that
+        failed only for collections that have been installed since."""
+        if status.state != FAILED or status.image != image:
+            return False
+        waiting = status.message.startswith(MISSING_MESSAGE)
+        return not (waiting and not self._missing(organization, recipe))
+
     def _build(self, organization: str, environment: Environment, recipe: dict[str, Any]) -> None:
         folder = self._folder(organization, environment.slug)
         image  = self.image(organization, environment, recipe)
         try:
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-            missing = [name for name, version in recipe["collections"].items()
-                       if not version or self.library.status(organization, name, version).state
-                       != INSTALLED]
+            missing = self._missing(organization, recipe)
             if missing:
-                self._keep(folder, BuildStatus(FAILED, image, _now(), "Install these on the "
-                           f"Environments page, Collections, first: {', '.join(missing)}.", recipe))
+                self._keep(folder, BuildStatus(FAILED, image, _now(), f"{MISSING_MESSAGE} "
+                           f"{', '.join(missing)}.", recipe))
                 return
             ok, said = self._run_build(organization, environment, recipe, image, folder)
             self._keep(folder, BuildStatus(BUILT if ok else FAILED, image, _now(), said, recipe))
@@ -460,7 +477,10 @@ class Environments:
                 if config is None:
                     self._preparing = False
                     return
-            self._prepare(config)
+            try:
+                self._prepare(config)
+            except Exception:  # One failure never ends preparing for good.
+                LOGGER.exception("Preparing the environments stopped")
 
     def _prepare(self, config: Config) -> None:
         for organization in config.organizations.values():
@@ -471,9 +491,12 @@ class Environments:
                 recipe = self.recipe(organization, environment)
                 image  = self.image(organization.slug, environment, recipe)
                 status = self.status(organization.slug, environment.slug)
-                failed = (status.state == FAILED and status.image == image
-                          and status.at >= self._started)
-                if failed or self.image_exists(image):
+                failed = (status.at >= self._started
+                          and self._failed_for_now(status, organization.slug, image, recipe))
+                # Collections still installing: nothing to build yet, and nothing recorded as
+                # failed; the end of the install prepares again.
+                if failed or self._missing(organization.slug, recipe) \
+                        or self.image_exists(image):
                     continue
                 key = (organization.slug, environment.slug)
                 with self._lock:
@@ -500,7 +523,7 @@ class Environments:
         if status.state == BUILDING:
             raise EnvironmentNotReady(f"The {environment.name} environment is being built; try "
                                       f"again when the Environments page says it is ready.")
-        if status.state == FAILED and status.image == image:
+        if self._failed_for_now(status, organization.slug, image, recipe):
             raise EnvironmentNotReady(f"The {environment.name} environment could not be built: "
                                       f"{status.message} See the Environments page.")
         self.build(organization, environment)
