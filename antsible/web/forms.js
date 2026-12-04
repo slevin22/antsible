@@ -56,8 +56,9 @@ export function requiredMark() {
 }
 
 // A text box. ``options`` may give an accessible ``label``, a ``list`` (datalist id) and a
-// ``type`` (email, search…).
-export function input(value, placeholder = "", { label = "", list = "", type = "" } = {}) {
+// ``type`` (email, search…). Spaces at either end are taken off when the box is left (dom.js,
+// for every text box); ``trim: false`` keeps them, for an answer where they may be meant.
+export function input(value, placeholder = "", { label = "", list = "", type = "", trim = true } = {}) {
   const box = element("input", "field");
   if (type) box.type = type;
   box.value = value ?? "";
@@ -65,6 +66,7 @@ export function input(value, placeholder = "", { label = "", list = "", type = "
   box.spellcheck = false;
   if (label) box.setAttribute("aria-label", label);
   if (list) box.setAttribute("list", list);
+  if (!trim) box.dataset.keepSpaces = "";
   return box;
 }
 

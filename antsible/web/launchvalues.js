@@ -114,6 +114,8 @@ export function field(name, value) {
     return label;
   } else {
     input = element("input", "field");
+    // An answer is kept exactly as typed: its spaces may be meant.
+    input.dataset.keepSpaces = "";
     input.value = Array.isArray(value) ? value.join(", ") : value;
   }
   input.name = name;

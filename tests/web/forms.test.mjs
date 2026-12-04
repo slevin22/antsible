@@ -78,3 +78,14 @@ test("a number box says what is wrong instead of putting it right", async () => 
   assert.deepEqual(numberIn("five", { min: 1 }), { value: undefined, problem: "A whole number" });
   assert.deepEqual(numberIn("1.5", { min: 1 }), { value: undefined, problem: "A whole number" });
 });
+
+test("a box left with spaces at either end is trimmed, and its listeners hear it", async () => {
+  const { trimBox } = await import("../../antsible/web/dom.js");
+  const heard = [];
+  const box = { value: "  main ", dispatchEvent: (event) => heard.push(event.type) };
+  trimBox(box);
+  assert.equal(box.value, "main");
+  assert.deepEqual(heard, ["input", "change"]);
+  trimBox(box);
+  assert.equal(heard.length, 2);
+});

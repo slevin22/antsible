@@ -182,3 +182,31 @@ export function closeOnOutside(inside, close) {
   }
   closers.add({ inside, close });
 }
+
+
+// =============================================================================
+// Trimming
+// =============================================================================
+
+// Spaces at either end of a one-line text box are taken off when it is left, on every page: in
+// a name, a path, an address or a pattern they are never meant, and some (a repository's name,
+// a file name) would be refused for them. The box's own listeners hear an input and a change
+// event, so a form's copy of the value is trimmed too. Passwords, and boxes marked
+// data-keep-spaces (a survey's answers), are left exactly as typed.
+const TRIMMED_TYPES = new Set(["", "text", "search", "url", "email"]);
+
+export function trimBox(box) {
+  const trimmed = box.value.trim();
+  if (trimmed === box.value) return;
+  box.value = trimmed;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("focusout", (event) => {
+    const box = event.target;
+    if (box instanceof HTMLInputElement && TRIMMED_TYPES.has(box.getAttribute("type") ?? "")
+        && !("keepSpaces" in box.dataset)) trimBox(box);
+  }, true);
+}

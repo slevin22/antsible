@@ -112,6 +112,8 @@ function inputFor(question, value, options) {
     if (type === "list") value = Array.isArray(value) ? value.join("\n") : value;
   } else {
     input = element("input", "field");
+    // An answer is kept exactly as typed: its spaces may be meant.
+    input.dataset.keepSpaces = "";
     input.type = type === "password" ? "password" : type.endsWith("number") || type === "decimal" ? "number" : "text";
     if (type === "password") input.autocomplete = "new-password";
     if (type === "whole number") input.step = "1";
