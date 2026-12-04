@@ -38,6 +38,16 @@ PORT=8765
 # Steps
 # =============================================================================
 
+# Write standard input to a file in the antsible user's own folder, as that user (0600, its
+# folders 0700). Never as root: the folder is the service user's, so root following a link left
+# there would write, and then give away, a file anywhere on the system. As the user, a link
+# reaches nothing the user could not already write; one in the file's place is removed first.
+write_as_antsible() {
+    runuser -u antsible -- sh -c '
+        umask 077
+        mkdir -p "$(dirname "$1")" && rm -f "$1" && cat > "$1"' sh "$1"
+}
+
 # The service's user, from the sysusers file; useradd where systemd-sysusers is missing.
 make_user() {
     if id antsible >/dev/null 2>&1; then
@@ -128,14 +138,12 @@ give_subids() {
         echo "antsible:$start:$count" >> "$file"
         changed=yes
     done
-    if [ -n "$small" ] && [ ! -e "$STORAGE_CONF" ]; then
+    if [ -n "$small" ] && [ ! -e "$STORAGE_CONF" ] && [ ! -L "$STORAGE_CONF" ]; then
         # With fewer than 65536 IDs, an image file owned by a higher one is kept as root's
         # rather than failing the whole pull.
-        install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"
         printf '[storage]\ndriver = "overlay"\n\n[storage.options.overlay]\nignore_chown_errors = "true"\n' \
-            > "$STORAGE_CONF"
-        chown antsible:antsible "$STORAGE_CONF"
-        chmod 0600 "$STORAGE_CONF"
+            | write_as_antsible "$STORAGE_CONF" \
+            || echo "antsible: $STORAGE_CONF could not be written as the antsible user." >&2
     fi
     if [ -n "$changed" ]; then
         # Podman keeps the old ranges in its running state until told they changed.
@@ -170,7 +178,10 @@ cgroup_manager = "cgroupfs"
 events_logger = "file"'
 podman_settings() {
     command -v podman >/dev/null 2>&1 || return 0
-    if [ -e "$CONTAINERS_CONF" ] && [ "$(head -n 1 "$CONTAINERS_CONF")" != "$PODMAN_MARK" ] \
+    # A file someone wrote themselves is left alone. A link is not read (root would read
+    # whatever it points at); it is replaced by the package's file.
+    if [ -f "$CONTAINERS_CONF" ] && [ ! -L "$CONTAINERS_CONF" ] \
+            && [ "$(head -n 1 "$CONTAINERS_CONF")" != "$PODMAN_MARK" ] \
             && [ "$(cat "$CONTAINERS_CONF")" != "$PODMAN_EARLIER" ]; then
         return 0
     fi
@@ -181,11 +192,10 @@ podman_settings() {
             || grep -qa 'container=' /proc/1/environ 2>/dev/null; then
         sysctls='default_sysctls = []\n'
     fi
-    install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"
     printf '%s\n[containers]\nlog_driver = "k8s-file"\n%b\n[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' \
-        "$PODMAN_MARK" "$sysctls" > "$CONTAINERS_CONF"
-    chown antsible:antsible "$CONTAINERS_CONF"
-    chmod 0600 "$CONTAINERS_CONF"
+        "$PODMAN_MARK" "$sysctls" | write_as_antsible "$CONTAINERS_CONF" \
+        || echo "antsible: $CONTAINERS_CONF could not be written as the antsible user;" \
+                "runs in containers may not start. Check who owns $STATE_DIR/.config." >&2
 }
 
 # Without /dev/net/tun no container gets a network of its own, so environment builds cannot
