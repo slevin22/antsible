@@ -102,6 +102,25 @@ function fieldNode(section, field, value) {
   return node;
 }
 
+// The address the identity provider sends people back to, which they must register: made from
+// the public address under HTTPS, and redrawn as that is typed.
+function redirectNote() {
+  const note = element("p", "small");
+  const draw = () => {
+    const base = form.elements["https.public_url"]?.value.trim().replace(/\/+$/, "") ?? "";
+    note.replaceChildren(...(base
+      ? ["Register this redirect address with the provider: ", element("code", "mono", `${base}/auth/oidc/callback`)]
+      : ["Set the public address under ", linkTo("HTTPS", "#https", "Open the HTTPS tab"),
+         " first: the redirect address to register with the provider is made from it."]));
+  };
+  // The fields are in the form once the sections are drawn; the address box is new each time.
+  queueMicrotask(() => {
+    draw();
+    form.elements["https.public_url"]?.addEventListener("input", draw);
+  });
+  return note;
+}
+
 function sectionNode(section, values) {
   const node = element("fieldset");
   node.dataset.section = section.id;
@@ -109,6 +128,7 @@ function sectionNode(section, values) {
               ...(section.id === "ldap" ? [activeDirectoryNode()] : []),
               ...section.fields.map((field) => fieldNode(section.id, field, values[field.id])));
   if (section.id === "smtp") node.append(emailTest());
+  if (section.id === "oidc") node.append(redirectNote());
   if (section.id === "local") {
     const note = element("p", "small muted");
     note.append("The accounts themselves are made and looked after on ", linkTo("People, Accounts", "people.html#accounts",

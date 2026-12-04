@@ -368,3 +368,12 @@ def test_a_session_left_unused_ends_and_one_in_use_goes_on(monkeypatch: pytest.M
         assert store.find(busy) is not None
     assert store.find(quiet) is None        # 2,000 seconds unused.
     assert store.find(forever) is not None  # No idle limit, and well within its eight hours.
+
+
+def test_plain_http_counts_as_safe_only_on_this_machine() -> None:
+    from antsible.auth.settings import is_safe_url
+    assert is_safe_url("https://antsible.example.com")
+    assert is_safe_url("http://localhost:8765")
+    assert is_safe_url("http://lab.localhost:8765")
+    assert not is_safe_url("http://antsible.example.com")
+    assert not is_safe_url("http://localhost.example.com")

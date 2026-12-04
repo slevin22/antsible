@@ -189,8 +189,10 @@ def with_current_names(stored: Any) -> Any:
 
 
 def is_loopback_url(url: str) -> bool:
-    """Return whether a URL points at this machine."""
-    return urllib.parse.urlsplit(url).hostname in LOOPBACK_NAMES
+    """Return whether a URL points at this machine: a loopback name or address, or a name under
+    .localhost, which always means this machine (RFC 6761)."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return host in LOOPBACK_NAMES or host.endswith(".localhost")
 
 
 def is_safe_url(url: str) -> bool:
