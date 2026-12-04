@@ -216,9 +216,15 @@ export function openTemplateForm(container, organization, template, projects, gr
     save.className = step === STEPS.length - 1 ? "button-primary" : "button";
   }
 
+  // Whether the name and file name were typed by the person (kept) or filled in (may follow the
+  // playbook chosen), and what fills them from a playbook (set while the boxes are drawn).
+  let typedName = Boolean(template || draft.name);
+  let typedSlug = Boolean(template || draft.slug);
+  let nameFromPlaybook = () => {};
+
   function drawRuns() {
     const name = input(draft.name, "Deploy web");
-    name.addEventListener("input", () => { draft.name = name.value; });
+    name.addEventListener("input", () => { draft.name = name.value; typedName = true; });
     const about = input(draft.description, "What it does, in a sentence");
     about.addEventListener("input", () => { draft.description = about.value; });
     const head = element("div", "builder-head");
@@ -234,8 +240,23 @@ export function openTemplateForm(container, organization, template, projects, gr
         draw();
       });
       const file = folderName(input(draft.slug, "deploy_web"));
-      file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      file.addEventListener("input", (event) => { draft.slug = file.value.trim(); if (event.isTrusted) typedSlug = true; });
       folderFollows(name, file);
+      // A playbook chosen names the template, its first play's name or else its file's, in
+      // whichever of the two boxes nobody has typed in.
+      nameFromPlaybook = (path) => {
+        const book  = (project?.playbooks ?? []).find((item) => item.path === path);
+        const found = namesFromPlaybook(path, book?.plays?.find(Boolean) ?? "");
+        if (!typedName && found.name) {
+          draft.name = name.value = found.name;
+          name.dispatchEvent(new Event("input"));
+          typedName = false;
+        }
+        if (!typedSlug && found.slug) {
+          draft.slug = file.value = found.slug;
+          typedSlug = false;
+        }
+      };
       const known = groups.get(draft.project) ?? [];
       const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));
       group.addEventListener("change", () => { draft.group = group.value ? group.value.split("/") : []; });
@@ -253,11 +274,15 @@ export function openTemplateForm(container, organization, template, projects, gr
     const books = (project?.playbooks ?? []).filter((book) => repositories.length < 2 || book.repository === draft.repository);
     let playbook;
     if (books.length) {
-      if (!draft.playbook) draft.playbook = books[0].path;
+      if (!draft.playbook) {
+        draft.playbook = books[0].path;
+        nameFromPlaybook(draft.playbook);
+      }
       const listed = books.some((book) => book.path === draft.playbook) ? [] : [draft.playbook];
       // Searched by path or by the names of its plays.
       playbook = pickOne({
-        options: [...listed, ...books.map((book) => book.path)], value: draft.playbook, change: (path) => { draft.playbook = path; },
+        options: [...listed, ...books.map((book) => book.path)], value: draft.playbook,
+        change: (path) => { draft.playbook = path; nameFromPlaybook(path); },
         // A playbook's named plays beside its path; a play with no name adds nothing to say.
         labels: Object.fromEntries(books.filter((book) => book.plays?.some(Boolean))
           .map((book) => [book.path, `${book.path} (${book.plays.filter(Boolean).join(", ")})`])),
@@ -266,6 +291,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     } else {
       playbook = input(draft.playbook, "site.yml");
       playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
+      playbook.addEventListener("change", () => nameFromPlaybook(draft.playbook));
     }
     runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list", { required: true }));
     const usesNamed = draft.inventories.length > 0 || (!draft.inventory && named.length > 0);
