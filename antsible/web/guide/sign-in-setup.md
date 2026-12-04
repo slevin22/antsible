@@ -9,16 +9,19 @@ enter, how long it lasts, local accounts) is in [Signing in and accounts](accoun
    own (see [HTTPS](sign-in-setup.md#https)), and refuses sign-in over plain HTTP unless you open
    it on the server itself as `localhost`.
 2. On the sign-in page, open **Use a setup code** and enter the code the server writes to its log
-   when it starts (`journalctl -u antsible`). Each code works once, lasts an hour once used, and
-   a new one is written after use.
+   when it starts (`journalctl -u antsible`). That code works only until an administrator
+   exists.
 3. **Make the administrator account**: a username, a name and a password. Antsible switches local
    accounts on, makes the account an administrator and signs you in with it.
 4. To sign in with system, directory or OpenID Connect accounts instead, choose **Skip: set up
    another sign-in method**, configure it under **Server settings**, use **Test saved
    connection**, and add yourself under **Access**, Administrators.
 
-If a setting locks you out, or an administrator forgets their password, the setup code still
-works: making the administrator account again with the same username sets a new password.
+If a setting locks you out, or an administrator forgets their password, run
+`sudo antsible-server setup-code` on the server. It prints a code that works once, for 15
+minutes; while it does, the sign-in page shows **Use the setup code from the server**, and making
+the administrator account again with the same username sets a new password. The rest of the
+time the sign-in page has no setup-code box at all.
 
 Some methods need packages on the server:
 
@@ -218,4 +221,5 @@ Accounts that need a one-time code cannot sign in this way; use OpenID Connect.
 - **The provider calls itself something else:** copy that text into the issuer setting.
 - **Cross-site request refused:** the proxy is not passing the original `Host` or
   `X-Forwarded-Proto`.
-- **Too many attempts:** wait five minutes, or use the setup code.
+- **Too many attempts:** wait five minutes, or ask for a setup code on the server
+  (`sudo antsible-server setup-code`).

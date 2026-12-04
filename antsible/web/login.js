@@ -47,10 +47,14 @@ function showMethods(session) {
     return option;
   }));
   page.setup.open = !session.oidc && !session.methods.length;
+  // The setup code's box is there only while a code works: on a first run, or for a while after
+  // ``antsible-server setup-code`` was run on the server. Otherwise it would only be clutter.
+  // An older server says nothing (undefined), and keeps the box.
+  page.setup.hidden = session.setupCode === false;
   // A fresh install has no account to sign in with: the setup code is the only way in, so it
   // comes first and the password form waits.
   // Once there are accounts, the setup code is the way back in for an administrator locked out.
-  if (!session.firstRun) setText(page["setup-summary"], "Lost access? Use a setup code");
+  if (!session.firstRun) setText(page["setup-summary"], "Use the setup code from the server");
   if (session.firstRun) {
     page["first-run"].hidden     = false;
     page["password-form"].hidden = true;
