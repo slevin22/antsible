@@ -216,6 +216,9 @@ An alpha: things will still change and break between releases.
 
 ### Fixed
 
+- Environments build again inside an LXC: the service no longer sets `RestrictSUIDSGID=` or
+  `RestrictAddressFamilies=`, whose seccomp filters stopped rootless Podman's `newuidmap`
+  ("open of uid_map failed: Function not implemented").
 - Auto interpret's Save and Review the change say what stopped them, and its Select all skips
   what is made already.
 - Settings forms keep the parts of instance.yml they do not show.

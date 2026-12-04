@@ -38,11 +38,10 @@ PrivateTmp=yes
 ProtectSystem=full
 # Nothing the service needs is under /home: its own home is /var/lib/antsible.
 ProtectHome=yes
-# No core dump can hold a key, and nothing the service runs can gain privilege through a
-# set-user-ID file. User namespaces (rootless Podman) are left alone on purpose.
+# No core dump can hold a key. RestrictSUIDSGID= and RestrictAddressFamilies= are left out on
+# purpose: their seccomp filters stopped rootless Podman's newuidmap inside an LXC ("open of
+# uid_map failed: Function not implemented"), so environments could not be built.
 LimitCORE=0
-RestrictSUIDSGID=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 ReadWritePaths=/etc/antsible /var/lib/antsible-runs
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

@@ -165,9 +165,10 @@ So, as best effort:
 - Never put a secret in an exception message, a repr, a log call, or a cached object.
 - The server process sets `PR_SET_DUMPABLE` to 0 and `RLIMIT_CORE` to 0 at start, so it leaves
   no core dumps and cannot be attached to by other processes of the same user. Under systemd,
-  `LimitCORE=0` as well (both shipped units set it, with `ProtectHome=yes`,
-  `RestrictSUIDSGID=yes` and `RestrictAddressFamilies=`; `NoNewPrivileges=` stays off so `become`
-  and rootless Podman work).
+  `LimitCORE=0` as well (the shipped unit sets it, with `ProtectHome=yes`). `NoNewPrivileges=`,
+  `RestrictSUIDSGID=` and `RestrictAddressFamilies=` stay off: the first would stop `become`, and
+  the seccomp filters of the other two stopped rootless Podman's `newuidmap` inside an LXC, so
+  environments could not be built.
 - The README recommends encrypted swap or no swap on the server.
 
 ---
