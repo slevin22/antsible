@@ -35,7 +35,7 @@ import { webhookFact }                                       from "./webhookpane
 // =============================================================================
 
 const page = pageParts(["count", "templates", "template-name", "template-project", "template-about", "template-facts",
-   "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags",
+   "launch-form", "launch-fields", "selection-state", "selection-hosts", "selection-tags", "selection-run",
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
    "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
@@ -418,7 +418,9 @@ async function removeGroup(folder) {
 // =============================================================================
 
 function confirmContext(workflow) {
-  return { workflow, selected: selection.selected(), selectionError: page["selection-error"].textContent,
+  return { workflow, selected: selection.selected(),
+           selectionError: selection.fresh() ? page["selection-error"].textContent
+             : "Not checked with these values (Run selection check); Ansible will decide when it runs.",
            answers: survey?.answers() ?? {}, preset };
 }
 
@@ -457,8 +459,7 @@ async function launch(event) {
     launchProblem(error.message);
     return;
   }
-  // The hosts shown must be the ones these values select, so check again first.
-  await selection.check().catch(() => {});
+  // The confirmation names the hosts only when a check was run with these values.
   if (!(await confirmLaunch(template, values, confirmContext(false)))) return;
   page.run.disabled = true;
   const result = await send("api/launch", { org: organization, project: template.project,
@@ -485,7 +486,7 @@ async function start() {
   organization = chosenOrganization(organizations);
   selection = selectionCheck(
     { state: page["selection-state"], hosts: page["selection-hosts"], tags: page["selection-tags"],
-      error: page["selection-error"], form: page["launch-form"] },
+      error: page["selection-error"], form: page["launch-form"], run: page["selection-run"] },
     { organization, keyOf, values: valuesOf,
       current: () => { const template = chosen(); return template?.can_launch && !isWorkflow(template) ? template : null; },
       drawn: (template) => { page.run.textContent = runLabel(template); } });

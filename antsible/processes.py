@@ -61,9 +61,13 @@ def run_streaming(command: list[str], timeout: float, on_line: Callable[[str], N
         reader.start()
     try:
         process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as late:
         _end_group(process)
         process.wait()
+        for reader in readers:
+            reader.join(READER_WAIT_S)
+        # What it said before it was stopped goes with the exception, for saying why.
+        late.stdout, late.stderr = "".join(out), "".join(err)
         raise
     finally:
         _end_group(process)
@@ -86,9 +90,10 @@ def run_bounded(command: list[str], timeout: float, *, input: Any = None,
                                start_new_session=True, **options)
     try:
         out, err = process.communicate(input, timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as late:
         _end_group(process)
-        process.communicate()
+        # What it said before it was stopped goes with the exception, for saying why.
+        late.stdout, late.stderr = process.communicate()
         raise
     finally:
         _end_group(process)

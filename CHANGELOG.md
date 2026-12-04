@@ -62,6 +62,9 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- The selection check on Launch runs only from its Run selection check button (it reads the
+  inventory, which may call a cloud's API), for up to two minutes; a change to the values says
+  its answer is out of date. Launching no longer checks again first.
 - Every form's Review and save goes straight to the review, then Save: the environment form and
   its buttons, the instance settings, a new organization and adding to the library no longer stop
   in the code editor first.
@@ -84,6 +87,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- When Ansible takes too long (a selection check, an inventory read), the message says how long
+  it was given and what Ansible said last, not only that it took too long.
 - When Ansible fails, the selection check and other previews say its error line and where it
   points, not the last line of its file excerpt ("^ column 3"); and upgrades let the antsible
   group into config folders made 0760 by hand.

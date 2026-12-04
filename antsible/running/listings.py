@@ -38,10 +38,14 @@ from antsible.processes           import run_bounded, run_streaming
 # Constants
 # =============================================================================
 
-PREVIEW_TIMEOUT_S   = 30
+# A selection check runs only when asked, and may read dynamic sources (a cloud API), so it gets
+# as long as an inventory read.
+PREVIEW_TIMEOUT_S   = 120
 INVENTORY_TIMEOUT_S = 120
 # How many of the last lines Ansible writes beside an inventory listing are kept for its read.
 REPORT_LINES        = 40
+# Lines of Ansible's messages said when it was stopped for taking too long.
+TIMEOUT_LINES       = 6
 # Ansible's words for an inventory source it gave up on, and before the reason it gives.
 UNPARSED            = re.compile(r"\[WARNING\]: Unable to parse (.+) as an inventory source$")
 CAUSED_BY           = "<<< caused by >>>"
@@ -50,6 +54,16 @@ CAUSED_BY           = "<<< caused by >>>"
 # =============================================================================
 # Helpers
 # =============================================================================
+
+def too_long(late: subprocess.TimeoutExpired) -> str:
+    """Why a command was stopped, with the last of what Ansible had said (what it was waiting
+    on, often: a dynamic source's API, a host's facts)."""
+    said = late.stderr.decode(errors="replace") if isinstance(late.stderr, bytes) else late.stderr or ""
+    lines = [line.strip() for line in said.splitlines() if line.strip()][-TIMEOUT_LINES:]
+    head = f"Ansible did not answer within {late.timeout:g} seconds and was stopped."
+    return head + (" What it said last: " + " | ".join(lines) if lines
+                   else " It said nothing before then.")
+
 
 def last_error(done: subprocess.CompletedProcess[str]) -> str:
     """What Ansible said went wrong, or nothing when it succeeded: its last error line and where
@@ -132,8 +146,8 @@ class Listings:
                 command, env = wrap(command, env, root, sandbox), podman_environment()
             return run_bounded(command, cwd=root, env=env, capture_output=True,
                                   text=True, timeout=seconds, check=False)
-        except subprocess.TimeoutExpired:
-            return "Ansible took too long to answer."
+        except subprocess.TimeoutExpired as late:
+            return too_long(late)
         except (HandoffFailed, EnvironmentNotReady) as error:
             return str(error)
         finally:
@@ -238,8 +252,8 @@ class Listings:
                 lines = done.stderr.strip().splitlines()
                 report.update(paths=paths, streamed=callable(live), said=lines[-REPORT_LINES:],
                               **unparsed_of(lines))
-        except subprocess.TimeoutExpired:
-            return "Ansible took too long to read the inventory."
+        except subprocess.TimeoutExpired as late:
+            return too_long(late)
         except (HandoffFailed, EnvironmentNotReady) as error:
             return str(error)
         finally:

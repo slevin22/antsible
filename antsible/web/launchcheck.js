@@ -16,7 +16,6 @@ import { plural }           from "./format.js";
 // Constants
 // =============================================================================
 
-const CHECK_DELAY_MS = 500;
 export const SHOWN_HOSTS = 60;
 
 
@@ -83,16 +82,28 @@ function drawTagPicker(holder, form, tags) {
 // Core logic
 // =============================================================================
 
-// ``parts``: state, hosts, tags, error, form. ``current()`` is the template shown (or null when
-// it cannot be checked), ``values(template)`` reads the form, ``keyOf`` names a template, and
-// ``drawn(template)`` is called after each answer.
+// ``parts``: state, hosts, tags, error, form, run (its button). ``current()`` is the template
+// shown (or null when it cannot be checked), ``values(template)`` reads the form, ``keyOf`` names
+// a template, and ``drawn(template)`` is called after each answer.
+//
+// The check runs only when asked (it reads the inventory, which may call out to a cloud's API):
+// a change to the values afterwards says the answer is out of date rather than asking again.
 export function selectionCheck(parts, { organization, current, values, keyOf, drawn }) {
   let selected = { hosts: [], ok: false };
-  let timer    = null;
+  // What the answer shown was for: the template and its values, as text.
+  let checked  = "";
   const seenTags = new Map();
+  const askedFor = (template) => {
+    try {
+      return `${keyOf(template)} ${JSON.stringify(values(template))}`;
+    } catch {
+      return "";
+    }
+  };
 
   function show(template, result) {
     selected = { hosts: result.hosts, ok: !result.error };
+    checked  = askedFor(template);
     setText(parts.state, result.error ? "Could not list the hosts"
       : `${plural(result.hosts.length, "host")}`);
     hostChips(parts.hosts, result.hosts);
@@ -116,20 +127,48 @@ export function selectionCheck(parts, { organization, current, values, keyOf, dr
       show(template, { hosts: [], tags: [], error: error.message });
       return;
     }
-    setText(parts.state, "Checking…");
-    const result = await send("api/launch/preview", { org: organization, project: template.project,
-                                                       template: template.slug, values: asked });
-    if (current() !== template) return;
-    show(template, result.ok ? result.body : { hosts: [], tags: [], error: result.body.error });
+    setText(parts.state, "Checking… (it reads the inventory, so it may take a minute)");
+    parts.run.disabled = true;
+    try {
+      const result = await send("api/launch/preview", { org: organization, project: template.project,
+                                                         template: template.slug, values: asked });
+      if (current() !== template) return;
+      show(template, result.ok ? result.body : { hosts: [], tags: [], error: result.body.error });
+    } finally {
+      parts.run.disabled = false;
+    }
   }
 
+  // The values or the template changed: an answer for others says so; none says to run it.
+  function changed() {
+    const template = current();
+    if (!template) return;
+    const fresh = checked && checked === askedFor(template);
+    if (fresh) return;
+    const forThis = checked.startsWith(`${keyOf(template)} `);
+    if (!forThis) {
+      selected = { hosts: [], ok: false };
+      parts.hosts.replaceChildren();
+      parts.error.hidden = true;
+      setText(parts.error, "");
+    }
+    setText(parts.state, forThis ? "The values changed since the check; run it again to be sure" : "Not checked yet");
+  }
+
+  function fresh() {
+    const template = current();
+    return Boolean(template && checked && checked === askedFor(template));
+  }
+
+  parts.run.addEventListener("click", () => check().catch(() => {}));
   return {
     check,
-    soon() {
-      clearTimeout(timer);
-      timer = setTimeout(() => check().catch(() => {}), CHECK_DELAY_MS);
-    },
-    stop() { clearTimeout(timer); },
-    selected: () => selected,
+    // Kept under its old name: callers say the values changed.
+    soon: changed,
+    stop() {},
+    // Whether the answer shown was for the template and values shown now.
+    fresh,
+    // The hosts the last check found, only while the values are still the ones it was run for.
+    selected: () => (fresh() ? selected : { hosts: [], ok: false }),
   };
 }

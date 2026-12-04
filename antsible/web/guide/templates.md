@@ -74,9 +74,12 @@ and none of the template's secrets. Options are kept for 30 seconds; **Retry** a
 
 ## Launching
 
-Choose a template, fill in what it asks, and press **Run**. The **selection check** shows which
-hosts the run would touch, and the tags the playbook has (click a tag to run only it; click
-again to skip it). Before anything starts, a confirmation lists the hosts and the values you gave.
+Choose a template, fill in what it asks, and press **Run**. **Run selection check** asks Ansible
+which hosts the run would touch, and the tags the playbook has (click a tag to run only it; click
+again to skip it). It reads the inventory, so it runs only when asked, for up to two minutes;
+changing a value afterwards says the answer is out of date. If Ansible does not answer in time, it
+says what Ansible said last. Before anything starts, a confirmation lists the values you gave and
+the hosts, when a check was run with those values.
 
 > Answers typed at launch are never treated as templates, by Antsible or Ansible: `{{ ... }}` in
 > an answer stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at
