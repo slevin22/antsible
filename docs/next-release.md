@@ -19,3 +19,30 @@ To decide when this is picked up:
   hours, snoozing, and sending again until someone acknowledges.
 - **On the page**: a list of open alerts on Home (beside Needs you), with acknowledge and a
   history.
+
+## Activity
+
+Build out the activity (audit) log. Today each organization has one append-only JSON-lines
+file (`antsible/activity.py`) that nothing shows yet: the Activity entry in the bar is dimmed.
+Retention is a number of days in `instance.yml` (`retention.activity.days`, never under 30),
+applied by the daily sweep (`antsible/retention.py`).
+
+- **The Activity page**: who launched, approved, changed or signed in, when and from where,
+  with a link to the thing and the config diff when there is one; filtered like Runs, and
+  exportable.
+- **Remote syslog**: send each entry as it is written to a syslog server (RFC 5424, over UDP,
+  TCP or TLS), set in `instance.yml`, with the same fields as the file and never a secret. A
+  server that cannot be reached must not lose entries or stop the action being logged: queue
+  and send again, and say so on Home.
+- **Retention and rotation settings built in**: besides days, a size limit; rotate each
+  organization's file daily or at a size (compressing old files, keeping a set number), so a
+  busy log is never one ever-growing file; shown and changed on the Server settings page.
+
+## Server log viewer
+
+A page for server administrators only that shows Antsible's own log (what the service writes:
+startup, errors, warnings, reads and syncs that failed), newest first, with a level filter,
+search, live follow and download. Today the log goes to standard error, so under systemd it is
+only in the journal. Antsible would also keep it in a file it rotates itself (with the same
+retention settings as above) so the page can read it on every install, packages and container
+alike. Never shown to organization administrators: it can name every organization.
