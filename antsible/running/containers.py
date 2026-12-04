@@ -36,6 +36,11 @@ NETWORK_VARIABLE = "ANTSIBLE_CONTAINER_NETWORK"
 STOP_S      = 10
 # Variables a container takes from its image, never from the server.
 FROM_IMAGE  = frozenset({"PATH", "PYTHONHOME"})
+# What podman itself takes from its environment: these go into the container by value on its
+# command line (they are never secrets), so podman's own stay its own.
+PODMAN_OWN  = ("PATH", "HOME", "XDG_RUNTIME_DIR", "LANG", "CONTAINERS_CONF",
+               "CONTAINERS_STORAGE_CONF")
+PODMAN_OWN_PREFIXES = ("CONTAINERS_", "PODMAN", "XDG_", "BUILDAH", "TMPDIR", "STORAGE_")
 
 
 # =============================================================================
@@ -124,8 +129,10 @@ def wrap(command: list[str], env: dict[str, str], cwd: Path, sandbox: Sandbox) -
         seen.add(resolved)
         mounts += ["--volume", f"{resolved}:{resolved}:{mode}"]
     inside    = {**env, "ANTSIBLE_CONTAINED": "1"}
+    # By name only, the value in podman's own environment (podman_environment(env)), so no
+    # value (a credential type's secret, say) is on a command line others can read.
     variables = [item for name, value in sorted(inside.items()) if name not in FROM_IMAGE
-                 for item in ("--env", f"{name}={value}")]
+                 for item in ("--env", f"{name}={value}" if _podmans(name) else name)]
     return [program, "run", "--rm", *(["--init"] if has_init() else []), "--name", sandbox.name,
             *(["--userns=keep-id"] if rootless else []),
             "--security-opt", "label=disable", "--security-opt", "no-new-privileges",
@@ -142,12 +149,20 @@ def network_options() -> list[str]:
     return ["--network", network] if network else []
 
 
-def podman_environment() -> dict[str, str]:
+def _podmans(name: str) -> bool:
+    """Whether podman itself reads this variable, so the container's value cannot go through
+    podman's environment."""
+    return name in PODMAN_OWN or name.startswith(PODMAN_OWN_PREFIXES)
+
+
+def podman_environment(inside: dict[str, str] | None = None) -> dict[str, str]:
     """What podman itself needs from the server's environment (its storage and runtime
-    folders); the container's own variables are given on its command line."""
-    return {name: os.environ[name] for name in ("PATH", "HOME", "XDG_RUNTIME_DIR", "LANG",
-                                                 "CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF")
-            if name in os.environ}
+    folders), and the values of ``inside`` (the container's variables, given to wrap) that the
+    container takes by name from it."""
+    own = {name: os.environ[name] for name in PODMAN_OWN if name in os.environ}
+    return {**{name: value for name, value in (inside or {}).items()
+               if name not in FROM_IMAGE and not _podmans(name)},
+            "ANTSIBLE_CONTAINED": "1", **own}
 
 
 def remove(sandbox: Sandbox) -> None:

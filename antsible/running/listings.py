@@ -145,7 +145,7 @@ class Listings:
             command = command_of(root, handoff, prep.inventories(
                 launch, private, env, asker(sandbox, root, seconds)))
             if sandbox is not None:
-                command, env = wrap(command, env, root, sandbox), podman_environment()
+                command, env = wrap(command, env, root, sandbox), podman_environment(env)
             return run_bounded(command, cwd=root, env=env, capture_output=True,
                                   text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired as late:
@@ -256,7 +256,7 @@ class Listings:
                        for item in (option, value)]
             command = [program, "--list", *(["--export"] if export else []), *given, *vaults]
             if sandbox is not None:
-                command, env = wrap(command, env, private, sandbox), podman_environment()
+                command, env = wrap(command, env, private, sandbox), podman_environment(env)
             # A read watched as it happens gets Ansible's messages line by line; else at the end.
             live = report.get("live") if report is not None else None
             if callable(live):

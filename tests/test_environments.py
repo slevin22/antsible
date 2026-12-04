@@ -178,6 +178,20 @@ def test_a_container_sees_only_what_is_mounted_at_the_same_paths(tmp_path: Path)
                             "site.yml"]
 
 
+def test_a_containers_variables_are_never_on_its_command_line(tmp_path: Path) -> None:
+    from antsible.running.containers import podman_environment
+    env = {"PATH": "/host/bin", "HOME": str(tmp_path), "AWS_SECRET_ACCESS_KEY": "s3cr3t-value",
+           "XDG_RUNTIME_DIR": "/run/user/1000"}
+    command = wrap(["/usr/bin/ansible-playbook", "site.yml"], env, tmp_path, Sandbox("image"))
+    # Named only; the value goes through podman's own environment, out of every process list.
+    assert "AWS_SECRET_ACCESS_KEY" in command and not any("s3cr3t" in part for part in command)
+    given = podman_environment(env)
+    assert given["AWS_SECRET_ACCESS_KEY"] == "s3cr3t-value"
+    # Podman's own variables stay podman's: the container's go by value on its command line.
+    assert f"HOME={tmp_path}" in command and given.get("HOME") != str(tmp_path)
+    assert "XDG_RUNTIME_DIR=/run/user/1000" in command and "PATH" not in given.keys() - {"PATH"}
+
+
 def test_pip_conflicts_are_read_both_before_and_after_building() -> None:
     assert conflicts_of(["boto3 1.35.0 has requirement botocore<1.36.0,>=1.35.0, but you have "
                          "botocore 1.29.0."]) == [{"by": "boto3", "by_version": "1.35.0",

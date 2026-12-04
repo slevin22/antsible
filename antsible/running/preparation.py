@@ -64,7 +64,7 @@ def asker(sandbox: Sandbox | None, cwd: Path, seconds: float) -> Ask:
     def ask(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
         box = replace(sandbox, name=f"{sandbox.name}-{secrets.token_hex(3)}")
         try:
-            return run_bounded(wrap(command, env, cwd, box), cwd=cwd, env=podman_environment(),
+            return run_bounded(wrap(command, env, cwd, box), cwd=cwd, env=podman_environment(env),
                                capture_output=True, text=True, timeout=seconds, check=False)
         finally:
             remove(box)

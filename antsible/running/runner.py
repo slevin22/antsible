@@ -262,7 +262,7 @@ class Runner:
             run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             sandbox = prep.sandbox(launch, private, run_folder)
             if sandbox is not None:
-                command, env = wrap(command, env, root, sandbox), podman_environment()
+                command, env = wrap(command, env, root, sandbox), podman_environment(env)
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)
                 # Ansible's own console output is not kept: it is unredacted, and the run's log
