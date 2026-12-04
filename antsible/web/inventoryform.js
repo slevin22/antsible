@@ -1,7 +1,8 @@
-// Making or changing an inventory's settings in the GUI: its name, and where its hosts come
-// from (its own files, a project's file, a filter of another inventory, or several combined),
-// with the credentials its dynamic sources need. A new inventory of its own files also gets a starting
-// hosts.yml. Everything is written through the reviewed editor.
+// Making or changing an inventory's settings in the GUI: its name, its sources in order (each a
+// folder or file of its own, a project's file, or another inventory, some of its hosts if
+// limited), and the credentials its dynamic sources need. A new inventory also gets a starting
+// file for each source of its own: a hosts.yml in a folder, an inventory plugin's settings for a
+// file. Everything is written through the reviewed editor.
 
 // =============================================================================
 // Imports
@@ -22,27 +23,103 @@ import { toYaml }                                       from "./yamlout.js";
 // =============================================================================
 
 const SLUG  = /^[a-z0-9][a-z0-9_-]{0,62}$/;
-const KINDS = [["files", "Its own hosts and sources"], ["source", "A file in a project"],
-               ["filtered", "Some hosts of another inventory"], ["combined", "Several inventories together"]];
+// A folder or file inside the inventory's own folder: never inventory.yml, "." or "..".
+const OWN_PATH = /^(?!inventory\.yml$)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}$/;
+const SOURCE_KINDS = [["files", "Its own hosts or source file"], ["project", "A file in a project"],
+                      ["inventory", "Another inventory"]];
+// Names of the one source of an inventory written in a short form (see inventoryYaml).
+const OWN_HOSTS    = "Hosts";
+const PROJECT_FILE = "Project file";
+const HOSTS_FOLDER = "hosts";
+const DEFAULT_NAME = /^(?:Hosts|Project file|Inventory)(?: \d+)?$/;
 // The example of each kind of inventory.
-const EXAMPLE_OF = { files: "inventory", source: "inventory-source", filtered: "inventory-filtered", combined: "inventory-combined" };
+const EXAMPLE_OF = { files: "inventory", source: "inventory-source", filtered: "inventory-filtered",
+                     combined: "inventory-combined", several: "inventory-sources" };
 
 
 // =============================================================================
 // Helpers
 // =============================================================================
 
+// A new source of a kind, named so it does not clash with ``taken``.
+export function newSource(kind, taken = []) {
+  const base = { files: OWN_HOSTS, project: PROJECT_FILE, inventory: "Inventory" }[kind];
+  let name = base;
+  for (let count = 2; taken.includes(name); count += 1) name = `${base} ${count}`;
+  return { name, kind, files: kind === "files" && !taken.includes(OWN_HOSTS) ? HOSTS_FOLDER : "",
+           project: "", repository: "", path: "", inventory: "", limit: "" };
+}
+
+// What an inventory's sources make it, as the server says it (loader.kind_of).
+export function kindOf(sources) {
+  const kinds = new Set(sources.map((source) => source.kind));
+  if (kinds.size > 1) return "several";
+  if (kinds.has("inventory")) return sources.length === 1 && sources[0].limit ? "filtered" : "combined";
+  return kinds.has("project") ? "source" : "files";
+}
+
+// The source as its entry under sources:.
+function sourceEntry(source) {
+  return {
+    name: source.name,
+    files: source.kind === "files" ? source.files : undefined,
+    project: source.kind === "project" ? source.project : undefined,
+    repository: source.kind === "project" ? source.repository || undefined : undefined,
+    path: source.kind === "project" ? source.path : undefined,
+    inventory: source.kind === "inventory" ? source.inventory : undefined,
+    limit: source.kind === "inventory" ? source.limit || undefined : undefined,
+  };
+}
+
+// The sources as inventory.yml says them. One source of a kind the short forms (written before
+// sources existed) describe, named as they name it, is written that way, so such files stay as
+// they are; anything else is a sources: list.
+export function sourcesYaml(sources) {
+  const [only] = sources;
+  if (sources.length === 1 && only.kind === "files" && only.files === HOSTS_FOLDER && only.name === OWN_HOSTS) return {};
+  if (sources.length === 1 && only.kind === "project" && only.name === PROJECT_FILE) {
+    return { source: { project: only.project, repository: only.repository || undefined, path: only.path } };
+  }
+  if (sources.length === 1 && only.kind === "inventory" && only.limit && only.name === only.inventory) {
+    return { from: only.inventory, limit: only.limit };
+  }
+  if (sources.length > 1 && sources.every((source) => source.kind === "inventory" && !source.limit && source.name === source.inventory)) {
+    return { combine: sources.map((source) => source.inventory) };
+  }
+  return { sources: sources.map(sourceEntry) };
+}
+
 // The inventory's settings as the text of its inventory.yml.
 export function inventoryYaml(inventory) {
   return `${toYaml({
     name: inventory.name, description: inventory.description,
-    source: inventory.kind === "source" ? { project: inventory.source.project,
-      repository: inventory.source.repository || undefined, path: inventory.source.path } : undefined,
-    from: inventory.kind === "filtered" ? inventory.from : undefined,
-    limit: inventory.kind === "filtered" ? inventory.limit : undefined,
-    combine: inventory.kind === "combined" ? inventory.combine : undefined,
+    ...sourcesYaml(inventory.sources),
     credentials: inventory.credentials,
   })}\n`;
+}
+
+// The files a new inventory starts with for its own sources, as [path in its folder, example]:
+// a folder gets a hosts.yml to fill in, a YAML file an inventory plugin's settings.
+export function startingFiles(sources) {
+  return sources.filter((source) => source.kind === "files" && OWN_PATH.test(source.files)).flatMap((source) => {
+    const path = source.files.replace(/\/+$/, "");
+    if (/\.ya?ml$/.test(path)) return [[path, "inventory-plugin"]];
+    return /\.[^/]*$/.test(path) ? [] : [[`${path}/hosts.yml`, "hosts"]];
+  });
+}
+
+// Why the sources cannot be saved, or "".
+export function sourcesProblem(sources) {
+  if (!sources.length) return "Give the inventory a source.";
+  for (const [index, source] of sources.entries()) {
+    const which = `Source ${index + 1}`;
+    if (!source.name.trim() || /[\n/]/.test(source.name)) return `${which} needs a name, without “/”.`;
+    if (sources.findIndex((other) => other.name === source.name) !== index) return `Two sources are called ${source.name}; give each its own name.`;
+    if (source.kind === "files" && !OWN_PATH.test(source.files)) return `${source.name}: give a folder or file in the inventory's folder, such as hosts or cloud/aws_ec2.yml.`;
+    if (source.kind === "project" && (!source.project || !source.path)) return `${source.name}: choose the project and the file.`;
+    if (source.kind === "inventory" && !source.inventory) return `${source.name}: choose the inventory.`;
+  }
+  return "";
 }
 
 
@@ -57,10 +134,10 @@ export async function openInventoryForm(container, organization, inventory, list
     fetch(inOrganization("api/credentials", organization)).then((reply) => (reply.ok ? reply.json() : { credentials: [] })).catch(() => ({ credentials: [] })),
   ]);
   const draft = structuredClone(inventory ?? { slug: "", name: "", description: "", kind: "files",
-                                               source: {}, from: "", limit: "", combine: [], credentials: [] });
-  draft.source = { project: "", repository: "", path: "", ...draft.source };
+                                               sources: [newSource("files")], credentials: [] });
+  draft.sources = draft.sources.map((source) => ({ ...newSource(source.kind), ...source, files: source.files ?? "" }));
   const head  = element("div", "builder-head");
-  const where = element("div", "builder-head");
+  const where = element("div", "source-editor");
   const credentials = element("div");
   const note  = element("p", "small failed");
   note.hidden = true;
@@ -70,7 +147,8 @@ export async function openInventoryForm(container, organization, inventory, list
   for (const button of [save, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"), where,
+  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"),
+                            element("p", "small muted", "Each source is read by itself or with the others; Ansible merges them in this order, later ones' variables winning."), where,
                             element("h3", "section-title", "Credentials its sources need"), credentials, note, actions);
   const others = listing.inventories.filter((item) => item.slug !== draft.slug);
 
@@ -88,43 +166,76 @@ export async function openInventoryForm(container, organization, inventory, list
     }
   }
 
-  function drawWhere() {
-    const kind = choice(KINDS, draft.kind);
-    kind.addEventListener("change", () => { draft.kind = kind.value; drawWhere(); });
-    const parts = [labelled("Hosts come from", kind)];
-    if (draft.kind === "files") {
-      parts.push(element("p", "small muted", "Its hosts/ folder: hosts and groups (Edit hosts), variables, and dynamic source files such as aws_ec2.yml."));
-    } else if (draft.kind === "source") {
-      if (!draft.source.project) draft.source.project = projects[0]?.slug ?? "";
-      const project = choice(projects.map((item) => [item.slug, item.name]), draft.source.project);
-      const repositories = projects.find((item) => item.slug === draft.source.project)?.repositories ?? [];
-      project.addEventListener("change", () => { draft.source.project = project.value; draft.source.repository = ""; drawWhere(); });
-      parts.push(labelled("Project", project, "", { required: true }));
+  function sourceCard(source, index) {
+    const box = element("div", "source-card");
+    const redraw = () => drawWhere();
+    const name = input(source.name, "Hosts");
+    name.addEventListener("input", () => { source.name = name.value.trim(); });
+    const kind = choice(SOURCE_KINDS, source.kind);
+    kind.addEventListener("change", () => {
+      // A name still as given by default follows the kind; one typed in stays.
+      const fresh = newSource(kind.value, draft.sources.filter((other) => other !== source).map((other) => other.name));
+      Object.assign(source, fresh, DEFAULT_NAME.test(source.name) ? {} : { name: source.name });
+      redraw();
+    });
+    const fields = [labelled("Name", name, "", { required: true }), labelled("Hosts come from", kind)];
+    if (source.kind === "files") {
+      const files = input(source.files, "hosts");
+      files.addEventListener("input", () => { source.files = files.value.trim(); });
+      fields.push(labelled("Folder or file", files, "In the inventory's folder: hosts (hosts and groups, variables), or a dynamic source such as cloud/aws_ec2.yml", { required: true }));
+    } else if (source.kind === "project") {
+      if (!source.project) source.project = projects[0]?.slug ?? "";
+      const project = choice(projects.map((item) => [item.slug, item.name]), source.project);
+      const repositories = projects.find((item) => item.slug === source.project)?.repositories ?? [];
+      project.addEventListener("change", () => { source.project = project.value; source.repository = ""; redraw(); });
+      fields.push(labelled("Project", project, "", { required: true }));
       if (repositories.length > 1) {
-        if (!draft.source.repository) draft.source.repository = repositories[0].name;
-        const repository = choice(repositories.map((item) => [item.name, item.name]), draft.source.repository);
-        repository.addEventListener("change", () => { draft.source.repository = repository.value; });
-        parts.push(labelled("Repository", repository));
+        if (!source.repository) source.repository = repositories[0].name;
+        const repository = choice(repositories.map((item) => [item.name, item.name]), source.repository);
+        repository.addEventListener("change", () => { source.repository = repository.value; });
+        fields.push(labelled("Repository", repository));
       }
-      const path = input(draft.source.path, "inventory/production.yml");
-      path.addEventListener("input", () => { draft.source.path = path.value.trim(); });
-      parts.push(labelled("File", path, "Its path in the repository", { required: true }));
-    } else if (draft.kind === "filtered") {
-      if (!draft.from) draft.from = others[0]?.slug ?? "";
-      const from = choice(others.map((item) => [item.slug, item.name]), draft.from);
-      from.addEventListener("change", () => { draft.from = from.value; });
-      const limit = input(draft.limit, "web:&prod");
-      limit.addEventListener("input", () => { draft.limit = limit.value.trim(); });
-      parts.push(labelled("Hosts of", from, "", { required: true }), labelled("Matching", limit, "An Ansible host pattern: web:&prod, db*, !staging", { required: true }));
+      const path = input(source.path, "inventory/production.yml");
+      path.addEventListener("input", () => { source.path = path.value.trim(); });
+      fields.push(labelled("File", path, "Its path in the repository", { required: true }));
     } else {
-      const picker = pickMany({
-        options: others.map((item) => item.slug), chosen: draft.combine, change: (list) => { draft.combine = list; },
-        labels: Object.fromEntries(others.map((item) => [item.slug, item.name])),
-        placeholder: "Search the inventories", label: "Add an inventory", none: "There are no other inventories yet.",
-      });
-      parts.push(labelled("Inventories", picker, "Hosts in several are merged, as Ansible does", { required: true }));
+      if (!source.inventory) source.inventory = others[0]?.slug ?? "";
+      const from = choice(others.length ? others.map((item) => [item.slug, item.name]) : [["", "No other inventories"]], source.inventory);
+      from.addEventListener("change", () => { source.inventory = from.value; });
+      const limit = input(source.limit, "All of them");
+      limit.addEventListener("input", () => { source.limit = limit.value.trim(); });
+      fields.push(labelled("Inventory", from, "", { required: true }), labelled("Matching", limit, "Optional: an Ansible host pattern such as web:&prod, db*, !staging"));
     }
-    where.replaceChildren(...parts);
+    const moves  = element("div", "source-moves");
+    const up     = element("button", "button", "Up");
+    const down   = element("button", "button", "Down");
+    const remove = element("button", "button", "Remove");
+    for (const button of [up, down, remove]) button.type = "button";
+    up.disabled = index === 0;
+    down.disabled = index === draft.sources.length - 1;
+    remove.disabled = draft.sources.length === 1;
+    remove.title = remove.disabled ? "An inventory needs at least one source" : `Remove ${source.name || "this source"}`;
+    up.addEventListener("click", () => { draft.sources.splice(index - 1, 0, ...draft.sources.splice(index, 1)); redraw(); });
+    down.addEventListener("click", () => { draft.sources.splice(index + 1, 0, ...draft.sources.splice(index, 1)); redraw(); });
+    remove.addEventListener("click", () => { draft.sources.splice(index, 1); redraw(); });
+    moves.append(up, down, remove);
+    const grid = element("div", "source-fields");
+    grid.append(...fields);
+    box.append(grid, moves);
+    return box;
+  }
+
+  function drawWhere() {
+    const list = element("div", "source-cards");
+    list.append(...draft.sources.map(sourceCard));
+    const add = element("button", "button", "Add a source");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      draft.sources.push(newSource("files", draft.sources.map((source) => source.name)));
+      drawWhere();
+      where.querySelector(".source-card:last-child input")?.focus();
+    });
+    where.replaceChildren(list, add);
   }
 
   function drawCredentials() {
@@ -139,10 +250,7 @@ export async function openInventoryForm(container, organization, inventory, list
     if (!inventory && !SLUG.test(draft.slug)) return "Give the inventory a folder name of lowercase letters, digits, dashes and underscores.";
     if (!inventory && listing.inventories.some((item) => item.slug === draft.slug)) return "There is already an inventory in that folder.";
     if (!draft.name.trim()) return "Give the inventory a name.";
-    if (draft.kind === "source" && (!draft.source.project || !draft.source.path)) return "Choose the project and the file.";
-    if (draft.kind === "filtered" && (!draft.from || !draft.limit)) return "Choose the inventory and a host pattern.";
-    if (draft.kind === "combined" && draft.combine.length < 2) return "Choose at least two inventories.";
-    return "";
+    return sourcesProblem(draft.sources);
   }
 
   const folder = () => (inventory ? inventory.folder : `${listing.folder}/${draft.slug}`);
@@ -152,7 +260,7 @@ export async function openInventoryForm(container, organization, inventory, list
     if (!inventory && !fromForm) {
       // The example of the kind chosen above; its folder is named after it.
       openExample(container, organization, {
-        kind: EXAMPLE_OF[draft.kind] ?? "inventory", name: SLUG.test(draft.slug) ? draft.slug : "",
+        kind: EXAMPLE_OF[kindOf(draft.sources)] ?? "inventory", name: SLUG.test(draft.slug) ? draft.slug : "",
         top: { name: draft.name }, place: (name) => `${listing.folder}/${name}/inventory.yml`, done,
       });
       return;
@@ -166,10 +274,12 @@ export async function openInventoryForm(container, organization, inventory, list
     }
     const path = `${folder()}/inventory.yml`;
     const written = fromForm ? inventoryYaml(draft) : null;
-    if (!inventory && draft.kind === "files" && fromForm) {
-      // A new inventory of its own files starts with a hosts.yml to fill in.
+    const starting = !inventory && fromForm ? startingFiles(draft.sources) : [];
+    if (starting.length) {
+      // A new inventory starts with a file to fill in for each source of its own.
+      const examples = await Promise.all(starting.map(([, kind]) => readExample(kind).catch(() => "all: {}\n")));
       await reviewFiles(container, organization, {
-        wanted: new Map([[path, written], [`${folder()}/hosts/hosts.yml`, await readExample("hosts").catch(() => "all: {}\n")]]),
+        wanted: new Map([[path, written], ...starting.map(([file], index) => [`${folder()}/${file}`, examples[index]])]),
         focus: path, done: (saved) => done(saved, draft.slug),
         back: () => openInventoryForm(container, organization, null, listing, done),
         textAddress: `config.html${inOrganization("", organization)}`,

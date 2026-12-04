@@ -29,7 +29,7 @@
       <div class="file-head">
         <h2 id="main-title">All hosts</h2>
         <span id="main-sub" class="small muted grow"></span>
-        <button title="Read this inventory's hosts again now" id="sync" class="button" type="button" hidden>Read again</button>
+        <button title="Read all of this inventory's sources again now" id="sync" class="button" type="button" hidden>Read again</button>
         <button title="Add, rename or remove hosts and groups, and their variables" id="edit-hosts" class="button" type="button" hidden>Edit hosts</button>
         <button title="Change where this inventory's hosts come from" id="edit-inventory" class="button" type="button" hidden>Edit inventory</button>
         <button id="delete-inventory" class="button" type="button" hidden title="Delete this inventory and its host files: shows what would be removed first">Delete…</button>
@@ -38,6 +38,7 @@
       <p id="next-read" class="small" hidden></p>
       <dl id="facts" class="facts"></dl>
       <p id="status" class="small" role="status"></p>
+      <div id="sources" class="source-list" hidden></div>
       <details id="groups-part" class="groups-part" hidden>
         <summary class="section-title">Groups</summary>
         <div id="groups" class="group-list"></div>

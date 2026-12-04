@@ -31,11 +31,11 @@ import { freshness, STALE_DAYS }                             from "./homeview.js
 // =============================================================================
 
 const page = pageParts(["next-read", "count", "inventories", "new-inventory", "main-title", "main-sub", "sync", "edit-hosts",
-   "edit-inventory", "delete-inventory", "about", "facts", "status", "groups-part", "groups", "table", "inventory-form",
+   "edit-inventory", "delete-inventory", "about", "facts", "status", "sources", "groups-part", "groups", "table", "inventory-form",
    "host-name", "host-detail"]);
 
 const KINDS = { files: "Hosts and sources here", source: "From a project's file",
-                filtered: "Filtered", combined: "Combined" };
+                filtered: "Filtered", combined: "Combined", several: "Several sources" };
 const POLL_MS = 2500;
 
 let organization = "";
@@ -94,7 +94,7 @@ function drawList() {
   // Inventories by kind, as folders that fold.
   page.inventories.replaceChildren(all, ...drawTree(treeOf(listing.inventories, (item) => [KINDS[item.kind]]),
                                                      inventoryRow, { storage: "antsible-inventories-closed" }),
-                                   ...(count ? [] : [emptyState("No inventories yet.", "inventories/kinds")]));
+                                   ...(count ? [] : [emptyState("No inventories yet.", "inventories/sources")]));
   markCurrent(page.inventories, "slug", address().inventory);
 }
 
@@ -123,7 +123,9 @@ function drawHost() {
     head.append(inventoryLink(place.slug));
     const groups = element("div", "chips");
     groups.append(...place.groups.map((name) => element("span", "chip", name)));
-    block.append(head, place.groups.length ? groups : element("p", "small muted", "In no group."), varsList(place.vars));
+    const from = (place.sources ?? []).length && (listing.inventories.find((item) => item.slug === place.slug)?.sources ?? []).length > 1
+      ? [element("p", "small muted", `From ${place.sources.join(", ")}.`)] : [];
+    block.append(head, ...from, place.groups.length ? groups : element("p", "small muted", "In no group."), varsList(place.vars));
     parts.push(block);
   }
   page["host-detail"].replaceChildren(...parts);
@@ -145,7 +147,49 @@ function drawGroups(groups) {
 }
 
 function rowsOf(hosts, inventoryName) {
-  return hosts.map((host) => ({ name: host.name, inventories: [inventoryName], groups: host.groups, vars: host.vars }));
+  return hosts.map((host) => ({ name: host.name, inventories: [inventoryName], groups: host.groups, vars: host.vars,
+                                sources: host.sources ?? [] }));
+}
+
+// Where one source reads from, as words and links.
+function sourceWhere(source, inventory) {
+  const config = `config.html${inOrganization("", organization)}`;
+  if (source.kind === "files") return [link(`${source.files}${source.files.includes(".") ? "" : "/"}`, `${config}#${encodeURIComponent(inventory.file)}`)];
+  if (source.kind === "project") {
+    return [`${source.path} from `, link(source.project, `projects.html${inOrganization("", organization)}#${encodeURIComponent(source.project)}`)];
+  }
+  return [inventoryLink(source.inventory), ...(source.limit ? [` matching ${source.limit}`] : [])];
+}
+
+// How a source's last read went, in words.
+function sourceState(source) {
+  if (source.state === "syncing") return "Reading…";
+  if (source.state === "failed") return `Could not be read ${when(source.at)}: ${source.message}`;
+  if (source.state === "synced") return `${plural(source.host_count, "host")}, read ${when(source.at)}`;
+  return "Not read yet";
+}
+
+// Each source with how its last read went and, for those who may, a button to read it alone.
+function drawSources(inventory) {
+  page.sources.hidden = false;
+  const rows = inventory.sources.map((source) => {
+    const row  = element("div", `source-row${source.state === "failed" ? " failed" : ""}`);
+    const mark = statusShape(source.state === "synced" ? "ok" : source.state === "failed" ? "failed" : source.state === "syncing" ? "running" : null);
+    const what = element("span", "source-what");
+    what.append(element("strong", "", source.name), " · ", ...sourceWhere(source, inventory));
+    const state = element("span", `small ${source.state === "failed" ? "failed" : "muted"}`, sourceState(source));
+    row.append(...(mark ? [mark] : []), what, state);
+    if (inventory.can_sync && inventory.sources.length > 1) {
+      const read = element("button", "button", "Read again");
+      read.type = "button";
+      read.title = `Read only ${source.name} again now`;
+      read.disabled = source.state === "syncing";
+      read.addEventListener("click", () => sync(source.name).catch(() => {}));
+      row.append(read);
+    }
+    return row;
+  });
+  page.sources.replaceChildren(element("h3", "section-title", inventory.sources.length > 1 ? "Sources, merged in this order" : "Source"), ...rows);
 }
 
 async function drawMain() {
@@ -157,7 +201,7 @@ async function drawMain() {
     shown = null;
     setText(page["main-title"], "All hosts");
     setText(page["main-sub"], "");
-    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
+    for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read", "sources"]) page[id].hidden = true;
     setText(page.about, "Hosts from every inventory, once per name. A host in several inventories says so when chosen.");
     page.facts.replaceChildren();
     const unread = listing.inventories.filter((item) => item.state !== "synced" && item.kind !== "combined" && item.kind !== "filtered");
@@ -176,9 +220,10 @@ async function drawMain() {
   setText(page["main-title"], shown.name);
   setText(page["main-sub"], KINDS[shown.kind]);
   page.sync.hidden = !shown.can_sync;
-  page.sync.disabled = shown.state === "syncing";
+  page.sync.disabled = shown.sources.every((source) => source.state === "syncing");
+  setText(page.sync, shown.sources.length > 1 ? "Read all again" : "Read again");
   page["edit-inventory"].hidden = page["delete-inventory"].hidden = !shown.can_edit;
-  page["edit-hosts"].hidden = !shown.can_edit || shown.kind !== "files";
+  page["edit-hosts"].hidden = !shown.can_edit || !shown.sources.some((source) => source.kind === "files" && source.files === "hosts");
   setText(page.about, shown.description);
   drawNextRead(shown);
   drawFacts(shown);
@@ -186,10 +231,14 @@ async function drawMain() {
     : shown.state === "failed" ? `Could not be read ${when(shown.at)}: ${shown.message}`
     : shown.state === "synced" ? `Read ${when(shown.at)} (${freshness(shown.at)?.text.replace(/^read /, "") ?? ""}).`
       + (freshness(shown.at)?.stale ? ` That is more than ${STALE_DAYS} days; read it again to be sure of its hosts.` : "")
+    : shown.sources.some((source) => source.state === "synced")
+      ? `Not every source has been read yet: ${shown.sources.filter((source) => source.state !== "synced").map((source) => source.name).join(", ")}.`
     : "Not read yet. Read it to see its hosts.");
   page.status.className = `small ${shown.state === "failed" ? "failed" : freshness(shown.at)?.stale ? "stale-text" : "muted"}`;
+  drawSources(shown);
   drawGroups(shown.groups ?? {});
-  drawHostTable(page.table, rowsOf(shown.hosts, shown.name), { chosen: host, pick: (name) => { go(inventory, name); drawHost(); } });
+  drawHostTable(page.table, rowsOf(shown.hosts, shown.name), { chosen: host, sources: shown.sources.length > 1,
+                                                               pick: (name) => { go(inventory, name); drawHost(); } });
   drawHost();
   if (shown.state === "syncing") poller = setTimeout(() => refresh().catch(() => {}), POLL_MS);
 }
@@ -199,12 +248,7 @@ function drawFacts(item) {
   facts.replaceChildren();
   const add = (term, ...value) => addFact(facts, term, ...value);
   const joined = (nodes) => nodes.flatMap((node, index) => (index ? [", ", node] : [node]));
-  if (item.kind === "files") add("Files", link(`${item.folder}/hosts/`, `config.html${inOrganization("", organization)}#${encodeURIComponent(item.file)}`));
-  if (item.kind === "source") {
-    add("Reads", `${item.source.path} from `, link(item.source.project, `projects.html${inOrganization("", organization)}#${encodeURIComponent(item.source.project)}`));
-  }
-  if (item.kind === "filtered") add("Hosts of", inventoryLink(item.from), ` matching ${item.limit}`);
-  if (item.kind === "combined") add("Combines", ...joined(item.combine.map(inventoryLink)));
+  add("Folder", link(`${item.folder}/`, `config.html${inOrganization("", organization)}#${encodeURIComponent(item.file)}`));
   if (item.credentials.length) add("Credentials", ...joined(item.credentials.map((name) => link(name, `credentials.html${inOrganization("", organization)}#${encodeURIComponent(name)}`))));
   if (item.templates.length) {
     add("Used by", ...joined(item.templates.map((template) => link(template.name,
@@ -217,9 +261,10 @@ function drawFacts(item) {
 // Actions
 // =============================================================================
 
-async function sync() {
+// Read all the inventory's sources again, or just the one named.
+async function sync(source = "") {
   page.sync.disabled = true;
-  const reply = await send("api/inventories/sync", { org: organization, inventory: shown.slug });
+  const reply = await send("api/inventories/sync", { org: organization, inventory: shown.slug, ...(source ? { source } : {}) });
   if (!reply.ok) sayProblem(page.status, reply.body, `The server said ${reply.status}.`);
   await refresh();
 }
@@ -249,7 +294,7 @@ function closeForm() {
 }
 
 function openForm(kind) {
-  for (const id of ["about", "facts", "status", "table", "groups-part"]) page[id].hidden = true;
+  for (const id of ["about", "facts", "status", "sources", "table", "groups-part"]) page[id].hidden = true;
   for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {

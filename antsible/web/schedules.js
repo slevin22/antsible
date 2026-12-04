@@ -156,6 +156,7 @@ function drawDetail() {
   const address = targetAddress(item);
   const shownTarget = targets.find((target) => target.kind === item.kind && target.slug === item.target)?.name ?? item.target;
   add(item.kind === "read" ? "Reads" : "Runs", address ? link(shownTarget, address) : shownTarget);
+  if (item.kind === "read") add("Sources", item.source || "All of them");
   add("When", item.paused ? `${item.words}, paused` : item.words);
   if (item.kind !== "read") add("Overlap", RUNNING[item.if_running]);
   add("Limit", item.values.limit);
@@ -222,7 +223,7 @@ function openForm(item, start = {}) {
   openScheduleForm(page["schedule-form"], organization, item, targets, projects, async (saved, draft) => {
     if (saved && !item && draft?.slug) {
       history.replaceState(history.state, "", `#${encodeURIComponent(`${draft.kind === "read" ? "" : draft.project}/${draft.slug}`)}`);
-    } else if (location.hash.startsWith("#read:")) history.replaceState(history.state, "", location.pathname + location.search);
+    } else if (decodeURIComponent(location.hash).startsWith("#read:")) history.replaceState(history.state, "", location.pathname + location.search);
     await refresh();
   }, start);
 }
@@ -250,19 +251,23 @@ async function start() {
     fetchJson(inOrganization("api/inventories", organization)).catch(() => ({ inventories: [] })),
   ]);
   targets = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows,
-             ...inventories.inventories.map((item) => ({ kind: "read", project: "", slug: item.slug, name: item.name }))];
+             ...inventories.inventories.map((item) => ({ kind: "read", project: "", slug: item.slug, name: item.name,
+                                                         sources: (item.sources ?? []).map((source) => source.name) }))];
   page.pause.addEventListener("click", togglePause);
   page["edit-schedule"].addEventListener("click", () => openForm(chosen()));
   page["delete-schedule"].addEventListener("click", () => openRemoval(chosen()));
   page["new-schedule"].addEventListener("click", () => openForm(null));
   addEventListener("hashchange", drawDetail);
-  // From an inventory's Schedule reads…: a new inventory read, filled in.
-  const reading = location.hash.startsWith("#read:") ? decodeURIComponent(location.hash.slice(6)) : "";
+  // From an inventory's Schedule reads…: a new inventory read, filled in; "#read:<inventory>|<source>"
+  // reads one source of it.
+  const asked = decodeURIComponent(location.hash);
+  const [reading, source = ""] = asked.startsWith("#read:") ? asked.slice(6).split("|") : [""];
   await refresh();
   if (reading) {
     const inventory = targets.find((target) => target.kind === "read" && target.slug === reading);
-    openForm(null, { kind: "read", project: "", target: reading, rule: "day at 05:00",
-                     name: inventory ? `Read ${inventory.name}` : "", slug: `read-${reading}` });
+    const what = inventory ? `${inventory.name}${source ? ` ${source}` : ""}` : "";
+    openForm(null, { kind: "read", project: "", target: reading, source, rule: "day at 05:00",
+                     name: what ? `Read ${what}` : "", slug: `read-${reading}${source ? `-${source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}` });
   }
   // Kept current, but never while a schedule is being edited.
   setInterval(() => {

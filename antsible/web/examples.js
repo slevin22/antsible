@@ -83,7 +83,8 @@ export function exampleKindOf(path, text = "") {
     [/^projects\/[^/]+\/schedules\/(?:[^/]+(?<!\.d)\/)*[^/]+\.ya?ml$/, "schedule"],
   ];
   if (/^inventories\/[^/]+\/inventory\.ya?ml$/.test(inside)) {
-    return /^source:/m.test(text) ? "inventory-source" : /^from:/m.test(text) ? "inventory-filtered"
+    return /^sources:/m.test(text) ? "inventory-sources"
+      : /^source:/m.test(text) ? "inventory-source" : /^from:/m.test(text) ? "inventory-filtered"
       : /^combine:/m.test(text) ? "inventory-combined" : "inventory";
   }
   return kinds.find(([pattern]) => pattern.test(inside))?.[1] ?? "";

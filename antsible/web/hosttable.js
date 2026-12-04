@@ -52,10 +52,11 @@ export function matchesVariable(vars, wanted) {
 // Core logic
 // =============================================================================
 
-// ``rows`` are {name, inventories: [names], groups: [names], vars: {...}}. ``several`` says
-// whether hosts can be in several inventories (the all-hosts view). The table engine draws it:
+// ``rows`` are {name, inventories: [names], groups: [names], vars: {...}, sources: [names]}.
+// ``several`` says whether hosts can be in several inventories (the all-hosts view); ``sources``
+// whether to show which of one inventory's sources each host came from. The table engine draws it:
 // any variable can be added as a column (Columns…); secrets stay hidden as they are listed.
-export function drawHostTable(container, rows, { pick, chosen = "", several = false } = {}) {
+export function drawHostTable(container, rows, { pick, chosen = "", several = false, sources = false } = {}) {
   const variables = (found) => [...new Set(found.flatMap((row) => Object.keys(row.vars)))].sort()
     .map((name) => ({ key: `var:${name}`, label: name, value: (row) => row.vars[name] ?? "", className: "small mono" }));
   return dataTable(container, rows, {
@@ -65,6 +66,8 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
       { key: "name", label: "Host", value: (row) => row.name, fixed: true, className: "mono" },
       ...(several ? [{ key: "inventories", label: "Inventories", value: (row) => row.inventories,
                        render: (row) => { const chips = element("div", "chips"); chips.append(...row.inventories.map((item) => Object.assign(element("span", "chip", item), { title: `In the ${item} inventory` }))); return chips; } }] : []),
+      ...(sources ? [{ key: "sources", label: "Sources", value: (row) => row.sources ?? [],
+                       render: (row) => { const chips = element("div", "chips"); chips.append(...(row.sources ?? []).map((item) => Object.assign(element("span", "chip", item), { title: `From the source ${item}` }))); return chips; } }] : []),
       { key: "groups", label: "Groups", value: (row) => row.groups, className: "small" },
       { key: "vars", label: "Variables", value: (row) => Object.entries(row.vars).map(([key, value]) => `${key}=${text(value)}`),
         sortValue: (row) => Object.keys(row.vars).length,
@@ -74,6 +77,8 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
     filters: [
       ...(several ? [{ key: "inventory", label: "Inventory", options: (found) => [...new Set(found.flatMap((row) => row.inventories))].sort().map((name) => [name, name]),
                        match: (row, value) => row.inventories.includes(value) }] : []),
+      ...(sources ? [{ key: "source", label: "Source", options: (found) => [...new Set(found.flatMap((row) => row.sources ?? []))].sort().map((name) => [name, name]),
+                       match: (row, value) => (row.sources ?? []).includes(value) }] : []),
       { key: "group", label: "Group", options: (found) => [...new Set(found.flatMap((row) => row.groups))].sort().map((name) => [name, name]),
         match: (row, value) => row.groups.includes(value) },
       { key: "variable", label: "Variable, or name=value", kind: "text", match: (row, value) => matchesVariable(row.vars, value) },

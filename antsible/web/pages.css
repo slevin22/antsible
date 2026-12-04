@@ -452,6 +452,23 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .survey-fields       { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
                        grid-auto-rows: auto; gap: 8px 16px; align-items: start; }
 .survey-moves        { display: flex; gap: 8px; justify-content: end; }
+
+/* An inventory's sources in its form: cards like a survey's questions, Add a source below. */
+.source-editor       { display: grid; justify-items: start; gap: 0; }
+.source-editor > .source-cards { justify-self: stretch; }
+.source-cards        { display: grid; gap: 12px; margin-bottom: 12px; }
+.source-card         { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.source-fields       { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+                       grid-auto-rows: auto; gap: 8px 16px; align-items: start; }
+.source-moves        { display: flex; gap: 8px; justify-content: end; }
+/* The Inventory page's sources: one row each, with how its last read went. */
+.source-list         { display: grid; gap: 4px; margin: 8px 0 12px; }
+.source-row          { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 4px 8px;
+                       align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.source-row .button  { grid-column: 3; grid-row: 1 / span 2; }
+.source-row > .small { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.source-what         { min-width: 0; overflow-wrap: anywhere; }
 .var-row             { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
 .wizard-body > .button { justify-self: start; }
 .link-table          { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(10rem, 20rem) minmax(8rem, 12rem);

@@ -44,6 +44,7 @@ export function scheduleYaml(schedule) {
   return `${toYaml({
     name: schedule.name, description: schedule.description,
     [schedule.kind === "workflow" ? "workflow" : schedule.kind === "read" ? "read" : "run"]: schedule.target,
+    source: schedule.kind === "read" && schedule.source ? schedule.source : undefined,
     [schedule.cron ? "cron" : "every"]: schedule.rule,
     timezone: schedule.timezone && schedule.timezone !== "UTC" ? schedule.timezone : undefined,
     if_running: schedule.kind !== "read" && schedule.if_running !== "skip" ? schedule.if_running : undefined,
@@ -121,12 +122,18 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     if (match) draft.target = match.slug;
     if (!draft.target && options.length) draft.target = options[0][0];
     const target = choice(options.length ? options : [["", draft.kind === "read" ? "No inventories" : "None in this project"]], draft.target);
-    target.addEventListener("change", () => { draft.target = target.value; drawExtra(); });
+    target.addEventListener("change", () => { draft.target = target.value; draft.source = ""; drawRuns(); drawExtra(); });
+    // An inventory of several sources may be read whole or one source at a time.
+    const sources = draft.kind === "read" ? [...(chosenTarget()?.sources ?? [])] : [];
+    if (draft.source && !sources.includes(draft.source)) sources.push(draft.source);
+    const source = choice([["", "All of them"], ...sources.map((name) => [name, name])], draft.source ?? "");
+    source.addEventListener("change", () => { draft.source = source.value; });
     const running = choice(IF_RUNNING, draft.if_running);
     running.addEventListener("change", () => { draft.if_running = running.value; });
     runs.replaceChildren(labelled("Runs", kind),
                          labelled({ workflow: "Workflow", read: "Inventory" }[draft.kind] ?? "Template", target,
                                   draft.kind === "read" ? "Read again, as Read again on the Inventory page does" : "", { required: true }),
+                         ...(sources.length > 1 || draft.source ? [labelled("Sources", source, "Read them all, or just one")] : []),
                          ...(draft.kind === "read" ? [] : [labelled("If the last run is still going", running)]));
   }
 

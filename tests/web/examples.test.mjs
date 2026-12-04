@@ -41,6 +41,7 @@ test("each config file finds the example of its kind", () => {
   assert.equal(exampleKindOf("orgs/web/inventories/dc/inventory.yml", "name: X\nfrom: dc\nlimit: web\n"), "inventory-filtered");
   assert.equal(exampleKindOf("orgs/web/inventories/dc/inventory.yml", "name: X\nsource:\n  project: site\n"), "inventory-source");
   assert.equal(exampleKindOf("orgs/web/inventories/dc/inventory.yml", "name: X\ncombine:\n  - a\n"), "inventory-combined");
+  assert.equal(exampleKindOf("orgs/web/inventories/dc/inventory.yml", "name: X\nsources:\n  - name: A\n    files: hosts\n"), "inventory-sources");
   // Pieces of a .d folder and shared pieces have no example of their own.
   assert.equal(exampleKindOf("orgs/web/projects/site/templates/deploy.d/survey.d/ticket.yml"), "");
   assert.equal(exampleKindOf("orgs/web/shared/ticket.yml"), "");
