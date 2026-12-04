@@ -27,6 +27,7 @@ import { reviewRemoval }                                     from "./removal.js"
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { plural, dateText, timeNode }                        from "./format.js";
+import { popup }                                             from "./popup.js";
 import { freshness, STALE_DAYS }                             from "./homeview.js";
 
 
@@ -407,7 +408,7 @@ async function drawMain() {
 
 // Ask again while a read goes on; never while a form is open, which a redraw would close.
 function pollRead() {
-  if (page["inventory-form"].hidden) refresh().catch(() => {});
+  if (!formBox?.isOpen()) refresh().catch(() => {});
   else poller = setTimeout(pollRead, POLL_MS);
 }
 
@@ -510,10 +511,24 @@ function drawNextRead(inventory) {
   page["next-read"].replaceChildren("Not read on a schedule. ", add);
 }
 
+// Forms open in a pop-up over the page, so the inventory or table stays in view beneath.
+let formBox   = null;
+let formTitle = null;
+// Closed by the page itself (a redraw after saving), not by the person: nothing to refresh.
+let quietClose = false;
+
 function closeForm() {
-  page["inventory-form"].hidden = true;
+  if (formBox?.isOpen()) {
+    quietClose = true;
+    formBox.close();
+  }
   page["inventory-form"].replaceChildren();
-  for (const id of ["about", "facts", "status", "table"]) page[id].hidden = false;
+}
+
+function openBox(title) {
+  setText(formTitle, title);
+  page["inventory-form"].hidden = false;
+  formBox.open();
 }
 
 // After a change is saved, nothing is read: runs keep using the hosts as last read (or read
@@ -556,9 +571,8 @@ async function editSource(container, source, done) {
 }
 
 async function openForm(kind, source = null) {
-  for (const id of ["about", "facts", "status", "sources", "table", "groups-part", "read-output", "landing-views", "inventories-table"]) page[id].hidden = true;
-  for (const id of ["sync", "edit-hosts", "edit-inventory", "delete-inventory", "next-read"]) page[id].hidden = true;
-  page["inventory-form"].hidden = false;
+  openBox(kind === "new" ? "New inventory" : kind === "hosts" ? `Hosts of ${shown.name}` : kind === "delete" ? `Delete ${shown.name}`
+    : kind === "source" ? `${source.name}: the file it reads` : `Edit ${shown.name}`);
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
     if (saved) await afterSaving();
@@ -583,10 +597,6 @@ async function openForm(kind, source = null) {
     return;
   }
   const item = kind === "new" ? null : shown;
-  if (!item) {
-    setText(page["main-title"], "New inventory");
-    setText(page["main-sub"], "");
-  }
   openInventoryForm(page["inventory-form"], organization, item, listing, done);
 }
 
@@ -609,6 +619,16 @@ async function start() {
   startPanels("inventory");
   drawBackdrops();
   organization = chosenOrganization((await readOrganizations()).organizations);
+  // The pop-up the forms open in. Closed with its ×, Escape or a form's own Cancel; closing it
+  // by hand drops a form half filled in, and the page is drawn again as it was.
+  formTitle = element("h2", "", "");
+  const holder = element("div", "popup-content");
+  holder.append(formTitle, page["inventory-form"]);
+  formBox = popup(holder, { label: "Inventory", closed: () => {
+    page["inventory-form"].replaceChildren();
+    if (!quietClose) refresh().catch(() => {});
+    quietClose = false;
+  } });
   page.sync.addEventListener("click", () => sync().catch(() => {}));
   page["new-inventory"].addEventListener("click", () => openForm("new"));
   // The landing view's pair of buttons: Inventories leaves any chosen host, All hosts keeps it.

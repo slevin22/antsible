@@ -514,6 +514,9 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
                        font-size: 1.125rem; line-height: 1; cursor: pointer; }
 .popup-close:hover   { background: var(--edge); }
 .popup-content       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* In a pop-up the × and the form's Cancel already lead back: a form's own back link would be a
+   third way out, so it is not shown there. */
+.popup .back-bar     { display: none; }
 /* A status as its mark and its word, on one line. */
 .with-mark           { display: inline-flex; gap: 6px; align-items: center; }
 .table-holder        { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
