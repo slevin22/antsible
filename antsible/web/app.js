@@ -62,6 +62,8 @@ let glidingUntil = 0;
 
 // The finished run being replayed, and when the replay began; ``null`` when not replaying.
 let replay = null;
+// Whether the run shown is an inventory's read, which has a log and nothing else.
+let readRun = false;
 
 // The run page's parts for a run Antsible started.
 const launchParts = { section: page["asked-section"], body: page.asked, cancel: page["cancel-run"],
@@ -225,7 +227,7 @@ function renderMapPane() {
 function render() {
   const walking = state.run.outcome === "running" ? "brand walking" : "brand";
   setClass(page.brand, walking);
-  page.replay.hidden = !state.runId || (state.run.outcome === "running" && !replay);
+  page.replay.hidden = !state.runId || readRun || (state.run.outcome === "running" && !replay);
   setText(page.replay, replay ? "Stop replay" : "Replay");
   renderTabs();
   renderFilters();
@@ -333,7 +335,11 @@ async function refreshRunList() {
     }
   }
   if (state.runId) page["run-picker"].value = state.runId;
-  drawRunLinks(runs.find((run) => run.id === state.runId));
+  const shownRun = runs.find((run) => run.id === state.runId);
+  // An inventory's read has no tasks: nothing to replay, and no task map to draw.
+  readRun = Boolean(shownRun?.read_inventory);
+  document.getElementById("map").hidden = readRun;
+  drawRunLinks(shownRun);
 }
 
 // Where a run came from, each a link: every run, its project, its template, who launched it.

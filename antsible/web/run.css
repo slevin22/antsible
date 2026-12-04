@@ -171,6 +171,8 @@ button.host:hover   { text-decoration: underline; }
                       font: 0.75rem var(--mono); }
 .totals > :first-child { text-align: left; }
 .totals .none       { color: var(--edge); }
+.totals-legend      { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; }
+.totals-key         { display: inline-flex; align-items: center; gap: 4px; }
 #totals             { max-height: calc(22px * 6); overflow: auto; }
 #totals > :first-child { position: sticky; top: 0; z-index: 1; background: var(--raised); }
 

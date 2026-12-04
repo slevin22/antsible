@@ -25,6 +25,8 @@ const STATE_TEXT       = { waiting: "waiting", stopped: "stopped", done: "finish
 const STATE_MARK       = { waiting: "◦", stopped: "✗", done: "✓", running: "▸" };
 const KIND_TEXT        = { slow: "slow", continued: "failed, host continued" };
 const HANDLED          = new Set(["continued", "ignored"]);
+// The key of the totals' legend among its lines; no host is named with a line break.
+const LEGEND_KEY       = "legend\n";
 const TOTAL_COLUMNS    = [["ok", ["ok"]], ["changed", ["changed"]],
                           ["failed", ["failed", "unreachable", "interrupted"]],
                           ["ignored", ["ignored"]], ["skipped", ["skipped"]]];
@@ -197,6 +199,18 @@ function createTotalsHead() {
   return head;
 }
 
+// What each column's mark means, in words, under the table: the marks alone say nothing to
+// someone who has not met them, and a tooltip is not there on a touch screen.
+function createTotalsLegend() {
+  const legend = element("p", "totals-legend small muted");
+  for (const [name] of TOTAL_COLUMNS) {
+    const item = element("span", "totals-key");
+    item.append(statusShape(name), name);
+    legend.append(item);
+  }
+  return legend;
+}
+
 function createTotalsLine() {
   const line = element("div", "totals");
   line.append(element("a", "cut"), ...TOTAL_COLUMNS.map(() => element("span")));
@@ -208,10 +222,10 @@ function renderTotals(container, hosts) {
   const rows  = new Map(hosts.length <= MAX_LISTED_HOSTS
     ? hosts.map((item) => [item.host, cellsOfHost(item.host)])
     : [[`${hosts.length} hosts`, [...state.cells.values()]]]);
-  syncChildren(container, ["head", ...rows.keys()].map((key) => `total ${key}`),
-    (key) => (key === "total head" ? createTotalsHead() : createTotalsLine()),
+  syncChildren(container, ["head", ...rows.keys()].map((key) => `total ${key}`).concat(LEGEND_KEY),
+    (key) => (key === "total head" ? createTotalsHead() : key === LEGEND_KEY ? createTotalsLegend() : createTotalsLine()),
     (line, key) => {
-      if (key === "total head") return;
+      if (key === "total head" || key === LEGEND_KEY) return;
       const name   = key.slice("total ".length);
       const counts = countStatuses(rows.get(name), state.run.outcome);
       const [label, ...columns] = line.children;

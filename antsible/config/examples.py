@@ -58,8 +58,8 @@ KINDS: dict[str, str] = {
 DEFAULT_ORG_FILE = "orgs/default/org.yml"
 DEFAULT_ORG_TEXT = """\
 # The organization Antsible starts with. Add people and grants on its People page, and more
-# organizations under Configurations, Instance; examples/orgs/example/org.yml, beside
-# antsible.d/, shows every setting.
+# organizations on the Organizations page; examples/orgs/example/org.yml, beside antsible.d/,
+# shows every setting.
 name: Default
 members:
   - everyone
