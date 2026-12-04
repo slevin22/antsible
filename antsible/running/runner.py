@@ -216,8 +216,8 @@ class Runner:
             if not started or record.run_id in self._cancels:
                 self._update(record, state=CANCELLED, ended_at=now())
                 return
-            try:
             self._phases[record.run_id] = "starting"
+            try:
                 self._start_and_wait(launch, record)
             except (HandoffFailed, VaultClosed, OSError, EnvironmentNotReady) as error:
                 LOGGER.warning("Run %s could not start: %s", record.run_id, error)
@@ -237,8 +237,8 @@ class Runner:
                                                         "log says why."))
         finally:
             self._cancels.discard(record.run_id)
-            if started:
             self._phases.pop(record.run_id, None)
+            if started:
                 self.queue.done()
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
@@ -423,9 +423,9 @@ class Runner:
             return
         try:
             self.artifacts.keep_run(launch.organization, record.run_id, private / ARTIFACTS_FOLDER)
-        except (OSError, ArtifactProblem) as error:
             self.artifacts.note_run_reads(launch.organization, launch.project.slug,
                                           launch.template.slug, private / ARTIFACTS_FOLDER)
+        except (OSError, ArtifactProblem) as error:
             LOGGER.warning("Run %s: its artifacts could not be kept: %s", record.run_id, error)
 
     # -- cancelling -----------------------------------------------------------

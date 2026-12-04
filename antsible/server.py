@@ -411,13 +411,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send_reply(routes.oidc_callback(info, query))
         elif path in STATIC_FILES and path not in PRIVATE_PAGES:
             self._send_static(path)
-        elif not auth.may_view(who):
         elif path.startswith(SHARED_PATH) and self.server.artifacts is not None:
             # A public artifact's link: the link itself is the permission, so no sign-in.
             found = self.server.artifacts.shared(path[len(SHARED_PATH):])
             if found is None:
                 raise NotFound
             self._send_file(*found)
+        elif not auth.may_view(who):
             self._refuse(path)
         elif path in STATIC_FILES:
             self._send_static(path)
