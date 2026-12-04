@@ -95,9 +95,17 @@ The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other fold
 environment that sees only its own files. Without it, runs are plain processes of Antsible's user
 and can read what that user can, the vault's master key included. See [Security](security.md).
 
-Rootless Podman is fine. The first run of an environment builds it. Runs in containers see no
-host devices, so serial devices reach only runs outside them. A server that itself runs in a
-container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach the network.
+Rootless Podman is fine. The environments runs will use are built in the background as soon as
+the server starts (and when the config names a new one); the Library page shows how each went.
+Runs in containers see no host devices, so serial devices reach only runs outside them. A server
+that itself runs in a container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach
+the network.
+
+In an unprivileged container, such as a Proxmox LXC, only the user IDs in the container's map
+exist, often just 0-65535, and the usual range for rootless Podman lies outside them (builds then
+fail with `cannot set up namespace using "/usr/bin/newuidmap"`). The package then gives the
+antsible user a free block below 65534 instead, and has Podman keep files owned by higher IDs as
+root's. To give it a full range, map more IDs into the container on its host.
 
 ## The master key
 

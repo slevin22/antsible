@@ -12,7 +12,7 @@ import pytest
 
 from antsible                    import environments as environments_module
 from antsible.config.loader      import load_config
-from antsible.environments       import (Environments, clashes_of,
+from antsible.environments       import (FAILED, BuildStatus, Environments, clashes_of,
                                          collection_requirements, conflicts_of,
                                          environment_of)
 from antsible.library            import Library
@@ -114,9 +114,23 @@ def test_environments_runs_will_use_are_built_ahead_once(tmp_path: Path,
     environments._prepare(config)
     # Tools is there already; Default, which inventory reads use, is built.
     assert built == ["default"]
+    # A build that failed since this start is left for the Library page; one that failed
+    # before it (Podman not set up yet, say) is tried again.
+    web     = config.organizations["web"]
+    default = environment_of(web, config.instance, "default")
+    image   = environments.image("web", default, environments.recipe(web, default))
+    folder  = tmp_path / "state" / "orgs" / "web" / "environments" / "default"
+    environments._busy.clear()
+    for when, again in (("9999-12-31T00:00:00Z", False), ("2000-01-01T00:00:00Z", True)):
+        environments._keep(folder, BuildStatus(FAILED, image, when, "no namespace"))
+        built.clear()
+        environments._prepare(config)
+        environments._busy.clear()
+        assert built == (["default"] if again else [])
     monkeypatch.setattr(environments_module, "podman", lambda: None)
+    built.clear()
     environments.prepare(config)
-    assert built == ["default"]
+    assert built == []
 
 
 def test_a_container_sees_only_what_is_mounted_at_the_same_paths(tmp_path: Path) -> None:

@@ -252,6 +252,9 @@ class Environments:
         # The config waiting to be prepared for, and whether a preparing thread is going.
         self._wanted    : Config | None = None
         self._preparing = False
+        # Builds that failed before this start are tried once more: what broke them (the
+        # network, Podman's setup) may have been mended since.
+        self._started   = _now()
 
     # -- recipes --------------------------------------------------------------
 
@@ -411,8 +414,8 @@ class Environments:
         """Build, in the background and one at a time, every environment the organizations'
         runs will use that is not built yet: each one's Default, and those its projects name.
         So a new install, organization or project is ready before its first run or inventory
-        read rather than starting a build then. A build that failed for the same recipe is not
-        tried again; the Library page shows why and can retry."""
+        read rather than starting a build then. A build that failed for the same recipe since
+        this server started is not tried again; the Library page shows why and can retry."""
         if podman() is None:
             return
         with self._lock:
@@ -441,7 +444,9 @@ class Environments:
                 recipe = self.recipe(organization, environment)
                 image  = self.image(organization.slug, environment, recipe)
                 status = self.status(organization.slug, environment.slug)
-                if self.image_exists(image) or (status.state == FAILED and status.image == image):
+                failed = (status.state == FAILED and status.image == image
+                          and status.at >= self._started)
+                if failed or self.image_exists(image):
                     continue
                 key = (organization.slug, environment.slug)
                 with self._lock:

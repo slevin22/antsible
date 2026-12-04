@@ -21,6 +21,11 @@ STATE_DIR=/var/lib/antsible
 SYSUSERS=/usr/lib/sysusers.d/antsible.conf
 SUBID_COUNT=65536
 SUBID_FLOOR=100000
+# Inside an unprivileged container (an LXC, say) only the IDs its map holds exist, often just
+# 0-65535: then antsible gets this block below 65534 (nobody) instead, if no one uses it.
+SMALL_START=40000
+SMALL_MIN=10000
+STORAGE_CONF=$STATE_DIR/.config/containers/storage.conf
 SERIAL_GROUP=dialout
 PORT=8765
 
@@ -74,15 +79,64 @@ next_free_subid() {  # file
         END                        { print floor }' "$1"
 }
 
-# Rootless Podman needs ranges of subordinate user and group IDs. Added only when Podman is
-# here and the user has none, after every range already given out.
+# How many user IDs exist here: all of them on a host, only what the map holds in a container.
+id_space() {
+    awk '$1 == 0 { print $3; found = 1; exit } END { if (!found) print 4294967295 }' \
+        /proc/self/uid_map 2>/dev/null || echo 4294967295
+}
+
+# Whether any account, group or other user's range already uses an ID in start..start+count-1.
+ids_taken() {  # start count
+    getent passwd | awk -F: -v a="$1" -v b="$(($1 + $2))" '$3 >= a && $3 < b { t = 1 } END { exit !t }' && return 0
+    getent group  | awk -F: -v a="$1" -v b="$(($1 + $2))" '$3 >= a && $3 < b { t = 1 } END { exit !t }' && return 0
+    cat /etc/subuid /etc/subgid 2>/dev/null | awk -F: -v a="$1" -v b="$(($1 + $2))" \
+        '$1 != "antsible" && NF >= 3 && $2 < b && $2 + $3 > a { t = 1 } END { exit !t }'
+}
+
+# Rootless Podman needs ranges of subordinate user and group IDs. Added when Podman is here
+# and the user has none, after every range already given out; replaced when the range it has
+# lies outside the IDs this system has, as in a container whose map is small.
 give_subids() {
     command -v podman >/dev/null 2>&1 || return 0
+    space=$(id_space)
+    changed=""
+    small=""
     for file in /etc/subuid /etc/subgid; do
         touch "$file"
-        grep -q '^antsible:' "$file" && continue
-        echo "antsible:$(next_free_subid "$file"):$SUBID_COUNT" >> "$file"
+        end=$(awk -F: '$1 == "antsible" { print $2 + $3; exit }' "$file")
+        if [ -n "$end" ] && [ "$end" -le "$space" ]; then
+            continue
+        fi
+        start=$(next_free_subid "$file")
+        count=$SUBID_COUNT
+        if [ $((start + count)) -gt "$space" ]; then
+            start=$SMALL_START
+            count=$((space - 2 - SMALL_START))
+            if [ "$count" -lt "$SMALL_MIN" ] || ids_taken "$start" "$count"; then
+                echo "antsible: this system has too few free user IDs for rootless Podman;" \
+                     "runs in containers will not start. See the Guide, Installing." >&2
+                continue
+            fi
+            small=yes
+        fi
+        sed -i '/^antsible:/d' "$file"
+        echo "antsible:$start:$count" >> "$file"
+        changed=yes
     done
+    if [ -n "$small" ] && [ ! -e "$STORAGE_CONF" ]; then
+        # With fewer than 65536 IDs, an image file owned by a higher one is kept as root's
+        # rather than failing the whole pull.
+        install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"
+        printf '[storage]\ndriver = "overlay"\n\n[storage.options.overlay]\nignore_chown_errors = "true"\n' \
+            > "$STORAGE_CONF"
+        chown antsible:antsible "$STORAGE_CONF"
+        chmod 0600 "$STORAGE_CONF"
+    fi
+    if [ -n "$changed" ]; then
+        # Podman keeps the old ranges in its running state until told they changed.
+        (cd "$STATE_DIR" && runuser -u antsible -- env HOME="$STATE_DIR" podman system migrate) \
+            >/dev/null 2>&1 || true
+    fi
 }
 
 # Compiled Python beside the bundled code: the launchers run isolated (-I) as a user who cannot
