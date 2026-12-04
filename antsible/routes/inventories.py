@@ -78,8 +78,9 @@ def _text_problems(path: Path, text: str) -> list[dict[str, Any]]:
 
 
 def _replace(path: Path, text: str) -> None:
-    """Replace a file's text all at once, keeping its permissions."""
-    mode = path.stat().st_mode & 0o7777
+    """Replace a file's text all at once, keeping its permissions but never letting it be run
+    (an inventory file is read, not run; a script written here would run as whoever runs it)."""
+    mode = path.stat().st_mode & 0o7777 & ~0o111
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
@@ -241,6 +242,17 @@ class InventoryRoutes:
         root = self.project_files.files_of(organization.slug, project, repository)
         return project, source, root, root / source.path
 
+    def _not_inventory(self, organization: Organization, project: Project, repository: str,
+                       source: InventorySource) -> str:
+        """Why a project's file may not be changed here, or nothing: only files the project's
+        scan takes for inventories, never a playbook, role or script that happens to be named."""
+        listed = self.project_files.inventory_files(organization.slug, project) \
+            if self.project_files is not None else []
+        if {"repository": repository, "path": source.path} in listed:
+            return ""
+        return (f"{source.path} does not look like an inventory file, so it is not changed "
+                f"here; change it in {project.name}'s folder.")
+
     def source_file(self, person: Identity | None, slug: str, inventory_slug: str,
                     name: str) -> Reply:
         """Where the file a source reads can be changed. A source of the inventory's own is
@@ -273,7 +285,8 @@ class InventoryRoutes:
                           "why": f"{project.name} reads {source.path} from {address}; Antsible "
                                  f"keeps a copy of it, which a sync replaces. Change the file in "
                                  f"the repository, then sync {project.name}."})
-        problem_text = _file_problem(root, path)
+        problem_text = _file_problem(root, path) or self._not_inventory(organization, project,
+                                                                        repository, source)
         if problem_text:
             return Reply({"where": "project", "shown": shown, "writable": False, "text": "",
                           "why": problem_text})
@@ -319,7 +332,8 @@ class InventoryRoutes:
         if "path" not in project.repositories[repository]:
             return problem(f"{project.name}'s files come from a Git repository; change "
                            f"{source.path} there.", HTTPStatus.CONFLICT)
-        refused = _file_problem(root, path) or (
+        refused = _file_problem(root, path) or self._not_inventory(
+            organization, project, repository, source) or (
             "The file is too large." if len(text.encode("utf-8")) > MAX_FILE_BYTES else "")
         if refused:
             return problem(refused, HTTPStatus.CONFLICT)

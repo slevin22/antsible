@@ -575,7 +575,7 @@ def project_source(tmp_path: Path, repository: str) -> tuple[Any, Path]:
     from antsible.routes.inventories import InventoryRoutes
     folder = tmp_path / "site"
     folder.mkdir()
-    (folder / "inv.yml").write_text("web:\n  hosts:\n    web1: {}\n")
+    (folder / "inv.yml").write_text("all:\n  children:\n    web:\n      hosts:\n        web1: {}\n")
     config, root = load(tmp_path, {
         "orgs/web/projects/site/project.yml": f"name: Site\nrepository: {repository}\n",
         "orgs/web/inventories/cloud/inventory.yml":
@@ -589,14 +589,38 @@ def project_source(tmp_path: Path, repository: str) -> tuple[Any, Path]:
 def test_a_project_folders_source_file_is_read_checked_and_saved(tmp_path: Path) -> None:
     routes, folder = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
     shown = routes.source_file(None, "web", "cloud", "CMDB").body
-    assert shown["writable"] and shown["text"].startswith("web:")
+    assert shown["writable"] and shown["text"].startswith("all:")
     ask = {"org": "web", "inventory": "cloud", "source": "CMDB"}
     bad = routes.check_source_file(None, None, {**ask, "text": "web: [unclosed\n"}).body
     assert "not valid YAML" in bad["problems"][0]["message"]
-    saved = routes.save_source_file(None, None, {**ask, "text": "db: {}\n", "base": shown["base"]})
-    assert saved.body == {"saved": True} and (folder / "inv.yml").read_text() == "db: {}\n"
-    stale = routes.save_source_file(None, None, {**ask, "text": "x: {}\n", "base": shown["base"]})
+    saved = routes.save_source_file(None, None, {**ask, "text": "all: {}\n", "base": shown["base"]})
+    assert saved.body == {"saved": True} and (folder / "inv.yml").read_text() == "all: {}\n"
+    stale = routes.save_source_file(None, None, {**ask, "text": "all:\n", "base": shown["base"]})
     assert stale.status == 409 and "changed since" in stale.body["error"]
+
+
+def test_only_an_inventory_file_is_changed_and_never_left_runnable(tmp_path: Path) -> None:
+    import hashlib
+    from dataclasses import replace
+    routes, folder = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
+    (folder / "inv.yml").chmod(0o755)
+    ask = {"org": "web", "inventory": "cloud", "source": "CMDB"}
+    shown = routes.source_file(None, "web", "cloud", "CMDB").body
+    routes.save_source_file(None, None, {**ask, "text": "all: {}\n", "base": shown["base"]})
+    assert (folder / "inv.yml").stat().st_mode & 0o111 == 0
+    # A source that names a playbook (or a script) is never written here.
+    (folder / "deploy.yml").write_text("- hosts: all\n  tasks: []\n")
+    organization = routes.orgs.organization
+    cloud = organization.inventories["cloud"]
+    moved = replace(cloud, sources=(replace(cloud.sources[0], path="deploy.yml"),
+                                    *cloud.sources[1:]))
+    routes.orgs.organization = replace(organization,
+                                       inventories={**organization.inventories, "cloud": moved})
+    shown = routes.source_file(None, "web", "cloud", "CMDB").body
+    assert not shown["writable"] and "does not look like an inventory" in shown["why"]
+    base = hashlib.sha256((folder / "deploy.yml").read_text().encode()).hexdigest()
+    refused = routes.save_source_file(None, None, {**ask, "text": "x\n", "base": base})
+    assert refused.status == 409 and (folder / "deploy.yml").read_text().startswith("- hosts")
 
 
 def test_a_git_projects_file_is_changed_in_its_repository(tmp_path: Path) -> None:
