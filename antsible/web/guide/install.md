@@ -111,7 +111,10 @@ antsible user, to manage cgroups itself (`/var/lib/antsible/.config/containers/c
 to keep containers' output out of the system journal, and, where `/proc/sys` cannot be written (an
 unprivileged LXC), to set no sysctls. Remove its first line to keep your own changes to it.
 The environments runs will use are built in the background as soon as
-the server starts (and when the config names a new one); the Environments page shows how each went.
+the server starts (and when the config names a new one), once each: an environment is built by
+itself only if it has never been built or tried. One whose build failed, or that has changed since
+it was built, waits for **Build** on the Environments page, and Home lists it under what needs
+you; meanwhile runs use its last good build, if it has one.
 Runs in containers see no host devices, so serial devices reach only runs outside them. A server
 that itself runs in a container may need `ANTSIBLE_CONTAINER_NETWORK=host` for its runs to reach
 the network.
@@ -121,6 +124,12 @@ exist, often just 0-65535, and the usual range for rootless Podman lies outside 
 fail with `cannot set up namespace using "/usr/bin/newuidmap"`). The package then gives the
 antsible user a free block below 65534 instead, and has Podman keep files owned by higher IDs as
 root's. To give it a full range, map more IDs into the container on its host.
+
+If builds still fail with `newuidmap: open of uid_map failed` (`Function not implemented` or
+`Operation not permitted`), the container will not let its users make user namespaces at all.
+On the host, turn on **Nesting** and **keyctl** in the container's Options, Features (in its
+config: `features: keyctl=1,nesting=1`) and restart it. Then, in the container,
+`sudo -u antsible podman unshare cat /proc/self/uid_map` should print two lines of mappings.
 
 Such a container often has no `/dev/net/tun` either, which rootless Podman needs to give
 containers a network of their own. The package then writes

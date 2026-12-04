@@ -76,6 +76,15 @@ BUILT    = "built"
 LOGGER   = logging.getLogger(__name__)
 MISSING_MESSAGE = "Install these on the Environments page, Collections, first:"
 FAILED   = "failed"
+# What Podman says when this system will not give the antsible user's containers user IDs of
+# their own, and what to do about it, said in place of the bare error.
+NAMESPACE_WORDS = ("newuidmap", "newgidmap", "uid_map", "gid_map", "cannot set up namespace")
+NAMESPACE_HELP  = ("Podman could not give its containers user IDs of their own (it said: {said}). "
+                   "This system does not let the antsible user make user namespaces. In a Proxmox "
+                   "or other LXC container, turn on Nesting and keyctl in the container's Features "
+                   "on its host, then restart it; check that /etc/subuid and /etc/subgid name "
+                   "antsible. Test with: sudo -u antsible podman unshare cat /proc/self/uid_map. "
+                   "See the Guide, Installing.")
 
 # apt runs as root throughout rather than dropping to _apt and nogroup: in rootless Podman with
 # a short range of IDs (an LXC, say) nogroup (65534) does not exist, and the switch fails.
@@ -111,6 +120,9 @@ class BuildStatus:
     at     : str = ""
     message: str = ""
     recipe : dict[str, Any] = field(default_factory=dict)
+    # The image of the last build that worked, kept through later failures and changes, so runs
+    # go on in it until the environment is built again by hand.
+    built  : str = ""
 
 
 # =============================================================================
@@ -274,9 +286,6 @@ class Environments:
         # The config waiting to be prepared for, and whether a preparing thread is going.
         self._wanted    : Config | None = None
         self._preparing = False
-        # Builds that failed before this start are tried once more: what broke them (the
-        # network, Podman's setup) may have been mended since.
-        self._started   = _now()
 
     # -- recipes --------------------------------------------------------------
 
@@ -336,7 +345,11 @@ class Environments:
     def status(self, organization: str, slug: str) -> BuildStatus:
         """How an environment's latest build went."""
         if (organization, slug) in self._busy:
-            return BuildStatus(BUILDING)
+            return BuildStatus(BUILDING, built=self._saved(organization, slug).built)
+        return self._saved(organization, slug)
+
+    def _saved(self, organization: str, slug: str) -> BuildStatus:
+        """The latest build as recorded, whether or not one is going on now."""
         try:
             saved = json.loads((self._folder(organization, slug) / STATUS_FILE).read_text())
             return BuildStatus(**saved)
@@ -386,27 +399,31 @@ class Environments:
                 if not version or self.library.status(organization, name, version).state
                 != INSTALLED]
 
-    def _failed_for_now(self, status: BuildStatus, organization: str, image: str,
-                        recipe: dict[str, Any]) -> bool:
-        """Whether a build failed for this recipe (and is not worth trying again): not one that
-        failed only for collections that have been installed since."""
-        if status.state != FAILED or status.image != image:
-            return False
-        waiting = status.message.startswith(MISSING_MESSAGE)
-        return not (waiting and not self._missing(organization, recipe))
+    def attempted(self, status: BuildStatus, organization: str, recipe: dict[str, Any]) -> bool:
+        """Whether this environment has ever been built, or a build of it tried: anything
+        recorded but a build that only waited for collections since installed. Only an
+        environment never attempted is built without being asked; a failed or out-of-date one
+        waits for Build on the Environments page (and Home says so)."""
+        if status.state in (NEVER, BUILDING):
+            return status.state == BUILDING or bool(status.built)
+        waiting = status.state == FAILED and status.message.startswith(MISSING_MESSAGE)
+        return not (waiting and not status.built and not self._missing(organization, recipe))
 
     def _build(self, organization: str, environment: Environment, recipe: dict[str, Any]) -> None:
         folder = self._folder(organization, environment.slug)
         image  = self.image(organization, environment, recipe)
+        earlier = self._saved(organization, environment.slug)
+        before  = earlier.built or (earlier.image if earlier.state == BUILT else "")
         try:
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             missing = self._missing(organization, recipe)
             if missing:
                 self._keep(folder, BuildStatus(FAILED, image, _now(), f"{MISSING_MESSAGE} "
-                           f"{', '.join(missing)}.", recipe))
+                           f"{', '.join(missing)}.", recipe, before))
                 return
             ok, said = self._run_build(organization, environment, recipe, image, folder)
-            self._keep(folder, BuildStatus(BUILT if ok else FAILED, image, _now(), said, recipe))
+            self._keep(folder, BuildStatus(BUILT if ok else FAILED, image, _now(), said, recipe,
+                                           image if ok else before))
         finally:
             with self._lock:
                 self._busy.discard((organization, environment.slug))
@@ -442,8 +459,12 @@ class Environments:
                 return False, "The build took longer than half an hour and was stopped."
         shutil.rmtree(context, ignore_errors=True)
         if done.returncode != 0:
-            last = [line for line in log.read_text(errors="replace").splitlines() if line.strip()]
-            return False, (last[-1] if last else "The build failed.")[:500]
+            lines = [line for line in log.read_text(errors="replace").splitlines() if line.strip()]
+            said  = next((line for line in lines
+                          if any(word in line for word in NAMESPACE_WORDS)), "")
+            if said:
+                return False, NAMESPACE_HELP.format(said=said.strip()[:200])
+            return False, (lines[-1] if lines else "The build failed.")[:500]
         self._exists[image] = time.monotonic()
         return True, "Built."
 
@@ -458,8 +479,9 @@ class Environments:
         """Build, in the background and one at a time, every environment the organizations'
         runs will use that is not built yet: each one's Default, and those its projects name.
         So a new install, organization or project is ready before its first run or inventory
-        read rather than starting a build then. A build that failed for the same recipe since
-        this server started is not tried again; the Environments page shows why and can retry."""
+        read rather than starting a build then. Only environments never built or tried are
+        built: one whose build failed, or that changed since it was built, waits for Build on the
+        Environments page, and Home lists it under what needs looking at."""
         if podman() is None:
             return
         with self._lock:
@@ -491,12 +513,10 @@ class Environments:
                 recipe = self.recipe(organization, environment)
                 image  = self.image(organization.slug, environment, recipe)
                 status = self.status(organization.slug, environment.slug)
-                failed = (status.at >= self._started
-                          and self._failed_for_now(status, organization.slug, image, recipe))
                 # Collections still installing: nothing to build yet, and nothing recorded as
                 # failed; the end of the install prepares again.
-                if failed or self._missing(organization.slug, recipe) \
-                        or self.image_exists(image):
+                if self.attempted(status, organization.slug, recipe) \
+                        or self._missing(organization.slug, recipe) or self.image_exists(image):
                     continue
                 key = (organization.slug, environment.slug)
                 with self._lock:
@@ -520,16 +540,23 @@ class Environments:
         if self.image_exists(image):
             return image
         status = self.status(organization.slug, environment.slug)
+        # Changed since its last good build, or its rebuild failed: runs go on in the image that
+        # worked until someone builds it again on the Environments page.
+        if status.built and status.built != image and self.image_exists(status.built):
+            return status.built
         if status.state == BUILDING:
             raise EnvironmentNotReady(f"The {environment.name} environment is being built; try "
                                       f"again when the Environments page says it is ready.")
-        if self._failed_for_now(status, organization.slug, image, recipe):
+        if not self.attempted(status, organization.slug, recipe):
+            self.build(organization, environment)
+            raise EnvironmentNotReady(f"The {environment.name} environment is not built yet, so "
+                                      f"its build has started; try again when the Environments "
+                                      f"page says it is ready.")
+        if status.state == FAILED and status.image == image:
             raise EnvironmentNotReady(f"The {environment.name} environment could not be built: "
-                                      f"{status.message} See the Environments page.")
-        self.build(organization, environment)
-        raise EnvironmentNotReady(f"The {environment.name} environment is not built yet, so "
-                                  f"its build has started; try again when the Environments page "
-                                  f"says it is ready.")
+                                      f"{status.message} Build it again on the Environments page.")
+        raise EnvironmentNotReady(f"The {environment.name} environment has changed since it was "
+                                  f"built; build it on the Environments page.")
 
     # -- testing --------------------------------------------------------------
 

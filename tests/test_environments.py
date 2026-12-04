@@ -12,7 +12,7 @@ import pytest
 
 from antsible                    import environments as environments_module
 from antsible.config.loader      import load_config
-from antsible.environments       import (FAILED, BuildStatus, Environments, clashes_of,
+from antsible.environments       import (BUILT, FAILED, BuildStatus, Environments, clashes_of,
                                          readable_by_all,
                                          collection_requirements, conflicts_of,
                                          environment_of)
@@ -115,19 +115,21 @@ def test_environments_runs_will_use_are_built_ahead_once(tmp_path: Path,
     environments._prepare(config)
     # Tools is there already; Default, which inventory reads use, is built.
     assert built == ["default"]
-    # A build that failed since this start is left for the Environments page; one that failed
-    # before it (Podman not set up yet, say) is tried again.
+    # A build tried before, whether it failed, worked, or worked for an earlier recipe, is not
+    # tried again without being asked: only an environment never attempted is built.
     web     = config.organizations["web"]
     default = environment_of(web, config.instance, "default")
     image   = environments.image("web", default, environments.recipe(web, default))
     folder  = tmp_path / "state" / "orgs" / "web" / "environments" / "default"
     environments._busy.clear()
-    for when, again in (("9999-12-31T00:00:00Z", False), ("2000-01-01T00:00:00Z", True)):
-        environments._keep(folder, BuildStatus(FAILED, image, when, "no namespace"))
+    old     = "localhost/antsible-env-web-default:old"
+    for status in (BuildStatus(FAILED, image, "2000-01-01T00:00:00Z", "no namespace"),
+                   BuildStatus(BUILT, old, "2000-01-01T00:00:00Z", "Built.", built=old)):
+        environments._keep(folder, status)
         built.clear()
         environments._prepare(config)
         environments._busy.clear()
-        assert built == (["default"] if again else [])
+        assert built == []
     monkeypatch.setattr(environments_module, "podman", lambda: None)
     built.clear()
     environments.prepare(config)
@@ -296,3 +298,36 @@ def test_a_collection_still_installing_is_not_a_failed_build_and_preparing_survi
     found.prepare(config)
     settled()
     assert not found._preparing
+
+
+def test_a_changed_or_failed_environment_keeps_runs_on_its_last_good_image(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    found, instance = organization(tmp_path)
+    environments = Environments(tmp_path / "state", Library(tmp_path / "state"))
+    monkeypatch.setattr(environments_module, "podman", lambda: "/usr/bin/podman")
+    started: list[str] = []
+    monkeypatch.setattr(environments, "build",
+                        lambda _o, environment: started.append(environment.slug))
+    project = found.projects["site"]
+    default = environment_of(found, instance, "default")
+    image   = environments.image("web", default, environments.recipe(found, default))
+    folder  = tmp_path / "state" / "orgs" / "web" / "environments" / "default"
+    old     = "localhost/antsible-env-web-default:old"
+    # Its rebuild failed: runs go on in the image that worked, and nothing is built.
+    environments._keep(folder, BuildStatus(FAILED, image, "2000-01-01T00:00:00Z", "boom",
+                                           built=old))
+    monkeypatch.setattr(environments, "image_exists", lambda found_image: found_image == old)
+    assert environments.image_for(found, instance, project) == old
+    # Failed with nothing built before: refused with the reason, and not built again by itself.
+    environments._keep(folder, BuildStatus(FAILED, image, "2000-01-01T00:00:00Z", "boom"))
+    with pytest.raises(EnvironmentNotReady, match="could not be built: boom"):
+        environments.image_for(found, instance, project)
+    assert started == []
+
+
+def test_a_build_without_user_namespaces_says_what_to_do() -> None:
+    said = ('running `/usr/bin/newuidmap 195276 0 987 1 1 40000 25534`: newuidmap: open of uid_map '
+            'failed: Function not implemented')
+    help_text = environments_module.NAMESPACE_HELP.format(said=said)
+    assert "Nesting and keyctl" in help_text and "podman unshare" in help_text
+    assert any(word in said for word in environments_module.NAMESPACE_WORDS)

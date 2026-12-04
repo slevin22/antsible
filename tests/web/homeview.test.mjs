@@ -63,3 +63,15 @@ test("history counts each local day's runs", () => {
   assert.deepEqual(days.at(-1), { day: "2026-12-03", ok: 1, failed: 1, running: 0 });
   assert.deepEqual(days.at(-2), { day: "2026-12-02", ok: 1, failed: 0, running: 0 });
 });
+
+test("Home names environments whose build failed or that changed since they were built", async () => {
+  const { environmentTrouble } = await import("../../antsible/web/homeview.js");
+  const envs = [
+    { slug: "a", name: "A", ready: true, status: { state: "built" } },
+    { slug: "b", name: "B", ready: false, status: { state: "failed", message: "boom" } },
+    { slug: "c", name: "C", ready: false, status: { state: "built", built: "img:old" } },
+    { slug: "d", name: "D", ready: false, status: { state: "not built" } },
+  ];
+  assert.deepEqual(environmentTrouble(envs, true).map((item) => item.slug), ["b", "c"]);
+  assert.deepEqual(environmentTrouble(envs, false), []);
+});

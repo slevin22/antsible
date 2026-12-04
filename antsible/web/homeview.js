@@ -114,3 +114,19 @@ export function filterRuns(runs, state, project, text) {
   const wanted = matcher(text);
   return runs.filter((run) => test(run) && (!project || run.project === project) && wanted(run.playbook));
 }
+
+// Environments a person should know about: a build that failed, or one changed since it was
+// built (runs go on in its last good image until it is built again by hand). Neither is built
+// again by itself, so Home says so; never-built ones are being built and need nothing.
+export function environmentTrouble(environments, podman) {
+  if (!podman) return [];
+  return environments.filter((item) => !item.ready).flatMap((item) => {
+    if (item.status.state === "failed") {
+      return [{ slug: item.slug, name: item.name, text: `Its build failed: ${item.status.message}` }];
+    }
+    if (item.status.built && item.status.state !== "building") {
+      return [{ slug: item.slug, name: item.name, text: "Changed since it was built; runs use the last build until you build it again" }];
+    }
+    return [];
+  });
+}

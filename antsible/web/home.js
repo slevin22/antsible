@@ -7,7 +7,7 @@
 
 import { drawBackdrops }                                     from "./backdrop.js";
 import { element, formatSeconds, setText, pageParts, sayProblem } from "./dom.js";
-import { ago, finishedOrder, historyDays, homeHeadline, outcomeOf, progressText } from "./homeview.js";
+import { ago, environmentTrouble, finishedOrder, historyDays, homeHeadline, outcomeOf, progressText } from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { fetchJson, send }                                   from "./session.js";
@@ -127,6 +127,15 @@ function approvalRow(item, now) {
   return row;
 }
 
+function environmentRow(item) {
+  const row  = element("a", "home-run");
+  row.href   = `environments.html${inOrganization("", organization)}#${encodeURIComponent(`environments/${item.slug}`)}`;
+  const text = element("span", "home-run-text");
+  text.append(element("span", "home-run-name", `Environment ${item.name}`), element("span", "small muted", item.text));
+  row.append(statusShape("failed"), text, element("span"));
+  return row;
+}
+
 function configRow(problems) {
   const row = element("a", "home-run");
   row.href  = inOrganization("config.html", organization);
@@ -144,6 +153,7 @@ function fill(list, rows, empty) {
 // What Home shows besides api/home: waiting approvals and workflow runs, each read alongside.
 let approvals    = [];
 let drawnNeeds   = "";
+let environmentNotes = [];
 let workflowRuns = [];
 // A row being typed in (an approval's reason) is not drawn over by the next refresh.
 const typing = () => Boolean(document.activeElement?.matches?.(".home-approval input"));
@@ -154,7 +164,7 @@ function draw(home) {
   const forMe   = approvals.filter((item) => item.can_answer).length;
   const flowing = workflowRuns.filter((run) => run.state === "running" || run.state.startsWith("waiting")).length;
   setText(page.headline, homeHeadline({ ...home, running: [...home.running, ...Array(flowing).fill(null)],
-                                        needs_you: [...home.needs_you, ...Array(forMe).fill(null)] }));
+                                        needs_you: [...home.needs_you, ...Array(forMe + environmentNotes.length).fill(null)] }));
   setText(page.freshness, `Updated ${new Date(now * 1000).toLocaleTimeString()}`);
 
   const liveFlows = workflowRuns.filter((run) => run.state === "running" || run.state.startsWith("waiting"));
@@ -166,10 +176,11 @@ function draw(home) {
   const mine  = approvals.filter((item) => item.can_answer);
   const needs = [...mine.map((item) => approvalRow(item, now)), ...home.needs_you.map((run) => finishedRow(run, now))];
   if (home.config_problems) needs.unshift(configRow(home.config_problems));
+  needs.push(...environmentNotes.map(environmentRow));
   // Redrawn only when what it lists changes: a row that is rebuilt under the pointer would lose
   // the click on its Approve, and one being typed in would lose its reason.
   const needsKey = JSON.stringify([mine.map((item) => [item.run, item.step]), home.needs_you.map((run) => [run.id, run.outcome]),
-                                   home.config_problems]);
+                                   home.config_problems, environmentNotes]);
   if (needsKey !== drawnNeeds && !typing()) {
     drawnNeeds = needsKey;
     fill(page.needs, needs, "Nothing needs you.");
@@ -258,11 +269,13 @@ async function refresh() {
   clearTimeout(nextRefresh);
   let wait = QUIET_MS;
   try {
-    const [home, waiting, flows] = await Promise.all([
+    const [home, waiting, flows, environments] = await Promise.all([
       fetchJson(inOrganization("api/home", organization)),
       fetchJson(inOrganization("api/approvals", organization)).then((reply) => reply.approvals ?? []).catch(() => []),
       fetchJson(inOrganization("api/workflow-runs", organization)).catch(() => []),
+      fetchJson(inOrganization("api/environments", organization)).catch(() => null),
     ]);
+    environmentNotes = environments ? environmentTrouble(environments.environments, environments.podman) : [];
     approvals    = waiting;
     workflowRuns = flows;
     draw(home);
