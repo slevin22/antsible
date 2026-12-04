@@ -251,3 +251,22 @@ def test_a_run_log_with_nothing_new_is_not_built_again(tmp_path: Path, address: 
     count = len(built)
     again = get(f"{address}/api/runs/run-1/lines?since={first['version']}")
     assert again["groups"] == [] and again["order"] == first["order"] and len(built) == count
+
+
+def test_each_template_carries_its_latest_run() -> None:
+    from types import SimpleNamespace
+    from antsible.routes.auth import Reply
+    runs = [{"id": "r3", "project": "site", "outcome": "failed", "started": 3.0, "ended": 4.0,
+             "trouble": 2},
+            {"id": "r2", "project": "site", "outcome": "finished", "started": 2.0, "ended": 3.0},
+            {"id": "r1", "project": "site", "outcome": "finished", "started": 1.0, "ended": 2.0}]
+    slugs = {"r3": "deploy", "r2": "deploy", "r1": "patch"}
+    fake = SimpleNamespace(orgs=SimpleNamespace(runs_in=lambda *_: runs),
+                           store=SimpleNamespace(list_runs=lambda: runs),
+                           launch_facts=lambda run: {"template_slug": slugs[run["id"]]})
+    reply = Reply([{"project": "site", "slug": "deploy"}, {"project": "site", "slug": "patch"},
+                   {"project": "site", "slug": "never-run"}])
+    shown = server_module.AntsibleServer.with_last_runs(
+        fake, reply, None, "web").body  # type: ignore[arg-type]
+    assert [item["last_run"] and item["last_run"]["id"] for item in shown] == ["r3", "r1", None]
+    assert shown[0]["last_run"]["outcome"] == "failed"

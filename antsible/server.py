@@ -554,7 +554,10 @@ class Handler(BaseHTTPRequestHandler):
             if routes is None:
                 raise NotFound
             asked = [org if name == "org" else query.get(name, "") for name in values]
-            self._send_reply(getattr(routes, method)(who, *asked))
+            reply = getattr(routes, method)(who, *asked)
+            if parts == ["api", "templates"] and reply.status == HTTPStatus.OK:
+                reply = self.server.with_last_runs(reply, who, org)
+            self._send_reply(reply)
             return
         match parts:
             case ["api", "runs"]:
@@ -889,6 +892,20 @@ class AntsibleServer(ThreadingHTTPServer):
             LOGGER.debug("a connection from %s failed: %s", client_address[0], error)
             return
         super().handle_error(request, client_address)
+
+    def with_last_runs(self, reply: Reply, who: Identity | None, org: str) -> Reply:
+        """The templates list with each template's latest run (id, when, how it went), so the
+        Launch table needs no list of runs."""
+        latest: dict[tuple[str, str], dict[str, Any]] = {}
+        for run in self.orgs.runs_in(who, org, self.store.list_runs()):
+            facts = self.launch_facts(run)
+            key = (run.get("project") or "", facts.get("template_slug") or "")
+            if key[1] and key not in latest:
+                latest[key] = {"id": run["id"], "started": run.get("started"),
+                               "ended": run.get("ended"), "outcome": run.get("outcome"),
+                               "trouble": run.get("trouble")}
+        return Reply([{**template, "last_run": latest.get((template["project"], template["slug"]))}
+                      for template in reply.body], reply.status)
 
     def launch_facts(self, run: dict[str, Any]) -> dict[str, Any]:
         """Who launched a run, its template and inventory, from its launch record (none for a
