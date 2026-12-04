@@ -34,7 +34,8 @@ from antsible.processes     import run_bounded
 # Constants
 # =============================================================================
 
-REFERENCE      = re.compile(r"^op://[^\s/][^\s]*$")
+# Spaces allowed, as 1Password's own names have them (an SSH key's field is "private key").
+REFERENCE      = re.compile(r"^op://[^\s/][^\x00-\x1f]*$")
 # A vault or item name given to op: one line, and never one that op could take for an option.
 NAME           = re.compile(r"^[^\s-][^\n\r]{0,199}$")
 MAX_LISTED     = 500

@@ -220,6 +220,10 @@ def secret_of(vault: OrgVault, credential: Credential, field_name: str,
         if outside is None:
             raise HandoffFailed(f"The credential {credential.name} is kept in 1Password, but this "
                                 f"organization names no credential holding its 1Password token.")
+        if field_name == "private_key" and "ssh-format=" not in stored:
+            # 1Password gives an SSH key item's private key as PKCS#8 unless asked for OpenSSH's
+            # own format, which ssh-add reads for every kind of key.
+            stored += ("&" if "?" in stored else "?") + "ssh-format=openssh"
         return {field_name: outside(stored)}
     if stored == "vault":
         found = vault.reveal(credential.name)

@@ -92,6 +92,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- A 1Password reference may have spaces (an SSH key item's field is "private key"), and an SSH
+  credential's private key is read from 1Password in OpenSSH's format, which ssh-add always reads.
 - Collections built into an environment were readable only by root inside its image, so runs and
   selection checks (which run as the antsible user) could not find them; they are now readable
   by all, and every environment is built again once.

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from antsible.config.loader import load_config
-from antsible.config.model  import Config
+from antsible.config.model  import Config, Credential
 from antsible.handoff       import HandoffFailed, outside_reader, secret_of
 from antsible.vault.master  import create_key_file, load_master_key
 from antsible.vault.store   import Vault
@@ -100,6 +100,21 @@ def test_unknown_items_and_missing_setup_say_why(setup, tmp_path: Path) -> None:
         read("op:// bad")
     with pytest.raises(HandoffFailed, match="names no credential holding"):
         secret_of(vault, credentials["database"], "password", None)
+
+
+def test_names_with_spaces_and_ssh_keys_in_openssh_form() -> None:
+    from antsible.config.kinds     import CREDENTIAL
+    from antsible.secret_managers  import REFERENCE
+    reference = "op://Homelab/ansible-homelab-key/private key"
+    assert REFERENCE.match(reference) and not CREDENTIAL.fields["stored"].check(reference, ())
+    assert not REFERENCE.match("op://Homelab/key/private key\nmore")
+    asked: list[str] = []
+    credential = Credential(name="key", kind="ssh", description="", stored=reference, file="",
+                            line=1)
+    secret_of(None, credential, "private_key", lambda ref: asked.append(ref) or bytearray(b"k"))
+    secret_of(None, credential, "password", lambda ref: asked.append(ref) or bytearray(b"k"))
+    # An SSH key's private key is asked for in OpenSSH's form, which ssh-add always reads.
+    assert asked == [f"{reference}?ssh-format=openssh", reference]
 
 
 def test_the_token_credential_must_be_a_vault_token(tmp_path: Path) -> None:

@@ -226,7 +226,8 @@ CREDENTIAL = Record(
         "kind"       : Text(CREDENTIAL_TYPE_SLUG, "ssh, password, become, vault, token, or one of "
                             "the organization's credential types"),
         "description": DESCRIPTION,
-        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/]\S*",
+        # 1Password's names may have spaces (an SSH key's field is "private key").
+        "stored"     : Text(r"vault|file:/\S+|env:[A-Z_][A-Z0-9_]*|op://[^\s/][^\x00-\x1f]*",
                             "vault, file:/path/on/the/server, env:NAME, or a 1Password "
                             "reference such as op://Vault/Item/field"),
         "links"      : MapOf(Text(FIELD_NAME, "a field name such as password"),
