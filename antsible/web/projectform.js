@@ -156,7 +156,7 @@ export function openProjectForm(container, organization, project, done, availabl
         if (repository.kind === "path") repository.path = where.value.trim();
         else repository.address = where.value.trim();
       });
-      const branch = input(repository.branch, "Its default branch");
+      const branch = input(repository.branch, repository.kind === "path" ? "" : "Its default branch");
       branch.disabled = repository.kind === "path";
       branch.addEventListener("input", () => { repository.branch = branch.value.trim(); });
       const remove = element("button", "button", "Remove");
