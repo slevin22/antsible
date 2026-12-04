@@ -1108,3 +1108,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
   .launch-table-view #templates-panel > .backdrop { display: none; }
 }
 
+/* A template's time limit, with No limit beside the box. */
+.time-limit-field    { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.no-limit            { display: inline-flex; gap: 6px; align-items: center; }
+

@@ -113,3 +113,11 @@ test("an empty setting's placeholder says what it follows", () => {
   assert.equal(defaultWords("time_limit", { time_limit: { value: null, server: false } }), "Default: None");
   assert.equal(defaultWords("verbosity", { verbosity: { value: 2, server: true } }), "Server default: -vv");
 });
+
+test("a template's own no time limit reads back as none and is written as none", () => {
+  const listed = { ...structuredClone(BASE), time_limit: null };
+  const draft = leaveOutDefaults(listed, ["time_limit"]);
+  assert.equal(draft.time_limit, "none");
+  assert.match(templateYaml(draft), /^time_limit: none$/m);
+  assert.equal(leaveOutDefaults({ ...structuredClone(BASE), time_limit: null }, []).time_limit, null);
+});

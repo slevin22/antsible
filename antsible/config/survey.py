@@ -20,7 +20,7 @@ from antsible.config.kinds      import (ASKABLE, CONNECTION_VARIABLE, DESCRIPTIO
                                         NOTIFY, SERVER_PATH, STRATEGIES, TAG, VARIABLE,
                                         WEBHOOK)
 from antsible.config.model      import Preset, Question
-from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Number, Plain,
+from antsible.config.schema     import (Choice, Flag, ListOf, MapOf, Number, OneOf, Plain,
                                         Problem, Record, Spec, Text, Whole)
 from antsible.config.yaml_lines import Path
 
@@ -466,8 +466,10 @@ TEMPLATE_FILE = Record(
         "forks"      : Whole(1, 500),
         # How its plays go through their hosts, for plays that name no strategy of their own.
         "strategy"   : Choice(STRATEGIES),
-        # Minutes a run may take before it is stopped, and its credentials with it.
-        "time_limit" : Whole(1, 10080),
+        # Minutes a run may take before it is stopped, and its credentials with it; none for no
+        # limit even when the server sets a default one.
+        "time_limit" : OneOf((Whole(1, 10080), Choice(("none",))),
+                             "a number of minutes from 1 to 10080, or none"),
         # Who hears how its runs went, and when.
         "notify"     : NOTIFY,
         "webhook"    : WEBHOOK,

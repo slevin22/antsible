@@ -290,6 +290,7 @@ function drawFacts(template) {
   if (template.strategy) fact(facts, "Strategy", `${{ linear: "Linear: each task on every host, then the next", free: "Free: each host at its own pace", host_pinned: "Host pinned: each host at its own pace" }[template.strategy] ?? template.strategy}${from("strategy")}`);
   webhookFact(facts, organization, template, false);
   if (template.time_limit) fact(facts, "Time limit", `${plural(template.time_limit, "minute")}${from("time_limit")}`);
+  else if (template.own?.includes("time_limit")) fact(facts, "Time limit", "None");
   // The repository's ansible.cfg passes through an allowlist; say what it does not give.
   const { ignored = [], warnings = [] } = template.ansible_cfg ?? {};
   for (const warning of warnings) fact(facts, "Note", warning);

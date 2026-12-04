@@ -383,7 +383,7 @@ the defaults below are Antsible's own, used after that.
 | `verbosity` | whole number | no | 0 to 4 | 0 | Like `-v` to `-vvvv`. |
 | `forks` | whole number | no | 1 to 500 | 5 | Hosts worked on at once. |
 | `strategy` | text | no | `linear`, `free` or `host_pinned` | Ansible's | How plays go through their hosts: `free` lets each host go at its own pace. A play that names its own strategy keeps it. |
-| `time_limit` | whole number | no | 1 to 10080 (minutes) | none | Stop a run that takes longer, and unload its credentials. |
+| `time_limit` | whole number, or `none` | no | 1 to 10080 (minutes), or `none` | the server's default, else none | Stop a run that takes longer, and unload its credentials. `none`: no limit, even when the server sets a default one. |
 | `become` | true/false | no | | false | Run tasks with sudo or the like. |
 | `credentials` | one or a list | no | credential names | none | The credentials a run gets. |
 | `vars` | mapping | no | a variable name to any value | none | Extra variables. |

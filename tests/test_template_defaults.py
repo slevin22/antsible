@@ -92,3 +92,18 @@ def test_a_default_the_server_would_refuse_is_a_problem(tmp_path: Path) -> None:
     found = [problem.message for problem in
              load(tmp_path, "template_defaults: { forks: 0, strategy: fast }\n").problems]
     assert len(found) >= 1
+
+
+def test_a_template_may_say_no_time_limit_whatever_the_server_default(tmp_path: Path) -> None:
+    write(tmp_path, "orgs/web/projects/site/templates/long.yml",
+          "name: Long\nplaybook: site.yml\ninventory: hosts.ini\ntime_limit: none\n")
+    config = load(tmp_path, "template_defaults:\n  time_limit: 60\n")
+    assert config.problems == []
+    long = templates(config)["long"]
+    assert long.time_limit is None and "time_limit" in long.own
+    assert "time_limit" not in long.from_server
+    assert templates(config)["show-hosts"].time_limit == 60
+    write(tmp_path, "orgs/web/projects/site/templates/long.yml",
+          "name: Long\nplaybook: site.yml\ninventory: hosts.ini\ntime_limit: forever\n")
+    refused = load_config(tmp_path)
+    assert any("or none" in problem.message for problem in refused.problems)

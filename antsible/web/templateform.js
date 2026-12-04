@@ -75,6 +75,8 @@ export function readValue(text) {
 // so the form shows them empty and saving does not write the default into the file.
 export function leaveOutDefaults(draft, own) {
   for (const [name, where] of Object.entries(DEFAULTABLE)) {
+    // A template's own "no time limit" (time_limit: none) reads as null too; keep it apart.
+    if (name === "time_limit" && own.includes(name) && !isSet(draft.time_limit)) draft.time_limit = "none";
     if (own.includes(name)) continue;
     if (where) draft[where][name] = null;
     else draft[name] = null;
@@ -431,7 +433,25 @@ export function openTemplateForm(container, organization, template, projects, gr
     // The box is narrow, so the placeholder is the value alone and the line under it says whose.
     const placeholder = (name) => defaultWords(name, fallbacks).replace(/^[^:]*: /, "");
     const forks = numberBox("forks", "Forks", "hosts at once", placeholder("forks"), draft.forks, null, (value) => { draft.forks = value; });
-    const timeLimit = numberBox("time_limit", "Time limit", "minutes", placeholder("time_limit"), draft.time_limit, null, (value) => { draft.time_limit = value; });
+    const timeLimit = numberBox("time_limit", "Time limit", "minutes", placeholder("time_limit"),
+                                draft.time_limit === "none" ? null : draft.time_limit, null, (value) => { draft.time_limit = value; });
+    // No limit, even when the server sets a default one: written as time_limit: none.
+    const noLimit = element("label", "small no-limit");
+    const noLimitBox = element("input");
+    noLimitBox.type = "checkbox";
+    noLimitBox.checked = draft.time_limit === "none";
+    noLimit.append(noLimitBox, " No limit");
+    noLimit.title = "Runs of this template are never stopped for taking too long, whatever the server's default";
+    const limitInput = timeLimit.querySelector?.("input") ?? timeLimit.input;
+    const showNoLimit = () => { if (limitInput) limitInput.disabled = noLimitBox.checked; };
+    noLimitBox.addEventListener("change", () => {
+      draft.time_limit = noLimitBox.checked ? "none" : null;
+      if (noLimitBox.checked && limitInput) limitInput.value = "";
+      showNoLimit();
+    });
+    showNoLimit();
+    const timeLimitHolder = element("div", "time-limit-field");
+    timeLimitHolder.append(timeLimit, noLimit);
     const verbosity = choice([["", defaultWords("verbosity", fallbacks)], ...[0, 1, 2, 3, 4].map((level) => [String(level), level ? "-" + "v".repeat(level) : "Normal"])],
                              isSet(values.verbosity) ? String(values.verbosity) : "", "Verbosity");
     verbosity.addEventListener("change", () => { values.verbosity = verbosity.value === "" ? null : Number(verbosity.value); });
@@ -452,7 +472,7 @@ export function openTemplateForm(container, organization, template, projects, gr
                 withAsk(labelled("Skipped tags", skip, "Type a tag and press Enter"), "skip_tags"),
                 labelled("Forks", forks, `Hosts worked on at once. Empty: ${defaultWords("forks", fallbacks)}`),
                 labelled("Strategy", strategy, "For plays that name none of their own"),
-                labelled("Time limit", timeLimit, `A run is stopped after this; its credentials go with it. Empty: ${defaultWords("time_limit", fallbacks)}`),
+                labelled("Time limit", timeLimitHolder, `A run is stopped after this; its credentials go with it. Empty: ${defaultWords("time_limit", fallbacks)}`),
                 withAsk(labelled("Verbosity", verbosity), "verbosity"));
     if (template?.slug) attachFill(limit, () => ({ org: organization, project: template.project, template: template.slug }));
     const flags = element("div", "builder-head");

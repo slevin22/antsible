@@ -297,7 +297,9 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         diff        = value.get("diff", TEMPLATE_DEFAULTABLE["diff"]),
         verbosity   = value.get("verbosity", TEMPLATE_DEFAULTABLE["verbosity"]),
         forks       = value.get("forks", TEMPLATE_DEFAULTABLE["forks"]),
-        time_limit  = value.get("time_limit", TEMPLATE_DEFAULTABLE["time_limit"]),
+        # none: no limit, the template's own choice, so the server's default does not apply.
+        time_limit  = None if value.get("time_limit") == "none"
+                      else value.get("time_limit", TEMPLATE_DEFAULTABLE["time_limit"]),
         notify      = dict(value.get("notify", {})),
         webhook     = dict(value.get("webhook", {})),
         strategy    = value.get("strategy", TEMPLATE_DEFAULTABLE["strategy"]),

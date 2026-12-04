@@ -142,7 +142,9 @@ passwords). Presets live in the template's file, or one per file in `presets.d/`
 `time_limit: 30` (minutes; **Time limit** in the form) stops a run that takes longer, as **Cancel**
 would, and marks it *timed out*. Its SSH keys stay loaded in the run's agent only that long, and
 five minutes more. Without one, a run may take as long as it needs, and its credentials stay loaded
-for up to 12 hours.
+for up to 12 hours. Left empty, a template takes the server's default time limit (Server settings,
+Template defaults), if there is one; `time_limit: none` (**No limit** in the form) keeps it
+without a limit even then.
 
 ## Telling people
 
