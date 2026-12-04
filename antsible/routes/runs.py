@@ -9,7 +9,7 @@ import time
 
 from typing import Any
 
-from antsible.search import matcher
+from antsible.search import search
 from antsible.log_writer import ARRIVAL_ORDER, LogGroup, log_groups
 from antsible.run_model  import Cell, Play, RunModel, TaskGroup, summarize
 from antsible.runs       import Run
@@ -140,11 +140,14 @@ def log_view(model: RunModel, order: str, since: int) -> dict[str, Any]:
     }
 
 
+def searchable(model: RunModel) -> list[tuple[str, str]]:
+    """Each result's identifier and the text a search looks in."""
+    return [(cell.id, searchable_text(cell, task))
+            for task in model.tasks()
+            for cell in task.cells.values()]
+
+
 def search_view(model: RunModel, query: str, regex: bool = False) -> list[str]:
     """Return the identifiers of results matching the query (search.py: words and wildcards,
-    or a regular expression)."""
-    test = matcher(query, regex)
-    return [cell.id
-            for task in model.tasks()
-            for cell in task.cells.values()
-            if test(searchable_text(cell, task))]
+    or a regular expression, run apart from the server)."""
+    return search(searchable(model), query, regex)

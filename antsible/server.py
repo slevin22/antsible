@@ -59,7 +59,7 @@ from antsible.routes.orgs         import OrgRoutes
 from antsible.routes.people       import PeopleRoutes
 from antsible.routes.probes       import ProbeRoutes
 from antsible.routes.projects     import ProjectRoutes
-from antsible.routes.runs         import detail_view, log_view, search_view, state_view
+from antsible.routes.runs         import detail_view, log_view, searchable, state_view
 from antsible.routes.schedules    import ScheduleRoutes
 from antsible.routes.tokens       import TokenRoutes
 from antsible.routes.webhooks     import MAX_BODY as HOOK_BODY, WebhookRoutes
@@ -68,6 +68,7 @@ from antsible.run_history         import RunHistory
 from antsible.running             import Runner
 from antsible.runs                import Run, RunStore
 from antsible.scheduler           import Scheduler
+from antsible.search              import search
 from antsible.survey_options      import SurveyOptions
 from antsible.vault.store         import Vault
 
@@ -612,8 +613,9 @@ class Handler(BaseHTTPRequestHandler):
     def _send_search(self, run: Run, text: str, regex: bool = False) -> None:
         with run.lock:
             run.refresh()
-            matches = search_view(run.model, text, regex)
-        self._send_json(matches)
+            items = searchable(run.model)
+        # Matched outside the run's lock: a regular expression may take its full deadline.
+        self._send_json(search(items, text, regex))
 
     def _send_log(self, run: Run, order: str) -> None:
         if order not in LOG_ORDERS:
