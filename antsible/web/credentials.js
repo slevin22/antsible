@@ -304,7 +304,7 @@ function drawCredentials(reply) {
   // Credentials by their type, as folders that fold.
   page.credentials.replaceChildren(...(credentials.length
     ? drawTree(treeOf(credentials, (credential) => [kindName(credential.kind)]), credentialRow, { storage: "antsible-credentials-closed" })
-    : [emptyState("No credentials yet. Make one with New credential, or list them in the organization's credentials.yml.", "credentials/making-a-credential")]));
+    : [emptyState("No credentials yet. Make one with New…, Credential. Or list them in the organization's credentials.yml.", "credentials/making-a-credential")]));
   drawCredential();
 }
 

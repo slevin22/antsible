@@ -39,9 +39,14 @@ export const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "")
 // Show the changes from ``wanted`` (path → new text) and ``removed`` (paths) in ``container``.
 // ``back()`` returns to the form; ``done(true)`` follows a save. ``textAddress`` opens the files.
 // ``folders`` are removed whole, with every file in them; ``intro`` says what the change is.
+//
+// With ``direct`` (a form's Save), the change is checked and, when it has no problem, saved at
+// once: nothing is shown, and ``done(true)`` follows. Only a change with a problem (or one
+// that could not be saved) opens this review, which then says why. Reviewing first stays one
+// click away on every form (Review the change), which calls this without ``direct``.
 export async function reviewFiles(container, organization, { wanted, removed = [], folders = [], focus, back, done,
                                                              textAddress, intro = "", saveText = "", before = null,
-                                                             edit = null }) {
+                                                             edit = null, direct = false }) {
   const files = [], remove = [], shown = [];
   for (const [path, text] of wanted) {
     const current = await readFile(organization, path);
@@ -53,6 +58,22 @@ export async function reviewFiles(container, organization, { wanted, removed = [
     const current = await readFile(organization, path);
     remove.push({ path, base: current?.base ?? "" });
     shown.push({ path, before: current?.text ?? "", after: "" });
+  }
+  const remove_folders = folders.map((path) => ({ path }));
+  if (direct) {
+    if (!files.length && !remove.length && !folders.length) {
+      done(true);
+      return;
+    }
+    const checked = await send("api/config/check-many", { org: organization, files, remove, remove_folders, focus });
+    if (checked.ok && !checked.body.problems.length && !(before && await before())) {
+      const saved = await send("api/config/save-many", { org: organization, files, remove, remove_folders });
+      if (saved.ok) {
+        done(true);
+        return;
+      }
+    }
+    // Something stands in the way: the review below shows the change and says what.
   }
   const status = element("p", "small muted", "Checking…");
   const list   = element("div", "split-review");
@@ -73,21 +94,24 @@ export async function reviewFiles(container, organization, { wanted, removed = [
     block.append(head, ...rows);
     list.append(block);
   }
-  const confirm = element("button", "button-primary", saveText || "Save these changes");
+  const confirm = element("button", "button-primary", saveText || "Save");
   const backButton = element("button", "button", "Back to the form");
   // Edit as text: in this panel's editor when there is one file to edit, else on Configurations.
-  const text    = element(edit ? "button" : "a", "button", edit ? "Edit as text" : "Edit the files as text");
+  const text    = element(edit ? "button" : "a", "button", "Edit as text");
   if (edit) {
     text.type = "button";
     text.addEventListener("click", edit);
-  } else text.href = textAddress;
+  } else {
+    text.href  = textAddress;
+    text.title = "Open the files in the code editor instead of the form";
+  }
   const actions = element("div", "form-actions");
   actions.append(confirm, backButton, text);
   const problems = element("div", "editor-problems");
-  container.replaceChildren(...(intro ? [element("p", "", intro)] : []), status, list, problems, actions);
+  // The actions sit directly under what they confirm, above the files' lines.
+  container.replaceChildren(...(intro ? [element("p", "", intro)] : []), status, problems, actions, list);
   setText(backButton, intro ? "Keep it" : "Back to the form");
   backButton.addEventListener("click", back);
-  const remove_folders = folders.map((path) => ({ path }));
   if (!files.length && !remove.length && !folders.length) {
     status.textContent = "Nothing has changed.";
     confirm.disabled = true;

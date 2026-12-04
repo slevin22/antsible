@@ -146,13 +146,14 @@ export async function openInventoryForm(container, organization, inventory, list
   const collections = element("div");
   const note  = element("p", "small failed");
   note.hidden = true;
-  const save  = element("button", "button-primary", "Review and save");
-  const text  = element("button", "button", inventory ? "Edit the file as text" : "Start from an example");
+  const save  = element("button", "button-primary", "Save");
+  const look  = element("button", "button", "Review the change");
+  const text  = element("button", "button", inventory ? "Edit as text" : "Start from an example");
   const quit  = element("button", "button", "Cancel");
-  for (const button of [save, text, quit]) button.type = "button";
+  for (const button of [save, look, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
-  actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"),
+  actions.append(save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", inventory ? `‹ ${inventory.name}` : "‹ Inventory"), head, element("h3", "section-title", "Where its hosts come from"),
                             element("p", "small muted", "Each source is read by itself or with the others; Ansible merges them in this order, later ones' variables winning."), where,
                             element("h3", "section-title", "Credentials its sources need"), credentials,
                             element("h3", "section-title", "Collections its sources need"),
@@ -294,7 +295,9 @@ export async function openInventoryForm(container, organization, inventory, list
 
   const folder = () => (inventory ? inventory.folder : `${listing.folder}/${draft.slug}`);
 
-  async function review(fromForm) {
+  // ``direct`` saves at once when nothing stands in the way (Save); without it the change is
+  // shown first (Review the change).
+  async function review(fromForm, direct = false) {
     note.hidden = true;
     if (!inventory && !fromForm) {
       // The example of the kind chosen above; its folder is named after it.
@@ -319,7 +322,7 @@ export async function openInventoryForm(container, organization, inventory, list
       const examples = await Promise.all(starting.map(([, kind]) => readExample(kind).catch(() => "all: {}\n")));
       await reviewFiles(container, organization, {
         wanted: new Map([[path, written], ...starting.map(([file], index) => [`${folder()}/${file}`, examples[index]])]),
-        focus: path, done: (saved) => done(saved, draft.slug),
+        focus: path, done: (saved) => done(saved, draft.slug), direct,
         back: () => openInventoryForm(container, organization, null, listing, done),
         textAddress: `config.html${inOrganization("", organization)}`,
       });
@@ -328,9 +331,10 @@ export async function openInventoryForm(container, organization, inventory, list
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug), written, null,
-               { review: fromForm });
+               { review: fromForm, direct });
   }
-  save.addEventListener("click", () => review(true));
+  save.addEventListener("click", () => review(true, true));
+  look.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));
   quit.addEventListener("click", () => done(false));
 

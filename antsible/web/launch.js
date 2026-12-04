@@ -107,7 +107,7 @@ function drawList() {
       note.append(link, ".");
       page.templates.replaceChildren(note);
     } else {
-      page.templates.replaceChildren(emptyState("No templates yet. Make one with New, Template.", "templates/making-one"));
+      page.templates.replaceChildren(emptyState("No templates yet. Make one with New…, Template.", "templates/making-one"));
     }
     return;
   }

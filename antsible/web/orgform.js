@@ -90,12 +90,13 @@ export function openOrgForm(container, organization, people, targets, done) {
   const grants = element("div", "repo-rows");
   const addTeam  = element("button", "button", "Add a team");
   const addGrant = element("button", "button", "Add a grant");
-  const save = element("button", "button-primary", "Review and save");
-  const text = element("button", "button", "Edit org.yml as text");
+  const save = element("button", "button-primary", "Save");
+  const look = element("button", "button", "Review the change");
+  const text = element("button", "button", "Edit as text");
   const quit = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), lists, head,
+  actions.append(save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", "‹ People"), lists, head,
     labelled("Members", members, "Search the local accounts, or type a person or group: oidc:sam, oidc:@ops, ldap:@admins, pam:sam"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);
@@ -158,14 +159,16 @@ export function openOrgForm(container, organization, people, targets, done) {
   addGrant.addEventListener("click", () => { draft.grants.push({ to: "", can: "view", on: [] }); drawGrants(); });
   quit.addEventListener("click", () => done(false));
 
-  async function openText(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function openText(fromForm, direct = false) {
     const path = people.file;
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, done, fromForm ? orgYaml(draft) : null, null,
-               { review: fromForm });
+               { review: fromForm, direct });
   }
-  save.addEventListener("click", () => openText(true));
+  save.addEventListener("click", () => openText(true, true));
+  look.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
 
   drawMembers();

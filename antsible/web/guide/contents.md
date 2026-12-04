@@ -23,4 +23,5 @@
   - [The API](api.md)
   - [Commands](commands.md)
   - [Keyboard and editor](editor.md)
+  - [Interface conventions](conventions.md)
   - [The source](source.md)

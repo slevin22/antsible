@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { titleFor } from "../../antsible/web/tooltips.js";
 
 test("shared words get the shared tooltip", () => {
-  assert.equal(titleFor("Review and save"), "See the change to the file, then save it");
+  assert.equal(titleFor("Review the change"), "See what would change in the file before saving it");
   assert.equal(titleFor("  Cancel \n"), "Leave without saving");
 });
 

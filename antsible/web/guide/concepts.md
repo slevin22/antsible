@@ -48,8 +48,9 @@ serves several templates and is changed in one place.
 
 ## Editable both ways
 
-Every form in Antsible writes the config file it stands for, and shows the change before
-saving. "Edit the file as text" opens the same file in the code editor, which checks it against
+Every form in Antsible writes the config file it stands for. **Save** checks the change and
+saves it, saying what stands in the way if anything does; **Review the change** shows what
+would change in the file first. "Edit as text" opens the same file in the code editor, which checks it against
 the whole config as you type. Anything made new offers **Start from an example**: a complete
 file with every setting, each set or commented out with what it does (see
 [Config file reference](config-reference.md)).

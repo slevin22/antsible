@@ -76,8 +76,11 @@ export async function drawInstance(node, orgs) {
              "A project may set its own in its settings. 0 or empty: no limit"),
     labelled("Keep the activity log for (days)", number(draft.retention.activity.days, "Forever", (value) => { draft.retention.activity.days = value; }),
              "At least 30, so the audit trail cannot be quietly emptied. 0 or empty: forever"));
-  const saveInstance = element("button", "button", "Review and save instance.yml");
-  saveInstance.type = "button";
+  const saveInstance = element("button", "button", "Save");
+  const lookInstance = element("button", "button", "Review the change");
+  for (const button of [saveInstance, lookInstance]) button.type = "button";
+  const instanceActions = element("div", "form-actions");
+  instanceActions.append(saveInstance, lookInstance);
 
   const editor = element("div", "builder");
   editor.hidden = true;
@@ -85,18 +88,22 @@ export async function drawInstance(node, orgs) {
   const parts = [element("h3", "section-title", "This instance"), settings,
                  element("h3", "section-title", "How long things are kept"), keeping,
                  element("p", "small muted", "A sweep applies these once a day and notes what it removed in each organization's activity log."),
-                 saveInstance, editor];
+                 instanceActions, editor];
   node.replaceChildren(...parts);
 
-  const openFile = (path, file, text, after) => {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  const openFile = (path, file, text, after, direct = false) => {
     for (const part of parts.slice(0, -1)) part.hidden = true;
     editor.hidden = false;
     openEditor(editor, anyOrganization, { ...file, path }, async (saved) => {
       if (saved) after();
       else drawInstance(node, orgs);
-    }, text, null, { review: true, onBack: () => drawInstance(node, orgs) });
+    }, text, null, { review: true, direct, onBack: () => drawInstance(node, orgs) });
   };
   saveInstance.addEventListener("click", () => {
+    openFile("instance.yml", current, instanceYaml(draft), () => location.reload(), true);
+  });
+  lookInstance.addEventListener("click", () => {
     openFile("instance.yml", current, instanceYaml(draft), () => location.reload());
   });
 }

@@ -162,16 +162,18 @@ export async function openHostsEditor(container, organization, inventory, done, 
   const addHost  = element("button", "button", "Add a host");
   const addMany  = element("button", "button", "Add several");
   const addGroup = element("button", "button", "Add a group");
-  const save   = element("button", "button-primary", "Review and save");
+  const save   = element("button", "button-primary", "Save");
+  const look   = element("button", "button", "Review the change");
   const source = element("button", "button", "Add a dynamic source");
-  const text   = element("a", "button", "Edit hosts.yml as text");
+  const text   = element("a", "button", "Edit as text");
+  text.title   = "Open hosts.yml in the code editor instead of the form";
   text.href    = `config.html${inOrganization("", organization)}#${encodeURIComponent(files.hosts_file)}`;
   const quit   = element("button", "button", "Cancel");
-  for (const button of [addHost, addMany, addGroup, save, source, quit]) button.type = "button";
+  for (const button of [addHost, addMany, addGroup, save, look, source, quit]) button.type = "button";
   const hostActions = element("div", "form-actions");
   hostActions.append(addHost, addMany);
   const actions = element("div", "form-actions");
-  actions.append(save, source, text, quit);
+  actions.append(save, look, source, text, quit);
   const sources = files.sources.length ? element("p", "small muted") : null;
   if (sources) {
     sources.append("Dynamic sources and other files: ", ...files.sources.flatMap((path, index) => {
@@ -195,7 +197,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
       return parts;
     }));
   }
-  container.replaceChildren(backBar(() => done(false)), names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", `‹ ${inventory.name ?? inventory.slug}`), names, element("h3", "section-title", `Hosts (${hosts.length})`), hostList, hostActions,
                             element("h3", "section-title", "Groups"), groupList, addGroup,
                             element("h3", "section-title", "Variables for every host"), allPart,
                             ...(sources ? [sources] : []), note, actions);
@@ -288,7 +290,8 @@ export async function openHostsEditor(container, organization, inventory, done, 
     return "";
   }
 
-  async function review() {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function review(direct = false) {
     note.hidden = true;
     const found = problem();
     if (found) {
@@ -316,7 +319,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
     await reviewFiles(container, organization, {
       wanted, removed, focus: files.hosts_file, done: (saved) => done(saved, inventory.slug),
       back: () => openHostsEditor(container, organization, inventory, done, folderSource),
-      textAddress: text.href,
+      textAddress: text.href, direct,
     });
   }
 
@@ -353,7 +356,8 @@ export async function openHostsEditor(container, organization, inventory, done, 
     drawGroups();
     groupList.lastElementChild?.querySelector("input")?.focus();
   });
-  save.addEventListener("click", () => review());
+  save.addEventListener("click", () => review(true));
+  look.addEventListener("click", () => review());
   source.addEventListener("click", () => {
     const name = input("", "constructed", { label: "Source file name" });
     const open = element("button", "button", "Start it");

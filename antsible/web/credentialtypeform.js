@@ -65,13 +65,14 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
   const injects = element("div", "inject-parts");
   const note   = element("p", "small failed");
   note.hidden  = true;
-  const save   = element("button", "button-primary", "Review and save");
-  const text   = element("button", "button", kind ? "Edit the file as text" : "Start from an example");
+  const save   = element("button", "button-primary", "Save");
+  const look   = element("button", "button", "Review the change");
+  const text   = element("button", "button", kind ? "Edit as text" : "Start from an example");
   const quit   = element("button", "button", "Cancel");
-  for (const button of [addField, save, text, quit]) button.type = "button";
+  for (const button of [addField, save, look, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
-  actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Fields"), fields, addField,
+  actions.append(save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", kind ? `‹ ${kind.name ?? draft.name}` : "‹ Credentials"), head, element("h3", "section-title", "Fields"), fields, addField,
                             element("h3", "section-title", "What a run gets"),
                             element("p", "small muted", "Templates read fields.<name>, and files.<name> for a file's path."),
                             injects, note, actions);
@@ -165,7 +166,8 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     return "";
   }
 
-  async function review(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function review(fromForm, direct = false) {
     note.hidden = true;
     if (!kind && !fromForm) {
       openExample(container, organization, {
@@ -185,14 +187,15 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? credentialTypeYaml(draft) : null, null, { review: fromForm });
+               fromForm ? credentialTypeYaml(draft) : null, null, { review: fromForm, direct });
   }
 
   addField.addEventListener("click", () => {
     draft.fields.push({ name: "", label: "", help: "", secret: true, required: false, multiline: false, choices: [], default: "" });
     drawFields();
   });
-  save.addEventListener("click", () => review(true));
+  save.addEventListener("click", () => review(true, true));
+  look.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));
   quit.addEventListener("click", () => done(false));
 

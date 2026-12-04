@@ -1,5 +1,5 @@
 // Making or changing a project in the GUI: a form for its name, description, owner and
-// repositories. The form only writes the project's file: Review and save turns it into YAML in
+// repositories. The form only writes the project's file: Save turns it into YAML in
 // the code editor, which checks it against the whole config, shows the change and saves it.
 
 // =============================================================================
@@ -72,12 +72,13 @@ export function openProjectForm(container, organization, project, done, availabl
   const note  = element("p", "small failed");
   note.hidden = true;
   const add   = element("button", "button", "Add a repository");
-  const save  = element("button", "button-primary", "Review and save");
-  const text  = element("button", "button", "Edit the file as text");
+  const save  = element("button", "button-primary", "Save");
+  const look  = element("button", "button", "Review the change");
+  const text  = element("button", "button", "Edit as text");
   if (!project) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(save, add, text, quit);
+  actions.append(save, look, add, text, quit);
   const ticks = element("div");
   const runsIn = element("select", "field");
   const choices = environments.length ? environments : [{ slug: "default", name: "Default" }];
@@ -86,7 +87,7 @@ export function openProjectForm(container, organization, project, done, availabl
   runsIn.value = draft.environment;
   runsIn.addEventListener("change", () => { draft.environment = runsIn.value; });
   const where = labelled("Runs in", runsIn, "The environment its runs have installed; see Environments");
-  container.replaceChildren(backBar(() => done(false)), head, where, element("h3", "section-title", "Repositories"), repos,
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", project ? `‹ ${project.name}` : "‹ Projects"), head, where, element("h3", "section-title", "Repositories"), repos,
                             element("h3", "section-title", "Collections from the library"), ticks, note, actions);
 
   function drawCollections() {
@@ -191,7 +192,8 @@ export function openProjectForm(container, organization, project, done, availabl
   });
   quit.addEventListener("click", () => done(false));
 
-  async function openText(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function openText(fromForm, direct = false) {
     note.hidden = true;
     if (!project && !fromForm) {
       openExample(container, organization, {
@@ -215,9 +217,10 @@ export function openProjectForm(container, organization, project, done, availabl
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.slug),
-               fromForm ? projectYaml(draft) : null, null, { review: fromForm });
+               fromForm ? projectYaml(draft) : null, null, { review: fromForm, direct });
   }
-  save.addEventListener("click", () => openText(true));
+  save.addEventListener("click", () => openText(true, true));
+  look.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
 
   drawHead();

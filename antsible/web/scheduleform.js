@@ -79,13 +79,14 @@ export function openScheduleForm(container, organization, schedule, targets, pro
   const extra   = element("div", "builder-head");
   const note    = element("p", "small failed");
   note.hidden   = true;
-  const save    = element("button", "button-primary", "Review and save");
-  const text    = element("button", "button", "Edit the file as text");
+  const save    = element("button", "button-primary", "Save");
+  const look    = element("button", "button", "Review the change");
+  const text    = element("button", "button", "Edit as text");
   if (!schedule) text.textContent = "Start from an example";
   const quit    = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "What it runs"), runs,
+  actions.append(save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", schedule ? `‹ ${schedule.name}` : "‹ Schedules"), head, element("h3", "section-title", "What it runs"), runs,
                             element("h3", "section-title", "When"), when, preview,
                             element("h3", "section-title", "With"), extra, note, actions);
 
@@ -229,7 +230,8 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     extra.replaceChildren(...(parts.length ? parts : [element("p", "small muted", "Nothing to set: it runs with its own defaults.")]));
   }
 
-  async function openText(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function openText(fromForm, direct = false) {
     note.hidden = true;
     if (!schedule && !fromForm) {
       const read = draft.kind === "read";
@@ -258,9 +260,10 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft),
-               fromForm ? scheduleYaml(draft) : null, null, { review: fromForm });
+               fromForm ? scheduleYaml(draft) : null, null, { review: fromForm, direct });
   }
-  save.addEventListener("click", () => openText(true));
+  save.addEventListener("click", () => openText(true, true));
+  look.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
   quit.addEventListener("click", () => done(false));
 

@@ -285,12 +285,12 @@ function moveTo(name, environment, others, context) {
   });
 }
 
-async function editText(detail, path, draft, context) {
+async function editText(detail, path, draft, context, direct = false) {
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, context.organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
   // A change made with a button or the form goes straight to its review: Save, and it is saved.
   openEditor(detail, context.organization, { ...file, path }, () => context.refresh(), draft, null,
-             { review: draft !== null, onBack: () => context.refresh() });
+             { review: draft !== null, direct, onBack: () => context.refresh() });
 }
 
 // The form for an environment's file; ``environment`` is null for a new one.
@@ -337,10 +337,11 @@ export function openEnvironmentForm(detail, environment, context) {
   const system = input(draft.system.join(", "), "rsync, jq");
   const problem = element("p", "small failed");
   problem.hidden = true;
-  const save = rowButton("Review and save", "Show the file this writes, then save it", "button-primary");
+  const save = rowButton("Save", "Check the change and save it; if something stands in the way, it says what", "button-primary");
+  const look = rowButton("Review the change", "Show the file this writes, then save it");
   const quit = rowButton("Cancel");
   const actions = element("div", "form-actions");
-  actions.append(save, quit);
+  actions.append(save, look, quit);
   const head = element("div", "builder-head");
   head.append(labelled("File name", slug, "environments/<this>.yml; projects name it", { required: !slug.disabled }), labelled("Name", name, "", { required: true }), labelled("Description", about),
               labelled("Ansible", release), labelled("Starts from", base, "An image; Debian-based ones take system packages"));
@@ -349,7 +350,8 @@ export function openEnvironmentForm(detail, environment, context) {
     element("h3", "section-title", "Python packages"), packages, addPackage,
     labelled("System packages", system, "Separated by commas"), problem, actions);
   quit.addEventListener("click", () => context.refresh());
-  save.addEventListener("click", () => {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  const write = (direct) => {
     const file = slug.value.trim();
     if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(file)) {
       say(problem, "A file name is lowercase letters, digits, dashes and underscores.");
@@ -357,8 +359,10 @@ export function openEnvironmentForm(detail, environment, context) {
     }
     const text = environmentYaml({ ...draft, name: name.value.trim(), description: about.value.trim(), ansible: release.value,
       base: base.value.trim(), system: system.value.split(",").map((item) => item.trim()).filter(Boolean) });
-    editText(detail, environmentPath(context.organization, file), text, context);
-  });
+    editText(detail, environmentPath(context.organization, file), text, context, direct);
+  };
+  save.addEventListener("click", () => write(true));
+  look.addEventListener("click", () => write(false));
 }
 
 // A new environment: start from the example, or the form.

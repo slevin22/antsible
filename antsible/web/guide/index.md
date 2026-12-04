@@ -6,7 +6,7 @@ small, readable and safe.
 
 Everything in Antsible can be changed in two ways that never disagree: in the pages here, and in
 plain text files and folders on the server (the **config**). The pages only write those files,
-always showing the change before saving it. A hand edit appears in the pages without a restart.
+and can always show the change before saving it. A hand edit appears in the pages without a restart.
 
 ![How a run moves from launch to log](run-flow.svg)
 

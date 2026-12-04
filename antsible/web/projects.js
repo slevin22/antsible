@@ -197,7 +197,7 @@ function drawDetail(project) {
                     ...(project.workflows ?? []).map((item) => childRow(item, true))];
   page["children-section"].hidden = false;
   page.children.replaceChildren(...(children.length ? children
-    : [emptyState("No templates or workflows yet. Make one on Launch.", "templates/making-one")]));
+    : [emptyState("No templates or workflows yet. Open a playbook below and choose Make a template.", "templates/making-one")]));
   const named = project.repositories.length > 1;
   setText(page["project-name"], project.name);
   setText(page["project-owner"], project.owner ? `owned by ${project.owner}` : "");

@@ -1,7 +1,7 @@
 // Making or changing a template in the GUI, a step at a time as in AWX: what it runs, its
 // defaults, its credentials, what may be changed at launch, and its survey. The form only writes the
-// template's file (or, for a template split into a .d folder, its pieces): "Review and save"
-// shows the change, checked against the whole config, before anything is saved.
+// template's file (or, for a template split into a .d folder, its pieces): "Save"
+// saves it, and "Review the change" shows the change, checked against the whole config, before anything is saved.
 
 // =============================================================================
 // Imports
@@ -121,14 +121,16 @@ export function openTemplateForm(container, organization, template, projects, gr
   note.hidden = true;
   const back  = element("button", "button", "Back");
   const next  = element("button", "button-primary", "Next");
-  const save  = element("button", "button", "Review and save");
-  const text  = element("button", "button", split ? "Edit the files as text" : "Edit the file as text");
+  const save  = element("button", "button", "Save");
+  const look  = element("button", "button", "Review the change");
+  const text  = element("button", "button", "Edit as text");
+  if (split) text.title = "Open the template's files in the code editor instead of the form";
   if (!template) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
-  for (const button of [back, next, save, text, quit]) button.type = "button";
+  for (const button of [back, next, save, look, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
-  actions.append(back, next, save, text, quit);
-  container.replaceChildren(backBar(() => done(false), "Leave without saving", "‹ Back to the list"), steps, body, note, actions);
+  actions.append(back, next, save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", template ? `‹ ${template.name}` : "‹ Launch"), steps, body, note, actions);
   // The markers follow every change made in the form.
   for (const kind of ["input", "change", "click"]) body.addEventListener(kind, () => queueMicrotask(markSteps));
 
@@ -470,7 +472,8 @@ export function openTemplateForm(container, organization, template, projects, gr
     });
   }
 
-  async function review(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function review(fromForm, direct = false) {
     if (!fromForm && !template) {
       fromExample();
       return;
@@ -489,19 +492,19 @@ export function openTemplateForm(container, organization, template, projects, gr
         location.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`;
         return;
       }
-      await reviewSplit();
+      await reviewSplit(direct);
       return;
     }
     const place = path();
     const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(place)}`, organization));
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, closed,
-               fromForm ? templateYaml(finished()) : null, null, { review: fromForm });
+               fromForm ? templateYaml(finished()) : null, null, { review: fromForm, direct });
   }
 
   // A template split into a .d folder: its own file, and one file per survey question kept in
   // survey.d and each preset in presets.d. New ones go in its own file; removed ones' files go.
-  async function reviewSplit() {
+  async function reviewSplit(direct = false) {
     const folder  = draft.file.replace(/template\.ya?ml$/, "");
     const asked   = new Map((await piecesIn(organization, folder, "survey.d")).map((item) => [pieceName(item), item]));
     const kept    = new Map((await piecesIn(organization, folder, "presets.d")).map((item) => [pieceName(item), item]));
@@ -517,14 +520,15 @@ export function openTemplateForm(container, organization, template, projects, gr
       ...[...asked].filter(([name]) => !whole.survey.some((question) => question.name === name)).map(([, item]) => item),
       ...[...kept].filter(([name]) => !whole.presets.some((preset) => preset.slug === name)).map(([, item]) => item)];
     await reviewFiles(container, organization, {
-      wanted, removed, focus: draft.file, done: closed, back: reopen,
+      wanted, removed, focus: draft.file, done: closed, back: reopen, direct,
       textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`,
     });
   }
 
   back.addEventListener("click", () => { step -= 1; draw(); });
   next.addEventListener("click", () => { step += 1; draw(); });
-  save.addEventListener("click", () => review(true));
+  save.addEventListener("click", () => review(true, true));
+  look.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));
   quit.addEventListener("click", () => done(false));
 

@@ -7,14 +7,13 @@
 // =============================================================================
 
 const SHARED = {
-  "Review and save":       "See the change to the file, then save it",
-  "Edit the file as text": "Open the file in the code editor instead of the form",
+  "Review the change":     "See what would change in the file before saving it",
   "Edit as text":          "Open the file in the code editor instead of the form",
   "Cancel":                "Leave without saving",
   "Back":                  "The step before",
   "Next":                  "The next step",
   "Remove":                "Take this row out; nothing is saved until you save",
-  "Save":                  "Save this change",
+  "Save":                  "Check the change and save it; if something stands in the way, it says what",
   "Close":                 "Close this",
   "Wrap lines":            "Wrap long lines to the editor's width",
   "Visual editor":         "Back to the form or diagram for this file",

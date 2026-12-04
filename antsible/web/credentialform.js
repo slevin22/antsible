@@ -83,14 +83,15 @@ export function openCredentialForm(container, organization, credential, view, do
   const links = element("div", "link-table");
   const note  = element("p", "small failed");
   note.hidden = true;
-  const save  = element("button", "button-primary", "Review and save");
-  const text  = element("button", "button", "Edit the file as text");
+  const save  = element("button", "button-primary", "Save");
+  const look  = element("button", "button", "Review the change");
+  const text  = element("button", "button", "Edit as text");
   if (!credential) text.textContent = "Start from an example";
   const quit  = element("button", "button", "Cancel");
-  for (const button of [save, text, quit]) button.type = "button";
+  for (const button of [save, look, text, quit]) button.type = "button";
   const actions = element("div", "form-actions");
-  actions.append(save, text, quit);
-  container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its secret lives"), where,
+  actions.append(save, look, text, quit);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", credential ? `‹ ${credential.name}` : "‹ Credentials"), head, element("h3", "section-title", "Where its secret lives"), where,
                             element("h3", "section-title", "Fields from other credentials"),
                             element("p", "small muted", "A linked field is always read from the other credential, so one change updates both."),
                             links, note, actions);
@@ -182,7 +183,8 @@ export function openCredentialForm(container, organization, credential, view, do
     }));
   }
 
-  async function review(fromForm) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function review(fromForm, direct = false) {
     note.hidden = true;
     if (!credential && !fromForm) {
       // A credential in credentials.d/ is named by its file, so the name is the file's.
@@ -209,9 +211,10 @@ export function openCredentialForm(container, organization, credential, view, do
       : inCredentialsFile ? spliceEntry(file.text, credential.line, credential.name, definition)
       : `${toYaml(definition)}\n`;
     openEditor(container, organization, { ...file, path }, (saved) => done(saved, draft.name), written, null,
-               { review: fromForm });
+               { review: fromForm, direct });
   }
-  save.addEventListener("click", () => review(true));
+  save.addEventListener("click", () => review(true, true));
+  look.addEventListener("click", () => review(true));
   text.addEventListener("click", () => review(false));
   quit.addEventListener("click", () => done(false));
 

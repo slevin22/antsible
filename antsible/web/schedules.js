@@ -81,7 +81,7 @@ function drawList() {
   // Schedules by project, as folders that fold.
   page.schedules.replaceChildren(...(schedules.length
     ? drawTree(treeOf(schedules, (item) => [item.project_name]), scheduleRow, { storage: "antsible-schedules-closed" })
-    : [emptyState("No schedules yet. Each lives in projects/<name>/schedules/.", "schedules")]));
+    : [emptyState("No schedules yet. A schedule runs a template or workflow, or reads an inventory, by itself. Make one with New schedule.", "schedules")]));
   const picked = chosen();
   markCurrent(page.schedules, "key", picked ? keyOf(picked) : null);
 }

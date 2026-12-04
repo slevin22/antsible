@@ -21,7 +21,7 @@ search.
 
 | Keys | Do |
 |---|---|
-| Ctrl+S | Review and save |
+| Ctrl+S | Review the change, then Save |
 | Ctrl+/ | Comment or uncomment lines |
 | Ctrl+F | Search |
 | Tab, Shift+Tab | Indent, unindent |

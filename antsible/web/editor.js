@@ -96,10 +96,11 @@ function problemList(problems, path, jump) {
 // given (a builder's output) or the file's own text. ``done(saved)`` is called when it closes.
 // ``visual(workflow)``, when given, offers a way back to the builder with what the text says.
 //
-// With ``review`` (a form's Review and save), the change goes straight to the review: its
-// summary, its lines, any problems, and Save. Two clicks from the form to saved. Back to the
-// form puts the form back as it was left (or calls ``onBack``, for a form drawn elsewhere); Edit
-// as text opens this editor with the same text.
+// With ``review`` (a form's Review the change), the change goes straight to the review: its
+// summary, its lines, any problems, and Save. Back to the form puts the form back as it was
+// left (or calls ``onBack``, for a form drawn elsewhere); Edit as text opens this editor with
+// the same text. With ``direct`` as well (a form's Save), a change with no problem is saved at
+// once, and the review is shown only to say what stands in the way.
 //
 // With ``endpoints`` ({check, save, extra}), the file is not a config file (a project's file an
 // inventory reads, say): it is checked and saved through those addresses, sent ``extra`` beside
@@ -125,12 +126,12 @@ export function keepHeading(original, written) {
 }
 
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
-                                 { review: reviewFirst = false, newFile = null, endpoints = null, onBack = null } = {}) {
+                                 { review: reviewFirst = false, newFile = null, endpoints = null, onBack = null, direct = false } = {}) {
   if (draft !== null) draft = keepHeading(file.text, draft);
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
     return reviewFiles(container, organization, {
-      wanted: [[file.path, draft]], focus: file.path, done, saveText: "Save",
+      wanted: [[file.path, draft]], focus: file.path, done, saveText: "Save", direct,
       back: onBack ?? (() => container.replaceChildren(...form)),
       edit: () => openEditor(container, organization, file, done, draft, visual),
     });
@@ -146,7 +147,7 @@ export async function openEditor(container, organization, file, done, draft = nu
   graph.hidden  = true;
   const review  = element("div", "editor-review");
   review.hidden = true;
-  const save    = element("button", "button-primary", "Review and save");
+  const save    = element("button", "button-primary", "Review the change");
   const cancel  = element("button", "button", "Cancel");
   const wrap    = element("button", "button", "Wrap lines");
   wrap.setAttribute("aria-pressed", "false");
@@ -250,7 +251,7 @@ export async function openEditor(container, organization, file, done, draft = nu
 
   function checkSoon() {
     review.hidden = true;
-    save.textContent = "Review and save";
+    save.textContent = "Review the change";
     clearTimeout(timer);
     timer = setTimeout(() => check().catch(() => {}), CHECK_DELAY_MS);
   }
@@ -296,7 +297,7 @@ export async function openEditor(container, organization, file, done, draft = nu
       review.replaceChildren(element("p", "small", changed ? `${plural(changed, "line")} change${words ? ". It:" : ":"}` : "Nothing has changed."),
         ...(words ? [words, diffFold(rows, await opensDiff())] : rows));
       review.hidden = false;
-      save.textContent = "Save these changes";
+      save.textContent = "Save";
       save.disabled = !changed || !clean;
       return;
     }

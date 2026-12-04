@@ -99,12 +99,13 @@ export function drawOrganizations(node, orgs) {
   newOrg.append(labelled("Name", title, "", { required: true }),
                 labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores", { required: true }),
                 labelled("Description", description));
-  const make = element("button", "button", "Review and create");
-  make.type = "button";
+  const make = element("button", "button-primary", "Save");
+  const look = element("button", "button", "Review the change");
+  for (const button of [make, look]) button.type = "button";
   const example = element("button", "button", "Start from an example");
   example.type = "button";
   const makeActions = element("div", "form-actions");
-  makeActions.append(make, example);
+  makeActions.append(make, look, example);
   const note = element("p", "small failed");
   note.hidden = true;
   const editor = element("div", "builder");
@@ -118,7 +119,8 @@ export function drawOrganizations(node, orgs) {
     for (const part of parts.slice(0, -1)) part.hidden = true;
     editor.hidden = false;
   };
-  const create = (fromExample) => {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  const create = (fromExample, direct = false) => {
     note.hidden = true;
     if (fromExample) {
       // The example in the editor, its folder named after its name: unless one was typed.
@@ -146,8 +148,9 @@ export function drawOrganizations(node, orgs) {
     openEditor(editor, anyOrganization, { text: "", base: "", path: `orgs/${fresh.slug}/org.yml` }, async (saved) => {
       if (saved) location.href = peoplePage(fresh.slug);
       else drawOrganizations(node, orgs);
-    }, newOrganizationYaml(fresh), null, { review: true, onBack: () => drawOrganizations(node, orgs) });
+    }, newOrganizationYaml(fresh), null, { review: true, direct, onBack: () => drawOrganizations(node, orgs) });
   };
-  make.addEventListener("click", () => create(false));
+  make.addEventListener("click", () => create(false, true));
+  look.addEventListener("click", () => create(false));
   example.addEventListener("click", () => create(true));
 }

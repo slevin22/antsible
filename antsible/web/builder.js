@@ -1,5 +1,5 @@
 // Building a workflow in the GUI: steps added, joined and changed with forms and a live graph.
-// The builder only writes the workflow's file: "Review and save" turns the steps into YAML and
+// The builder only writes the workflow's file: "Save" turns the steps into YAML and
 // opens it in the config editor, which checks it, shows the change and saves it.
 
 // =============================================================================
@@ -136,11 +136,12 @@ export function openBuilder(container, organization, workflow, templates, projec
   const addNote = element("button", "button", "Add a note");
   const tidy  = element("button", "button", "Tidy up");
   tidy.title  = "Forget where steps were dragged, and lay them out again";
-  const save  = element("button", "button-primary", "Review and save");
-  const code  = element("button", "button", "Edit the code");
+  const save  = element("button", "button-primary", "Save");
+  const look  = element("button", "button", "Review the change");
+  const code  = element("button", "button", "Edit as text");
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(add, addNote, tidy, save, code, quit);
+  actions.append(add, addNote, tidy, save, look, code, quit);
   if (!workflow) code.textContent = "Start from an example";
   const body = element("div", "builder-body");
   body.append(graph, form);
@@ -158,7 +159,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   extras.append(fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey)),
                 fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)),
                 fold("Launch by webhook", draft.webhook?.provider ? "on" : "off", (holder) => holder.replaceChildren(webhookFields(draft))));
-  container.replaceChildren(backBar(() => done(false)), head, body, extras, note, actions);
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", workflow ? `‹ ${workflow.name}` : "‹ Launch"), head, body, extras, note, actions);
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
   const formProblem = () => surveyProblem(draft.survey) || presetsProblem(draft.presets);
 
@@ -594,7 +595,8 @@ export function openBuilder(container, organization, workflow, templates, projec
   const path = () => (draft.file ? draft.file
     : ["orgs", organization, "projects", draft.project, "workflows", ...draft.group, `${draft.slug}.yml`].join("/"));
 
-  async function openCode(fromBuilder) {
+  // `direct` saves at once when nothing stands in the way (Save); without it the change is shown first.
+  async function openCode(fromBuilder, direct = false) {
     note.hidden = true;
     if (!workflow && !draft.project) {
       note.hidden = false;
@@ -622,13 +624,13 @@ export function openBuilder(container, organization, workflow, templates, projec
     const file = response.ok ? await response.json() : { text: "", base: "" };
     openEditor(container, organization, { ...file, path: place }, done,
                fromBuilder ? workflowYaml(finished()) : null, (parsed) => reopen(parsed),
-               { review: fromBuilder });
+               { review: fromBuilder, direct });
   }
 
 
   // A workflow split into a .d folder is saved piece by piece: its own file, one file per
   // step (new steps get new files, removed steps' files go), all checked and saved together.
-  async function reviewSplit() {
+  async function reviewSplit(direct = false) {
     note.hidden = true;
     const folder = draft.file.replace(/workflow\.ya?ml$/, "");
     const steps  = new Map((await piecesIn(organization, folder, "steps.d")).map((path) => [pieceName(path), path]));
@@ -655,22 +657,24 @@ export function openBuilder(container, organization, workflow, templates, projec
                      ...gone(asked, whole.survey.map((question) => question.name)),
                      ...gone(kept, whole.presets.map((preset) => preset.slug))];
     await reviewFiles(container, organization, {
-      wanted, removed, focus: draft.file, done,
+      wanted, removed, focus: draft.file, done, direct,
       back: () => openBuilder(container, organization, draft, templates, projects, done),
       textAddress: `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`,
     });
   }
 
-  save.addEventListener("click", () => {
+  const saveForm = (direct) => {
     const problem = formProblem();
     if (problem) {
       note.hidden = false;
       setText(note, problem);
       return;
     }
-    if (draft.split) reviewSplit();
-    else openCode(true);
-  });
+    if (draft.split) reviewSplit(direct);
+    else openCode(true, direct);
+  };
+  save.addEventListener("click", () => saveForm(true));
+  look.addEventListener("click", () => saveForm(false));
   code.addEventListener("click", () => {
     if (draft.split) location.href = `config.html${inOrganization("", organization)}#${encodeURIComponent(draft.file)}`;
     else openCode(false);
