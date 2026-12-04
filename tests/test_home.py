@@ -92,3 +92,22 @@ def test_home_has_each_projects_last_two_weeks() -> None:
     history = home_view(runs, store, 0, now)["history"]
     assert history == [{"project": "site", "name": "Site",
                         "runs": [[now - 3600, "ok"], [now - 7200, "failed"]]}]
+
+
+def test_a_run_belongs_where_the_server_placed_it_whatever_its_events_say(tmp_path: Path) -> None:
+    from antsible.runs import RunStore, keep_place
+    keep_place(tmp_path, "20261204-120000-site-1-abcdef", "web", "site", launched_by="local:sam")
+    writer = EventWriter(tmp_path / "20261204-120000-site-1-abcdef", Redactor())
+    # The run itself writes its first event, and could say it is another organization's.
+    writer.write_start("site.yml", "2.21", organization="data", project="warehouse")
+    writer.write("run_end", outcome="finished")
+    store = RunStore(tmp_path)
+    [run] = store.list_runs()
+    assert (run["organization"], run["project"]) == ("web", "site")
+    assert store.place(run["id"], {"organization": "data"})["organization"] == "web"
+    # An events file swapped for a link is never read through.
+    events = tmp_path / "20261204-120000-site-1-abcdef" / "events.jsonl"
+    events.unlink()
+    events.symlink_to(tmp_path / "elsewhere.jsonl")
+    (tmp_path / "elsewhere.jsonl").write_text('{"type": "run_start", "t": 1}\n')
+    assert store.list_runs() == []

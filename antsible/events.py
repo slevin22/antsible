@@ -174,7 +174,9 @@ class EventReader:
     def read_new(self) -> list[dict[str, Any]]:
         """Return events appended since the previous call. A line that is not an event is
         skipped, never allowed to stop the lines after it from being read."""
-        with self._path.open("rb") as handle:
+        # Never through a link: a run could swap its file for one to another run's.
+        descriptor = os.open(self._path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "rb") as handle:
             handle.seek(self._offset)
             data = handle.read()
 

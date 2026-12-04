@@ -21,6 +21,7 @@ from typing  import Any
 
 from antsible.events    import SCHEMA_VERSION, EventWriter, process_start_time
 from antsible.redaction import Redactor
+from antsible.runs      import keep_place
 
 
 # =============================================================================
@@ -66,6 +67,8 @@ class ReadRun:
         stem        = "".join(char if char.isalnum() else "-" for char in slug)[:40]
         self.run_id = f"{time.strftime('%Y%m%d-%H%M%S')}-read-{stem}-{secrets.token_hex(3)}"
         self._redactor = Redactor()
+        keep_place(run_dir, self.run_id, organization, inventory=slug, source=source,
+                   launched_by=by)
         self.writer = EventWriter(run_dir / self.run_id, self._redactor)
         pid = os.getpid()
         self.writer.write("run_start", schema=SCHEMA_VERSION,

@@ -30,7 +30,7 @@ from typing      import Any
 from antsible.artifacts           import ArtifactProblem, ArtifactStore
 from antsible.config.model        import Organization
 from antsible.events              import new_run_id, process_start_time
-from antsible.runs                import HOST_PROCESS
+from antsible.runs                import HOST_PROCESS, keep_place
 from antsible.handoff             import (HandoffFailed, forget_variables, hand_over,
                                           secret_of, take_back)
 from antsible.vault.sealing       import wipe
@@ -260,6 +260,9 @@ class Runner:
             env["ANSIBLE_SSH_COMMON_ARGS"] = self.known_hosts.ssh_options(known)
             run_folder = self.run_dir / record.run_id
             run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # Where the run belongs, kept where the run itself cannot write.
+            keep_place(self.run_dir, record.run_id, launch.organization, launch.project.slug,
+                       launched_by=record.who)
             sandbox = prep.sandbox(launch, private, run_folder)
             if sandbox is not None:
                 command, env = wrap(command, env, root, sandbox), podman_environment(env)

@@ -553,15 +553,13 @@ class Handler(BaseHTTPRequestHandler):
             case ["log"]:
                 self._send_log(run, query.get("order", PLAYBOOK_ORDER))
             case ["artifacts"] if self.server.artifacts is not None:
-                with run.lock:
-                    organization = run.model.start.get("organization") or ""
+                organization = self._place(run, run_id)["organization"] or ""
                 try:
                     self._send_json(self.server.artifacts.store.run_files(organization, run_id))
                 except ArtifactProblem:
                     self._send_json({"files": [], "skipped": []})
             case ["artifact"] if self.server.artifacts is not None:
-                with run.lock:
-                    organization = run.model.start.get("organization") or ""
+                organization = self._place(run, run_id)["organization"] or ""
                 try:
                     path = self.server.artifacts.store.run_file(organization, run_id,
                                                                 query.get("name", ""))
@@ -578,14 +576,18 @@ class Handler(BaseHTTPRequestHandler):
         run = self.server.store.get(run_id)
         if run is None:
             raise NotFound
-        with run.lock:
-            run.refresh()
-            start = run.model.start
-        if not self.server.orgs.may_see_run(who, start.get("organization") or None,
-                                            start.get("project") or None,
-                                            start.get("inventory") or None):
+        place = self._place(run, run_id)
+        if not self.server.orgs.may_see_run(who, place["organization"], place["project"],
+                                            place["inventory"]):
             raise NotFound
         return run
+
+    def _place(self, run: Run, run_id: str) -> dict[str, Any]:
+        """Where a run belongs, as the server recorded it (see runs.place_of)."""
+        with run.lock:
+            run.refresh()
+            start = dict(run.model.start)
+        return self.server.store.place(run_id, start)
 
     def _send_state(self, run: Run, query: dict[str, str]) -> None:
         with run.lock:

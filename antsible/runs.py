@@ -1,4 +1,9 @@
-"""Find recorded runs and keep their models up to date as they grow."""
+"""Find recorded runs and keep their models up to date as they grow.
+
+Where a run belongs (its organization, project, or the inventory it read) is what the server
+wrote in the run's place file, beside the run folders where a run cannot write: never what the
+run's own first event says, which a playbook could rewrite. A run kept before place files
+existed falls back to its first event."""
 
 # =============================================================================
 # Imports
@@ -25,6 +30,9 @@ from antsible.run_model  import RUNNING, RunModel
 
 MAX_CACHED_RUNS = 8
 TAIL_BYTES      = 4096
+# The server's record of where each run belongs, beside the runs' own folders.
+PLACES_FOLDER   = ".places"
+PLACE_FIELDS    = ("organization", "project", "inventory", "source", "launched_by")
 INTERRUPTED     = "interrupted"
 # In a run's folder: the process on this server that holds the run's container.
 HOST_PROCESS    = "host-process.json"
@@ -65,9 +73,41 @@ def is_still_running(start: dict[str, Any], run_dir: Path | None = None) -> bool
     return True
 
 
+def keep_place(root: Path, run_id: str, organization: str | None, project: str | None = None,
+               inventory: str | None = None, source: str = "", launched_by: str = "") -> None:
+    """Record where a run belongs, before it starts. Written by the server only, outside the
+    run's folder, so the run cannot change it."""
+    folder = root / PLACES_FOLDER
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = folder / f".{run_id}.tmp"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC
+                         | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w") as sink:
+        json.dump({"organization": organization or "", "project": project or "",
+                   "inventory": inventory or "", "source": source,
+                   "launched_by": launched_by}, sink)
+    os.replace(temporary, folder / f"{run_id}.json")
+
+
+def place_of(root: Path, run_id: str, start: dict[str, Any]) -> dict[str, Any]:
+    """Where a run belongs: its place file, or (for a run kept before there were any) its first
+    event."""
+    try:
+        descriptor = os.open(root / PLACES_FOLDER / f"{run_id}.json",
+                             os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, encoding="utf-8") as handle:
+            found = json.load(handle)
+    except (OSError, ValueError):
+        found = None
+    if not isinstance(found, dict):
+        found = start
+    return {name: found.get(name) or None for name in PLACE_FIELDS}
+
+
 def read_ends(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return a run's first event, and the last events that can be read cheaply, last first."""
-    with path.open("rb") as handle:
+    descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, "rb") as handle:
         first = json.loads(handle.readline())
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - TAIL_BYTES))
@@ -192,6 +232,10 @@ class RunStore:
                 self._cache.popitem(last=False)
         return run
 
+    def place(self, run_id: str, start: dict[str, Any]) -> dict[str, Any]:
+        """Where a run belongs (see place_of)."""
+        return place_of(self._root, run_id, start)
+
     def facts_of(self, run_id: str) -> dict[str, Any]:
         """The gathered facts a run kept, by host; empty when it kept none."""
         if not RUN_ID.match(run_id):
@@ -214,6 +258,7 @@ class RunStore:
         if described is None or described["outcome"] == RUNNING:
             return False
         shutil.rmtree(self._root / run_id, ignore_errors=True)
+        (self._root / PLACES_FOLDER / f"{run_id}.json").unlink(missing_ok=True)
         with self._lock:
             self._cache.pop(run_id, None)
             self._described.pop(path, None)
@@ -228,6 +273,7 @@ class RunStore:
         last     = tail[0] if tail else {}
         ended    = last.get("t") if last.get("type") == "run_end" else None
         recorded = last.get("outcome", RUNNING) if ended is not None else RUNNING
+        place    = place_of(path.parent.parent, path.parent.name, first)
         return {
             "id"          : path.parent.name,
             "playbook"    : Path(first.get("playbook", "")).name,
@@ -236,9 +282,9 @@ class RunStore:
             "outcome"     : outcome_of(recorded, first, path.parent),
             "trouble"     : hosts_in_trouble(tail),
             "hosts"       : host_results(tail),
-            "organization": first.get("organization") or None,
-            "project"     : first.get("project") or None,
+            "organization": place["organization"],
+            "project"     : place["project"],
             # Of an inventory's read: the inventory and the source read.
-            **({"read_inventory": first["inventory"], "read_source": first.get("source", ""),
-                "read_by": first.get("launched_by") or None} if first.get("inventory") else {}),
+            **({"read_inventory": place["inventory"], "read_source": place["source"] or "",
+                "read_by": place["launched_by"]} if place["inventory"] else {}),
         }
