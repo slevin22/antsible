@@ -215,6 +215,24 @@ def test_nothing_is_saved_into_an_organization_that_has_no_org_file(edits: Confi
     assert made.status == HTTPStatus.OK, made.body
 
 
+def test_pages_are_told_what_a_person_may_write_by_the_rule_saving_uses(
+        edits: ConfigEdits) -> None:
+    assert edits.writable(ROOT, "web").body == {"organization": True, "projects": ["site"]}
+    assert edits.writable(EDITOR, "web").body == {"organization": False, "projects": ["site"]}
+    assert edits.writable(VIEWER, "web").body == {"organization": False, "projects": []}
+    assert edits.writable(Identity("pam", "stranger"), "web").status == HTTPStatus.NOT_FOUND
+    # One file: a project's for its editors, org.yml for the organization's administrators.
+    assert edits.writable(EDITOR, "web", PLACE).body["file"]
+    assert not edits.writable(EDITOR, "web", "orgs/web/org.yml").body["file"]
+    assert not edits.writable(VIEWER, "web", PLACE).body["file"]
+    assert edits.writable(ROOT, "web", "instance.yml").body["file"]
+    assert not edits.writable(EDITOR, "web", "instance.yml").body["file"]
+    # What it says matches what saving does.
+    new_project = {"path": "orgs/web/projects/new/project.yml",
+                   "text": "name: New\nrepository: { path: /srv }\n", "base": ""}
+    assert edits.save(EDITOR, 0, new_project).status == HTTPStatus.NOT_FOUND
+
+
 def test_an_item_can_be_linked_into_another_group_and_taken_out(edits: ConfigEdits) -> None:
     group = "orgs/web/projects/site/templates/Nightly"
     reply = edits.link(EDITOR, 0, {"from": PLACE, "to": group})

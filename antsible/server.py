@@ -201,6 +201,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/examples"       : ("examples",    "example",         ("kind",), "person"),
     "/api/config"         : ("orgs",        "config_overview", ("org",), "view"),
     "/api/config/file"    : ("orgs",        "config_file",     ("org", "path"), "view"),
+    "/api/config/writable": ("config_edits", "writable",       ("org", "path"), "view"),
     "/api/config/history" : ("orgs",        "config_history",  ("org", "path"), "view"),
     "/api/config/version" : ("orgs",        "config_version",  ("org", "path", "commit"), "view"),
     "/api/activity"       : ("orgs",        "activity_of",     ("org",), "admin"),

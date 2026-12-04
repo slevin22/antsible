@@ -10,7 +10,7 @@ import { element, setText, pageParts, addFact, sayProblem, emptyState }         
 import { listRow, markCurrent }                              from "./listrow.js";
 import { ago }                                               from "./homeview.js";
 import { drawNavbar }                                        from "./navbar.js";
-import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
 import { openLayout }                                        from "./layoutpanel.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, send }                                   from "./session.js";
@@ -321,6 +321,8 @@ async function start() {
   organization = chosenOrganization(organizations);
   page.sync.addEventListener("click", sync);
   page["new-project"].addEventListener("click", () => openForm(null));
+  // Only for those who may save one: others would fill in the form and be refused.
+  readWritable(organization).then((writable) => { page["new-project"].hidden = !writable.organization; });
   page["edit-project"].addEventListener("click", () => openForm(shownProject));
   page["delete-project"].addEventListener("click", () => openRemoval(shownProject));
   page["layout-project"].addEventListener("click", () => openLayoutPanel(shownProject));

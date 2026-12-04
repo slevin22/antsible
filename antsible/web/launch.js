@@ -20,7 +20,7 @@ import { FIELDS, askedValues, field, readValues, replaceField, showVariables } f
 import { markCurrent }                                       from "./listrow.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
-import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, readSession, send }                      from "./session.js";
@@ -491,12 +491,15 @@ async function start() {
     { organization, keyOf, values: valuesOf,
       current: () => { const template = chosen(); return template?.can_launch && !isWorkflow(template) ? template : null; },
       drawn: (template) => { page.run.textContent = runLabel(template); } });
-  const [found, workflows, known] = await Promise.all([
+  const [found, workflows, known, writable] = await Promise.all([
     fetchJson(inOrganization("api/templates", organization)),
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
     fetchJson(inOrganization("api/projects", organization)).catch(() => []),
+    readWritable(organization),
   ]);
-  projects  = known;
+  // Only the projects this person may add to: New… offers nothing where saving would be refused.
+  projects  = known.filter((project) => writable.projects.includes(project.slug));
+  for (const id of ["new-template", "new-workflow", "new-group"]) page[id].hidden = !projects.length;
   templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
   const [session, preferences] = await Promise.all([readSession(), fetchJson("api/preferences").catch(() => ({ options: {} }))]);
   canSubscribe  = session.method === "local";
@@ -526,7 +529,7 @@ async function start() {
   page["save-preset"].addEventListener("click", saveAsPreset);
   page["new-group"].addEventListener("click", () => {
     page["group-form"].hidden = !page["group-form"].hidden;
-    fillOptions(page["group-project"], [...new Map(templates.map((item) => [item.project, item.project_name]))]);
+    fillOptions(page["group-project"], projects.map((project) => [project.slug, project.name]));
     page["group-name"].focus();
   });
   page["group-form"].addEventListener("submit", makeGroup);

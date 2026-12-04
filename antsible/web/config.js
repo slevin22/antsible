@@ -10,7 +10,7 @@ import { groupFiles, shortName, withGuides, yamlParts }   from "./configview.js"
 import { element, setText, pageParts }                    from "./dom.js";
 import { showHistory }                                    from "./history.js";
 import { drawNavbar }                                     from "./navbar.js";
-import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
 import { fetchJson }                                      from "./session.js";
 import { statusShape }                                    from "./shapes.js";
 import { startPanels }                                    from "./panels.js";
@@ -90,7 +90,13 @@ function drawFile(file) {
   page.editor.hidden = true;
   page["file-problems"].hidden = false;
   page.file.hidden   = false;
-  page.edit.hidden   = !file || file.cut || file.link;
+  // Edit only for a file this person may save; others would be refused at the end.
+  page.edit.hidden   = true;
+  if (file && !file.cut && !file.link) {
+    readWritable(organization, file.path).then((writable) => {
+      if (shown === file) page.edit.hidden = !writable.file;
+    });
+  }
   page["link-note"].hidden = !file?.link;
   setText(page["link-note"], file?.link ? "This file is a link to a shared piece; it is edited where it lives, so every place that uses it changes together." : "");
   for (const row of page.files.querySelectorAll(".file-row")) {

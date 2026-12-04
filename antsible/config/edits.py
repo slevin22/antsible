@@ -160,6 +160,26 @@ class ConfigEdits:
     def root(self) -> Path:
         return self.orgs.watcher.root
 
+    def writable(self, person: Identity | None, slug: str, path: str = "") -> Reply:
+        """What a person may write in an organization, by the same rule saving uses, so pages
+        offer only what can be saved: whether files of the organization as a whole (a new
+        project, an inventory read's schedule), and which projects' files (templates,
+        workflows, groups, schedules). Given a config file's path, also whether that file."""
+        organization = self.orgs.member_of(person, slug)
+        if organization is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found: dict[str, Any] = {
+            # A folder no project has: what making a new one needs.
+            "organization": self._may_edit(person, slug, "projects/ /project.yml"),
+            "projects"    : sorted(name for name in organization.projects
+                                   if self._may_edit(person, slug, f"projects/{name}/")),
+        }
+        if path:
+            place = _split(path)
+            found["file"] = (self.orgs.is_admin(person) if path == INSTANCE_FILE
+                             else place is not None and self._may_edit(person, *place))
+        return Reply(found)
+
     def _may_edit(self, person: Identity | None, slug: str, inside: str) -> bool:
         """Administrators may edit any organization's files, even one that does not load (so they
         can mend it); others need edit on the file's project, or on the whole organization."""

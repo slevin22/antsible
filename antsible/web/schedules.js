@@ -10,7 +10,7 @@ import { element, setText, pageParts, linkTo, addFact, sayProblem, emptyState } 
 import { listRow, markCurrent }                              from "./listrow.js";
 import { drawTree, treeOf }                                  from "./tree.js";
 import { drawNavbar }                                        from "./navbar.js";
-import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
+import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
 import { openScheduleForm }                                  from "./scheduleform.js";
 import { reviewRemoval }                                     from "./removal.js";
@@ -32,6 +32,8 @@ const RUNNING    = { skip: "Skips a time while its last run is still going",
                      queue: "Queues another run behind one still going",
                      "run anyway": "Runs even while its last run is still going" };
 
+// What this person may write (orgs.js, readWritable).
+let writable = { organization: false, projects: [] };
 let organization = "";
 let schedules    = [];
 let targets      = [];
@@ -218,14 +220,24 @@ function openForm(item, start = {}) {
     setText(page["schedule-name"], "New schedule");
     page["schedule-project"].replaceChildren();
   }
-  const projects = [...new Map(targets.filter((target) => target.project)
+  // A new schedule may go only where this person may save it; a saved one stays where it is.
+  const offered  = item ? targets : targets.filter(canSchedule);
+  const projects = [...new Map(offered.filter((target) => target.project)
     .map((target) => [target.project, { slug: target.project, name: target.project_name }])).values()];
-  openScheduleForm(page["schedule-form"], organization, item, targets, projects, async (saved, draft) => {
+  const kind     = offered.some((target) => target.kind === "template") ? {}
+    : { kind: offered.find((target) => target.kind !== "read")?.kind ?? "read" };
+  openScheduleForm(page["schedule-form"], organization, item, offered, projects, async (saved, draft) => {
     if (saved && !item && draft?.slug) {
       history.replaceState(history.state, "", `#${encodeURIComponent(`${draft.kind === "read" ? "" : draft.project}/${draft.slug}`)}`);
     } else if (decodeURIComponent(location.hash).startsWith("#read:")) history.replaceState(history.state, "", location.pathname + location.search);
     await refresh();
-  }, start);
+  }, { ...kind, ...start });
+}
+
+// Whether this person may save a schedule of a target: an inventory read's is the
+// organization's file, a template's or workflow's its project's.
+function canSchedule(target) {
+  return target.kind === "read" ? writable.organization : writable.projects.includes(target.project);
 }
 
 
@@ -257,6 +269,9 @@ async function start() {
   page["edit-schedule"].addEventListener("click", () => openForm(chosen()));
   page["delete-schedule"].addEventListener("click", () => openRemoval(chosen()));
   page["new-schedule"].addEventListener("click", () => openForm(null));
+  writable = await readWritable(organization);
+  // Only for those who may save a schedule of something: others would be refused at the end.
+  page["new-schedule"].hidden = !targets.some(canSchedule);
   addEventListener("hashchange", drawDetail);
   // From an inventory's Schedule reads…: a new inventory read, filled in; "#read:<inventory>|<source>"
   // reads one source of it.

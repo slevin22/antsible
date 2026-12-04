@@ -102,6 +102,10 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Pages no longer offer what saving would refuse: New project, New schedule, Launch's New…
+  (templates, workflows, groups) and Config's Edit appear only for those who may save them, and
+  forms offer only projects and targets they may write; a view-only person no longer fills in a
+  form to be refused at the end. Pages ask api/config/writable, the rule saving uses.
 - Runs could not keep an SSH connection open for reuse: its socket's path, under the run's deep
   private home, was longer than a socket's may be ("too long for Unix domain socket"). Runs now
   keep those sockets in a short folder of their own.

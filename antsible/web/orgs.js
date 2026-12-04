@@ -85,3 +85,18 @@ export function inOrganization(path, slug) {
   if (!slug) return path;
   return `${path}${path.includes("?") ? "&" : "?"}${PARAMETER}=${encodeURIComponent(slug)}`;
 }
+
+// What this person may write in an organization, by the rule saving uses: the organization's
+// own files (a new project, an inventory read's schedule) and which projects' files. Pages offer
+// only what can be saved; when it cannot be read, they offer nothing to make.
+// Given a config file's path, ``file`` says whether that file may be saved.
+export async function readWritable(slug, path = "") {
+  try {
+    const address = path ? `api/config/writable?${new URLSearchParams({ path })}` : "api/config/writable";
+    const reply = await fetch(inOrganization(address, slug), { headers: { Accept: "application/json" } });
+    if (reply.ok) return await reply.json();
+  } catch {
+    // Offers nothing, as below.
+  }
+  return { organization: false, projects: [], file: false };
+}
