@@ -57,16 +57,16 @@ const GROUPS = [
   [["inventory", "Inventory", "inventory.html"]],
   [["runners", "Runners", null, "a later milestone"]],
 ];
-// Which organizations there are, who may act, when runs start on their own, who signs off, and
-// what to hear and look back on: folded into one entry.
-const OVERSIGHT = [["organizations", "Orgs", "organizations.html", "", "Organizations"],
-                   ["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
+// Who may act, when runs start on their own, who signs off, and what to hear and look back on:
+// folded into one entry.
+const OVERSIGHT = [["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
                    ["approvals", "Approvals", "approvals.html"],
                    ["alerts", "Alerts", null, "a later milestone"],
                    ["activity", "Activity", null, "a later milestone"]];
 // Looking after the place, for server administrators (Configurations also for organization
 // administrators), and one's own settings. Short labels fit the bar; tooltips give the names.
-const ADMIN    = [["server", "Server", "settings.html", "", "Server settings"],
+const ADMIN    = [["organizations", "Orgs", "organizations.html", "", "Organizations"],
+                  ["server", "Server", "settings.html", "", "Server settings"],
                   ["config", "Configs", "config.html", "", "Configurations"]];
 const PROFILE  = ["profile", "Profile", "profile.html", "", "Your profile: who you are, your accents, editor and password"];
 const GUIDE = ["guide", "Guide", "guide.html"];
@@ -391,6 +391,7 @@ async function adminEntries(group) {
 }
 
 function showAdmin(group, { server = false, config = false }) {
+  group.querySelector("#nav-organizations").hidden = !server;
   group.querySelector("#nav-server").hidden = !server;
   group.querySelector("#nav-config").hidden = !config;
   group.hidden = !server && !config;

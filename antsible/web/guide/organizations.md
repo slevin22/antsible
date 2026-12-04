@@ -4,8 +4,11 @@ Each organization is a folder, `orgs/<name>/`, with an `org.yml` that says who b
 each may do. A new install starts with one, `default`, which everyone who may sign in can view.
 
 Instance administrators enter every organization and may do anything in it, member or not. They
-make and delete organizations on **Oversight, Organizations** (*Review and create*, or *Start
-from an example*); everyone else sees there the organizations they belong to.
+make and delete organizations on **Admin, Orgs** (*Review and create*, or *Start
+from an example*). Its table lists every organization; choosing one opens its **This
+organization** page (members, teams and who can do what), or, for one whose files do not load,
+the Config page. Everyone else moves between the organizations they belong to with the
+organization menu at the top of the bar.
 
 ## People and teams
 

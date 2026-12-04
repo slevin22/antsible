@@ -20,7 +20,7 @@ here. Its tabs:
 | Email | The email server |
 | HTTPS | Certificate, key, public address, trusted proxies |
 
-Accounts are on **People, Accounts**; organizations are on **Oversight, Organizations**.
+Accounts are on **People, Accounts**; organizations are on **Admin, Orgs**.
 **Antsible settings** is a config file, `instance.yml`, with a form: **Review the change**
 shows what saving would change, as for every config file, and it can also be edited as text in
 **Configurations**.

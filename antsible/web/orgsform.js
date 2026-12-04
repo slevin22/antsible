@@ -7,6 +7,8 @@
 // =============================================================================
 
 import { confirmAction }                from "./confirm.js";
+import { rowButton }                    from "./actionrow.js";
+import { dataTable }                    from "./datatable.js";
 import { element, setText, sayProblem } from "./dom.js";
 import { folderFollows, folderName, input, labelled, pointAtMissing }  from "./forms.js";
 import { openEditor }                   from "./editor.js";
@@ -31,7 +33,10 @@ export function newOrganizationYaml(organization) {
   return `${toYaml({ name: organization.name, description: organization.description || undefined, members: [] })}\n`;
 }
 
-const peoplePage = (slug) => `people.html${inOrganization("", slug)}`;
+// The People page's This organization tab: its members, teams and who can do what.
+const organizationPage = (slug) => `people.html${inOrganization("", slug)}#organization`;
+// An organization whose files do not load opens on the Config page, which says what is wrong.
+const configPage = (slug) => `config.html${inOrganization("", slug)}`;
 
 
 // =============================================================================
@@ -64,24 +69,37 @@ async function deleteOrganization(item, problem) {
 // administrators make or delete them; others see the ones they belong to.
 export function drawOrganizations(node, orgs) {
   const anyOrganization = orgs.organizations[0]?.slug ?? "";
-  const listing = element("div", "chips");
-  listing.append(...orgs.organizations.map((item) => {
-    const link = element("a", "chip", item.name);
-    link.href  = peoplePage(item.slug);
-    link.title = `Open ${item.name}'s people and grants`;
-    if (!orgs.admin) return link;
-    const remove = element("button", "chip", "×");
-    remove.type  = "button";
-    remove.title = `Delete the organization ${item.name}, with everything in it`;
-    remove.setAttribute("aria-label", remove.title);
-    remove.addEventListener("click", () => deleteOrganization(item, problem));
-    const holder = element("span", "org-chip");
-    holder.append(link, remove);
-    return holder;
-  }));
   const problem = element("p", "small failed");
   problem.hidden = true;
-  const about = element("p", "small muted", "Each is a folder under orgs/. Add people and grants on its People page.");
+  // Every organization in the table engine; choosing one opens its This organization page.
+  const listing = element("div");
+  const open = (item) => { location.href = item.broken ? configPage(item.slug) : organizationPage(item.slug); };
+  dataTable(listing, orgs.organizations, {
+    id: "organizations", noun: "organization", sort: "name", search: "Find organizations",
+    rowKey: (item) => item.slug, pick: open,
+    columns: [
+      { key: "name", label: "Name", fixed: true, value: (item) => item.name, render: (item) => {
+        const link = element("a", "", item.name);
+        link.href  = item.broken ? configPage(item.slug) : organizationPage(item.slug);
+        link.title = item.broken ? `Open ${item.slug}'s files on the Config page, to see what is wrong`
+          : `Open ${item.name}: its members, teams and who can do what`;
+        return link;
+      } },
+      { key: "slug", label: "Folder", value: (item) => `orgs/${item.slug}/`, className: "mono small" },
+      { key: "access", label: "Your access", value: (item) => (item.broken ? "" : item.admin ? "Administrator" : "Member"), className: "small" },
+      { key: "state", label: "State", value: (item) => (item.broken ? "Its files do not load" : "Loaded"),
+        render: (item) => element("span", item.broken ? "small failed" : "small muted", item.broken ? "Its files do not load" : "Loaded") },
+    ],
+    filters: orgs.admin ? [{ key: "state", label: "State", all: "Every state", options: () => [["Loaded", "Loaded"], ["Its files do not load", "Do not load"]],
+                             match: (item, value) => (item.broken ? "Its files do not load" : "Loaded") === value }] : [],
+    actions: orgs.admin ? (item) => {
+      const remove = rowButton("Delete…", `Delete the organization ${item.name}, with everything in it`);
+      remove.addEventListener("click", () => deleteOrganization(item, problem));
+      return [remove];
+    } : null,
+    empty: "No organizations yet.", noMatch: "No organization matches.",
+  });
+  const about = element("p", "small muted", "Each is a folder under orgs/. Choose one to see its members, teams and who can do what.");
   if (!orgs.admin) {
     node.replaceChildren(listing, about);
     return;
@@ -129,7 +147,7 @@ export function drawOrganizations(node, orgs) {
         kind: "organization", name: SLUG.test(fresh.slug) ? fresh.slug : "", top: { name: fresh.name, description: fresh.description },
         place: (name) => `orgs/${name}/org.yml`,
         done: (saved, name) => {
-          if (saved) location.href = peoplePage(name);
+          if (saved) location.href = organizationPage(name);
           else drawOrganizations(node, orgs);
         },
       });
@@ -146,7 +164,7 @@ export function drawOrganizations(node, orgs) {
     }
     showEditor();
     openEditor(editor, anyOrganization, { text: "", base: "", path: `orgs/${fresh.slug}/org.yml` }, async (saved) => {
-      if (saved) location.href = peoplePage(fresh.slug);
+      if (saved) location.href = organizationPage(fresh.slug);
       else drawOrganizations(node, orgs);
     }, newOrganizationYaml(fresh), null, { review: true, direct, onBack: () => drawOrganizations(node, orgs) });
   };
