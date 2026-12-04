@@ -18,7 +18,7 @@ import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js
 import { startPanels }                                       from "./panels.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
-import { drawEnvironmentList, newEnvironment, openEnvironmentForm, showEnvironment } from "./envtab.js";
+import { drawEnvironmentList, environmentPath, environmentYaml, newEnvironment, openEnvironmentForm, showEnvironment } from "./envtab.js";
 import { drawPackageList, lookUp }                           from "./pythontab.js";
 import { toYaml }                                            from "./yamlout.js";
 import { plural, timeNode }                                  from "./format.js";
@@ -113,16 +113,54 @@ function stateCell(item) {
   return cell;
 }
 
+// The environments that build a collection into their image, by hand (their collections:).
+const environmentsWith = (item) => (environments?.environments ?? []).filter((environment) => environment.collections.includes(item.name));
+
+function environmentLink(environment) {
+  const link = element("a", "chip", environment.name);
+  link.href  = `#environments/${encodeURIComponent(environment.slug)}`;
+  link.title = `Open the ${environment.name} environment`;
+  return link;
+}
+
+// Add to environment…: the environments that do not have it yet, each a button that writes it
+// into that environment's collections, then shows the change to its file before saving.
+function addToEnvironment(item) {
+  const missing = environments.environments.filter((environment) => !environment.collections.includes(item.name));
+  openBox(`Add ${item.name} to an environment`);
+  const list = element("div", "form-actions");
+  list.append(...missing.map((environment) => {
+    const button = rowButton(environment.name, `Build ${item.name} into ${environment.name}'s image`);
+    button.addEventListener("click", () => {
+      const path = environment.file || environmentPath(organization, environment.slug);
+      editEnvironmentFile(path, environmentYaml(environment, { collections: [...environment.collections, item.name] }), refresh);
+    });
+    return button;
+  }));
+  page["library-form"].replaceChildren(
+    element("p", "small", `Choose the environment to build ${item.name} into. Its image then holds it for every run of the projects that use that environment, whether or not they tick it. A project that ticks it gets it in its runs anyway, in any environment.`),
+    list);
+}
+
 function collectionActions(item) {
-  if (!library.can_edit) return [];
+  if (!library.can_edit && !environments?.can_edit) return [];
+  const found = [];
+  if (environments?.can_edit && environmentsWith(item).length < environments.environments.length) {
+    const add = rowButton("Add to environment…", `Build ${item.name} into an environment's image`);
+    add.addEventListener("click", () => addToEnvironment(item));
+    found.push(add);
+  }
+  if (!library.can_edit) return found;
   const install = rowButton(item.status.state === "installed" ? "Reinstall" : "Install",
                             `Install ${item.name} ${item.version} from Galaxy into the library`);
   install.disabled = item.status.state === "installing";
   install.addEventListener("click", () => startInstall(item.name, install));
-  const remove = rowButton("Remove…", item.projects.length ? "Untick it in its projects first" : `Take ${item.name} out of the library`);
-  remove.disabled = item.projects.length > 0;
+  const inUse  = item.projects.length ? "Untick it in its projects first"
+    : environmentsWith(item).length ? "Take it out of its environments first" : "";
+  const remove = rowButton("Remove…", inUse || `Take ${item.name} out of the library`);
+  remove.disabled = Boolean(inUse);
   remove.addEventListener("click", () => openText({ [item.name]: null }));
-  return [install, remove];
+  return [...found, install, remove];
 }
 
 const COLLECTION_COLUMNS = [
@@ -142,6 +180,14 @@ const COLLECTION_COLUMNS = [
     used.append(...item.projects.map(projectLink));
     return used;
   } },
+  { key: "environments", label: "In environments", value: (item) => environmentsWith(item).map((environment) => environment.name),
+    sortValue: (item) => environmentsWith(item).length, render: (item) => {
+      const found = environmentsWith(item);
+      if (!found.length) return element("span", "small muted", "None");
+      const chips = element("div", "chips");
+      chips.append(...found.map(environmentLink));
+      return chips;
+    } },
   { key: "contents", label: "Brought with it", shown: false,
     value: (item) => Object.entries(item.status.contents ?? {}).filter(([name]) => name !== item.name).map(([name, version]) => `${name} ${version}`),
     className: "small muted" },
@@ -344,13 +390,14 @@ function environmentContext() {
            edit: (path, draft) => editEnvironmentFile(path, draft) };
 }
 
-async function editEnvironmentFile(path, draft) {
+async function editEnvironmentFile(path, draft, after = null) {
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
   openBox(`Edit ${path.split("/").pop()}`);
   const close = async () => {
     closeForm();
     await refreshEnvironments();
+    if (after) await after();
   };
   openEditor(page["library-form"], organization, { ...file, path }, close, draft, null,
              { review: draft !== null, onBack: close });
@@ -413,6 +460,8 @@ function showTab() {
 
 async function refresh() {
   library = await fetchJson(inOrganization("api/library", organization));
+  // The collections table says which environments build each one in, and offers to add it.
+  environments = await fetchJson(inOrganization("api/environments", organization)).catch(() => environments);
   drawLibrary();
 }
 

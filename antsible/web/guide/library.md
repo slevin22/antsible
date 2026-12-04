@@ -23,6 +23,13 @@ A project ticks the collections it uses (in its form, or `collections:` in `proj
 run gets a collections folder holding just those; the project's own `collections/` folder comes
 first, so a project can always carry its own copy.
 
+A collection can also be built into an environment's image by hand: **Add to environment…** on
+the Collections tab (for those who may change environments) lists the environments that do not
+have it yet, and adds it to the chosen one's `collections:` after showing the change. Every run
+in that environment then has it, whether or not its project ticks it. **In environments** shows
+where each collection is built in; a collection still in an environment or ticked by a project
+cannot be removed from the library.
+
 ## Signatures and exact versions
 
 Each collection shows whether Galaxy has a signature for its version (**Unsigned** when it has
