@@ -1,8 +1,11 @@
 # Organizations and people
 
 Each organization is a folder, `orgs/<name>/`, with an `org.yml` that says who belongs and what
-each may do. Instance administrators make new organizations under **Configurations, Instance**
-(*Review and create*, or *Start from an example*).
+each may do. A new install starts with one, `default`, which everyone who may sign in can view.
+
+Instance administrators enter every organization and may do anything in it, member or not. They
+make and delete organizations on **Oversight, Organizations** (*Review and create*, or *Start
+from an example*); everyone else sees there the organizations they belong to.
 
 ## People and teams
 

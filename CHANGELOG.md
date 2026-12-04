@@ -12,11 +12,24 @@ All notable changes to Antsible are recorded here.
 - A setup code leads straight to making the first administrator account, which is then signed in.
 - New local accounts are made with their password, and Edit can set a new one.
 - An Administrator box and column on People, Accounts.
+- A first start makes a real organization, `default`, so there is always one to work in.
+
+### Changed
+
+- A new project's Folder name sits beside its Name.
+- Organizations have their own page under Oversight, no longer part of Configurations, Instance.
+- Instance administrators enter every organization, as its administrator, whether or not
+  its `org.yml` lists them; an API token still keeps to its own grants.
+- Config folders the server makes are 0750, so the antsible group may read the config; upgrades
+  open folders older releases made 0700.
 
 ### Fixed
 
 - The ⋯ menu of an account was clipped by the table and could not be used.
 - The Accounts tab no longer overflows its panel, and "Signed in now" is no longer squeezed.
+- Saving into an organization that does not exist yet (as on a fresh install, before any is
+  made) says to make one first, instead of that its `org.yml` cannot be opened; a missing file
+  is called missing.
 
 ## [0.9.0] - 2026-12-03
 

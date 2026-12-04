@@ -30,6 +30,7 @@ const ICONS = {
   artifacts: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   credentials: "M8 20a4 4 0 1 1 3.6-5.7L19 7M16 10l2 2M18.5 7.5l1.5 1.5",
   schedules: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3",
+  organizations: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5M9 11h.01M15 11h.01",
   people   : "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.3a3 3 0 0 1 0 5.4M18 14.5a6 6 0 0 1 3 5.5",
   alerts   : "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
   runners  : "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
@@ -56,9 +57,10 @@ const GROUPS = [
   [["inventory", "Inventory", "inventory.html"]],
   [["runners", "Runners", null, "a later milestone"]],
 ];
-// Who may act, when runs start on their own, who signs off, and what to hear and look back on:
-// folded into one entry.
-const OVERSIGHT = [["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
+// Which organizations there are, who may act, when runs start on their own, who signs off, and
+// what to hear and look back on: folded into one entry.
+const OVERSIGHT = [["organizations", "Orgs", "organizations.html", "", "Organizations"],
+                   ["people", "People", "people.html"], ["schedules", "Schedules", "schedules.html"],
                    ["approvals", "Approvals", "approvals.html"],
                    ["alerts", "Alerts", null, "a later milestone"],
                    ["activity", "Activity", null, "a later milestone"]];

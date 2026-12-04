@@ -19,8 +19,8 @@ here. Its tabs:
 | Email | The email server |
 | HTTPS | Certificate, key, public address, trusted proxies |
 
-Accounts are on **People, Accounts**; the organizations and how long things are kept are config,
-under **Configurations, Instance**.
+Accounts are on **People, Accounts**; organizations are on **Oversight, Organizations**; the
+instance's name and how long things are kept are config, under **Configurations, Instance**.
 
 ## Profile
 

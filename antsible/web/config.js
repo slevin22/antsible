@@ -162,12 +162,12 @@ function drawActivity(entries) {
 // Loading
 // =============================================================================
 
-// The instance (organizations, the default one, how long things are kept), as a form; its file
+// The instance (its name, the default organization, how long things are kept), as a form; its file
 // is instance.yml, which the form saves through the same review.
 async function showInstance() {
   for (const id of ["file", "editor", "edit", "file-problems", "link-note"]) page[id].hidden = true;
   setText(page["file-name"], "Instance");
-  setText(page["file-kind"], "Organizations, the default one, and how long things are kept · instance.yml");
+  setText(page["file-kind"], "Its name, the default organization, and how long things are kept · instance.yml");
   page["instance-form"].hidden = false;
   markCurrent(page["instance-entry"], "instance", "instance");
   markCurrent(page.files, "path", null);
@@ -228,7 +228,7 @@ async function start() {
   page["instance-entry"].hidden = !admin;
   page["instance-entry"].replaceChildren(listRow({
     href: "#instance", data: { instance: "instance" }, name: "Instance", mark: statusShape("ok"),
-    detail: "Organizations and how long things are kept", title: "The whole instance's settings: instance.yml, as a form" }));
+    detail: "Its name, the default organization and how long things are kept", title: "The whole instance's settings: instance.yml, as a form" }));
   organization = chosenOrganization(organizations);
 
   const overview = await fetchJson(inOrganization("api/config", organization));

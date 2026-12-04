@@ -120,15 +120,17 @@ export function openProjectForm(container, organization, project, done, availabl
     const keep = input(draft.retention.keep ?? "", "The instance's");
     keep.inputMode = "numeric";
     keep.addEventListener("input", () => { draft.retention.keep = whole(keep.value); });
-    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about),
-                         labelled("Owner", owner, "A team such as team:web-ops, or a person"),
-                         labelled("Keep runs for (days)", days, "Empty follows the instance's setting; 0: forever"),
-                         labelled("Keep at most (runs)", keep, "Empty follows the instance's setting; 0: no limit"));
+    // A new project's folder name sits beside its name, since the two are chosen together.
+    const naming = [labelled("Name", name, "", { required: true })];
     if (!project) {
       const folder = folderName(input(draft.slug, "website"));
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });
-      head.append(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores", { required: true }));
+      naming.push(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores", { required: true }));
     }
+    head.replaceChildren(...naming, labelled("Description", about),
+                         labelled("Owner", owner, "A team such as team:web-ops, or a person"),
+                         labelled("Keep runs for (days)", days, "Empty follows the instance's setting; 0: forever"),
+                         labelled("Keep at most (runs)", keep, "Empty follows the instance's setting; 0: no limit"));
   }
 
   function drawRepositories() {
