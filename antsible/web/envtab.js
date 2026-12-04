@@ -296,8 +296,11 @@ export function openEnvironmentForm(detail, environment, context) {
   const fresh = !environment || environment.builtin;
   const draft = environment ? structuredClone({ ...environment, python: { ...environment.python } })
     : { name: "", description: "", ansible: RELEASES[0], base: context.view.environments[0]?.base ?? "", collections: [], python: {}, system: [], keep_conflicts: [] };
-  const slug  = folderName(input(environment?.builtin ? "default" : "", "web_tools"));
-  slug.disabled = Boolean(environment?.builtin);
+  // An environment's file name stays as it is: projects name it, and the built-in Default is
+  // customized as default.yml. Only a new one gets a name chosen.
+  const slug  = folderName(input(environment ? (environment.builtin ? "default" : environment.slug) : "", "web_tools"));
+  slug.disabled = Boolean(environment);
+  if (environment) slug.title = "Projects name an environment by its file name, so it is kept";
   const name  = input(draft.name, "Web tools");
   folderFollows(name, slug);
   const about = input(draft.description ?? "", "What it is for");

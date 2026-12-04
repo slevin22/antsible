@@ -79,6 +79,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Editing an environment (Default once customized, say) no longer clears its file name and
+  refuses to save; an existing environment's file name is kept.
 - A source Ansible cannot parse at all (a plugin missing a Python package, say) is a failed
   read with Ansible's reason, not "0 hosts" marked as read; and the read output scrolls inside
   its panel.
