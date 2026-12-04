@@ -9,7 +9,7 @@
 // =============================================================================
 
 import { element, setText }                             from "./dom.js";
-import { backBar, choice, folderFollows, folderName, input, labelled, pointAtMissing } from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, pointAtMissing, suggest } from "./forms.js";
 import { openEditor }                                   from "./editor.js";
 import { openExample, readExample }                     from "./examples.js";
 import { reviewFiles }                                  from "./filereview.js";
@@ -151,6 +151,8 @@ export async function openInventoryForm(container, organization, inventory, list
                             element("p", "small muted", "Each source is read by itself or with the others; Ansible merges them in this order, later ones' variables winning."), where,
                             element("h3", "section-title", "Credentials its sources need"), credentials, note, actions);
   const others = listing.inventories.filter((item) => item.slug !== draft.slug);
+  // Each project's files that look like inventories, by project, as they are fetched.
+  const inventoryFiles = new Map();
 
   function drawHead() {
     const name = input(draft.name, "Datacenter");
@@ -195,9 +197,22 @@ export async function openInventoryForm(container, organization, inventory, list
         repository.addEventListener("change", () => { source.repository = repository.value; });
         fields.push(labelled("Repository", repository));
       }
-      const path = input(source.path, "inventory/production.yml");
+      const path = input(source.path, "inventory/production.ini");
       path.addEventListener("input", () => { source.path = path.value.trim(); });
-      fields.push(labelled("File", path, "Its path in the repository", { required: true }));
+      // The project's files that look like inventories, once its listing has come.
+      const offered = (inventoryFiles.get(source.project) ?? [])
+        .filter((item) => repositories.length < 2 || item.repository === source.repository).map((item) => item.path);
+      if (!inventoryFiles.has(source.project) && source.project) {
+        inventoryFiles.set(source.project, []);
+        fetch(inOrganization(`api/project?slug=${encodeURIComponent(source.project)}`, organization))
+          .then((reply) => (reply.ok ? reply.json() : {})).then((found) => {
+            inventoryFiles.set(source.project, found.inventory_files ?? []);
+            if (found.inventory_files?.length) redraw();
+          }).catch(() => {});
+      }
+      fields.push(labelled("File", path, offered.length ? "Its path in the repository: choose one found there, or type it. YAML or INI"
+                                                       : "Its path in the repository. YAML or INI", { required: true }),
+                  suggest(path, offered, `inventory-files-${index}`));
     } else {
       if (!source.inventory) source.inventory = others[0]?.slug ?? "";
       const from = choice(others.length ? others.map((item) => [item.slug, item.name]) : [["", "No other inventories"]], source.inventory);

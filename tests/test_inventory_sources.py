@@ -14,6 +14,7 @@ from typing  import Any
 
 import pytest
 
+from antsible.config.loader   import load_config
 from antsible.config.model    import InventorySource, Organization
 from antsible.inventories     import InventoryFailed, InventoryPaths, credentials_for
 from antsible.inventory_store import (FAILED, NEVER, SYNCED, InventoryStore, listing_of,
@@ -64,7 +65,10 @@ class Listings:
         self.gate.set()
 
     def list_inventory(self, _organization: Any, _slug: str, export: bool,
-                       source: str = "") -> dict[str, Any] | str:
+                       source: str = "", report: dict[str, Any] | None = None,
+                       ) -> dict[str, Any] | str:
+        if report is not None:
+            report.update(paths=[f"/srv/{source}"], said=["[WARNING]: a warning"])
         self.gate.wait(5)
         self.asked.append(source)
         return self.answers[source]
@@ -301,3 +305,121 @@ def test_a_store_ignores_sources_no_longer_named(tmp_path: Path) -> None:
     assert set(json.loads(kept.read_text())["sources"]) == {"Racks"}
 
 
+
+
+# =============================================================================
+# Tests: reads as runs
+# =============================================================================
+
+def test_each_read_is_kept_as_a_run(tmp_path: Path) -> None:
+    from antsible.routes.orgs import run_place
+    from antsible.runs        import RunStore
+    organization, root = several(tmp_path)
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}}),
+                       "Main": "ansible-inventory failed: no hosts", "Prod web": {}})
+    runner.run_dir = tmp_path / "runs"  # type: ignore[attr-defined]
+    store = InventoryStore(tmp_path / "state", runner)
+    store.sync(organization, "several", "Racks", by="local:sam")
+    wait_for(store, organization, "several")
+    store.sync(organization, "several", "Main")
+    saved = wait_for(store, organization, "several")
+    runs = {run["read_source"]: run for run in RunStore(tmp_path / "runs").list_runs()}
+    assert set(runs) == {"Racks", "Main"}
+    assert runs["Racks"]["playbook"] == "Read Several: Racks"
+    assert (runs["Racks"]["outcome"], runs["Main"]["outcome"]) == ("finished", "failed")
+    assert runs["Racks"]["read_inventory"] == "several" and runs["Racks"]["read_by"] == "local:sam"
+    assert saved["sources"][0]["run"] == runs["Racks"]["id"]
+    events = (tmp_path / "runs" / runs["Main"]["id"] / "events.jsonl").read_text()
+    assert "Could not be read: ansible-inventory failed: no hosts" in events
+    assert "Read /srv/Main with ansible-inventory --list." in events
+    assert "[WARNING]: a warning" in events
+    config = load_config(root)
+    _, thing = run_place(config, "web", None, "several")
+    assert (thing.kind, thing.name) == ("inventory", "Several")
+
+
+# =============================================================================
+# Tests: a source's file
+# =============================================================================
+
+class Orgs:
+    """Stands in for OrgRoutes: one organization, everyone may do everything but ``denied``."""
+
+    def __init__(self, organization: Organization, root: Path, denied: set[str]) -> None:
+        self.organization = organization
+        self.denied   = denied
+        self.watcher  = type("Watcher", (), {"root": root})()
+        self.activity = type("Activity", (), {"record": lambda *_args, **_kw: None})()
+
+    def member_of(self, _person: Any, slug: str) -> Organization | None:
+        return self.organization if slug == self.organization.slug else None
+
+    def allows(self, _organization: Any, _person: Any, action: str, _thing: Any) -> bool:
+        return action not in self.denied
+
+    def is_admin(self, _person: Any) -> bool:
+        return False
+
+
+def project_source(tmp_path: Path, repository: str) -> tuple[Any, Path]:
+    from antsible.routes.inventories import InventoryRoutes
+    folder = tmp_path / "site"
+    folder.mkdir()
+    (folder / "inv.yml").write_text("web:\n  hosts:\n    web1: {}\n")
+    config, root = load(tmp_path, {
+        "orgs/web/projects/site/project.yml": f"name: Site\nrepository: {repository}\n",
+        "orgs/web/inventories/cloud/inventory.yml":
+            "name: Cloud\nsources:\n  - { name: CMDB, project: site, path: inv.yml }\n"
+            "  - { name: Own, files: cloud/aws_ec2.yml }\n  - { name: Racks, files: racks }\n"})
+    assert config.problems == []
+    orgs = Orgs(config.organizations["web"], root, set())
+    return InventoryRoutes(orgs, None, ProjectFiles(tmp_path / "state")), folder  # type: ignore[arg-type]
+
+
+def test_a_project_folders_source_file_is_read_checked_and_saved(tmp_path: Path) -> None:
+    routes, folder = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
+    shown = routes.source_file(None, "web", "cloud", "CMDB").body
+    assert shown["writable"] and shown["text"].startswith("web:")
+    ask = {"org": "web", "inventory": "cloud", "source": "CMDB"}
+    bad = routes.check_source_file(None, None, {**ask, "text": "web: [unclosed\n"}).body
+    assert "not valid YAML" in bad["problems"][0]["message"]
+    saved = routes.save_source_file(None, None, {**ask, "text": "db: {}\n", "base": shown["base"]})
+    assert saved.body == {"saved": True} and (folder / "inv.yml").read_text() == "db: {}\n"
+    stale = routes.save_source_file(None, None, {**ask, "text": "x: {}\n", "base": shown["base"]})
+    assert stale.status == 409 and "changed since" in stale.body["error"]
+
+
+def test_a_git_projects_file_is_changed_in_its_repository(tmp_path: Path) -> None:
+    routes, _ = project_source(tmp_path, "{ git: https://example.test/site.git }")
+    shown = routes.source_file(None, "web", "cloud", "CMDB").body
+    assert not shown["writable"] and "https://example.test/site.git" in shown["why"]
+    refused = routes.save_source_file(None, None, {"org": "web", "inventory": "cloud",
+                                                   "source": "CMDB", "text": "", "base": ""})
+    assert refused.status == 409
+
+
+def test_own_sources_open_in_the_config_or_hosts_editor(tmp_path: Path) -> None:
+    routes, _ = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
+    assert routes.source_file(None, "web", "cloud", "Own").body == {
+        "where": "config", "path": "orgs/web/inventories/cloud/cloud/aws_ec2.yml"}
+    assert routes.source_file(None, "web", "cloud", "Racks").body == {
+        "where": "folder", "folder": "orgs/web/inventories/cloud/racks"}
+
+
+def test_a_project_file_needs_the_right_to_change_the_project(tmp_path: Path) -> None:
+    routes, _ = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
+    routes.orgs.denied = {"config.edit"}
+    assert routes.source_file(None, "web", "cloud", "CMDB").status == 403
+
+
+def test_a_projects_inventory_looking_files_are_offered(tmp_path: Path) -> None:
+    from antsible.projects import _inventories_in
+    files = {"hosts.ini": "[web]\nweb1\n", "site.yml": "- hosts: all\n", "hosts": "web1\n",
+             "inventory/prod.yml": "web: {}\n", "inventory/group_vars/web.yml": "x: 1\n",
+             "cloud/aws_ec2.yml": "plugin: amazon.aws.aws_ec2\n", "roles/x/hosts.ini": "a\n",
+             "docs/notes.yml": "title: x\n", "inventories/staging": "web2\n"}
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    assert sorted(_inventories_in(tmp_path, 100)) == [
+        "cloud/aws_ec2.yml", "hosts", "hosts.ini", "inventories/staging", "inventory/prod.yml"]

@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                                         from "./dom.js";
-import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, pointAtMissing } from "./forms.js";
+import { backBar, checkField, choice, folderFollows, folderName, folderNameFrom, input, labelled, pointAtMissing, suggest } from "./forms.js";
 import { openEditor }                                               from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
 import { openExample }                                              from "./examples.js";
@@ -260,7 +260,11 @@ export function openTemplateForm(container, organization, template, projects, gr
       if (mode === "path") {
         const inventory = input(draft.inventory, "inventory/production.ini");
         inventory.addEventListener("input", () => { draft.inventory = inventory.value.trim(); });
-        where.replaceChildren(labelled("Inventory file", inventory, "A path in the repository, or on the server", { required: true }));
+        // The project's files that look like inventories, as Playbook lists its playbooks.
+        const offered = (project?.inventory_files ?? []).filter((item) => repositories.length < 2 || item.repository === draft.repository)
+          .map((item) => item.path);
+        where.replaceChildren(labelled("Inventory file", inventory, `A path in the repository, or on the server; YAML or INI${offered.length ? ". Choose one found in the project, or type it" : ""}`,
+                                       { required: true }), suggest(inventory, offered, "template-inventory-files"));
         return;
       }
       const picker = pickMany({

@@ -68,6 +68,16 @@ export function input(value, placeholder = "", { label = "", list = "", type = "
   return box;
 }
 
+// Suggestions for a text box (a datalist named ``id``), typed text still allowed. Returns the
+// list, to place beside the box.
+export function suggest(box, values, id) {
+  const list = element("datalist");
+  list.id = id;
+  list.append(...values.map((value) => Object.assign(element("option"), { value })));
+  box.setAttribute("list", id);
+  return list;
+}
+
 // A box for a new folder or file name. Capitals and spaces are turned, as they are typed, into
 // lowercase and underscores (the names Antsible accepts), and the help line says why. Wrap the
 // box before adding other listeners, so theirs see the changed name.

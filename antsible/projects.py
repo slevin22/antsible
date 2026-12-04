@@ -14,6 +14,7 @@ repository's outcome is kept on disk so it survives a restart.
 import datetime
 import json
 import os
+import re
 import threading
 import time
 
@@ -41,6 +42,16 @@ MAX_PLAYBOOKS    = 200
 MAX_PLAYBOOK     = 1024 * 1024
 SYNC_WAIT_S      = 0.5
 PLAY_KEYS        = frozenset({"hosts", "import_playbook", "ansible.builtin.import_playbook"})
+# Inventory files offered for a project: found this deep, at most this many, by these signs.
+INVENTORY_DEPTH  = 3
+MAX_INVENTORIES  = 100
+INVENTORY_NAMES  = frozenset({"hosts", "inventory"})
+INVENTORY_DIRS   = frozenset({"inventory", "inventories", "hosts"})
+SKIPPED_DIRS     = frozenset({"roles", "collections", "group_vars", "host_vars", "files",
+                              "templates", "tasks", "handlers", "vars", "defaults", "meta",
+                              "node_modules"})
+# How a YAML inventory starts: its all: group, or an inventory plugin's settings.
+INVENTORY_START  = re.compile(r"^(?:all|plugin)\s*:", re.MULTILINE)
 
 NEVER    = "never"
 SYNCING  = "syncing"
@@ -128,6 +139,45 @@ def within(root: Path, path: Path) -> bool:
         return path.resolve().is_relative_to(root.resolve())
     except (OSError, RuntimeError):
         return False
+
+def _looks_like_inventory(path: Path, in_inventory_folder: bool) -> bool:
+    if path.suffix == ".ini" or path.stem in INVENTORY_NAMES:
+        return True
+    if path.suffix not in YAML_SUFFIXES:
+        return in_inventory_folder and not path.suffix
+    if in_inventory_folder:
+        return True
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            head = handle.read(4096)
+    except OSError:
+        return False
+    return INVENTORY_START.search(head) is not None
+
+
+def _inventories_in(root: Path, room: int) -> list[str]:
+    """Inventory-looking files under ``root``, shallow ones first, never through a link out."""
+    found: list[str] = []
+    waiting = [(root, 0, False)]
+    while waiting and len(found) < room:
+        folder, depth, in_inventory_folder = waiting.pop(0)
+        try:
+            entries = sorted(folder.iterdir())
+        except OSError:
+            continue
+        for path in entries:
+            if path.name.startswith(".") or not within(root, path):
+                continue
+            if path.is_dir():
+                if depth < INVENTORY_DEPTH and path.name not in SKIPPED_DIRS:
+                    waiting.append((path, depth + 1,
+                                    in_inventory_folder or path.name in INVENTORY_DIRS))
+            elif path.is_file() and _looks_like_inventory(path, in_inventory_folder):
+                found.append(path.relative_to(root).as_posix())
+                if len(found) >= room:
+                    break
+    return found
+
 
 # =============================================================================
 # Core Logic
@@ -238,6 +288,17 @@ class ProjectFiles:
                 place = root / folder
                 if place.is_dir() and within(root, place):
                     found += self._playbooks_in(name, root, place, MAX_PLAYBOOKS - len(found))
+        return found
+
+    def inventory_files(self, organization: str, project: Project) -> list[dict[str, str]]:
+        """Files in a project's repositories that look like inventories, to offer where an
+        inventory file is chosen: INI files, files named hosts or inventory, files in an
+        inventory folder, and YAML that starts with all: or plugin:."""
+        found: list[dict[str, str]] = []
+        for name, root in self.roots(organization, project).items():
+            if root.is_dir():
+                found += [{"repository": name, "path": path}
+                          for path in _inventories_in(root, MAX_INVENTORIES - len(found))]
         return found
 
     @staticmethod

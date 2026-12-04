@@ -158,6 +158,8 @@ class ProjectRoutes:
         return Reply({**self._view(organization, person, project),
                       "playbooks": [{"repository": book.repository, "path": book.path,
                                      "plays": list(book.plays)} for book in playbooks],
+                      # Files that look like inventories, offered where one is chosen.
+                      "inventory_files": self.files.inventory_files(organization.slug, project),
                       "file"     : project.file,
                       "can_edit" : self.orgs.is_admin(person) or self.orgs.allows(
                                        organization, person, "config.edit", thing),
