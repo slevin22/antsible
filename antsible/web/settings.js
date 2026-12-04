@@ -8,7 +8,8 @@ import { element, setText, linkTo, signInAgainLink } from "./dom.js";
 import { drawNavbar }       from "./navbar.js";
 import { emailTest }          from "./accounts.js";
 import { activeDirectory }  from "./presets.js";
-import { goToLogin, send }  from "./session.js";
+import { drawInstance }     from "./instanceform.js";
+import { fetchJson, goToLogin, send } from "./session.js";
 
 
 // =============================================================================
@@ -17,8 +18,11 @@ import { goToLogin, send }  from "./session.js";
 
 const TESTABLE = new Set(["ldap", "oidc"]);
 
-// The tabs, each a category of the server's sections.
+// The tabs, each a category of the server's sections. Antsible settings is instance.yml (the
+// instance's name, its default organization, how long things are kept), a config file with its
+// own form and review, so it has no sections in the server's form.
 const TABS = [
+  ["antsible", "Antsible settings", []],
   ["display", "Display",         ["display"]],
   ["access",  "Access",          ["access"]],
   ["sign-in", "Sign-in methods", ["pam", "ldap", "oidc", "local"]],
@@ -26,7 +30,9 @@ const TABS = [
   ["https",   "HTTPS",           ["https"]],
 ];
 
-const page    = { tabs: document.getElementById("tabs") };
+const page    = { tabs: document.getElementById("tabs"), save: document.getElementById("save"),
+                  instance: document.getElementById("instance") };
+let instanceDrawn = false;
 const form    = document.getElementById("form");
 const outcome = document.getElementById("outcome");
 const saved   = document.getElementById("saved");
@@ -229,6 +235,14 @@ function showTab() {
   }
   for (const node of form.querySelectorAll("fieldset[data-section]")) {
     node.hidden = !sections.includes(node.dataset.section);
+  }
+  const instance = id === "antsible";
+  form.hidden = page.save.hidden = saved.hidden = instance;
+  page.instance.hidden = !instance;
+  if (instance && !instanceDrawn) {
+    instanceDrawn = true;
+    fetchJson("api/orgs").then((orgs) => drawInstance(page.instance, orgs))
+      .catch((error) => setText(page.instance, `The Antsible settings could not be read: ${error.message}`));
   }
 }
 

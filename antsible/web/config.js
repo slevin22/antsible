@@ -9,8 +9,6 @@
 import { groupFiles, shortName, withGuides, yamlParts }   from "./configview.js";
 import { element, setText, pageParts }                    from "./dom.js";
 import { showHistory }                                    from "./history.js";
-import { drawInstance }                                   from "./instanceform.js";
-import { listRow, markCurrent }                           from "./listrow.js";
 import { drawNavbar }                                     from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { fetchJson }                                      from "./session.js";
@@ -26,7 +24,7 @@ import { dataTable }                                        from "./datatable.js
 // =============================================================================
 
 const page = pageParts(["status", "files", "separation", "activity-section", "activity", "file-name", "file-kind",
-   "file-problems", "file", "edit", "editor", "link-note", "instance-entry", "instance-form", "history-open", "history"]);
+   "file-problems", "file", "edit", "editor", "link-note", "history-open", "history"]);
 
 const NO_FILES = "No config files yet. Organizations are read from the antsible.d folder beside "
                + "Antsible's settings, usually ~/.config/antsible/antsible.d.";
@@ -162,24 +160,11 @@ function drawActivity(entries) {
 // Loading
 // =============================================================================
 
-// The instance (its name, the default organization, how long things are kept), as a form; its file
-// is instance.yml, which the form saves through the same review.
-async function showInstance() {
-  for (const id of ["file", "editor", "edit", "file-problems", "link-note"]) page[id].hidden = true;
-  setText(page["file-name"], "Instance");
-  setText(page["file-kind"], "Its name, the default organization, and how long things are kept · instance.yml");
-  page["instance-form"].hidden = false;
-  markCurrent(page["instance-entry"], "instance", "instance");
-  markCurrent(page.files, "path", null);
-  await drawInstance(page["instance-form"], orgs);
-}
-
 async function showChosenFile() {
   const path = decodeURIComponent(location.hash.slice(1));
-  page["instance-form"].hidden = true;
-  markCurrent(page["instance-entry"], "instance", null);
-  if (path === "instance" && orgs?.admin) {
-    await showInstance();
+  // The instance's settings live in Server settings now; old links to them still arrive.
+  if (path === "instance") {
+    location.replace("settings.html#antsible");
     return;
   }
   page.file.hidden = false;
@@ -225,10 +210,6 @@ async function start() {
   startPanels("config");
   orgs = await readOrganizations();
   const { admin, organizations } = orgs;
-  page["instance-entry"].hidden = !admin;
-  page["instance-entry"].replaceChildren(listRow({
-    href: "#instance", data: { instance: "instance" }, name: "Instance", mark: statusShape("ok"),
-    detail: "Its name, the default organization and how long things are kept", title: "The whole instance's settings: instance.yml, as a form" }));
   organization = chosenOrganization(organizations);
 
   const overview = await fetchJson(inOrganization("api/config", organization));

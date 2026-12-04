@@ -13,14 +13,16 @@ here. Its tabs:
 
 | Tab | Holds |
 |---|---|
+| Antsible settings | The instance's name, its default organization, how long runs and the activity log are kept (`instance.yml`) |
 | Display | First view of a run, following, refresh rate |
 | Access | Whether sign-in is required, how long it lasts, who may view, who administers |
 | Sign-in methods | PAM, LDAP, OpenID Connect, local accounts |
 | Email | The email server |
 | HTTPS | Certificate, key, public address, trusted proxies |
 
-Accounts are on **People, Accounts**; organizations are on **Oversight, Organizations**; the
-instance's name and how long things are kept are config, under **Configurations, Instance**.
+Accounts are on **People, Accounts**; organizations are on **Oversight, Organizations**.
+**Antsible settings** is a config file, `instance.yml`, with a form: saving it shows the change
+first, as every config file does, and it can also be edited as text in **Configurations**.
 
 ## Profile
 
@@ -30,7 +32,7 @@ panels you resized or moved. The choices live in your preferences file.
 
 ## Retention
 
-How long things are kept is set in `instance.yml` (or under **Configurations, Instance**):
+How long things are kept is set in `instance.yml` (or under **Server settings, Antsible settings**):
 
 ```yaml
 retention:
