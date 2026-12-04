@@ -183,7 +183,7 @@ token is refused there.
 | POST | `/api/launch/preview` | `org`, `project`, `template`, `values`, `answers` | Which hosts a launch would run on, and the playbook's tags. |
 | GET | `/api/queue` | `org` | The organization's runs waiting to start that a person may see: each with its place in the whole line, and why it waits. |
 | POST | `/api/queue/next` | `org`, `run` | Move a waiting run forward: server administrators to the front of the line, an organization's administrators ahead of that organization's other waiting runs. |
-| POST | `/api/runs/again` | `org`, `run` | Run a template again with exactly what was asked last time. |
+| POST | `/api/runs/again` | `org`, `run`, `failed` | Run a template again with exactly what was asked last time; with `failed: true`, on only the hosts that failed or could not be reached in that run (whether or not the template lets its limit be changed). |
 | POST | `/api/runs/cancel` | `org`, `run` | Stop a run Antsible started. |
 | POST | `/api/runs/clear` | `org` | Delete every finished run in the organization that the person may delete. |
 | POST | `/api/runs/delete` | `org`, `runs` | Delete the named runs. Runs that are running, unknown or not the person's to delete are left, and counted. |

@@ -50,6 +50,15 @@ Every page with several panels lets you drag the gap between two to resize them,
 corner grip onto another to swap them, and fold one away. Your layout is kept in your
 preferences file; **Profile, Reset panel sizes and order** puts everything back.
 
+## Relaunching from the Runs page
+
+At the right of each finished run of a template, for those who may launch it: **Relaunch** is
+**Edit and relaunch**, the Launch page with the form filled in from that run. **Relaunch
+failed**, shown when some hosts failed or could not be reached, runs it again at once with the
+same values on only those hosts (after a confirmation listing them), even when the template does
+not let its limit be changed. Like **Run again**, it cannot repeat a run that was given a
+password.
+
 ## Deleting runs
 
 On the Runs page, choose runs and **Delete**, or **Clear history**; a confirmation comes first.

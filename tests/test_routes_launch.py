@@ -257,3 +257,34 @@ def test_inventories_and_credentials_may_be_chosen_at_launch(routes: LaunchRoute
                                                                  {"inventories": ["lab"]})
     assert "may not use the credential" in routes._chosen_problem(organization, SAM, template,
                                                                   {"credentials": ["other"]})
+
+
+def test_relaunching_failed_hosts_runs_on_only_them(routes: LaunchRoutes,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    import antsible.routes.launch as launch_routes
+    first = routes.launch(SAM, None, {**BODY, "values": {"limit": "web3"}}).body["run"]
+    finished(routes, first)
+    monkeypatch.setattr(launch_routes, "failed_hosts", lambda _folder: [])
+    nothing = routes.again(SAM, None, {"org": "web", "run": first, "failed": True})
+    assert nothing.status == HTTPStatus.CONFLICT
+    monkeypatch.setattr(launch_routes, "failed_hosts", lambda _folder: ["db1", "web2"])
+    again = routes.again(SAM, None, {"org": "web", "run": first, "failed": True})
+    assert again.status == HTTPStatus.ACCEPTED
+    second = routes.runner.record("web", again.body["run"])
+    assert second is not None and second.asked["limit"] == "db1,web2"
+    # Never from a request: a body's own "only_hosts" is not a launch value.
+    sneaky = routes.launch(SAM, None, {**BODY, "only_hosts": "all"})
+    assert sneaky.status != HTTPStatus.ACCEPTED or \
+        routes.runner.record("web", sneaky.body["run"]).asked["limit"] != "all"
+
+
+def test_a_run_s_failed_hosts_come_from_its_final_totals(tmp_path: Path) -> None:
+    import json as json_module
+    from antsible.events import EVENTS_FILE
+    from antsible.runs   import failed_hosts
+    totals = {"web1": {"ok": 2}, "web2": {"failures": 1}, "db1": {"unreachable": 1}}
+    lines  = [{"type": "run_start", "t": 1}, {"type": "stats", "totals": totals, "t": 2},
+              {"type": "run_end", "outcome": "failed", "t": 3}]
+    (tmp_path / EVENTS_FILE).write_text("".join(json_module.dumps(line) + "\n" for line in lines))
+    assert failed_hosts(tmp_path) == ["db1", "web2"]
+    assert failed_hosts(tmp_path / "gone") == []

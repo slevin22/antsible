@@ -102,4 +102,8 @@ def asked_of(launch: Launch) -> dict[str, Any]:
     return {"limit": launch.limit, "tags": list(launch.tags), "skip_tags": list(launch.skip_tags),
             "check": launch.check, "diff": launch.diff, "verbosity": launch.verbosity,
             "variables": launch.variables, "answers": launch.answers,
-            "secret_answers": sorted(launch.secrets), "preset": launch.preset}
+            "secret_answers": sorted(launch.secrets), "preset": launch.preset,
+            # What the run used, chosen at launch or not: Run again and Edit and relaunch ask
+            # for the same when the template lets them be chosen.
+            "inventories": list(launch.template.inventories),
+            "credentials": list(launch.template.credentials)}

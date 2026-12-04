@@ -583,6 +583,14 @@ class Handler(BaseHTTPRequestHandler):
                 deletable = self.server.history.can_delete(who, org, runs)
                 runs = [{**run, "can_delete": run["id"] in deletable,
                          **self.server.launch_facts(run)} for run in runs]
+                if self.server.launches is not None:
+                    # Relaunch and Relaunch failed: finished runs of templates the person may
+                    # launch, from the facts just read (no record is read again).
+                    again = self.server.launches.launchable(who, org, [
+                        (run["project"], run["template_slug"]) for run in runs
+                        if run["outcome"] != "running" and run.get("template_slug")])
+                    runs = [{**run, "can_again": (run["project"], run.get("template_slug")) in again
+                             and run["outcome"] != "running"} for run in runs]
                 self._send_json({"runs": runs, "more": more} if paged else runs)
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())

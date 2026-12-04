@@ -128,7 +128,38 @@ function runActions(run) {
     });
     found.push(cancel);
   }
+  if (run.can_again) found.push(relaunchLink(run));
+  if (run.can_again && countOf(run, FAILED_RESULTS)) found.push(relaunchFailedButton(run));
   return found;
+}
+
+// Relaunch is Edit and relaunch: Launch with the form filled in from this run, to change first.
+function relaunchLink(run) {
+  const link = element("a", "button", "Relaunch");
+  link.href  = `launch.html${inOrganization(`?from=${encodeURIComponent(run.id)}`, organization)}`
+    + `#${encodeURIComponent(run.project)}/${encodeURIComponent(run.template_slug)}`;
+  link.title = `Open ${run.template ?? run.playbook} on Launch with this run's values filled in, to change them first`;
+  return link;
+}
+
+// Relaunch failed: the same run again at once, on only the hosts that failed or were unreachable.
+function relaunchFailedButton(run) {
+  const failed = Object.entries(run.hosts ?? {}).filter(([, result]) => FAILED_RESULTS.has(result)).map(([host]) => host).sort();
+  const button = rowButton("Relaunch failed", `Run ${run.template ?? run.playbook} again on only ${failed.join(", ")}`);
+  button.addEventListener("click", async () => {
+    const sure = await confirmAction(`Relaunch ${run.template ?? run.playbook} on ${plural(failed.length, "host")}?`,
+      `It runs again with the same values, on only the hosts that failed or could not be reached: ${failed.join(", ")}.`, "Relaunch", "Cancel", false);
+    if (!sure) return;
+    button.disabled = true;
+    const result = await send("api/runs/again", { org: organization, run: run.id, failed: true });
+    if (result.ok) {
+      location.href = runAddress({ ...run, id: result.body.run });
+      return;
+    }
+    button.disabled = false;
+    setText(page.count, result.body.error ?? "It could not be relaunched.");
+  });
+  return button;
 }
 
 // How many of a run's hosts went well (ok or changed) and how many did not (failed or unreachable),

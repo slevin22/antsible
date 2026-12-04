@@ -148,6 +148,17 @@ def host_results(tail: list[dict[str, Any]]) -> dict[str, str]:
     return results
 
 
+def failed_hosts(run_dir: Path) -> list[str]:
+    """The hosts that failed or could not be reached in a finished run, from its final totals;
+    empty when it has none (or no totals)."""
+    try:
+        _, tail = read_ends(run_dir / EVENTS_FILE)
+    except (OSError, ValueError):
+        return []
+    return sorted(host for host, result in host_results(tail).items()
+                  if result in ("failed", "unreachable"))
+
+
 def outcome_of(recorded: str, start: dict[str, Any], run_dir: Path | None = None) -> str:
     """Return a run's outcome, noticing runs that stopped without saying so."""
     if recorded == RUNNING and start and not is_still_running(start, run_dir):

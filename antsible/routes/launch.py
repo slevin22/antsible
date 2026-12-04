@@ -30,6 +30,7 @@ from antsible.probes              import PAUSED, REFUSED, TOO_MANY, ProbeGuard, 
 from antsible.running.ansible_cfg import read_project_config
 from antsible.templating          import ConditionFailed, launch_context, names_of, render
 from antsible.running             import Launch, LaunchRefused, Runner
+from antsible.runs                import failed_hosts
 from antsible.survey_options      import SurveyOptions
 
 
@@ -313,7 +314,8 @@ class LaunchRoutes:
         return kept, secrets
 
     def _launch_of(self, person: Identity | None, found: tuple[Organization, Project, Template],
-                   body: dict[str, Any], with_answers: bool = True) -> Launch | Reply:
+                   body: dict[str, Any], with_answers: bool = True,
+                   only_hosts: str = "") -> Launch | Reply:
         organization, project, template = found
         values = launch_values(template, body.get("values"))
         if isinstance(values, str):
@@ -333,6 +335,9 @@ class LaunchRoutes:
         if isinstance(filled, str):
             return problem(filled, HTTPStatus.UNPROCESSABLE_ENTITY)
         values = filled
+        if only_hosts:
+            # Hosts an earlier run of this template reached, so only ever fewer than it had.
+            values = {**values, "limit": only_hosts}
         # Inventories and credentials chosen at launch: each must be the organization's, and
         # one the person launching may use, as for the template's own (reach.py).
         unusable = self._chosen_problem(organization, person, template, values)
@@ -453,12 +458,14 @@ class LaunchRoutes:
         return Reply(self.options.options(organization.slug, project, template, question,
                                           used, fresh=body.get("fresh") is True).view())
 
-    def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
-        """Start a run of a template."""
+    def launch(self, person: Identity | None, _age: float | None, body: dict[str, Any],
+               only_hosts: str = "") -> Reply:
+        """Start a run of a template. ``only_hosts`` (never from a request's body) narrows the
+        run to those hosts, as relaunching an earlier run's failed hosts does."""
         found = self._template(person, body, "template.launch")
         if isinstance(found, Reply):
             return found
-        launch = self._launch_of(person, found, body)
+        launch = self._launch_of(person, found, body, only_hosts=only_hosts)
         if isinstance(launch, Reply):
             return launch
         try:
@@ -497,7 +504,8 @@ class LaunchRoutes:
         return Reply({"cancelling": record.run_id})
 
     def again(self, person: Identity | None, age: float | None, body: dict[str, Any]) -> Reply:
-        """Run a template again with exactly what was asked last time."""
+        """Run a template again with exactly what was asked last time; with ``failed``, on only
+        the hosts that failed or could not be reached in that run."""
         found = self._run_template(person, body, "template.launch")
         if isinstance(found, Reply):
             return found
@@ -506,13 +514,22 @@ class LaunchRoutes:
         if asked.get("secret_answers"):
             return problem("This run was given a password, which is never kept. Launch it from "
                            "the Launch page instead.", HTTPStatus.CONFLICT)
+        hosts = ""
+        if body.get("failed") is True:
+            failed = failed_hosts(self.runner.run_dir / record.run_id)
+            if not failed:
+                return problem("No host failed in this run.", HTTPStatus.CONFLICT)
+            hosts = ",".join(failed)
+        chosen = {name: asked[name] for name in ("inventories", "credentials")
+                  if name in template.ask and isinstance(asked.get(name), list)}
         return self.launch(person, age, {
             "org": organization.slug, "project": project.slug, "template": template.slug,
             "values": {"limit": asked["limit"], "tags": asked["tags"],
                        "skip_tags": asked["skip_tags"], "check": asked["check"],
                        "diff": asked["diff"], "verbosity": asked["verbosity"],
-                       "vars": asked["variables"]},
-            "answers": asked.get("answers", {}), "preset": asked.get("preset", "")})
+                       "vars": asked["variables"], **chosen},
+            "answers": asked.get("answers", {}), "preset": asked.get("preset", "")},
+            only_hosts=hosts)
 
     def queue_of(self, person: Identity | None, slug: str) -> Reply:
         """The organization's runs waiting to start that a person may see: each with its place
@@ -577,6 +594,24 @@ class LaunchRoutes:
                     and self.orgs.allows(organization, person, "run.cancel",
                                          thing_of(project, template))):
                 allowed.add(run_id)
+        return allowed
+
+    def launchable(self, person: Identity | None, slug: str,
+                   pairs: list[tuple[str, str]]) -> set[tuple[str, str]]:
+        """Which of these (project, template) the person may launch, for the runs list's
+        Relaunch buttons. Asking refuses nothing, so no refusal is recorded."""
+        mine         = self.orgs.organizations_for(person)
+        organization = self.organization_for(person, slug or (mine[0].slug if mine else ""))
+        if organization is None:
+            return set()
+        allowed = set()
+        for project_slug, template_slug in set(pairs):
+            project  = organization.projects.get(project_slug)
+            template = project.templates.get(template_slug) if project else None
+            if (project is not None and template is not None
+                    and self.orgs.allows(organization, person, "template.launch",
+                                         thing_of(project, template))):
+                allowed.add((project_slug, template_slug))
         return allowed
 
     def launch_of_run(self, person: Identity | None, slug: str, run_id: str) -> Reply:
