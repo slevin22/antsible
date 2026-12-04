@@ -63,3 +63,11 @@ test("an inventory lists the collections its sources need, and none when it need
                /^collections:\n {2}- community\.proxmox$/m);
   assert.doesNotMatch(inventoryYaml({ name: "Lab", description: "", credentials: [], collections: [], sources }), /collections/);
 });
+
+test("a cache timeout is written when given, 0 included, and left out when empty", () => {
+  const sources = [files("Proxmox", "proxmox.yml")];
+  const yaml = (cache_minutes) => inventoryYaml({ name: "Lab", description: "", credentials: [], sources, cache_minutes });
+  assert.match(yaml(30), /^cache_minutes: 30$/m);
+  assert.match(yaml(0), /^cache_minutes: 0$/m);
+  assert.doesNotMatch(yaml(null), /cache_minutes/);
+});

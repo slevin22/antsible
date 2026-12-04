@@ -394,6 +394,9 @@ INVENTORY_FILE = Record(
         # Library collections a dynamic source's plugin comes from (community.proxmox, say),
         # likewise given to anything that reads it.
         "collections": ListOf(COLLECTION),
+        # Runs use the hosts as last read; older than this many minutes, they read them first.
+        # Left out, only when asked (or never read yet); 0, before every run.
+        "cache_minutes": Whole(0, 525_600),
     },
     required = frozenset({"name"}),
     checks   = (one_inventory_kind,),

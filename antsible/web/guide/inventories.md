@@ -117,7 +117,18 @@ Fold it away with its title.
 
 The inventory's hosts are its sources' last listings merged as Ansible merges them. With more
 than one source, the hosts table has a **Sources** column and filter, and a chosen host says which
-sources it came from. Runs never use this copy; they read their inventories afresh each time.
+sources it came from.
+
+Runs, and the selection check on Launch, use each source as it was last read, as AWX does, rather
+than reading it again (running a cloud's plugin, say) every time. A source never read is read
+first. **Cache timeout (minutes)** in the inventory's settings has them read it again first once
+the last read is older than that: empty (the default) reads only when you ask, or on a schedule;
+`0` reads before every run. If such a read fails, the run stops and says why, rather than using
+hosts it was told to read again.
+
+```yaml
+cache_minutes: 60
+```
 
 A new inventory is read as soon as it is saved, and a source as soon as its file is changed
 here. Until a source has been read, its button says **Read hosts**. **Output** beside a source

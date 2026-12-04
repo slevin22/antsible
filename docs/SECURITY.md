@@ -199,6 +199,13 @@ that receives decrypted secrets.
   0700, removed when the run ends, whatever its outcome. A run, preview or inventory read that
   needs secrets is refused when that folder would not be in memory (the mount table decides),
   saying how to fix it.
+- **Saved inventories:** each read keeps its source's whole listing (`ansible-inventory --list
+  --export`, variables included) in the state folder, mode 0600 under 0700 folders, for runs to
+  use instead of reading the source again. It holds what the source gave, which the inventory
+  page already shows (but for variables that look like secrets); plugin credentials are never in
+  it; vault-encrypted values stay encrypted; and values Ansible marked unsafe stay marked
+  (`!unsafe`), so a host name or tag a cloud API returns is never run as a template. A filtered
+  inventory is written the same way.
 - **SSH keys:** a separate `ssh-agent` for each run, its socket in that folder; the key is added
   through `ssh-add -` on standard input with a lifetime no longer than the run's time limit;
   the agent is killed when the run ends. ansible-core 2.19 and later can be pointed at it with

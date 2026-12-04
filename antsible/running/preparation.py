@@ -61,6 +61,8 @@ class Preparation:
         self.artifacts = artifacts
         self._library_of     : Any = library_of or (lambda _organization: {})
         self.organization_of : Any = organization_of or (lambda _organization: None)
+        # Reads inventories runs cannot use as saved (InventoryStore.ready_for_use), if set.
+        self.ready_for_use   : Any = None
         self.inventory_paths = InventoryPaths(config_root, files) if config_root else None
         self.config_root     = config_root
         # The image an organization's project's commands run in (its environment; the
@@ -141,7 +143,13 @@ class Preparation:
         found = self.organization_of(launch.organization)
         if found is None or self.inventory_paths is None:
             raise InventoryFailed("Named inventories cannot be read on this server.")
-        return self.inventory_paths.paths(found, launch.template.inventories, private, env)
+        # Runs use the hosts as last read: read first only what was never read, or what is
+        # older than its inventory's cache timeout.
+        if self.ready_for_use is not None:
+            self.ready_for_use(found, launch.template.inventories,
+                               f"a run of {launch.template.name}")
+        return self.inventory_paths.paths(found, launch.template.inventories, private, env,
+                                          use_saved=True)
 
     # -- containers -----------------------------------------------------------
 

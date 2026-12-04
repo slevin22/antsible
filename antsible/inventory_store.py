@@ -9,6 +9,7 @@ went. The inventory's hosts are its sources' listings merged as Ansible merges s
 # Imports
 # =============================================================================
 
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing  import Any
 
 from antsible.config.model    import Inventory, Organization
+from antsible.inventories    import InventoryFailed, made_from
 from antsible.inventory_runs import ReadRun, found_note
 
 
@@ -35,6 +37,10 @@ SYNCED      = "synced"
 FAILED      = "failed"
 NEVER       = "not synced"
 HIDDEN      = "(hidden)"
+# Each source's whole listing as last read, for runs: in the state folder, the service's own.
+SAVED_FOLDER = "saved"
+# How long a run waits for a read of its inventory that someone else started.
+READ_WAIT_S = 180
 
 # Variables whose values are not shown: they are likely to be secrets.
 SECRET_NAME = re.compile(r"pass|secret|token|private|credential|api_?key|_key$", re.IGNORECASE)
@@ -240,6 +246,68 @@ class InventoryStore:
             state, at, message = kept["state"], kept.get("at", ""), kept.get("message", "")
         return {"state": state, "at": at, "message": message, "sources": sources, **found}
 
+    # -- the saved copy runs use ----------------------------------------------
+
+    def saved_file(self, organization: str, slug: str, source: str) -> Path:
+        """Where a source's whole listing (``ansible-inventory --list --export``, variables and
+        all, Ansible's unsafe and vault markings kept) is saved when it is read."""
+        name = hashlib.sha256(source.encode()).hexdigest()[:20]
+        return self._root / organization / FOLDER / SAVED_FOLDER / slug / f"{name}.json"
+
+    def _keep_saved(self, organization: str, slug: str, source: str,
+                    exported: dict[str, Any]) -> None:
+        path = self.saved_file(organization, slug, source)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(exported))
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+
+    def ready_for_use(self, organization: Organization, names: list[str] | tuple[str, ...],
+                      by: str = "a run") -> None:
+        """Read first whatever of these inventories (and those they are made from) runs cannot
+        use as saved: a source never read, or one older than its inventory's cache timeout.
+        Raises InventoryFailed when such a read fails, so a run never uses hosts it was told
+        to read again."""
+        for slug in made_from(organization, names):
+            inventory = organization.inventories.get(slug)
+            if inventory is None:
+                continue
+            due = [source.name for source in inventory.sources if source.kind != "inventory"
+                   and self._due(organization.slug, inventory, source.name)]
+            if not due:
+                continue
+            self._read_now(organization, slug, due, by)
+            kept = self._read(organization.slug, slug).get("sources", {})
+            failed = [f"{name}: {kept.get(name, {}).get('message', '')}" for name in due
+                      if kept.get(name, {}).get("state") == FAILED
+                      or not self.saved_file(organization.slug, slug, name).is_file()]
+            if failed:
+                raise InventoryFailed(f"The inventory {inventory.name} could not be read: "
+                                      + "; ".join(failed))
+
+    def _due(self, organization: str, inventory: Inventory, source: str) -> bool:
+        path = self.saved_file(organization, inventory.slug, source)
+        if not path.is_file():
+            return True
+        if inventory.cache_minutes is None:
+            return False
+        return time.time() - path.stat().st_mtime >= inventory.cache_minutes * 60
+
+    def _read_now(self, organization: Organization, slug: str, names: list[str],
+                  by: str) -> None:
+        """Read these sources now, waiting for any that someone else is reading already."""
+        with self._lock:
+            mine = [name for name in names if (organization.slug, slug, name) not in self._busy]
+            self._busy |= {(organization.slug, slug, name) for name in mine}
+        if mine:
+            self._sync(organization, slug, mine, by)
+        waited = 0.0
+        while waited < READ_WAIT_S and any((organization.slug, slug, name) in self._busy
+                                           for name in names):
+            time.sleep(0.2)
+            waited += 0.2
+
     def _read(self, organization: str, slug: str) -> dict[str, Any]:
         try:
             found = json.loads(self._file(organization, slug).read_text())
@@ -309,6 +377,8 @@ class InventoryStore:
             reason = report.get("unparsed_reason") or "see the read's output"
             effective = exported = f"Ansible could not read {unparsed[0]} as an inventory: {reason}"
         read = isinstance(effective, dict) and isinstance(exported, dict)
+        if read:
+            self._keep_saved(organization.slug, slug, name, exported)
         why  = "" if read else effective if isinstance(effective, str) else str(exported)
         if run is not None:
             # Read live, the paths and Ansible's messages are in the run already.

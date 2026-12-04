@@ -720,6 +720,8 @@ class AntsibleServer(ThreadingHTTPServer):
                              if runner is not None else None)
         if self.inventories is not None:
             listings = self.inventories.store
+            if runner is not None:
+                runner.keep_inventories(listings)
             self.credentials.host_names = lambda organization: {
                 host["name"] for inventory in organization.inventories.values()
                 for host in listings.saved(organization.slug, inventory).get("hosts", [])}

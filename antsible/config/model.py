@@ -329,6 +329,9 @@ class Inventory:
     credentials: tuple[str, ...]             = ()
     # Library collections its dynamic sources' plugins need, given to whatever reads it.
     collections: tuple[str, ...]             = ()
+    # Minutes its saved copy serves runs before they read it again first; None reads it again
+    # only when asked (and once, when it has never been read).
+    cache_minutes: int | None                = None
 
     def source(self, name: str) -> InventorySource | None:
         """The source of that name, or None."""

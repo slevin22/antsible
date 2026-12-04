@@ -326,6 +326,10 @@ function drawFacts(item) {
   const add = (term, ...value) => addFact(facts, term, ...value);
   const joined = (nodes) => nodes.flatMap((node, index) => (index ? [", ", node] : [node]));
   add("Folder", link(`${item.folder}/`, `config.html${inOrganization("", organization)}#${encodeURIComponent(item.file)}`));
+  add("Runs use", item.cache_minutes === null || item.cache_minutes === undefined
+    ? "The hosts as last read; read them again with Read again"
+    : item.cache_minutes === 0 ? "The hosts read afresh before each run"
+    : `The hosts as last read, read again first when older than ${plural(item.cache_minutes, "minute")}`);
   if (item.credentials.length) add("Credentials", ...joined(item.credentials.map((name) => link(name, `credentials.html${inOrganization("", organization)}#${encodeURIComponent(name)}`))));
   if (item.templates.length) {
     add("Used by", ...joined(item.templates.map((template) => link(template.name,

@@ -130,6 +130,7 @@ class InventoryRoutes:
                         for source in inventory.sources],
             "credentials": list(inventory.credentials),
             "collections": list(inventory.collections),
+            "cache_minutes": inventory.cache_minutes,
             "state": saved.get("state"), "at": saved.get("at", ""),
             "message": saved.get("message", ""), "host_count": len(saved.get("hosts", [])),
             "templates": users,

@@ -96,6 +96,7 @@ export function inventoryYaml(inventory) {
     ...sourcesYaml(inventory.sources),
     credentials: inventory.credentials,
     collections: inventory.collections?.length ? inventory.collections : undefined,
+    cache_minutes: Number.isInteger(inventory.cache_minutes) ? inventory.cache_minutes : undefined,
   })}\n`;
 }
 
@@ -166,7 +167,15 @@ export async function openInventoryForm(container, organization, inventory, list
     name.addEventListener("input", () => { draft.name = name.value; });
     const about = input(draft.description, "What these hosts are");
     about.addEventListener("input", () => { draft.description = about.value; });
-    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
+    // How long runs may use the hosts as last read before reading them again first.
+    const cache = input(Number.isInteger(draft.cache_minutes) ? String(draft.cache_minutes) : "", "Only when asked");
+    cache.inputMode = "numeric";
+    cache.addEventListener("input", () => {
+      const typed = cache.value.trim();
+      draft.cache_minutes = /^\d+$/.test(typed) ? Number(typed) : null;
+    });
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about),
+                         labelled("Cache timeout (minutes)", cache, "Runs use the hosts as last read; older than this, they read them first. Empty: only when you read them; 0: before every run"));
     if (!inventory) {
       const slug = folderName(input(draft.slug, "datacenter"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });

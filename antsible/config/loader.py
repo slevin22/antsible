@@ -370,7 +370,8 @@ class _OrgLoad:
                 slug=place.name, name=value["name"], description=value.get("description", ""),
                 kind=kind_of(sources), file=read.relative, folder=_relative(self.root, place),
                 sources=sources, credentials=_as_list(value.get("credentials")),
-                collections=_as_list(value.get("collections")))
+                collections=_as_list(value.get("collections")),
+                cache_minutes=value.get("cache_minutes"))
         return found
 
     def _environments(self) -> dict[str, Environment]:

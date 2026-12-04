@@ -151,6 +151,13 @@ class Runner:
 
     # -- listing --------------------------------------------------------------
 
+    def keep_inventories(self, store: Any) -> None:
+        """Have runs use inventories as ``store`` (an InventoryStore) last read them, reading
+        first only what was never read or is older than its cache timeout."""
+        self._prep.ready_for_use = store.ready_for_use
+        if self._prep.inventory_paths is not None:
+            self._prep.inventory_paths.saved_file = store.saved_file
+
     def preview(self, launch: Launch) -> dict[str, Any]:
         """The hosts a launch would run on and the tags its playbook has."""
         return self._listings.preview(launch)

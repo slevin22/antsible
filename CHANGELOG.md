@@ -6,6 +6,9 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- Runs and the selection check use each inventory source as last read, as AWX does, reading it
+  first only when never read or older than the inventory's new cache timeout (`cache_minutes`,
+  in its settings; empty reads only when asked, 0 before every run).
 - Launch says which environment a template's project runs in, linked, with Edit to change it
   (environments.html#environments/<name>/edit opens its form).
 - An inventory's page shows the read's output live, line by line, in a foldable Read output
@@ -87,6 +90,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- A filtered inventory keeps Ansible's unsafe markings (it was written through Ansible's YAML
+  output, which drops them).
 - Runs, selection checks and inventory reads see the collections built into their environment:
   the collections path Antsible sets left out Ansible's own place for them, where environments
   install them.

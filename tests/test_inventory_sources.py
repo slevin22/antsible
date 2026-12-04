@@ -406,6 +406,43 @@ def test_a_source_ansible_cannot_parse_is_a_failed_read(tmp_path: Path) -> None:
                                 "This module requires Python Requests.")
 
 
+def test_runs_use_the_saved_copy_and_read_again_only_when_due(tmp_path: Path) -> None:
+    from dataclasses import replace
+    from antsible.inventories import InventoryFailed, InventoryPaths
+    from antsible.projects    import ProjectFiles
+    organization, root = several(tmp_path)
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}},
+                                       {"pdu1": {"label": {"__ansible_unsafe": "{{ bad }}"}}}),
+                       "Hosts": answer({"web": {"hosts": ["web1"]}}, {"web1": {}})})
+    store = InventoryStore(tmp_path / "state", runner)
+    # Never read: read first, each source of it and of what it is made from.
+    store.ready_for_use(organization, ["several"])
+    first = list(runner.asked)
+    assert "Racks" in first and "Hosts" in first
+    # Read, with no cache timeout: used as it is.
+    store.ready_for_use(organization, ["several"])
+    assert runner.asked == first
+    # A run reads the saved copy, Ansible's unsafe marking kept.
+    paths = InventoryPaths(root, ProjectFiles(tmp_path / "state"))
+    paths.saved_file = store.saved_file
+    private = tmp_path / "private"
+    private.mkdir()
+    shown = paths.paths(organization, ["main"], private, {}, use_saved=True)
+    assert shown == [str(private / "saved-main-0.yml")]
+    assert "web1" in Path(shown[0]).read_text()
+    racks = paths._saved(organization, organization.inventories["several"], 0,
+                         organization.inventories["several"].sources[0], private)
+    assert racks is not None and "!unsafe '{{ bad }}'" in Path(racks).read_text()
+    # A cache timeout of 0 reads before every run; a read that fails stops it.
+    timed = replace(organization, inventories={**organization.inventories, "several": replace(
+        organization.inventories["several"], cache_minutes=0)})
+    store.ready_for_use(timed, ["several"])
+    assert runner.asked.count("Racks") == 2 * first.count("Racks")
+    runner.answers["Racks"] = "ansible-inventory failed: the API is down"
+    with pytest.raises(InventoryFailed, match="the API is down"):
+        store.ready_for_use(timed, ["several"])
+
+
 # =============================================================================
 # Tests: a source's file
 # =============================================================================
