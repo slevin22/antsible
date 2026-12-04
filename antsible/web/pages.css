@@ -878,6 +878,12 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .data-table th[aria-sort="ascending"] .sort-button::after { content: " ↑"; }
 .data-table th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .table-actions       { width: 1%; white-space: nowrap; text-align: right; }
+/* Row actions stay in reach while a wide table scrolls sideways (phones especially). */
+.data-table .table-actions, .data-table .table-actions-head { position: sticky; right: 0; background: var(--panel); }
+.data-table .table-actions-head { z-index: 2; }
+@media (max-width: 56.2em) {
+  .data-table .table-actions:not(:empty), .data-table .table-actions-head { box-shadow: -1px 0 0 var(--line); }
+}
 .table-actions > * + * { margin-left: 6px; }
 
 /* Runs in the table engine. */
