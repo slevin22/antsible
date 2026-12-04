@@ -26,7 +26,10 @@ const LEVELS = [["view", "View"], ["use", "Use"], ["run", "Run"], ["edit", "Edit
 // Helpers
 // =============================================================================
 
-const words = (text) => text.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
+// What a member may be besides a person, group or team: everyone who may sign in, or every
+// account of one sign-in method (local:*).
+const memberFits = (text) => text === "everyone" || /^[a-z]+:\*$/.test(text) || fitsPrincipal(text);
+const WIDE = { "everyone": "Everyone who may sign in", "local:*": "Every local account" };
 
 // The organization as the text of its file.
 export function orgYaml(org) {
@@ -78,11 +81,11 @@ export function openOrgForm(container, organization, people, targets, done) {
   head.append(labelled("Name", name, "", { required: true }), labelled("Description", about),
               labelled("Accent", accent, "Shown in every color scheme, so each organization is easy to tell apart. People may choose their own."));
 
-  const members = element("textarea", "field");
-  members.rows  = 4;
-  members.value = draft.members.join("\n");
-  members.spellcheck = false;
-  members.addEventListener("input", () => { draft.members = words(members.value); drawPrincipals(); });
+  // Members are chosen from the server's local accounts (shown by name, for administrators of
+  // the instance, who may list them), or typed: a directory or SSO group, a PAM user.
+  const members  = element("div");
+  const accounts = [];
+  const labels   = { ...WIDE };
   const teams  = element("div", "repo-rows");
   const grants = element("div", "repo-rows");
   const addTeam  = element("button", "button", "Add a team");
@@ -93,13 +96,21 @@ export function openOrgForm(container, organization, people, targets, done) {
   const actions = element("div", "form-actions");
   actions.append(save, text, quit);
   container.replaceChildren(backBar(() => done(false)), lists, head,
-    labelled("Members", members, "One per line: pam:sam, ldap:@admins (a group), or everyone"),
+    labelled("Members", members, "Search the local accounts, or type a person or group: ldap:@admins, oidc:@ops, pam:sam"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);
 
+  function drawMembers() {
+    members.replaceChildren(pickMany({
+      options: [...accounts, "everyone", "local:*"], chosen: draft.members, labels, free: memberFits,
+      change: (list) => { draft.members = list; drawPrincipals(); drawTeams(); },
+      label: "Add a member", placeholder: "Search accounts, or type ldap:@ops", none: "Type a person or group",
+    }));
+  }
+
   function drawPrincipals() {
-    const known = [...draft.members, ...draft.teams.filter((team) => team.name).map((team) => `team:${team.name}`), "everyone"];
-    fillOptions(principals, [...new Set(known)]);
+    const known = [...draft.members, ...accounts, ...draft.teams.filter((team) => team.name).map((team) => `team:${team.name}`), "everyone"];
+    fillOptions(principals, [...new Set(known)].map((value) => [value, labels[value] ?? value]));
   }
 
   function drawTeams() {
@@ -108,7 +119,8 @@ export function openOrgForm(container, organization, people, targets, done) {
       const name = input(team.name, "web-ops");
       name.addEventListener("input", () => { team.name = name.value.trim(); drawPrincipals(); });
       const who = pickMany({
-        options: draft.members.filter((rule) => !rule.includes("*") && rule !== "everyone"), chosen: team.members,
+        options: [...new Set([...draft.members, ...accounts])].filter((rule) => !rule.includes("*") && rule !== "everyone"),
+        chosen: team.members, labels,
         change: (list) => { team.members = list; }, free: fitsPrincipal, label: "Add a member",
         placeholder: "Search members, or type pam:pat", none: "Type a person or group",
       });
@@ -123,7 +135,7 @@ export function openOrgForm(container, organization, people, targets, done) {
   function drawGrants() {
     grants.replaceChildren(...draft.grants.map((grant, index) => {
       const row = element("div", "repo-row grant-row");
-      const to  = input(grant.to, "team:web-ops", { list: principals.id });
+      const to  = input(grant.to, "local:pat, team:web-ops or ldap:@ops", { list: principals.id });
       to.addEventListener("input", () => { grant.to = to.value.trim(); });
       const level = element("select", "field");
       fillOptions(level, LEVELS);
@@ -156,7 +168,19 @@ export function openOrgForm(container, organization, people, targets, done) {
   save.addEventListener("click", () => openText(true));
   text.addEventListener("click", () => openText(false));
 
+  drawMembers();
   drawPrincipals();
   drawTeams();
   drawGrants();
+  fetch("api/accounts").then((reply) => (reply.ok ? reply.json() : null)).then((view) => {
+    if (!view) return;
+    for (const account of view.accounts) {
+      const rule = `local:${account.username}`;
+      accounts.push(rule);
+      labels[rule] = account.name ? `${account.name} · ${rule}` : rule;
+    }
+    drawMembers();
+    drawPrincipals();
+    drawTeams();
+  }).catch(() => {});
 }
