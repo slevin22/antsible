@@ -66,6 +66,7 @@ QUERIES = {
     "/api/config/history" : {"path": "orgs/web/org.yml"},
     "/api/config/version" : {"path": "orgs/web/org.yml", "commit": "0000000"},
     "/api/playbook"       : {"project": "site", "repository": "main", "path": "site.yml"},
+    "/api/playbook/tags"  : {"project": "site", "repository": "main", "path": "site.yml"},
     "/api/project"        : {"slug": "site"},
     "/api/project/layout" : {"slug": "site"},
     "/api/inventory"      : {"slug": "web"},

@@ -14,6 +14,7 @@ from typing  import Any
 from antsible.access        import Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
+from antsible.tags            import playbook_tags
 from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
@@ -200,6 +201,20 @@ class ProjectRoutes:
                       "text": data[:MAX_SHOWN_BYTES].decode("utf-8", "replace"),
                       "cut": len(data) > MAX_SHOWN_BYTES, "templates": users,
                       "named": len(project.repositories) > 1})
+
+    def playbook_tags(self, person: Identity | None, slug: str, project_slug: str,
+                       repository: str, path: str) -> Reply:
+        """The tags a playbook offers, read from its files without an inventory, for choosing
+        tags to run. ``complete`` is false when something it pulls in could not be followed."""
+        found = self._found(person, slug, "project.view", project_slug)
+        if found is None or not found[1]:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, [project] = found
+        if not any(item.repository == repository and item.path == path
+                   for item in self.files.playbooks(organization.slug, project)):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        root = self.files.files_of(organization.slug, project, repository)
+        return Reply(playbook_tags(root, path))
 
     def sync(self, person: Identity | None, _signed_in_for: float | None,
              body: dict[str, Any]) -> Reply:
