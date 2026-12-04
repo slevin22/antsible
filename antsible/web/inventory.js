@@ -374,14 +374,15 @@ function closeForm() {
   for (const id of ["about", "facts", "status", "table"]) page[id].hidden = false;
 }
 
-// After a change is saved, its hosts are read at once: all the inventory's sources, or the one
-// whose file changed. An inventory just made is read once the server has loaded it.
-async function readAfterSaving(slug, source = "") {
+// After a change is saved, nothing is read: runs keep using the hosts as last read (or read
+// them first, past the cache timeout), and the page says how to read them with the change.
+async function afterSaving() {
   await refresh();
-  const found = listing.inventories.find((item) => item.slug === slug);
-  if (!found?.can_sync) return;
-  const reply = await send("api/inventories/sync", { org: organization, inventory: slug, ...(source ? { source } : {}) });
-  if (reply.ok) await refresh();
+  if (!shown) return;
+  setText(page.status, shown.sources.every((source) => source.state === "not synced")
+    ? "Saved. Read hosts reads it; a run reads it first if it was never read."
+    : "Saved. Its hosts are as last read; Read again reads them with this change.");
+  page.status.className = "small muted";
 }
 
 // The file a source reads, in the editor that suits it: the config editor for a file of the
@@ -418,7 +419,7 @@ async function openForm(kind, source = null) {
   page["inventory-form"].hidden = false;
   const done = async (saved, slug) => {
     if (saved && slug) go(slug);
-    if (saved) await readAfterSaving(slug ?? shown.slug, source?.name ?? "");
+    if (saved) await afterSaving();
     else await refresh();
   };
   if (kind === "source") {

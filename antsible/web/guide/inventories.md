@@ -123,7 +123,7 @@ Runs, and the selection check on Launch, use each source as it was last read, as
 than reading it again (running a cloud's plugin, say) every time. A source never read is read
 first. **Cache timeout (minutes)** in the inventory's settings has them read it again first once
 the last read is older than that: empty (the default) reads only when you ask, or on a schedule;
-`0` reads before every run. If such a read fails, the run stops and says why, rather than using
+`0` reads before every run. Saving the inventory, or a file it reads, reads nothing. If such a read fails, the run stops and says why, rather than using
 hosts it was told to read again.
 
 ```yaml

@@ -65,6 +65,8 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- Saving an inventory, or a file it reads, no longer reads it at once: Read again does, or a run
+  past the cache timeout.
 - The selection check on Launch runs only from its Run selection check button (it reads the
   inventory, which may call a cloud's API), for up to two minutes; a change to the values says
   its answer is out of date. Launching no longer checks again first.
