@@ -36,6 +36,34 @@ word on what it does. Undo (Ctrl+Z) brings your text back. A new file started fr
 its file name above the text, following the example's `name:` until you type one; see
 [Config files](config-files.md#every-setting).
 
+## Settings as you type
+
+For every kind of file the [Config file reference](config-reference.md) covers, the editor knows
+which settings go where. Ansible's own files (an inventory's `hosts.yml`, its variables) are left
+to you.
+
+- **Add a setting**, above the text, lists the settings that go where the cursor is: at the top
+  of the file, in one of the `sources:` items, inside `source:`, and so on, each with a word on
+  what it does. Choosing one that is already there jumps to it; choosing a new one writes
+  `setting: ` with its default (chosen, so typing replaces it) after the setting the cursor is on,
+  or on the cursor's line when it is empty. Escape goes back to the text.
+- As you type a setting's name at the start of a line, a small list under the cursor offers the
+  ones that fit there and are not set yet. Up and Down choose, Enter or Tab writes it, Escape
+  closes the list. Ctrl+Space opens it on an empty line.
+- The line under **Add a setting** says what the setting under the cursor (or the mouse) is:
+  its type, whether it is required, its values, its default and what it does.
+
+**Reference for this file** opens that kind's part of the reference beside the text (at the right
+when there is room, else under it), with the row of the setting under the cursor marked. The ×
+or Escape closes it, and the editor is as it was. Whether it is open is remembered in your
+browser. Links in it to other Guide pages open in a new tab, so your text stays.
+
+| Keys | Do |
+|---|---|
+| Ctrl+Space | List the settings that go here |
+| Up, Down, Enter, Tab | Choose from that list and write the setting |
+| Esc | Close the list, the reference, or **Add a setting** |
+
 ## Elsewhere
 
 - Delete or Backspace removes the chosen connection in the workflow builder.

@@ -1007,3 +1007,40 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .auto-asks           { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .auto-all            { display: inline-flex; gap: 6px; }
 .auto-count          { margin: 8px 0 0; }
+
+/* Editor reference */
+/* "Add a setting" and the link to the reference, above the text; under them, a line on the
+   setting under the cursor, one line high so the text does not jump as the cursor moves. */
+.editor-tools        { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.editor-tools[hidden] { display: none; }
+.editor-add-setting  { flex: 0 1 22rem; }
+.editor-reference-link[aria-expanded="true"] { font-weight: 600; }
+.editor-key          { margin: 0; min-height: 1.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.editor-key code     { font-family: var(--mono); color: var(--live); }
+/* The suggestions as a key is typed: a small list under the cursor, over the text. */
+.editor-code         { position: relative; }
+.editor-suggest      { position: absolute; z-index: 10; width: max-content; max-width: min(30rem, 90%); margin: 0; padding: 4px;
+                       list-style: none; border: 1px solid var(--edge); border-radius: calc(6px * var(--smooth));
+                       background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); font-size: 0.8125rem; }
+.editor-suggest[hidden] { display: none; }
+.editor-suggest li   { display: flex; gap: 10px; align-items: baseline; padding: 3px 8px; cursor: pointer;
+                       border-radius: calc(4px * var(--smooth)); }
+.editor-suggest li.active { background: var(--raised); }
+.editor-suggest code { font-family: var(--mono); color: var(--live); }
+.editor-suggest .muted { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The reference panel: at the right of the text when there is room, else under it. Its own
+   scroll, so reading it never moves the text. */
+.editor-reference    { display: flex; flex-direction: column; min-width: 0; min-height: 12rem; border: 1px solid var(--edge);
+                       border-radius: calc(6px * var(--smooth)); background: var(--panel); }
+.editor-reference.docked-right { flex: 0 0 min(36rem, 42%); max-height: 70vh; }
+.editor-reference.docked-below { height: min(22rem, 45vh); }
+.editor-reference-head { display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 12px;
+                       border-bottom: 1px solid var(--line); }
+.editor-reference-head strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.editor-reference-close { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
+                       border-radius: 50%; color: var(--muted); font-size: 1.125rem; }
+.editor-reference-close:hover, .editor-reference-close:focus-visible { color: var(--text); background: var(--raised); }
+.editor-reference-text { flex: 1; min-height: 0; max-width: none; overflow: auto; padding: 4px 12px 24px; font-size: 0.875rem; }
+.editor-reference-text .md-table { min-width: 100%; font-size: 0.8125rem; }
+.editor-reference-text tr.reference-current td { background: color-mix(in oklab, var(--brand) 14%, transparent); }
+.editor-reference-text tr.reference-current td:first-child { box-shadow: inset 3px 0 0 var(--brand); }

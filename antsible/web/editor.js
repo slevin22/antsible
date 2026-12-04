@@ -166,10 +166,17 @@ export async function openEditor(container, organization, file, done, draft = nu
   let parsed    = null;
   const body    = element("div", "editor-body");
   body.append(code, graph);
+  // "Add a setting" and the reference, with a line on the setting under the cursor: only for
+  // the kinds of file the config reference covers (reference.js).
+  const tools   = element("div", "editor-tools");
+  tools.hidden  = true;
+  const keyLine = element("p", "small editor-key");
+  keyLine.hidden = true;
+  keyLine.setAttribute("aria-live", "polite");
   const naming  = newFile ? fileName() : null;
   container.replaceChildren(backBar(() => done(false)), ...(naming ? [naming.field] : []),
                             ...(newFile?.problem ? [element("p", "small failed", newFile.problem)] : []),
-                            status, body, found, review, actions, hint);
+                            status, tools, keyLine, body, found, review, actions, hint);
 
   // A new file's name, above the text, with the path it is saved as.
   function fileName() {
@@ -199,7 +206,8 @@ export async function openEditor(container, organization, file, done, draft = nu
   }
   // The editor (CodeMirror, about 170 KB) loads the first time one is opened, not with every
   // page that might open one.
-  const { createCodeEditor } = await import("./codeeditor.js");
+  const [{ createCodeEditor }, { attachReference }] = await Promise.all([import("./codeeditor.js"), import("./reference.js")]);
+  let reference = null;
   editor = createCodeEditor(code, opened, {
     label: `Text of ${file.path}`,
     onChange: () => {
@@ -207,8 +215,15 @@ export async function openEditor(container, organization, file, done, draft = nu
       checkSoon();
     },
     onSave: () => save.click(),
+    onCursor: () => reference?.cursor(),
+    onType: () => reference?.typed(),
+    onKey: (name) => reference?.key(name) ?? false,
+    onHover: (place) => reference?.hover(place),
+    onBlur: () => reference?.blur(),
   });
   editor.focus();
+  attachReference({ editor, path: file.path, text: opened, tools, keyLine, body })
+    .then((hooks) => { reference = hooks; }).catch(() => {});
   wrap.setAttribute("aria-pressed", String(editor.wrapped()));
   wrap.addEventListener("click", () => {
     editor.setWrap(!editor.wrapped());

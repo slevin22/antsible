@@ -124,14 +124,24 @@ const guides = ViewPlugin.fromClass(class {
 
 // Make an editor in ``parent``. ``onChange()`` is called after each change, ``onSave()`` on
 // Ctrl+S (or :w with Vim keys). ``options`` holds Vim keys when they are on.
-export function createCodeEditor(parent, text, { label, onChange, onSave }) {
+//
+// For what is drawn beside the text (the config reference, reference.js): ``onCursor()``
+// follows each move of the cursor, ``onType()`` each change typed; ``onKey(name)`` sees the
+// keys a list of suggestions takes (arrows, Enter, Tab, Escape, Ctrl+Space) before the editor
+// does, and says whether it used them; ``onHover({line, column})`` follows the mouse over the
+// text (null when it leaves); ``onBlur()`` follows the text losing focus.
+export function createCodeEditor(parent, text, { label, onChange, onSave, onCursor, onType, onKey, onHover, onBlur }) {
   const options = new Compartment();
+  const taken   = ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape", "Ctrl-Space"]
+    .map((key) => ({ key, run: () => onKey?.(key) ?? false }));
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: text,
       extensions: [
         options.of([]),
+        // Before the editor's own keys, so an open list of suggestions has them first.
+        keymap.of(taken),
         // The page's nonce lets the styles CodeMirror adds pass the page's security policy.
         EditorView.cspNonce.of(document.querySelector('meta[name="csp-nonce"]')?.content ?? ""),
         lineNumbers(), highlightActiveLineGutter(), foldGutter(), lintGutter(),
@@ -144,7 +154,12 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
           { key: "Mod-s", preventDefault: true, run: () => { onSave?.(); return true; } },
           ...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap, indentWithTab,
         ]),
-        EditorView.updateListener.of((update) => { if (update.docChanged) onChange?.(); }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) onChange?.();
+          if (update.docChanged || update.selectionSet) onCursor?.();
+          if (update.transactions.some((step) => step.isUserEvent("input.type"))) onType?.();
+          if (update.focusChanged && !update.view.hasFocus) onBlur?.();
+        }),
         EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
       ],
     }),
@@ -161,9 +176,33 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
   let vimOn = readFlag(VIM_STORAGE);
   if (vimOn) view.dispatch({ effects: options.reconfigure(vimKeys()) });
 
+  // The mouse over the text, once a frame at most.
+  if (onHover) {
+    let frame = 0;
+    let mouse = null;
+    view.dom.addEventListener("mousemove", (event) => {
+      mouse = { x: event.clientX, y: event.clientY };
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const at = mouse && view.posAtCoords(mouse, false);
+        if (at === null || at === undefined) return onHover(null);
+        const line = view.state.doc.lineAt(at);
+        onHover({ line: line.number, column: at - line.from });
+      });
+    });
+    view.dom.addEventListener("mouseleave", () => { mouse = null; onHover(null); });
+  }
+
+  // A line and column as a place in the text, kept inside the text.
+  const placeOf = (number, column) => {
+    const line = view.state.doc.line(Math.min(Math.max(1, number), view.state.doc.lines));
+    return column === null || column === undefined ? line.to : Math.min(line.from + Math.max(0, column), line.to);
+  };
+
   return {
     view,
     options,
+    holder: parent,
     wrapped: () => wrapped,
     setWrap(on) {
       wrapped = on;
@@ -195,6 +234,45 @@ export function createCodeEditor(parent, text, { label, onChange, onSave }) {
         return { from: line.from, to: Math.max(line.from, line.to), severity: "error", message: found.message };
       });
       view.dispatch(setDiagnostics(view.state, diagnostics));
+    },
+    lineCount: () => view.state.doc.lines,
+    lineText: (number) => view.state.doc.line(number).text,
+    // Where the cursor is: {line, column}, both as the editor counts them (lines from 1).
+    cursor() {
+      const head = view.state.selection.main.head;
+      const line = view.state.doc.lineAt(head);
+      return { line: line.number, column: head - line.from };
+    },
+    // The cursor's box, from the top left of ``parent``.
+    caret() {
+      const spot = view.coordsAtPos(view.state.selection.main.head) ?? { left: 0, top: 0, bottom: 0 };
+      const box  = parent.getBoundingClientRect();
+      return { left: spot.left - box.left, top: spot.top - box.top, bottom: spot.bottom - box.top };
+    },
+    // Put ``insert`` in place of columns ``from`` to ``to`` of a line (null: its end), as one
+    // change Undo takes back; ``select`` (from, to within ``insert``) is left chosen, else the
+    // cursor goes after it.
+    change({ line, from, to, insert, select = null }) {
+      const start = placeOf(line, from);
+      const end   = Math.max(start, placeOf(line, to));
+      const [anchor, head] = select ?? [insert.length, insert.length];
+      view.dispatch({ changes: { from: start, to: end, insert }, selection: { anchor: start + anchor, head: start + head },
+                      scrollIntoView: true, userEvent: "input.complete" });
+      view.focus();
+    },
+    // Put the cursor at a line and column and show it.
+    select(number, column) {
+      const at = placeOf(number, column);
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+      view.focus();
+    },
+    // Attributes on the text for assistive technology (a list of suggestions it controls);
+    // null takes one off.
+    setAria(attributes) {
+      for (const [name, value] of Object.entries(attributes)) {
+        if (value === null) view.contentDOM.removeAttribute(name);
+        else view.contentDOM.setAttribute(name, value);
+      }
     },
     // Put the cursor at the start of a line and show it.
     jumpTo(number) {
