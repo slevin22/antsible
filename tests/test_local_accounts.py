@@ -360,3 +360,17 @@ def test_accounts_are_parsed_once_and_changes_are_seen_at_once(tmp_path: Path,
     accounts.save("kim", "Kim", "", False)
     found = accounts.get("kim")
     assert found is not None and not found.disabled
+
+
+def test_deleting_an_account_removes_its_administrator_rule(tmp_path: Path) -> None:
+    from antsible.auth.identity import Identity
+    from antsible.auth.service  import AuthService
+    auth = AuthService(tmp_path / "config", state_dir=tmp_path / "state")
+    setup = Identity("setup", "setup")
+    auth.change_settings({"local": {"enabled": True}, "access": {"admins": ["local:root"]}}, setup)
+    auth.accounts.save("pat", "Pat", "", False)
+    auth.set_local_admin("pat", True, setup)
+    assert "local:pat" in auth.settings["access"]["admins"]
+    auth.set_local_admin("pat", False, setup)
+    auth.accounts.delete("pat")
+    assert "local:pat" not in auth.settings["access"]["admins"]

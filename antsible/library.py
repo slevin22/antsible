@@ -130,7 +130,7 @@ class Library:
         self._lock    = threading.Lock()
         self._busy    : set[tuple[str, str, str]] = set()
         self._searches: dict[str, tuple[float, list[dict[str, Any]]]] = {}
-        # Called once an install ends, however it went.
+        # Called once an install ends (not when a signed-only library refuses it first).
         self.installed: Callable[[], None] | None = None
 
     # -- installed collections ------------------------------------------------

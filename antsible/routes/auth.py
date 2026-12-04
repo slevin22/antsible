@@ -287,8 +287,13 @@ class AuthRoutes:
                         who: Identity | None) -> Reply:
         admin = self._admin(who)
         username = text_field(body, "username")
-        if not self._auth.accounts.delete(username):
+        if not self._auth.accounts.get(username):
             return problem("There is no such account.", HTTPStatus.NOT_FOUND)
+        # Its administrator rule goes with it (refused for one's own account, as when switching
+        # it off), so a later account of that name is not an administrator from its first
+        # sign-in.
+        self._auth.set_local_admin(username, False, admin)
+        self._auth.accounts.delete(username)
         self._auth.end_sessions_of(Identity("local", username))
         LOGGER.info("Local account %r deleted by %s:%r", username, admin.method, admin.username)
         return Reply({"deleted": username})

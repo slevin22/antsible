@@ -683,3 +683,28 @@ def test_a_selection_check_never_reads_an_inventory(tmp_path: Path) -> None:
         prep.inventories(launch, tmp_path, {}, ask=lambda *_: None,  # type: ignore[arg-type]
                          reading=False)
     assert reads == [] and asked[0]["saved_only"] and asked[0]["use_saved"]
+
+
+@pytest.mark.parametrize("path", ["inventory.yml", "inventory.yml/", "inventory.yml//"])
+def test_a_source_may_not_be_the_inventorys_own_file_however_it_is_written(path: str) -> None:
+    from antsible.config.kinds import OWN_PATH
+    assert OWN_PATH.check(path, ("files",))
+    assert not OWN_PATH.check("hosts/", ("files",))
+    assert not OWN_PATH.check("static/hosts", ("files",))
+
+
+def test_a_file_without_an_extension_is_a_config_file_not_a_folder(tmp_path: Path) -> None:
+    routes, folder = project_source(tmp_path, f"{{ path: {tmp_path / 'site'} }}")
+    del folder
+    root = routes.orgs.watcher.root
+    (root / "orgs/web/inventories/cloud/static").mkdir()
+    (root / "orgs/web/inventories/cloud/static/hosts").write_text("[web]\nweb1\n")
+    organization = routes.orgs.organization
+    from dataclasses import replace
+    cloud = organization.inventories["cloud"]
+    moved = replace(cloud, sources=(InventorySource(name="Static", kind="files",
+                                                    files="static/hosts"),))
+    routes.orgs.organization = replace(organization,
+                                       inventories={**organization.inventories, "cloud": moved})
+    shown = routes.source_file(None, "web", "cloud", "Static").body
+    assert shown["where"] == "config" and shown["path"].endswith("static/hosts")

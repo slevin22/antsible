@@ -261,7 +261,9 @@ class InventoryRoutes:
         organization = self._organization(person, slug)
         inventory = organization.inventories.get(inventory_slug) if organization else None
         source = inventory.source(name) if inventory else None
-        if organization is None or inventory is None or source is None:
+        if organization is None or inventory is None or source is None or not any(
+                item.slug == inventory.slug for item in self._visible(organization, person)):
+            # An inventory a person may not see answers as one that does not exist.
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         if source.kind == "inventory":
             return Reply({"where": "inventory", "inventory": source.inventory})
@@ -270,7 +272,9 @@ class InventoryRoutes:
                 return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
             path = self.orgs.watcher.root / inventory.folder / source.files
             relative = f"{inventory.folder}/{source.files.rstrip('/')}"
-            if path.is_dir() or not path.suffix:
+            # An existing file is a file (Ansible's most common name for one is "hosts"); only
+            # a folder, or a name that is not there yet and has no suffix, is a folder of hosts.
+            if path.is_dir() or (not path.exists() and not path.suffix):
                 return Reply({"where": "folder", "folder": relative})
             return Reply({"where": "config", "path": relative})
         found = self._project_file(organization, person, inventory_slug, name)
