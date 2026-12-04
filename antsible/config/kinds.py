@@ -317,7 +317,10 @@ REPOSITORY_PATH = Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-
 OWN_PATH = Text(r"(?!inventory\.yml$)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_@+-]"
                 r"[A-Za-z0-9_./@+-]{0,250}", "a folder or file in the inventory's folder, "
                 "such as hosts or cloud/aws_ec2.yml")
-HOST_PATTERN = Text(r"[^\n]{1,500}", "a host pattern such as web:&prod")
+# Never starting with "@" (Ansible reads patterns from that file on the server) or "-" (read as an
+# option), after any whitespace.
+HOST_PATTERN = Text(r"(?!\s*[@-])[^\n]{1,500}",
+                    "a host pattern such as web:&prod, not starting with @ or -")
 SOURCE_KEYS  = ("files", "project", "inventory")
 
 

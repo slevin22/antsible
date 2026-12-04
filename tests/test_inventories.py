@@ -13,8 +13,10 @@ from pathlib import Path
 
 import pytest
 
+from antsible.config.kinds    import HOST_PATTERN
 from antsible.config.loader   import load_config
 from antsible.config.model    import Config
+from antsible.config.survey   import LIMIT
 from antsible.inventories     import (InventoryFailed, InventoryPaths, collections_for,
                                       credentials_for)
 from antsible.inventory_store import HIDDEN, hosts_of, shown_vars
@@ -217,3 +219,24 @@ def test_an_inventory_read_sees_only_the_projects_its_sources_are_in(tmp_path: P
     assert source_projects(organization, "cloud") == {"site"}
     assert source_projects(organization, "all") == {"site"}
     assert source_projects(organization, "local") == set()
+
+
+# =============================================================================
+# Tests: limits
+# =============================================================================
+
+@pytest.mark.parametrize("limit", ["@/etc/hosts", "-web", "@web,db"])
+def test_a_limit_may_not_start_with_at_or_dash(limit: str) -> None:
+    assert LIMIT.check(limit, ("limit",))
+    assert HOST_PATTERN.check(limit, ("limit",))
+
+
+@pytest.mark.parametrize("limit", ["  @/etc/hosts", "\t-web"])
+def test_a_host_pattern_may_not_start_with_at_or_dash_after_whitespace(limit: str) -> None:
+    assert HOST_PATTERN.check(limit, ("limit",))
+
+
+@pytest.mark.parametrize("limit", ["web:&prod", "!db", "~web.*", "a-b,c@d", "{{ survey.where }}"])
+def test_ordinary_limits_and_host_patterns_pass(limit: str) -> None:
+    assert LIMIT.check(limit, ("limit",)) == []
+    assert HOST_PATTERN.check(limit, ("limit",)) == []

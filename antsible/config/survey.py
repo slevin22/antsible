@@ -421,7 +421,10 @@ QUESTION = Record(
     required = frozenset({"type"}),
 )
 
-LIMIT = Text(r"[^\s,][^,]*(?:,[^,]+)*", "hosts or groups, separated by commas")
+# Never "@" (Ansible reads the patterns from that file on the server) or "-" (read as an option):
+# neither starts a host pattern; "!", "&" and "~" are the operators.
+LIMIT = Text(r"(?![@-])[^\s,][^,]*(?:,[^,]+)*",
+             "hosts or groups, separated by commas, not starting with @ or -")
 
 PRESET = Record(
     fields   = {
