@@ -65,7 +65,8 @@ class ReadRun:
                  source: str, by: str = "") -> None:
         stem        = "".join(char if char.isalnum() else "-" for char in slug)[:40]
         self.run_id = f"{time.strftime('%Y%m%d-%H%M%S')}-read-{stem}-{secrets.token_hex(3)}"
-        self.writer = EventWriter(run_dir / self.run_id, Redactor())
+        self._redactor = Redactor()
+        self.writer = EventWriter(run_dir / self.run_id, self._redactor)
         pid = os.getpid()
         self.writer.write("run_start", schema=SCHEMA_VERSION,
                           playbook=read_title(inventory, source), ansible="",
@@ -74,6 +75,12 @@ class ReadRun:
                           contained=False,
                           pid=pid, pid_started=process_start_time(pid))
         self.writer.write("play_start", name=read_title(inventory, source), hosts=[])
+
+    def learn(self, values: list[str]) -> None:
+        """Mask these secret values (the credentials handed to the read) wherever the run's
+        notes or Ansible's warnings quote them, as they are as handed over."""
+        for value in values:
+            self._redactor.learn(value, literal=True)
 
     def note(self, text: str) -> None:
         """One line of what happened."""

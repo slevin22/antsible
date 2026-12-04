@@ -26,7 +26,8 @@ from pathlib import Path
 from typing  import Any
 
 from antsible.config.model    import Inventory, InventorySource, Organization
-from antsible.inventories    import InventoryFailed, definition_of, hosts_in, made_from
+from antsible.inventories    import (InventoryFailed, credentials_for, definition_of, hosts_in,
+                                     made_from)
 from antsible.inventory_runs import ReadRun, found_note
 
 
@@ -370,10 +371,24 @@ class InventoryStore:
         if not isinstance(run_dir, Path) or inventory is None:
             return None
         try:
-            return ReadRun(run_dir, organization.slug, inventory.name, slug, name, by)
+            run = ReadRun(run_dir, organization.slug, inventory.name, slug, name, by)
         except OSError:
             LOGGER.exception("The read of %s could not be kept as a run", slug)
             return None
+        run.learn(self._read_secrets(organization, slug))
+        return run
+
+    def _read_secrets(self, organization: Organization, slug: str) -> list[str]:
+        """The secret values of the credentials this inventory's read is handed, so its run's
+        log hides them. None when the runner cannot say."""
+        secret_values = getattr(self._runner, "secret_values", None)
+        if not callable(secret_values):
+            return []
+        try:
+            return list(secret_values(organization.slug, credentials_for(organization, [slug])))
+        except Exception:  # A secret that cannot be read never stops the read.
+            LOGGER.exception("The secrets of the read of %s could not be listed", slug)
+            return []
 
     def _sync(self, organization: Organization, slug: str, names: list[str], by: str) -> None:
         try:

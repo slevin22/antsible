@@ -311,18 +311,28 @@ def _add_ssh_key(folder: Path, handoff: Handoff, credential: Credential,
     environment = {"SSH_AUTH_SOCK": handoff.env["SSH_AUTH_SOCK"],
                    "PATH"         : os.environ.get("PATH", "")}
     phrase = secret.get("passphrase")
+    used: list[Path] = []
     if phrase:
         # ssh-add asks for a passphrase through a helper program; this one reads a private file.
         phrase_file = private_file(folder / PHRASE_FILE, phrase)
         helper      = folder / ASKPASS_FILE
         private_file(helper, f"#!/bin/sh\ncat '{phrase_file}'\n".encode())
         helper.chmod(PRIVATE_DIR)
-        handoff.files += [phrase_file, helper]
+        used += [phrase_file, helper]
+        # Hidden in the log, whatever a task prints.
+        handoff.secret_values.append(bytes(phrase).decode("utf-8", errors="replace"))
         environment |= {"SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": ":0"}
     program = shutil.which("ssh-add") or "ssh-add"
-    added   = run_bounded([program, "-t", str(handoff.lifetime), "-"],
-                             input=bytes(secret["private_key"]), env=environment,
-                             capture_output=True, timeout=30, check=False)
+    try:
+        added = run_bounded([program, "-t", str(handoff.lifetime), "-"],
+                            input=bytes(secret["private_key"]), env=environment,
+                            capture_output=True, timeout=30, check=False)
+    finally:
+        # The agent has the key now: the passphrase file and its helper are of no further use,
+        # so a playbook cannot read them. (On tmpfs, where private folders live, overwriting is
+        # moot; the removal is what counts.)
+        for path in used:
+            shred(path)
     if added.returncode != 0:
         raise HandoffFailed(f"The SSH key of {credential.name} could not be loaded; check its "
                             f"passphrase.")

@@ -633,3 +633,12 @@ def test_a_projects_inventory_looking_files_are_offered(tmp_path: Path) -> None:
         (tmp_path / path).write_text(text)
     assert sorted(_inventories_in(tmp_path, 100)) == [
         "cloud/aws_ec2.yml", "hosts", "hosts.ini", "inventories/staging", "inventory/prod.yml"]
+
+
+def test_a_read_run_hides_the_secrets_it_is_told_of(tmp_path: Path) -> None:
+    from antsible.inventory_runs import ReadRun
+    run = ReadRun(tmp_path, "org", "Main", "main", "cloud")
+    run.learn(["s3cr3t-{{token}}"])
+    run.note("plugin warned about s3cr3t-{{token}}")
+    run.end(failed=False)
+    assert "s3cr3t" not in (tmp_path / run.run_id / "events.jsonl").read_text()

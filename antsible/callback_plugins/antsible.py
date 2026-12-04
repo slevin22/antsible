@@ -383,7 +383,8 @@ class CallbackModule(CallbackBase):
         # Survey passwords, whatever they are called. Antsible names them; never their values.
         for name in os.environ.get("ANTSIBLE_SECRET_VARIABLES", "").split(","):
             if name:
-                self._redactor.learn(manager.extra_vars.get(name))
+                # As typed: a password may hold "{{" and is still a password.
+                self._redactor.learn(manager.extra_vars.get(name), literal=True)
 
         # Every secret field of a credential handed to this run, however it was given (an extra
         # variable, an environment variable or a file): Antsible lists their values in a
@@ -393,7 +394,7 @@ class CallbackModule(CallbackBase):
             try:
                 with open(listed, encoding="utf-8") as handle:
                     for value in json.load(handle):
-                        self._redactor.learn(value)
+                        self._redactor.learn(value, literal=True)
             except (OSError, ValueError):
                 pass
 

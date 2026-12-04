@@ -205,3 +205,15 @@ def test_every_line_of_a_multi_line_secret_is_masked_even_short_ones() -> None:
     redactor = Redactor()
     redactor.learn("first-line-of-the-key-material\nshort9ab\n")
     assert "short9ab" not in redactor.text("tail: short9ab")
+
+
+def test_a_literal_secret_holding_braces_is_learned() -> None:
+    redactor = Redactor()
+    redactor.learn("pa{{ss}}word-1", literal=True)
+    assert redactor.text("it said pa{{ss}}word-1") == f"it said {MASK}"
+
+
+def test_a_secret_with_unclosed_braces_is_learned_without_saying_so() -> None:
+    redactor = Redactor()
+    redactor.learn("pa{{ssword-1")
+    assert redactor.text("it said pa{{ssword-1") == f"it said {MASK}"

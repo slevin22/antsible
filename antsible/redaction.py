@@ -43,6 +43,8 @@ MIN_CASELESS_LENGTH = 8
 # A base64 fragment shorter than this is too likely to turn up by chance.
 MIN_BASE64_FRAGMENT = 8
 
+# A whole Jinja expression: text the playbook wrote to be filled in, not a secret as it stands.
+TEMPLATE_TEXT = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
 ANSI_CODE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 BASE64_CHAR = "[A-Za-z0-9+/]"
 
@@ -178,10 +180,15 @@ class Redactor:
 
     # -- learning -------------------------------------------------------------
 
-    def learn(self, value: Any, minimum: int = MIN_KNOWN_LENGTH) -> None:
-        """Mask this value, and every scalar inside it, wherever it appears from now on."""
+    def learn(self, value: Any, minimum: int = MIN_KNOWN_LENGTH, literal: bool = False) -> None:
+        """Mask this value, and every scalar inside it, wherever it appears from now on.
+
+        Text that holds a whole ``{{ ... }}`` is by default taken for a template the playbook
+        wrote (``ansible_password: "{{ vault_pw }}"``), not for a secret, and is not learned:
+        masking it would hide the playbook's own text. ``literal`` says the value is a secret
+        as it stands (one Antsible handed over), so it is learned even then."""
         for leaf in leaf_values(value):
-            self._learn_scalar(leaf, minimum)
+            self._learn_scalar(leaf, minimum, literal)
 
     def learn_sensitive_keys(self, variables: dict[str, Any]) -> None:
         """Learn values stored under secret-looking names in a variable mapping."""
@@ -191,7 +198,7 @@ class Redactor:
             elif isinstance(value, dict):
                 self.learn_sensitive_keys(value)
 
-    def _learn_scalar(self, leaf: Any, minimum: int) -> None:
+    def _learn_scalar(self, leaf: Any, minimum: int, literal: bool = False) -> None:
         if isinstance(leaf, bool) or leaf is None:
             return
 
@@ -201,7 +208,9 @@ class Redactor:
 
         if len(text) < minimum or text.lower() in COMMON_WORDS:
             return
-        if "{{" in text or text == MASK or text == ANSIBLE_PLACEHOLDER:
+        if text == MASK or text == ANSIBLE_PLACEHOLDER:
+            return
+        if not literal and TEMPLATE_TEXT.search(text):
             return
 
         candidates = {text}
