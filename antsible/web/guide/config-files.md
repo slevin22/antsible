@@ -9,7 +9,8 @@ Configurations shows each problem on its line.
   settings.json                the server's own settings, from Server settings
   examples/                    an example of every file below; never read
   antsible.d/
-    instance.yml               name, default organization, retention
+    instance.yml               name, default organization, retention, secret integrations,
+                               template defaults
     preferences/<method>/<name>.yml   each person's panels and accents
     orgs/<org>/
       org.yml                  people, teams, grants, accent
@@ -20,7 +21,10 @@ Configurations shows each problem on its line.
       environments/<name>.yml  execution environments
       schedules/<name>.yml     inventory reads
       shared/                  pieces shared within the organization
-      inventories/<name>/inventory.yml, hosts/
+      inventories/<name>/
+        inventory.yml          the inventory and its sources
+        hosts/                 its own hosts and variables (hosts.yml, group_vars/, host_vars/)
+        groups.yml, rules.yml  hosts added by hand and groups; pattern groups and rules
       projects/<project>/
         project.yml
         templates/<group>/<template>.yml  (or <template>.d/)

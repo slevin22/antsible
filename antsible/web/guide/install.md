@@ -80,14 +80,44 @@ what to do with it.
 
 ## Where things are
 
+Everything Antsible keeps is in a few folders. Only the configuration is meant to be edited by
+hand (or kept in Git); the rest is the server's own.
+
+| Where | What | Who may read it |
+|---|---|---|
+| `/etc/antsible/` | The configuration (`--config-dir`): `settings.json` (Server settings: sign-in, HTTPS, access), `antsible.d/` (everything set up in the pages), `examples/` (an example of every file, never read). See [Config files](config-files.md) | `antsible` user and group |
+| `/etc/antsible/antsible.d/instance.yml` | The instance's own settings: name, default organization, retention, secret integrations, template defaults | `antsible` user and group |
+| `/etc/antsible/antsible.d/orgs/<org>/` | One folder per organization: its people and grants, projects, templates, workflows, schedules, inventories, credentials (references, never secrets) and environments | `antsible` user and group |
+| `/etc/antsible/tls/` | The self-signed HTTPS certificate, made when no other is set (its key readable only by the `antsible` user) | `antsible` user and group |
+| `/etc/antsible-sealed/master-key.cred` | The vault's master key, sealed for this machine with `systemd-creds` | root |
+| `/var/lib/antsible/` | The server's state (`--state-dir`), private to it; listed below | `antsible` user |
+| `/var/lib/antsible-runs/` | Every run, one folder each (`--run-dir`); members of the `antsible` group may add runs from a shell (`ants-playbook`) | `antsible` user and group |
+| `/run/antsible/` | In memory: the master key while the server runs, and each run's private folder of keys | `antsible` user |
+| `/usr/lib/systemd/system/antsible.service` | The service; `/etc/systemd/system/antsible.service.d/` holds the drop-in that loads the sealed key, and your own overrides (`systemctl edit antsible`) | root |
+| The journal | The server's log: `journalctl -u antsible` | root, and the `adm` or `systemd-journal` group |
+
+Inside the state folder, `/var/lib/antsible/`:
+
 | Where | What |
 |---|---|
-| `/etc/antsible/` | Configuration: `settings.json`, `antsible.d/` and `examples/` (see [Config files](config-files.md)) |
-| `/var/lib/antsible/` | State: the activity log, the vault, sign-in sessions |
-| `/var/lib/antsible/runs/` | Every run, one folder each |
-| `/etc/antsible/master-key.cred` | The vault's master key, sealed for this machine |
+| `auth/` | Local accounts (`accounts.json`) and the one-time setup code |
+| `tokens.json` | API tokens (their hashes, never the tokens) |
+| `orgs/<org>/vault.db` | The organization's secrets, sealed with the master key |
+| `orgs/<org>/activity.jsonl` | The organization's activity (audit) log |
+| `orgs/<org>/projects/<project>/checkout/` | Copies of Git projects' repositories (a folder project is read where it is) |
+| `orgs/<org>/library/` | Installed Galaxy collections |
+| `orgs/<org>/environments/` | Each environment's build status and build log (the images are Podman's) |
+| `orgs/<org>/inventories/` | Each inventory's last read, and the saved copies runs use |
+| `orgs/<org>/artifacts/` | Artifacts: what runs left, versioned files, public files |
+| `orgs/<org>/launches/`, `workflow-runs/` | What was asked of each run and workflow run |
+| `orgs/<org>/ssh/known_hosts` | The SSH host keys the organization's runs have met |
+| `~antsible/.local/share/containers/` | Podman's images and containers, under the service user's home (`/var/lib/antsible`) |
 
-The server takes `--config-dir`, `--state-dir` and `--run-dir` to use other folders.
+From source, without the packages, the same folders are the defaults, except that runs go to
+`/var/lib/antsible/runs`; the server takes `--config-dir`, `--state-dir` and `--run-dir` (or
+`ANTSIBLE_RUN_DIR`) to use other folders. The container image
+keeps the configuration in the `antsible-config` volume (`/etc/antsible`) and the state and runs
+in `antsible-state` (`/var/lib/antsible`).
 
 ## 1Password
 
