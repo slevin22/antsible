@@ -510,6 +510,7 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
                        border-radius: calc(12px * var(--smooth)) calc(32px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
 .popup::backdrop     { background: color-mix(in oklab, var(--page) 70%, transparent); }
 .popup-close         { position: sticky; top: 0; float: right; z-index: 2; width: 28px; height: 28px; margin: -8px -12px 0 8px;
+                       display: grid; place-items: center; padding: 0; text-align: center;
                        border: 0; border-radius: 50%; background: var(--raised); color: var(--text);
                        font-size: 1.125rem; line-height: 1; cursor: pointer; }
 .popup-close:hover   { background: var(--edge); }

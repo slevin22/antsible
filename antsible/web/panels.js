@@ -206,6 +206,24 @@ function flexSplit(page, host, group, first, second, axis, saved) {
   };
 }
 
+// A row always fills its width: when none of the panels it shows grows by itself (the one that
+// did is hidden, say, while its neighbour keeps the size it had beside it), one of them grows
+// into the room left, keeping its size as where it starts: the one showing a table, which has
+// the most use for width, or else the last one shown.
+function fillRow(slots) {
+  for (const slot of slots) {
+    if (!slot.dataset.filling) continue;
+    slot.style.flexGrow = "";
+    delete slot.dataset.filling;
+  }
+  const shown = slots.filter((slot) => getComputedStyle(slot).display !== "none");
+  if (!shown.length || shown.some((slot) => parseFloat(getComputedStyle(slot).flexGrow) > 0)) return;
+  const tabled = shown.find((slot) => [...slot.querySelectorAll("table")].some((table) => table.offsetParent !== null));
+  const filler = tabled ?? shown.at(-1);
+  filler.style.flexGrow = "1";
+  filler.dataset.filling = "1";
+}
+
 function gridSplit(page, host, group, axis, saved) {
   const property = axis === "x" ? "gridTemplateColumns" : "gridTemplateRows";
   const name = `${groupKey(group)}:${axis === "x" ? "columns" : "rows"}`;
@@ -468,6 +486,8 @@ export async function startPanels(page, extra = () => []) {
   const pairs = [];
   // Handles are made after the grips, so a redraw asked for while starting waits for them.
   let handles   = [];
+  // Every row of panels, to keep filling its width whatever is shown (fillRow).
+  const rows    = [];
   const refresh = () => place();
   for (const group of document.querySelectorAll(GROUPS)) {
     const slots = slotsOf(group);
@@ -476,6 +496,7 @@ export async function startPanels(page, extra = () => []) {
     if (direction === "grid") {
       for (const axis of ["x", "y"]) pairs.push(gridSplit(page, host, group, axis, saved));
     } else {
+      rows.push(slots);
       for (let index = 0; index + 1 < slots.length; index += 1) {
         pairs.push(flexSplit(page, host, group, slots[index], slots[index + 1], direction, saved));
       }
@@ -490,6 +511,7 @@ export async function startPanels(page, extra = () => []) {
   });
 
   function place() {
+    for (const slots of rows) fillRow(slots);
     for (const [handle, split] of handles) handle.hidden = split.skip?.() || !split.place(handle);
   }
   const watcher = new ResizeObserver(place);
