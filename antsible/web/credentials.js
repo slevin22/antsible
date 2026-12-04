@@ -14,6 +14,7 @@ import { openCredentialTypeForm }                                   from "./cred
 import { pickLink }                                          from "./linkpicker.js";
 import { readFile }                                          from "./filereview.js";
 import { openCredentialForm, spliceEntry }                          from "./credentialform.js";
+import { onePasswordCard, openConnectForm }                  from "./onepassword.js";
 import { fieldName }                                         from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
@@ -29,7 +30,7 @@ import { plural, dateText }                                            from "./f
 // Constants
 // =============================================================================
 
-const page = pageParts(["vault-status", "vault-closed", "credentials", "credential-name", "credential-kind", "credential-about", "credential-state",
+const page = pageParts(["onepassword", "vault-status", "vault-closed", "credentials", "credential-name", "credential-kind", "credential-about", "credential-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
    "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential"]);
 
@@ -298,6 +299,7 @@ function drawCredentials(reply) {
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
+  page.onepassword.replaceChildren(onePasswordCard(reply, organization, openConnect));
   // Credentials by their type, as folders that fold.
   page.credentials.replaceChildren(...(credentials.length
     ? drawTree(treeOf(credentials, (credential) => [kindName(credential.kind)]), credentialRow, { storage: "antsible-credentials-closed" })
@@ -430,6 +432,20 @@ function openForm(credential, options = {}) {
     if (saved && !credential && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
     await load();
   }, options);
+}
+
+// Connecting 1Password, in the detail panel like a credential's form.
+function openConnect() {
+  page["secret-form"].hidden = true;
+  page["confirm-remove"].hidden = true;
+  for (const id of ["edit-credential", "edit-type", "delete-credential", "type-detail", "credential-about", "credential-state"]) page[id].hidden = true;
+  setText(page["credential-name"], "1Password");
+  setText(page["credential-kind"], "");
+  page["credential-form"].hidden = false;
+  openConnectForm(page["credential-form"], organization, view, async () => {
+    page["credential-form"].hidden = true;
+    await load();
+  });
 }
 
 function openTypeForm(kind) {

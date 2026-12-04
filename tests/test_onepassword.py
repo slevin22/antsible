@@ -5,6 +5,7 @@ line, and checked at load."""
 # Imports
 # =============================================================================
 
+import json
 import os
 import stat
 
@@ -109,3 +110,47 @@ def test_the_token_credential_must_be_a_vault_token(tmp_path: Path) -> None:
     missing = [problem.message for problem in load(tmp_path, "onepassword: { token: nope }\n"
                                                              "credentials: {}\n").problems]
     assert any("no credential “nope”" in text for text in missing)
+
+
+# A stand-in op that also lists, as 1Password's does in JSON: vaults, a vault's items, and an
+# item with its fields and their values (which Antsible must drop).
+VAULTS = json.dumps([{"id": "v1", "name": "Production"}, {"id": "v2", "name": "Lab"}])
+ITEMS  = json.dumps([{"id": "i1", "title": "Database"}])
+ITEM   = json.dumps({"fields": [
+    {"id": "username", "label": "username", "type": "STRING", "value": "dbadmin"},
+    {"id": "p", "label": "password", "type": "CONCEALED", "value": "s3cret-from-1password",
+     "section": {"id": "s", "label": "Admin"}}]})
+BROWSING_OP = f"""#!/bin/sh
+echo "$@" >> "{{log}}"
+if [ "$OP_SERVICE_ACCOUNT_TOKEN" != "{TOKEN}" ]; then echo "[ERROR] invalid token" >&2; exit 1; fi
+case "$1 $2" in
+  "vault list") printf '%s' '{VAULTS}' ;;
+  "item list")  printf '%s' '{ITEMS}' ;;
+  "item get")   printf '%s' '{ITEM}' ;;
+  *) echo "[ERROR] unknown command" >&2; exit 1 ;;
+esac
+"""
+
+
+def test_browsing_lists_names_and_never_values(tmp_path: Path,
+                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    from antsible.secret_managers import ManagerFailed, OnePassword
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    log   = tmp_path / "op-calls.log"
+    fake  = tools / "op"
+    fake.write_text(BROWSING_OP.replace("{log}", str(log)))
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    manager = OnePassword(bytearray(TOKEN.encode()))
+    assert manager.vaults() == ["Lab", "Production"]
+    assert manager.items("Production") == ["Database"]
+    fields = manager.fields("Production", "Database")
+    assert fields == [{"label": "username", "section": "", "type": "string"},
+                      {"label": "password", "section": "Admin", "type": "concealed"}]
+    assert "s3cret" not in repr(fields) and "dbadmin" not in repr(fields)
+    with pytest.raises(ManagerFailed, match="do not start with a dash"):
+        manager.items("--help")
+    assert TOKEN not in log.read_text()
+    with pytest.raises(ManagerFailed, match="invalid token"):
+        OnePassword(bytearray(b"wrong")).vaults()

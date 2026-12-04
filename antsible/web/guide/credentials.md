@@ -72,11 +72,28 @@ links:
 
 ## 1Password
 
-Name the credential that holds the organization's service-account token in `credentials.yml`:
+Antsible reads secrets kept in 1Password with a **service account**: a token that reads only the
+vaults it is given, one per organization, so organizations never share 1Password access.
+
+1. Install 1Password's `op` command on the server (1Password's own packages for Debian, Ubuntu,
+   Fedora and RHEL). The Credentials page says when it is missing.
+2. In 1Password, make a service account with read access to the vaults holding your secrets, and
+   copy its token (it starts with `ops_`).
+3. On **Credentials**, choose **Connect 1Password**, paste the token and choose **Connect**. The
+   token is tried first, and the page says which vaults it reads; then the change to
+   `credentials.yml` is shown for review, and on saving the token goes into Antsible's vault.
+4. Make a credential with **Kept in: 1Password**, and choose its **Vault**, **Item** and
+   **Field** from the lists, which fill in its reference (`op://Vault/Item/field`). Only names
+   reach the page; a field's value never leaves the server.
+
+**Test** on the 1Password card checks the token still works; **Change token** replaces it.
+Values are read once per run, with a cache of under a minute in memory.
+
+As text, `credentials.yml` names the credential that holds the token:
 
 ```yaml
 onepassword:
-  token: op-token
+  token: onepassword-token
 ```
 
 ## Short secrets

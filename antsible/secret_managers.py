@@ -15,6 +15,7 @@ memory only, keeps many runs starting together inside 1Password's rate limits.
 # =============================================================================
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -22,6 +23,8 @@ import subprocess
 import tempfile
 import threading
 import time
+
+from typing import Any
 
 from antsible.vault.sealing import wipe
 from antsible.processes     import run_bounded
@@ -32,6 +35,10 @@ from antsible.processes     import run_bounded
 # =============================================================================
 
 REFERENCE      = re.compile(r"^op://[^\s/][^\s]*$")
+# A vault or item name given to op: one line, and never one that op could take for an option.
+NAME           = re.compile(r"^[^\s-][^\n\r]{0,199}$")
+MAX_LISTED     = 500
+OP_PREFIX      = re.compile(r"^\[ERROR\]\s*(?:\d{4}/\d\d/\d\d \d\d:\d\d:\d\d\s*)?")
 TIME_LIMIT_S   = 20
 CACHE_SECONDS  = 45
 CACHE_ENTRIES  = 256
@@ -86,7 +93,55 @@ class OnePassword:
             _CACHE[key] = (now, bytearray(value))
         return value
 
+    # -- browsing, to build references: names only, never a value ---------------------------
+
+    def vaults(self) -> list[str]:
+        """The names of the vaults the token can see, which also proves the token works."""
+        return sorted(str(vault.get("name", "")) for vault in
+                      self._json(["vault", "list"], "list the vaults it may read")
+                      if vault.get("name"))[:MAX_LISTED]
+
+    def items(self, vault: str) -> list[str]:
+        """The titles of the items in one vault."""
+        return sorted(str(item.get("title", "")) for item in
+                      self._json(["item", "list", "--vault", _name(vault)],
+                                 f"list the items in {vault}")
+                      if item.get("title"))[:MAX_LISTED]
+
+    def fields(self, vault: str, item: str) -> list[dict[str, str]]:
+        """An item's fields as label and section, for references: op returns their values too,
+        which are dropped here and never leave the server."""
+        found = self._json(["item", "get", _name(item), "--vault", _name(vault)],
+                           f"open {item} in {vault}")
+        fields = found.get("fields", []) if isinstance(found, dict) else []
+        listed = []
+        for field in fields:
+            label   = str(field.get("label") or field.get("id") or "")
+            section = str((field.get("section") or {}).get("label") or "")
+            kind    = str(field.get("type", "")).lower()
+            field.clear()
+            if label:
+                listed.append({"label": label, "section": section, "type": kind})
+        return listed
+
+    def _json(self, command: list[str], what: str) -> Any:
+        output = self._run([*command, "--format", "json"], what)
+        try:
+            return json.loads(output.decode("utf-8"))
+        except ValueError as error:
+            raise ManagerFailed("1Password answered with something that is not JSON.") from error
+        finally:
+            wipe(output)
+
     def _fetch(self, reference: str) -> bytearray:
+        value = self._run(["read", "--no-newline", reference], f"read {reference}")
+        if len(value) > MAX_SECRET:
+            wipe(value)
+            raise ManagerFailed(f"{reference} is larger than 64 KiB.")
+        return value
+
+    def _run(self, arguments: list[str], what: str) -> bytearray:
+        """op's output for ``arguments``, with the token in its environment only."""
         program = shutil.which("op")
         if program is None:
             raise ManagerFailed("1Password's op command is not installed on this server.")
@@ -96,8 +151,8 @@ class OnePassword:
                    "OP_CONFIG_DIR": home, "OP_SERVICE_ACCOUNT_TOKEN": self._token.decode(),
                    "LANG": "C.UTF-8"}
             try:
-                # A list, never a shell; the reference was checked above and comes last.
-                done = run_bounded([program, "read", "--no-newline", reference],
+                # A list, never a shell; references and names were checked before.
+                done = run_bounded([program, *arguments],
                                       env=env, capture_output=True, timeout=TIME_LIMIT_S,
                                       check=False)
             except subprocess.TimeoutExpired as error:
@@ -106,10 +161,27 @@ class OnePassword:
                 env.clear()
         if done.returncode != 0:
             said = done.stderr.decode("utf-8", "replace").strip().splitlines()
-            reason = said[-1] if said else f"op stopped with code {done.returncode}"
+            # op starts its messages with "[ERROR] 2026/12/03 10:00:00"; the rest is the reason.
+            reason = (OP_PREFIX.sub("", said[-1]) if said
+                      else f"op stopped with code {done.returncode}")
             if "rate limit" in reason.lower():
                 reason = "1Password's rate limit was reached; try again later"
-            raise ManagerFailed(f"1Password could not read {reference}: {reason[:300]}.")
-        if len(done.stdout) > MAX_SECRET:
-            raise ManagerFailed(f"{reference} is larger than 64 KiB.")
+            raise ManagerFailed(f"1Password could not {what}: {reason.rstrip('.')[:300]}.")
         return bytearray(done.stdout)
+
+
+# =============================================================================
+# Helpers
+# =============================================================================
+
+def _name(text: str) -> str:
+    """A vault or item name, checked before it goes on op's command line."""
+    if not isinstance(text, str) or not NAME.match(text):
+        raise ManagerFailed("Vault and item names are one line, and do not start with a dash "
+                            "or a space.")
+    return text
+
+
+def op_installed() -> bool:
+    """Whether 1Password's op command is on this server."""
+    return shutil.which("op") is not None

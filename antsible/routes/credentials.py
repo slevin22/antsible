@@ -18,6 +18,9 @@ from antsible.config.model  import LEVELS, Credential, CredentialType, Organizat
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.redaction     import MIN_KNOWN_LENGTH
 from antsible.vault.store   import SecretInfo, Vault
+from antsible.handoff       import HandoffFailed, secret_of
+from antsible.secret_managers import ManagerFailed, OnePassword, op_installed
+from antsible.vault.sealing import wipe
 
 
 # =============================================================================
@@ -178,13 +181,73 @@ class CredentialRoutes:
                                 and self.orgs.allows(organization, person, "credential.set",
                                                      thing)),
             })
+        holder = _token_holder(organization)
         return Reply({"vault": {"open": self.vault.is_open, "source": self.vault.source},
                       "credentials": credentials,
+                      # How this organization reads 1Password: whether op is installed, which
+                      # credential holds its service-account token, and whether that is set.
+                      "onepassword": {
+                          "installed": op_installed(),
+                          "token"    : holder.name if holder else None,
+                          "connected": holder is not None and (holder.stored != IN_VAULT
+                                                               or holder.name in stored),
+                      },
                       "kinds": {slug: _type_view(kind)
                                 for slug, kind in {**builtin_types(),
                                                    **organization.credential_types}.items()},
                       "folder": f"orgs/{organization.slug}",
                       "can_create": self._can_edit(organization, person, WHOLE_ORGANIZATION)})
+
+    def browse_onepassword(self, person: Identity | None, _signed_in_for: float | None,
+                           body: dict[str, Any]) -> Reply:
+        """What a 1Password service account can see, to check its token and to build secret
+        references: its vaults' names, one vault's item titles, or one item's field names (never
+        their values). With ``token``, a token being tried before it is kept; otherwise the
+        organization's own. For people who may edit the organization's config, not API tokens."""
+        slug = body.get("org")
+        organization = self._organization(person, slug) if isinstance(slug, str) else None
+        if organization is None or not self._can_edit(organization, person, WHOLE_ORGANIZATION):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if person is not None and person.scope is not None:
+            return problem("API tokens cannot browse 1Password.", HTTPStatus.FORBIDDEN)
+        token = self._onepassword_token(organization, body.get("token"))
+        if isinstance(token, Reply):
+            return token
+        manager = OnePassword(token)
+        wipe(token)
+        vault, item = body.get("vault"), body.get("item")
+        try:
+            if isinstance(vault, str) and isinstance(item, str):
+                return Reply({"fields": manager.fields(vault, item)})
+            if isinstance(vault, str):
+                return Reply({"items": manager.items(vault)})
+            return Reply({"vaults": manager.vaults()})
+        except ManagerFailed as failed:
+            return problem(str(failed), HTTPStatus.BAD_GATEWAY)
+        finally:
+            manager.close()
+
+    def _onepassword_token(self, organization: Organization, given: Any) -> bytearray | Reply:
+        """The token to browse with: one being tried, or the organization's own."""
+        if isinstance(given, str) and given.strip():
+            return bytearray(given.strip().encode("utf-8"))
+        holder = _token_holder(organization)
+        if holder is None:
+            return problem("This organization has no 1Password token yet: connect 1Password on "
+                           "the Credentials page first.", HTTPStatus.CONFLICT)
+        if holder.stored == IN_VAULT and not self.vault.is_open:
+            return problem(VAULT_CLOSED, HTTPStatus.CONFLICT)
+        try:
+            found = secret_of(self.vault.of(organization.slug), holder, "token")
+        except HandoffFailed as failed:
+            return problem(str(failed), HTTPStatus.CONFLICT)
+        token = found.pop("token", bytearray())
+        for value in found.values():
+            wipe(value)
+        if not token:
+            return problem(f"The credential {holder.name} has no token set yet.",
+                           HTTPStatus.CONFLICT)
+        return token
 
     def _can_edit(self, organization: Organization, person: Identity | None,
                   thing: Thing) -> bool:
@@ -291,3 +354,8 @@ class CredentialRoutes:
                                       thing=f"credential:{credential.name}")
         return Reply({"removed": removed})
 
+
+def _token_holder(organization: Organization) -> Credential | None:
+    """The credential holding the organization's 1Password service-account token, if any."""
+    return next((credential for credential in organization.credentials.values()
+                 if credential.manages == "onepassword"), None)

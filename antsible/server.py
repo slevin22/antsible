@@ -136,6 +136,7 @@ TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again;
 CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/credentials/set"   : ("credentials", CredentialRoutes.set_secret, "edit"),
     "/api/credentials/remove": ("credentials", CredentialRoutes.remove_secret, "edit"),
+    "/api/credentials/onepassword": ("credentials", CredentialRoutes.browse_onepassword, "edit"),
     "/api/projects/sync": ("projects", ProjectRoutes.sync, "run"),
     "/api/launch"       : ("launches", LaunchRoutes.launch, "run"),
     "/api/launch/preview": ("launches", LaunchRoutes.preview, "view"),

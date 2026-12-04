@@ -862,3 +862,13 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .account-form-buttons { display: flex; gap: 8px; grid-column: 1 / -1; }
 #schedule-detail > .section-title { margin-top: 12px; }
 .schedules-page .home-run-text .small { overflow-wrap: break-word; }
+
+/* 1Password on the Credentials page: its state and actions, and the vault, item and field picker
+   in a credential's form (onepassword.js). */
+.onepassword-card    { display: grid; gap: 8px; margin: 4px 0 12px; padding: 8px 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.onepassword-card p  { margin: 0; }
+.onepassword-card .form-actions { margin: 0; }
+.op-picker           { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 8px 16px;
+                       align-items: start; margin-top: 8px; }
+.op-picker > p       { grid-column: 1 / -1; margin: 0; }

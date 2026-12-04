@@ -11,6 +11,7 @@ import { element, setText, fillOptions } from "./dom.js";
 import { choice, input, labelled, backBar } from "./forms.js";
 import { openEditor }       from "./editor.js";
 import { openExample }      from "./examples.js";
+import { referencePicker }  from "./onepassword.js";
 import { inOrganization }   from "./orgs.js";
 import { toYaml }           from "./yamlout.js";
 
@@ -116,11 +117,11 @@ export function openCredentialForm(container, organization, credential, view, do
     head.replaceChildren(...parts);
   }
 
-  function drawWhere() {
   // The place chosen in Kept in, before anything is typed for it (an empty reference would read
   // as the vault otherwise).
   let chosenPlace = null;
 
+  function drawWhere() {
     const [storedPlace, storedDetail] = placeOf(draft.stored);
     const place  = chosenPlace ?? storedPlace;
     const detail = place === storedPlace ? storedDetail : "";
@@ -141,6 +142,16 @@ export function openCredentialForm(container, organization, credential, view, do
                    op: "A secret reference; the organization's 1Password token credential reads it.",
                    file: "A path starting with /", env: "Capital letters, digits and _" }[place];
     where.replaceChildren(labelled("Kept in", kind, help), ...(place === "vault" ? [] : [labelled(PLACES.find(([id]) => id === place)[1], value, "", { required: true })]));
+    // In 1Password: choose the vault, item and field rather than typing the reference, once the
+    // organization is connected.
+    if (place === "op" && view.onepassword?.connected) {
+      where.append(referencePicker(organization, (reference) => {
+        value.value = reference;
+        update();
+      }));
+    } else if (place === "op") {
+      where.append(element("p", "small muted", "Connect 1Password on the Credentials page to choose the vault, item and field from lists."));
+    }
   }
 
   function drawLinks() {
