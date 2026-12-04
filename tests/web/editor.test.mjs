@@ -22,3 +22,12 @@ test("unchanged lines far from a change are left out", () => {
 test("identical text has nothing to show", () => {
   assert.deepEqual(lineDiff("x\ny", "x\ny"), []);
 });
+
+test("a form's text keeps the comments at the top of the file it replaces", async () => {
+  const { keepHeading } = await import("../../antsible/web/editor.js");
+  const original = "# The web team.\n# Ask Sam before changing grants.\n\nname: Web\nmembers:\n  - everyone\n";
+  assert.equal(keepHeading(original, "name: Web\n"), "# The web team.\n# Ask Sam before changing grants.\nname: Web\n");
+  assert.equal(keepHeading("name: Web\n", "name: Webs\n"), "name: Webs\n");
+  assert.equal(keepHeading(original, "# An example\nname: Web\n"), "# An example\nname: Web\n");
+  assert.equal(keepHeading("", "name: Web\n"), "name: Web\n");
+});

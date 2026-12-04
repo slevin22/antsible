@@ -108,8 +108,21 @@ function problemList(problems, path, jump) {
 // Whenever Antsible has an example of the kind of file being edited, "Start from the example"
 // puts it in place of the text (asking first if the text was changed), as one change Undo
 // takes back.
+// A form writes a file from its values, which hold no comments; the comment lines at the top of
+// the file as it was (what it is for, say) are kept above what the form wrote. Text that starts
+// with its own comment (an example, say) is left as it is.
+export function keepHeading(original, written) {
+  if (!original || /^\s*#/.test(written)) return written;
+  const lines   = original.split("\n");
+  const content = lines.findIndex((line) => line.trim() && !/^\s*#/.test(line));
+  const heading = lines.slice(0, content === -1 ? lines.length : content);
+  while (heading.length && !heading.at(-1).trim()) heading.pop();
+  return heading.length ? `${heading.join("\n")}\n${written}` : written;
+}
+
 export async function openEditor(container, organization, file, done, draft = null, visual = null,
                                  { review: reviewFirst = false, newFile = null } = {}) {
+  if (draft !== null) draft = keepHeading(file.text, draft);
   if (reviewFirst && draft !== null) {
     const form = [...container.childNodes];
     return reviewFiles(container, organization, {
