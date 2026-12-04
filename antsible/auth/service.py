@@ -4,9 +4,12 @@
 # Imports
 # =============================================================================
 
+import json
 import logging
+import os
 import secrets
 import threading
+import time
 
 from dataclasses import replace
 from pathlib     import Path
@@ -41,6 +44,10 @@ LOGGER        = logging.getLogger(__name__)
 SETUP_SECONDS = 3600
 PRODUCT       = "Antsible"
 CODE_BYTES    = 18
+# A setup code asked for with ``antsible-server setup-code``: in this file of the state folder,
+# for this long, once.
+CODE_FILE     = "setup-code"
+CODE_MINUTES  = 15
 PASSWORDS     = {"pam": pam.authenticate, "ldap": ldap_login.authenticate}
 TESTS         = {"ldap": ldap_login.test, "oidc": oidc.test}
 
@@ -72,8 +79,12 @@ class AuthService:
         self.oidc           = oidc.OidcFlow()
         self.settings       = self._file.load()
         validate(self.settings)
+        self._state_dir     = state_dir or folder
+        # Made only while no administrator exists (a first run, or every administrator gone):
+        # otherwise the way in is ``antsible-server setup-code``, run on the server itself.
         self._setup_code    = ""
-        self._new_setup_code()
+        if not self.has_admin():
+            self._new_setup_code()
 
     # -- who and what ---------------------------------------------------------
 
@@ -119,6 +130,36 @@ class AuthService:
         Until it is, they may do nothing else."""
         return identity is not None and identity.method == METHOD \
             and self.accounts.must_change(identity.username)
+
+    def has_admin(self) -> bool:
+        """Whether someone can sign in as an administrator: a rule naming a local account that
+        exists, or any rule of another sign-in method that is switched on."""
+        enabled = self.enabled_methods()
+        for rule in self.settings["access"]["admins"]:
+            method, _, name = rule.partition(":")
+            if method not in enabled:
+                continue
+            if method != METHOD:
+                return True
+            if (name == "*" and self.accounts.accounts()) or self.accounts.get(name):
+                return True
+        return False
+
+    def setup_code_active(self) -> bool:
+        """Whether a setup code works now, so the sign-in page offers its field."""
+        return bool(self._setup_code and not self.has_admin()) or bool(self._asked_code())
+
+    def _asked_code(self) -> str:
+        """The code ``antsible-server setup-code`` wrote, while it lasts; else nothing."""
+        try:
+            found = json.loads((self._state_dir / CODE_FILE).read_text())
+        except (OSError, ValueError):
+            return ""
+        if not isinstance(found, dict) or not isinstance(found.get("code"), str) \
+                or not isinstance(found.get("expires"), (int, float)) \
+                or found["expires"] < time.time():
+            return ""
+        return found["code"]
 
     def first_run(self) -> bool:
         """Whether nobody can sign in yet: local accounts are the only method and none exists,
@@ -181,10 +222,17 @@ class AuthService:
         if not self._limiter.begin(key):
             raise TooManyAttempts
         with self._lock:
-            if not secrets.compare_digest(code.encode(), self._setup_code.encode()):
+            # The first-run code only while no administrator exists; a code asked for on the
+            # server until it expires. Each works once.
+            first = self._setup_code if not self.has_admin() else ""
+            asked = self._asked_code()
+            if first and secrets.compare_digest(code.encode(), first.encode()):
+                self._setup_code = ""
+            elif asked and secrets.compare_digest(code.encode(), asked.encode()):
+                (self._state_dir / CODE_FILE).unlink(missing_ok=True)
+            else:
                 LOGGER.warning("Wrong setup code from %s", client)
                 raise SignInFailed("wrong setup code")
-            self._new_setup_code()
         self._limiter.succeeded(key)
         LOGGER.info("Setup code used from %s", client)
         return self._sessions.create(Identity(SETUP_METHOD, "setup"), SETUP_SECONDS)
@@ -377,6 +425,8 @@ class AuthService:
         LOGGER.info("Password chosen with a reset link for local:%r", username)
 
     def _new_setup_code(self) -> None:
+        # Logged only on a first run, when nothing else can let anyone in; codes asked for
+        # later go only to whoever asked, on the server (write_setup_code).
         self._setup_code = secrets.token_urlsafe(CODE_BYTES)
         LOGGER.info("Setup code for the settings page: %s", self._setup_code)
 
@@ -399,3 +449,21 @@ class AuthService:
         if method not in TESTS:
             raise MethodUnavailable("There is no connection to test for this method.")
         return TESTS[method](self.settings[method])
+
+
+def write_setup_code(state_dir: Path) -> tuple[str, float]:
+    """A new setup code, valid for CODE_MINUTES and once, written where the server reads it
+    (readable only by the state folder's owner, the service's user). Returns it and when it
+    expires. Run on the server by root or the service user."""
+    code    = secrets.token_urlsafe(CODE_BYTES)
+    expires = time.time() + CODE_MINUTES * 60
+    path    = state_dir / CODE_FILE
+    temporary = path.with_name(f".{CODE_FILE}.{secrets.token_hex(4)}")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w") as sink:
+        json.dump({"code": code, "expires": expires}, sink)
+    if os.geteuid() == 0:
+        owner = state_dir.stat()
+        os.chown(temporary, owner.st_uid, owner.st_gid)
+    os.replace(temporary, path)
+    return code, expires

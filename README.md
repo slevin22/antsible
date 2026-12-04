@@ -20,7 +20,9 @@ python3 -m antsible serve                               # from source
 
 `packaging/build.py deb` or `rpm` builds the packages in a container. Then open
 `https://<server>:8765/` and sign in with the one-time setup code the server writes to its log
-(`journalctl -u antsible`). HTTPS and sign-in are on by default. Install Podman before you share a
+(`journalctl -u antsible`); that code works only until an administrator exists. Later, to get
+back in, run `sudo antsible-server setup-code` on the server for a code that works once, for
+15 minutes. HTTPS and sign-in are on by default. Install Podman before you share a
 server: with it, every run is a container that sees only its own files.
 
 Full documentation is in the Guide (in the app at `/guide`, source in `antsible/web/guide/`). It

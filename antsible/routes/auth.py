@@ -89,6 +89,8 @@ class AuthRoutes:
             "mayView" : self._auth.may_view(who),
             "required": settings["access"]["require_sign_in"],
             "firstRun": self._auth.first_run(),
+            # Whether a setup code works now; the sign-in page offers its field only then.
+            "setupCode": self._auth.setup_code_active(),
             "secure"  : info.secure,
             "methods" : [{"id": method, "label": PASSWORD_LABELS[method]}
                          for method in enabled if method in PASSWORD_LABELS],

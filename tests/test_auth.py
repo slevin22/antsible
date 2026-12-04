@@ -250,11 +250,38 @@ def test_successful_sign_ins_are_not_counted(auth: AuthService) -> None:
         auth.sign_in("pam", "olga", PASSWORD, "c")
 
 
-def test_the_setup_code_works_once(auth: AuthService) -> None:
-    code = setup_code(auth)
+def test_the_setup_code_works_once_and_only_while_no_administrator_exists(
+        tmp_path: Path, auth: AuthService, caplog: pytest.LogCaptureFixture) -> None:
+    from antsible.auth.service import CODE_FILE, write_setup_code
+    # A first run's code (made before the fixture named pam:root an administrator) stops
+    # working once an administrator exists, and the sign-in page is told no code is active.
+    with pytest.raises(SignInFailed):
+        auth.use_setup_code(setup_code(auth), "c")
+    assert not auth.setup_code_active()
+    # On the server, ``antsible-server setup-code`` makes one that works once, and is never
+    # logged.
+    caplog.set_level(logging.DEBUG)
+    code, _ = write_setup_code(tmp_path / "config")
+    assert auth.setup_code_active()
     assert auth.is_admin(auth.identify(auth.use_setup_code(code, "c")))
+    assert code not in caplog.text
     with pytest.raises(SignInFailed):
         auth.use_setup_code(code, "c")
+    # One that has expired never works.
+    code, _ = write_setup_code(tmp_path / "config")
+    kept = json.loads((tmp_path / "config" / CODE_FILE).read_text())
+    (tmp_path / "config" / CODE_FILE).write_text(json.dumps({**kept, "expires": 1}))
+    assert not auth.setup_code_active()
+    with pytest.raises(SignInFailed):
+        auth.use_setup_code(code, "c")
+
+
+def test_a_fresh_install_makes_a_code_and_drops_it_once_an_administrator_exists(
+        tmp_path: Path) -> None:
+    fresh = AuthService(tmp_path / "fresh")
+    assert fresh.setup_code_active() and not fresh.has_admin()
+    fresh.accounts.save("admin", "Admin", "", False)
+    assert fresh.has_admin() and not fresh.setup_code_active()
 
 
 def test_passwords_are_never_logged(auth: AuthService, caplog: pytest.LogCaptureFixture) -> None:

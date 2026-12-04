@@ -8,6 +8,7 @@ import argparse
 import logging
 import os
 import signal
+import sys
 
 from pathlib import Path
 
@@ -80,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("plugin-path", help="print the folder for callback_plugins")
 
+    code = commands.add_parser("setup-code", help="make a setup code, valid once for 15 "
+                                                    "minutes, to make or replace an administrator")
+    code.add_argument("--state-dir", type=Path, default=Path(DEFAULT_STATE),
+                      help=f"the server's state folder (default {DEFAULT_STATE})")
+
     key = commands.add_parser("make-master-key", help="create the vault's master key file")
     key.add_argument("path", type=Path, nargs="?", default=DEFAULT_KEY_FILE,
                      help=f"where to write it (default {DEFAULT_KEY_FILE})")
@@ -89,6 +95,20 @@ def build_parser() -> argparse.ArgumentParser:
 # =============================================================================
 # Core Logic
 # =============================================================================
+
+def setup_code(state_dir: Path) -> int:
+    """Print a new setup code for the running server, valid once for a while."""
+    from antsible.auth.service import CODE_MINUTES, write_setup_code
+    try:
+        code, _ = write_setup_code(state_dir)
+    except OSError as error:
+        print(f"Could not write a setup code in {state_dir}: {error.strerror}. Run this as root "
+              f"or as the server's user.", file=sys.stderr)
+        return 1
+    print(f"Setup code (works once, for {CODE_MINUTES} minutes): {code}")
+    print("Enter it under “Lost access? Use a setup code” on the sign-in page.")
+    return 0
+
 
 def library_of(watcher: ConfigWatcher, organization: str) -> dict[str, str]:
     """An organization's library collections and versions, from the current config."""
@@ -230,6 +250,8 @@ def main() -> int:
         return rewrite_log(run_dir, arguments.run_id)
     if arguments.command == "make-master-key":
         return make_master_key(arguments.path)
+    if arguments.command == "setup-code":
+        return setup_code(arguments.state_dir.expanduser())
 
     print(PLUGIN_DIR)
     return 0
