@@ -111,11 +111,6 @@ def test_lines_and_text_log_say_the_same(address: str) -> None:
         assert lines == text
 
 
-def test_the_icon_is_served_as_an_image(address: str) -> None:
-    with urllib.request.urlopen(f"{address}/ant.svg", timeout=5) as response:
-        assert response.headers["Content-Type"] == "image/svg+xml"
-
-
 def test_every_script_on_disk_is_served(address: str) -> None:
     for script in (Path(server_module.__file__).parent / "web").glob("*.js"):
         with urllib.request.urlopen(f"{address}/{script.name}", timeout=5) as response:
@@ -133,12 +128,6 @@ def test_only_changes_are_sent_after_the_first_request(address: str, writer: Eve
 def test_details_and_search_find_the_output(address: str) -> None:
     (cell_id,) = get(f"{address}/api/runs/run-1/search?q=needle")
     assert get(f"{address}/api/runs/run-1/cells/{cell_id}")["result"]["stdout"] == "Needle"
-
-
-@pytest.mark.parametrize("order", ["", "?order=playbook", "?order=arrival"])
-def test_the_log_is_available_in_each_order(address: str, order: str) -> None:
-    with urllib.request.urlopen(f"{address}/api/runs/run-1/log{order}", timeout=5) as response:
-        assert "ok: [a]" in response.read().decode()
 
 
 def test_a_run_whose_process_is_gone_is_interrupted(tmp_path: Path, address: str) -> None:

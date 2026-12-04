@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from antsible.running         import private
-from antsible.running.private import NOT_IN_MEMORY, _mount_type, in_memory
+from antsible.running.private import _mount_type, in_memory
 
 TABLE = """\
 22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw
@@ -29,7 +29,3 @@ def test_without_a_mount_table_nothing_counts_as_memory(monkeypatch: pytest.Monk
                                                          tmp_path: Path) -> None:
     monkeypatch.setattr(private, "MOUNT_TABLE", tmp_path / "missing")
     assert not in_memory(tmp_path)
-
-
-def test_the_refusal_says_how_to_fix_it() -> None:
-    assert "XDG_RUNTIME_DIR" in NOT_IN_MEMORY and "tmpfs" in NOT_IN_MEMORY

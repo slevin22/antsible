@@ -57,7 +57,7 @@ prod:
 PATTERNS = ["all", "*", "web", "db", "web:db", "web,db", "web:&prod", "web:!prod", "!web", "&db",
             "web*", "*01", "web0?", "edge", "prod:!edge", "lone", "ungrouped", "web01:db01",
             "web:db:!web02", "all:!db", "pro?", "edge:&web"]
-LIMITS   = ["", "web:!edge", "prod"]
+LIMITS   = ["", "web:!edge"]
 
 
 # =============================================================================

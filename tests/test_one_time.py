@@ -38,10 +38,10 @@ def test_a_timed_out_command_takes_what_it_started_with_it(tmp_path: Path) -> No
 
     from antsible.processes import run_bounded
     marker = tmp_path / "child-still-running"
-    script = f"sleep 3 && touch {marker} & sleep 30"
+    script = f"sleep 1 && touch {marker} & sleep 30"
     with pytest.raises(subprocess.TimeoutExpired):
         run_bounded(["sh", "-c", script], timeout=0.5)
-    time.sleep(3.5)
+    time.sleep(1.5)
     assert not marker.exists()
 
 

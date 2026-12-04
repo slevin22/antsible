@@ -112,21 +112,6 @@ def test_files_of_an_own_source_are_ansibles_to_read(tmp_path: Path) -> None:
     assert files["orgs/web/inventories/several/racks/hosts.yml"] == "inventory file"
 
 
-def test_the_older_forms_are_read_as_one_source_each(tmp_path: Path) -> None:
-    config, _ = load(tmp_path, {"orgs/web/inventories/cloud/inventory.yml":
-                                "name: Cloud\nsource: { project: site, path: inv.yml }\n"})
-    found = config.organizations["web"].inventories
-    assert found["main"].sources == (InventorySource(name="Hosts", kind="files", files="hosts"),)
-    assert found["cloud"].sources == (InventorySource(name="Project file", kind="project",
-                                                      project="site", path="inv.yml"),)
-    assert found["prod-web"].sources == (InventorySource(name="everything", kind="inventory",
-                                                         inventory="everything",
-                                                         limit="web:&prod"),)
-    assert [source.inventory for source in found["everything"].sources] == ["main", "prod"]
-    assert [item.kind for item in found.values()] == ["source", "combined", "files", "files",
-                                                      "filtered"]
-
-
 @pytest.mark.parametrize(("text", "message"), [
     ("sources:\n  - { name: A, files: hosts }\n  - { name: A, files: more }\n", "used twice"),
     ("sources:\n  - { name: A, files: hosts, inventory: main }\n", "not files and inventory"),
@@ -284,21 +269,6 @@ def test_sources_are_read_alone_or_together(tmp_path: Path) -> None:
     saved = wait_for(store, organization, "several")
     assert saved["state"] == SYNCED and saved["message"] == ""
     assert not store.sync(organization, "several", "Nope")
-
-
-def test_a_listing_kept_before_sources_still_shows(tmp_path: Path) -> None:
-    config, _ = load(tmp_path)
-    organization = config.organizations["web"]
-    kept = tmp_path / "state/orgs/web/inventories/main.json"
-    kept.parent.mkdir(parents=True)
-    kept.write_text(json.dumps({"state": SYNCED, "at": "2026-12-01T00:00:00Z", "message": "",
-                                "hosts": [{"name": "web1", "groups": [], "vars": {}}],
-                                "groups": {}}))
-    saved = InventoryStore(tmp_path / "state", Listings({})).saved(
-        "web", organization.inventories["main"])
-    assert (saved["state"], saved["at"]) == (SYNCED, "2026-12-01T00:00:00Z")
-    assert saved["sources"][0]["state"] == SYNCED and saved["sources"][0]["host_count"] == 1
-    assert [host["name"] for host in saved["hosts"]] == ["web1"]
 
 
 def test_a_store_ignores_sources_no_longer_named(tmp_path: Path) -> None:

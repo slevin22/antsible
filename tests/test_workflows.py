@@ -267,21 +267,18 @@ def test_a_handled_failure_lets_the_workflow_succeed(routes: WorkflowRoutes) -> 
 
 def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:
     run_id = launch(routes, "slow")
-    time.sleep(3)
+    deadline = time.monotonic() + 30
+    while states(routes.run_of(SAM, "web", run_id).body)["wait"] != "running":
+        assert time.monotonic() < deadline, "the first step never started"
+        time.sleep(0.1)
+    # A run still going cannot be deleted.
+    going = routes.delete(EDITOR, None, {"org": "web", "run": run_id})
+    assert going.status == HTTPStatus.CONFLICT
     reply = routes.cancel(SAM, None, {"org": "web", "run": run_id})
     assert reply.status == HTTPStatus.OK
     body = ended(routes, run_id, seconds=30)
     assert body["state"] == "cancelled" and body["cancelled_by"] == "pam:sam"
     assert states(body) == {"wait": "cancelled", "after": "not needed"}
-
-
-def test_a_finished_workflow_run_can_be_deleted_by_those_allowed(routes: WorkflowRoutes) -> None:
-    run_id = launch(routes, "slow")
-    time.sleep(2)
-    going  = routes.delete(EDITOR, None, {"org": "web", "run": run_id})
-    assert going.status == HTTPStatus.CONFLICT
-    routes.cancel(SAM, None, {"org": "web", "run": run_id})
-    body = ended(routes, run_id, seconds=30)
     assert not body["can_delete"]
     for refused in (VIEWER, SAM):  # Deleting runs takes edit.
         assert routes.delete(refused, None, {"org": "web", "run": run_id}).status == \
@@ -328,14 +325,29 @@ def test_an_approval_waits_and_only_someone_else_may_give_it(routes: WorkflowRou
                                         "approve": True})
     assert refused.status == HTTPStatus.FORBIDDEN and "someone else" in refused.body["error"]
     assert waiting_for(routes, VIEWER, run_id)["can_answer"]
+    # The approval can show before the run's record says so; the page asks again, as this does.
+    listed: dict[str, Any] = {}
+    for _ in range(100):
+        listed = next((run for run in routes.runs_of(SAM, "web").body if run["id"] == run_id
+                       and run["step"] and run["step"]["waiting_for_approval"]), {})
+        if listed:
+            break
+        time.sleep(0.1)
+    assert listed["project"] == "site" and listed["workflow_slug"] == "gated"
+    assert listed["step"] == {"name": "ask", "state": "waiting for approval",
+                              "waiting_for_approval": True}
+    assert routes.approvals_of(VIEWER, "web").body["decided"] == []
     given = routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask",
-                                         "approve": True})
+                                         "approve": True, "reason": "Looks fine"})
     assert given.status == HTTPStatus.OK
     body = ended(routes, run_id)
     assert states(body) == {"ask": "succeeded", "ship": "succeeded"}
     assert body["steps"]["ask"]["message"] == "Approved by pam:viewer."
     entries = routes.orgs.activity.latest("web")
     assert any(entry["action"] == "approval.approved" for entry in entries)
+    [done] = routes.approvals_of(SAM, "web").body["decided"]
+    assert (done["decision"], done["by"], done["reason"], done["step"]) == (
+        "approved", "pam:viewer", "Looks fine", "ask")
 
 
 def test_a_token_answers_an_approval_only_where_it_may_run_the_workflow(
@@ -392,27 +404,3 @@ def test_conditions_and_switches_never_read_the_workflows_passwords(routes: Work
     # The switch cannot read the password at all, so it chooses no letter of it.
     assert body["steps"]["guess"]["route"] != "h"
     assert "hunter22-secret" not in json.dumps(body)
-
-
-def test_workflow_runs_name_their_step_and_approvals_list_what_was_decided(
-        routes: WorkflowRoutes) -> None:
-    run_id = launch(routes, "gated")
-    waiting_for(routes, VIEWER, run_id)
-    # The approval can show before the run's record says so; the page asks again, as this does.
-    listed: dict[str, Any] = {}
-    for _ in range(100):
-        listed = next((run for run in routes.runs_of(SAM, "web").body if run["id"] == run_id
-                       and run["step"] and run["step"]["waiting_for_approval"]), {})
-        if listed:
-            break
-        time.sleep(0.1)
-    assert listed["project"] == "site" and listed["workflow_slug"] == "gated"
-    assert listed["step"] == {"name": "ask", "state": "waiting for approval",
-                              "waiting_for_approval": True}
-    assert routes.approvals_of(VIEWER, "web").body["decided"] == []
-    routes.decide(VIEWER, None, {"org": "web", "run": run_id, "step": "ask", "approve": True,
-                                 "reason": "Looks fine"})
-    ended(routes, run_id)
-    [done] = routes.approvals_of(SAM, "web").body["decided"]
-    assert (done["decision"], done["by"], done["reason"], done["step"]) == (
-        "approved", "pam:viewer", "Looks fine", "ask")

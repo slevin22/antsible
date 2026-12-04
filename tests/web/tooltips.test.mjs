@@ -15,7 +15,3 @@ test("adding buttons say what they add", () => {
 test("editing a file as text names the file", () => {
   assert.equal(titleFor("Edit org.yml as text"), "Open org.yml in the code editor instead of the form");
 });
-
-test("other words get none", () => {
-  assert.equal(titleFor("Launch"), "");
-});

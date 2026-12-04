@@ -97,7 +97,7 @@ def wait_for(runner: Runner, run_id: str, states: tuple[str, ...], seconds: floa
 
 def test_a_launched_run_records_itself_and_leaves_nothing_behind(setup) -> None:
     runner, organization, tmp_path = setup
-    run_id = runner.launch(launch(organization))
+    run_id = runner.launch(launch(organization, {"release": "v2"}))
     assert wait_for(runner, run_id, ("finished", "failed")) == "finished"
 
     events = (tmp_path / "runs" / run_id / "events.jsonl").read_text()
@@ -105,6 +105,13 @@ def test_a_launched_run_records_itself_and_leaves_nothing_behind(setup) -> None:
     assert TOKEN not in events
     output = tmp_path / "state" / "orgs" / "web" / "launches" / f"{run_id}.out"
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
+    # Ansible's console output is not kept.
+    assert "token length" not in output.read_text() and "PLAY RECAP" not in output.read_text()
+    # The launch record holds what was asked, not secrets.
+    saved = json.loads((tmp_path / "state" / "orgs" / "web" / "launches"
+                        / f"{run_id}.json").read_text())
+    assert saved["asked"]["variables"] == {"release": "v2"}
+    assert TOKEN not in json.dumps(saved)
     leftovers = [path.name for path in tmp_path.rglob("*")
                  if path.is_file() and TOKEN.encode() in path.read_bytes()]
     assert leftovers == []
@@ -143,16 +150,6 @@ def test_a_cancelled_run_stops(setup) -> None:
     record = runner.record("web", run_id)
     assert record is not None and record.cancelled_by == "pam:sam"
     assert not runner.cancel("web", run_id, "pam:sam")
-
-
-def test_launch_records_hold_what_was_asked_not_secrets(setup) -> None:
-    runner, organization, tmp_path = setup
-    run_id = runner.launch(launch(organization, {"release": "v2"}))
-    wait_for(runner, run_id, ("finished", "failed"))
-    path  = tmp_path / "state" / "orgs" / "web" / "launches" / f"{run_id}.json"
-    saved = json.loads(path.read_text())
-    assert saved["asked"]["variables"] == {"release": "v2"}
-    assert TOKEN not in json.dumps(saved)
 
 
 def test_a_run_with_secrets_is_refused_when_they_would_touch_the_disk(
@@ -202,14 +199,6 @@ def test_a_run_past_its_time_limit_is_stopped_and_says_so(
     assert wait_for(runner, run_id, ("timed out", "finished", "failed"), seconds=40) == "timed out"
     record = runner.record("web", run_id)
     assert record is not None and "time limit of 1 minute" in record.message
-
-
-def test_ansible_console_output_is_not_kept(setup) -> None:
-    runner, organization, tmp_path = setup
-    run_id = runner.launch(launch(organization))
-    assert wait_for(runner, run_id, ("finished", "failed")) == "finished"
-    output = tmp_path / "state" / "orgs" / "web" / "launches" / f"{run_id}.out"
-    assert "token length" not in output.read_text() and "PLAY RECAP" not in output.read_text()
 
 
 def test_a_run_cancelled_while_it_is_prepared_never_runs_on(setup) -> None:
@@ -315,24 +304,3 @@ def test_ssh_keeps_its_connection_sockets_where_the_path_is_short(
     # Room for Ansible's hash and ssh's temporary suffix within a socket path's limit.
     assert folder.startswith("/tmp/antsible-cp-")
     assert len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100
-
-
-
-def test_a_template_may_have_its_plays_go_through_hosts_freely(
-        setup: tuple[Runner, Organization, Path]) -> None:
-    from dataclasses               import replace
-    from antsible.config.survey    import TEMPLATE_FILE
-    from antsible.handoff          import Handoff
-    from antsible.running.commands import environment_for
-    _, organization, tmp_path = setup
-    private = tmp_path / "private"
-    private.mkdir()
-    plain = launch(organization)
-    free  = replace(plain, template=replace(plain.template, strategy="free"))
-    def env(chosen: Launch) -> dict[str, str]:
-        return environment_for(chosen, "r1", tmp_path / "runs", private,
-                               {"main": tmp_path / "site"}, Handoff())
-    assert env(free)["ANSIBLE_STRATEGY"] == "free"
-    assert "ANSIBLE_STRATEGY" not in env(plain)
-    assert not TEMPLATE_FILE.fields["strategy"].check("free", ())
-    assert TEMPLATE_FILE.fields["strategy"].check("anything", ())

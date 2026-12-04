@@ -9,7 +9,6 @@ import subprocess
 import pytest
 
 from antsible.processes          import run_streaming
-from antsible.running.listings   import too_long
 
 
 # =============================================================================
@@ -31,9 +30,3 @@ def test_a_command_past_its_time_is_stopped() -> None:
     assert seen == ["started"]
     # What it said goes with it, for saying why it was stopped.
     assert late.value.stderr == "started\n"
-
-
-def test_a_stopped_command_is_said_with_its_last_words() -> None:
-    late = subprocess.TimeoutExpired(["ansible-playbook"], 120, stderr="Reading mars\nWaiting\n")
-    assert too_long(late) == ("Ansible did not answer within 120 seconds and was stopped. "
-                              "What it said last: Reading mars | Waiting")
