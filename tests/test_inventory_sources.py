@@ -235,6 +235,7 @@ def test_deeper_groups_win_and_priority_orders_groups_of_one_depth() -> None:
                     ("B", listing_of(answer({}, {}), {"all": {}}))])
     web1 = found["hosts"][0]["vars"]
     assert (web1["x"], web1["y"]) == ("web", "late")
+    assert "ansible_group_priority" not in web1
 
 
 # =============================================================================

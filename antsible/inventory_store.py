@@ -37,6 +37,8 @@ SYNCED      = "synced"
 FAILED      = "failed"
 NEVER       = "not synced"
 HIDDEN      = "(hidden)"
+# A group's setting that orders it among groups of its depth; not a variable of its hosts.
+GROUP_PRIORITY = "ansible_group_priority"
 # Each source's whole listing as last read, for runs: in the state folder, the service's own.
 SAVED_FOLDER = "saved"
 # How long a run waits for a read of its inventory that someone else started.
@@ -121,7 +123,7 @@ def _effective(groups: dict[str, dict[str, Any]], host_vars: dict[str, dict[str,
         return depths[group]
 
     def priority(group: str) -> int:
-        value = groups.get(group, {}).get("vars", {}).get("ansible_group_priority", 1)
+        value = groups.get(group, {}).get("vars", {}).get(GROUP_PRIORITY, 1)
         return value if isinstance(value, int) else 1
 
     member: dict[str, list[str]] = {}
@@ -135,7 +137,10 @@ def _effective(groups: dict[str, dict[str, Any]], host_vars: dict[str, dict[str,
                                     for parent in _ancestry(group, parents, set()))}
         values: dict[str, Any] = {}
         for ancestor in sorted(every, key=lambda name: (depth(name), priority(name), name)):
-            values.update(groups.get(ancestor, {}).get("vars", {}))
+            # The priority orders groups; Ansible never gives it to hosts as a variable.
+            values.update({name: value for name, value
+                           in groups.get(ancestor, {}).get("vars", {}).items()
+                           if name != GROUP_PRIORITY})
         found[host] = {**values, **host_vars.get(host, {})}
     return found
 
