@@ -133,6 +133,33 @@ def test_environments_runs_will_use_are_built_ahead_once(tmp_path: Path,
     assert built == []
 
 
+def test_default_has_what_inventories_collections_need(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\n")
+    write(root, "orgs/web/library.yml", "collections:\n  community.proxmox: { version: 1.3.0 }\n")
+    write(root, "orgs/web/environments/tools.yml", "name: Tools\n")
+    write(root, "orgs/web/inventories/lab/inventory.yml",
+          "name: Lab\ncollections: [community.proxmox]\n")
+    library = Library(tmp_path / "state")
+    environments = Environments(tmp_path / "state", library)
+    found = load_config(root).organizations["web"]
+    instance = load_config(root).instance
+    default = environment_of(found, instance, "default")
+    before = environments.recipe(found, default)
+    # Installed, the collection says what Python packages it needs.
+    meta = (library.folder_of("web") / "community.proxmox" / "1.3.0" / "collections"
+            / "ansible_collections" / "community" / "proxmox" / "meta")
+    write(meta, "execution-environment.yml", "dependencies:\n  python:\n    - proxmoxer\n    - requests\n")
+    after = environments.recipe(found, default)
+    assert after["needed_by_collections"] == {"proxmoxer": ["community.proxmox"],
+                                              "requests": ["community.proxmox"]}
+    # Not built in: the reads and runs that use it get the collection itself.
+    assert after["collections"] == {}
+    assert environments.image("web", default, after) != environments.image("web", default, before)
+    tools = environment_of(found, instance, "tools")
+    assert environments.recipe(found, tools)["needed_by_collections"] == {}
+
+
 def test_a_container_sees_only_what_is_mounted_at_the_same_paths(tmp_path: Path) -> None:
     private, project = tmp_path / "private", tmp_path / "project"
     private.mkdir()

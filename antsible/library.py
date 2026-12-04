@@ -21,9 +21,10 @@ import time
 import urllib.parse
 import urllib.request
 
-from dataclasses import asdict, dataclass, field
-from pathlib     import Path
-from typing      import Any
+from collections.abc import Callable
+from dataclasses     import asdict, dataclass, field
+from pathlib         import Path
+from typing          import Any
 
 from antsible.atomic    import write_private
 from antsible.processes import run_bounded
@@ -129,6 +130,8 @@ class Library:
         self._lock    = threading.Lock()
         self._busy    : set[tuple[str, str, str]] = set()
         self._searches: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        # Called once an install ends, however it went.
+        self.installed: Callable[[], None] | None = None
 
     # -- installed collections ------------------------------------------------
 
@@ -212,6 +215,9 @@ class Library:
         finally:
             with self._lock:
                 self._busy.discard((organization, name, version))
+        if self.installed is not None:
+            # What the collection needs is known only now: environments may need building again.
+            self.installed()
 
     @staticmethod
     def _keep(folder: Path, status: InstallStatus) -> None:

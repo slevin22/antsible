@@ -54,8 +54,10 @@ reach whatever reads the inventory, as they reach a run.
 
 `collections:` names the library collections its dynamic sources' plugins come from, such as
 `community.proxmox` for a `community.proxmox.proxmox` plugin file. Reading the inventory, and every
-run that uses it, gets them, whatever environment it runs in. A plugin's Python packages
-(`proxmoxer`, say) still go in the environment.
+run that uses it, gets them, whatever environment it runs in. Inventories are read in the
+Default environment, which also installs the Python packages those collections declare
+(`proxmoxer`, say), and is built again once they are installed; a package a collection does not
+declare goes in Default by hand (**Customize**).
 
 ```yaml
 collections:

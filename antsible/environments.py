@@ -264,11 +264,19 @@ class Environments:
 
     def recipe(self, organization: Organization, environment: Environment) -> dict[str, Any]:
         """Everything an environment's image is made of, with each collection's exact version
-        and the Python packages collections need, said by which."""
+        and the Python packages collections need, said by which: for Default, those of the
+        collections inventories list too."""
         collections = {name: organization.library.get(name, "") for name in
                        environment.collections}
+        # Inventory reads run in Default with their inventories' collections beside it, so
+        # Default also has the Python packages those collections need (their code is not built
+        # in; the reads and runs that use them get it).
+        inventories = sorted({name for inventory in organization.inventories.values()
+                              for name in inventory.collections} - set(collections)) \
+            if environment.slug == DEFAULT_ENVIRONMENT else []
         needed: dict[str, list[str]] = {}
-        for name, version in collections.items():
+        for name in [*collections, *inventories]:
+            version = organization.library.get(name, "")
             for line in collection_requirements(self._collection_copy(organization.slug, name,
                                                                       version)):
                 needed.setdefault(line, []).append(name)

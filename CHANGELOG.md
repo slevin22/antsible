@@ -9,6 +9,8 @@ All notable changes to Antsible are recorded here.
 - Inventories list the library collections their dynamic sources' plugins need
   (`collections:`, ticked in the inventory form); reading the inventory and every run using it get
   them.
+- The Default environment also installs the Python packages its organization's inventories'
+  collections declare, and environments are built again when a library install finishes.
 - The packages add the `antsible` user to `dialout`, so runs outside containers can open serial
   devices; the container image does the same for devices passed in with `--device`.
 - The packages say, after installing, where to open Antsible and where to find the setup code.
