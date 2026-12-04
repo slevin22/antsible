@@ -240,10 +240,12 @@ class AuthRoutes:
                                 "admins": self._auth.settings["access"]["admins"]}})
 
     def _account_view(self, account: Any) -> dict[str, Any]:
-        """An account as the Accounts tab shows it, with whether it is an administrator and
-        whether through its own rule (the one its Administrator box switches)."""
+        """An account as the Accounts tab shows it, with whether it is an administrator (and
+        whether through its own rule, the one its Administrator box switches) and whether the
+        access rules let it sign in at all."""
         admin, own_rule = self._auth.local_admin(account.username)
-        return {**account.view(), "admin": admin, "admin_rule": own_rule}
+        allowed = self._auth.may_sign_in(Identity("local", account.username))
+        return {**account.view(), "admin": admin, "admin_rule": own_rule, "allowed": allowed}
 
     def _change_password(self, body: dict[str, Any], info: RequestInfo,
                          who: Identity | None) -> Reply:

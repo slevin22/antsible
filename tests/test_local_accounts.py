@@ -318,6 +318,10 @@ def test_a_setup_code_makes_the_first_administrator_and_signs_it_in(tmp_path: Pa
         admin = headers["Set-Cookie"].split(";")[0]
         assert fresh.settings["local"]["enabled"]
         assert fresh.local_admin("admin") == (True, True)
+        # Accounts the administrator makes later may sign in too.
+        assert "local:*" in fresh.settings["access"]["allow"]
+        fresh.accounts.save("pat", "Pat", "", False)
+        assert fresh.may_sign_in(Identity("local", "pat"))
         assert request(f"{address}/api/accounts", Cookie=admin)[0] == 200
         # The setup code's session ends once it has done its work.
         assert request(f"{address}/api/accounts", Cookie=setup)[0] == 401

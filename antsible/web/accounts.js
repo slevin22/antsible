@@ -43,14 +43,16 @@ export async function drawAccounts(holder) {
   said.setAttribute("role", "status");
   const parts = [];
   if (!view.enabled) parts.push(element("p", "note small", "Local accounts are switched off. Switch them on under Sign-in methods, Local accounts."));
-  if (!view.rules.allow.some((rule) => rule.startsWith("local:")) && !view.rules.admins.some((rule) => rule.startsWith("local:"))) {
-    parts.push(element("p", "note small", "No access rule names a local account yet. Add local:* (or local:name) under Access, Who may view."));
+  if (view.accounts.some((account) => account.allowed === false)) {
+    parts.push(element("p", "note small", "Some accounts are not let in by the access rules, so they cannot sign in. "
+      + "Add local:* (every local account) or local:name under Server settings, Access, Who may view."));
   }
 
   // The accounts in the table engine; Edit opens a row's fields in its place, and a form under
   // the table adds one.
   function stateOf(account) {
-    return [account.disabled ? "Switched off" : "", account.must_change ? "Must choose a new password" : "",
+    return [account.disabled ? "Switched off" : "", account.allowed === false ? "Not let in by the access rules" : "",
+            account.must_change ? "Must choose a new password" : "",
             account.has_password ? "" : "No password yet"].filter(Boolean).join(" · ") || "Can sign in";
   }
 
@@ -190,7 +192,7 @@ export async function drawAccounts(holder) {
       { key: "admin", label: "Administrator", value: (account) => (account.admin ? "Yes" : ""),
         render: (account) => element("span", "small", account.admin ? "Yes" : "") },
       { key: "state", label: "State", value: stateOf,
-        render: (account) => element("span", `small${account.disabled || account.must_change || !account.has_password ? " account-flag" : " muted"}`, stateOf(account)) },
+        render: (account) => element("span", `small${account.disabled || account.allowed === false || account.must_change || !account.has_password ? " account-flag" : " muted"}`, stateOf(account)) },
     ],
     filters: [{ key: "state", label: "State", all: "Every state", options: () => [["on", "Can sign in"], ["off", "Switched off"],
                                                                                  ["change", "Must choose a new password"], ["none", "No password yet"]],

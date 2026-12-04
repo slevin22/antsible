@@ -275,6 +275,12 @@ class AuthService:
         return (any_rule_matches(admins, Identity(METHOD, username)),
                 f"{METHOD}:{username}" in admins)
 
+    def may_sign_in(self, identity: Identity) -> bool:
+        """Whether the access rules let someone sign in: their method is on and a rule in Who
+        may view, or in the administrators', names them."""
+        return self._method_on(identity) and any_rule_matches(
+            [*self.settings["access"]["allow"], *self.settings["access"]["admins"]], identity)
+
     def set_local_admin(self, username: str, admin: bool, who: Identity) -> None:
         """Add or remove a local account's own administrator rule. Nobody removes their own,
         so the last administrator cannot shut everyone out by a slip; another does it."""
@@ -290,8 +296,9 @@ class AuthService:
 
     def make_first_admin(self, username: str, name: str, password: str, who: Identity,
                          client: str) -> str:
-        """From a setup-code session: switch local accounts on, give the account this password
-        (making it if needed), make it an administrator, and sign it in. Returns its session
+        """From a setup-code session: switch local accounts on and let local accounts sign in,
+        give the account this password (making it if needed), make it an administrator, and
+        sign it in. Returns its session
         token. An existing account keeps its email, so a forgotten admin password can be
         replaced the same way."""
         if who.method != SETUP_METHOD:
@@ -304,9 +311,14 @@ class AuthService:
         self.accounts.set_password(username, password, must_change=False)
         rule   = f"{METHOD}:{username}"
         admins = self.settings["access"]["admins"]
+        # Local accounts are made only by administrators, so having one means being let in:
+        # without local:* in Who may view, every account but an administrator's is refused.
+        allow = self.settings["access"]["allow"]
+        if not any(entry.startswith(f"{METHOD}:") for entry in allow):
+            allow = [*allow, f"{METHOD}:*"]
         self.change_settings({"local" : {"enabled": True},
-                              "access": {"admins": admins if rule in admins
-                                         else [*admins, rule]}}, who)
+                              "access": {"admins": admins if rule in admins else [*admins, rule],
+                                         "allow" : allow}}, who)
         LOGGER.info("First administrator local:%r made with a setup code from %s", username,
                     client)
         return self.start_session(Identity(METHOD, username), client)
