@@ -25,7 +25,7 @@ import { startPanels }                                       from "./panels.js";
 import { reviewRemoval }                                     from "./removal.js";
 import { fetchJson, readSession, send }                      from "./session.js";
 import { drawSurvey }                                        from "./survey.js";
-import { openTemplateForm }                                  from "./templateform.js";
+import { namesFromPlaybook, openTemplateForm }               from "./templateform.js";
 import { plural }                                            from "./format.js";
 import { webhookFact }                                       from "./webhookpanel.js";
 
@@ -508,6 +508,20 @@ async function start() {
   page["launch-form"].addEventListener("submit", launch);
   addEventListener("hashchange", drawTemplate);
   drawTemplate();
+  makeFromAddress();
+}
+
+// Projects' "Make a template" opens this page with the playbook to run in the address
+// (?make=template&project=…&repository=…&playbook=…): the new template's form, filled in. The
+// request leaves the address at once, so a reload does not start another.
+function makeFromAddress() {
+  const asked = new URLSearchParams(location.search);
+  if (asked.get("make") !== "template") return;
+  const playbook = asked.get("playbook") ?? "";
+  const fill = { project: asked.get("project") ?? "", repository: asked.get("repository") ?? "", playbook,
+                 ...namesFromPlaybook(playbook) };
+  history.replaceState(history.state, "", `launch.html${inOrganization("", organization)}${location.hash}`);
+  editTemplate(null, { fill });
 }
 
 start().catch((error) => setText(page.count, `Templates could not be read: ${error.message}`));

@@ -43,3 +43,10 @@ test("typed values are read as what they look like", () => {
   assert.equal(readValue("hello"), "hello");
   assert.equal(showValue({ a: 1 }), '{"a":1}');
 });
+
+test("a template made from a playbook is named after it", async () => {
+  const { namesFromPlaybook } = await import("../../antsible/web/templateform.js");
+  assert.deepEqual(namesFromPlaybook("playbooks/patch-servers.yml"), { name: "Patch servers", slug: "patch-servers" });
+  assert.deepEqual(namesFromPlaybook("site.yaml"), { name: "Site", slug: "site" });
+  assert.deepEqual(namesFromPlaybook("Update_All.yml"), { name: "Update All", slug: "update_all" });
+});

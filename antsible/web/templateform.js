@@ -96,12 +96,14 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 // it is null. ``projects`` are those it may go in; ``groups`` the groups each project has.
 // ``done(saved, key)`` closes it.
 // ``start`` opens it at a step, and ``extra`` adds a new preset (from Launch's "Save as preset").
-export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null } = {}) {
+// ``fill`` starts a new template with some fields already chosen (a project's playbook, say).
+export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null, fill = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
     playbook: "", repository: "", inventory: "", inventories: [], forks: 5, become: false, credentials: [], ask: [],
     allow_vars: [], survey: [], presets: [], file: "",
     defaults: { limit: "", tags: [], skip_tags: [], check: false, diff: false, verbosity: 0, vars: {} },
+    ...fill,
   });
   draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
   if (extra) draft.presets.push(extra);
@@ -514,4 +516,15 @@ export function openTemplateForm(container, organization, template, projects, gr
   quit.addEventListener("click", () => done(false));
 
   readProject().then(draw, draw);
+}
+
+
+// A new template's name and file name, from the playbook it runs: patch-servers.yml gives
+// "Patch servers" and patch-servers.
+export function namesFromPlaybook(path) {
+  const base  = String(path ?? "").split("/").pop().replace(/\.ya?ml$/, "");
+  const words = base.replace(/[-_.]+/g, " ").trim();
+  const name  = words ? words[0].toUpperCase() + words.slice(1) : "";
+  const slug  = base.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 63);
+  return { name, slug };
 }

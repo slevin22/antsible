@@ -247,6 +247,15 @@ async function showPlaybook(slug, book) {
     users.append(link);
   }
   add("Run by", found.templates.length ? users : "No template runs it yet");
+  // A template that runs this playbook, its form filled in on the Launch page.
+  const actions = element("div", "form-actions");
+  if (shownProject?.can_edit) {
+    const make = element("a", "button", "Make a template");
+    make.href  = inOrganization(`launch.html?${new URLSearchParams({
+      make: "template", project: slug, repository: found.named ? book.repository : "", playbook: book.path })}`, organization);
+    make.title = `Make a template that runs ${book.path}`;
+    actions.append(make);
+  }
   const code = element("div", "code");
   const lines = found.text.split("\n");
   if (lines.at(-1) === "") lines.pop();
@@ -258,7 +267,7 @@ async function showPlaybook(slug, book) {
     return row;
   }));
   if (found.cut) code.append(element("p", "small muted", "The playbook is longer than shown here."));
-  view.replaceChildren(back, element("h3", "mono", found.path), facts, code);
+  view.replaceChildren(back, element("h3", "mono", found.path), facts, actions, code);
 }
 
 async function showChosen() {

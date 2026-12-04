@@ -13,6 +13,8 @@ All notable changes to Antsible are recorded here.
 - New local accounts are made with their password, and Edit can set a new one.
 - An Administrator box and column on People, Accounts.
 - A first start makes a real organization, `default`, so there is always one to work in.
+- A playbook's view in Projects has Make a template, which opens a new template's form with
+  that project and playbook chosen and a name made from the playbook's.
 - Environments that runs and inventory reads will use are built in the background as soon
   as the server starts or the config names a new one, not on the first run that needs them.
 
