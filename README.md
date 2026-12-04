@@ -3,10 +3,11 @@
 <p align="center"><b>Run Ansible playbooks for a team, with a web page that stays readable.</b></p>
 
 > [!WARNING]
-> **This is very vibe coded.** Most of it was written with an AI assistant, quickly. It has been
-> audited and tested, but treat it as you would any young project that holds credentials and runs
-> commands on your machines: **do not expose it to the internet.** Keep it on a trusted network,
-> behind a VPN if you must reach it from elsewhere, and read `docs/SECURITY.md` first.
+> **This is alpha software, and very vibe coded.** Most of it was written with an AI assistant,
+> quickly, and things will still change and break between releases. It has been audited and
+> tested, but treat it as you would any young project that holds credentials and runs commands
+> on your machines: **do not expose it to the internet.** Keep it on a trusted network, behind a
+> VPN if you must reach it from elsewhere, and read `docs/SECURITY.md` first.
 
 **Ants**ible is a small, self-hosted front end for Ansible, in the spirit of AWX: templates with
 surveys, workflows with approvals, schedules, inventories, credentials, a Galaxy library, an

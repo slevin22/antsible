@@ -6,6 +6,8 @@ All notable changes to Antsible are recorded here.
 
 ## [0.10.0] - 2026-12-04
 
+An alpha: things will still change and break between releases.
+
 ### Security
 
 - A workflow's webhook step may name only a credential its writer may use, and must be https
