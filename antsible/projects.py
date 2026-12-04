@@ -47,6 +47,10 @@ SYNCING  = "syncing"
 SYNCED   = "synced"
 FAILED   = "failed"
 IN_PLACE = "in place"
+# A folder on the server that is not there, or that the antsible user may not read.
+MISSING  = "missing"
+NO_FOLDER = ("The folder is not there, or the antsible user cannot read it. Check the path in "
+             "the project's settings, and that the antsible user may open every folder above it.")
 
 
 # =============================================================================
@@ -154,7 +158,8 @@ class ProjectFiles:
     def status(self, organization: str, project: Project, repository: str) -> SyncStatus:
         """One repository's last sync, or how it is read when it is not synced."""
         if "path" in project.repositories[repository]:
-            return SyncStatus(IN_PLACE)
+            folder = self.files_of(organization, project, repository)
+            return SyncStatus(IN_PLACE) if folder.is_dir() else SyncStatus(MISSING, message=NO_FOLDER)
         if (organization, project.slug) in self._syncing:
             return SyncStatus(SYNCING)
         path = self._folder(organization, project) / f"{repository}.{STATUS_NAME}"

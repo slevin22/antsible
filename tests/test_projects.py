@@ -21,7 +21,7 @@ from antsible.config.watcher  import ConfigWatcher
 from antsible.git_sync        import GitFailed, fetch
 from antsible.routes.orgs     import OrgRoutes
 from antsible.routes.projects import ProjectRoutes
-from antsible.projects        import IN_PLACE, ProjectFiles, plays_of
+from antsible.projects        import IN_PLACE, MISSING, ProjectFiles, plays_of
 
 from test_config     import write
 from test_routes_orgs import FakeAuth
@@ -102,6 +102,15 @@ def test_folder_projects_are_read_in_place(tmp_path: Path) -> None:
     assert [book["path"] for book in reply.body["playbooks"]] == ["site.yml", "playbooks/patch.yml"]
     assert reply.body["repositories"][0]["status"]["state"] == IN_PLACE
     assert not reply.body["can_sync"]
+
+
+def test_a_folder_that_is_not_there_says_so_rather_than_to_sync(tmp_path: Path) -> None:
+    orgs  = routes(tmp_path, tmp_path / "Site-with-a-typo")
+    reply = orgs.project(SAM, "web-team", "local")
+    status = reply.body["repositories"][0]["status"]
+    assert status["state"] == MISSING and "folder is not there" in status["message"]
+    layout = orgs.layout(SAM, "web-team", "local", "")
+    assert layout.status == HTTPStatus.CONFLICT and "sync" not in layout.body["error"]
 
 
 def test_a_playbook_can_be_read_but_no_other_file(tmp_path: Path) -> None:

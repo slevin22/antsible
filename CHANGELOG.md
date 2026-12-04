@@ -30,6 +30,8 @@ All notable changes to Antsible are recorded here.
 - Saving into an organization that does not exist yet (as on a fresh install, before any is
   made) says to make one first, instead of that its `org.yml` cannot be opened; a missing file
   is called missing.
+- A project read from a folder that is not there says so ("Folder not found"), rather than
+  asking for a sync that folder projects do not have.
 
 ## [0.9.0] - 2026-12-03
 

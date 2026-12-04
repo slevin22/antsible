@@ -18,7 +18,7 @@ from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
-from antsible.projects      import ProjectFiles, status_view, within
+from antsible.projects      import NO_FOLDER, ProjectFiles, status_view, within
 
 
 # =============================================================================
@@ -136,7 +136,9 @@ class ProjectRoutes:
         roots = self.files.roots(organization.slug, project)
         root  = roots.get(name)
         if root is None or not root.is_dir():
-            return problem("This repository has not been fetched yet; sync the project first.",
+            in_place = "path" in project.repositories.get(name, {})
+            return problem(NO_FOLDER if in_place else
+                           "This repository has not been fetched yet; sync the project first.",
                            HTTPStatus.CONFLICT)
         scanned = scan(root)
         return Reply({**scanned, "repository": name,

@@ -43,6 +43,7 @@ const STATES = {
   "synced"  : ["ok",      "Synced"],
   "failed"  : ["failed",  "Sync failed"],
   "in place": ["ok",      "Read in place"],
+  "missing" : ["failed",  "Folder not found"],
 };
 
 let organization = "";
@@ -68,7 +69,7 @@ function playbookAddress(slug, book) {
 }
 
 // Which state speaks for a whole project: the most urgent of its repositories'.
-const URGENCY = ["failed", "syncing", "never", "synced", "in place"];
+const URGENCY = ["missing", "failed", "syncing", "never", "synced", "in place"];
 
 function stateOf(status) {
   const [shape, words] = STATES[status.state] ?? [null, status.state];
@@ -121,6 +122,7 @@ function repositoryNode(repository, named) {
   }
   node.append(facts);
   if (repository.status.state === "failed") node.append(element("pre", "sync-output", repository.status.message));
+  if (repository.status.state === "missing") node.append(element("p", "small failed", repository.status.message));
   return node;
 }
 
