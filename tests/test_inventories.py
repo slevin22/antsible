@@ -108,8 +108,8 @@ def test_inventories_load_with_their_kinds(tmp_path: Path) -> None:
      "no credential “nope”"),
     ("orgs/web/inventories/a/inventory.yml", "name: A\nsource: { project: nope, path: x }\n",
      "no project “nope”"),
-    ("orgs/web/projects/site/templates/t.yml", "name: T\nplaybook: site.yml\n",
-     "Give either"),
+    ("orgs/web/projects/site/templates/t.yml",
+     "name: T\nplaybook: site.yml\ninventory: hosts.yml\ninventories: [main]\n", "not both"),
     ("orgs/web/projects/site/templates/t.yml", TEMPLATE.format(names="nowhere"),
      "no inventory “nowhere”"),
 ])

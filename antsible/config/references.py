@@ -327,9 +327,11 @@ def _inventory_problems(organization: Organization) -> list[FileProblem]:
             waiting += _parts_of(inventories[name])
     for project in organization.projects.values():
         for template in project.templates.values():
-            if bool(template.inventory) == bool(template.inventories):
+            # Neither is allowed: the template then asks for inventories at launch.
+            if template.inventory and template.inventories:
                 problems.append(FileProblem(template.file, template.line,
-                    "Give either “inventory” (a path) or “inventories” (named inventories)."))
+                    "Give either “inventory” (a path) or “inventories” (named inventories), "
+                    "not both."))
             for name in template.inventories:
                 if name not in inventories:
                     problems.append(FileProblem(template.file, template.line,
