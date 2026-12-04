@@ -117,7 +117,13 @@ export function openCredentialForm(container, organization, credential, view, do
   }
 
   function drawWhere() {
-    const [place, detail] = placeOf(draft.stored);
+  // The place chosen in Kept in, before anything is typed for it (an empty reference would read
+  // as the vault otherwise).
+  let chosenPlace = null;
+
+    const [storedPlace, storedDetail] = placeOf(draft.stored);
+    const place  = chosenPlace ?? storedPlace;
+    const detail = place === storedPlace ? storedDetail : "";
     const kind = choice(PLACES, place);
     const value = input(detail, { vault: "", op: "op://Vault/Item/field", file: "/etc/antsible/secret", env: "WEB_TOKEN" }[place]);
     value.hidden = place === "vault";
@@ -125,7 +131,11 @@ export function openCredentialForm(container, organization, credential, view, do
       const typed = value.value.trim();
       draft.stored = { vault: "vault", op: typed, file: `file:${typed}`, env: `env:${typed}` }[kind.value];
     };
-    kind.addEventListener("change", () => { draft.stored = kind.value === "vault" ? "vault" : ""; drawWhere(); });
+    kind.addEventListener("change", () => {
+      chosenPlace  = kind.value;
+      draft.stored = kind.value === "vault" ? "vault" : "";
+      drawWhere();
+    });
     value.addEventListener("input", update);
     const help = { vault: "Set it on the Credentials page once saved; it is sealed and never shown again.",
                    op: "A secret reference; the organization's 1Password token credential reads it.",
