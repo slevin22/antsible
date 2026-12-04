@@ -52,6 +52,16 @@ file is left as it was), and `sources:` otherwise.
 `credentials:` gives a dynamic source the credentials it needs (a cloud API token, say): they
 reach whatever reads the inventory, as they reach a run.
 
+`collections:` names the library collections its dynamic sources' plugins come from, such as
+`community.proxmox` for a `community.proxmox.proxmox` plugin file. Reading the inventory, and every
+run that uses it, gets them, whatever environment it runs in. A plugin's Python packages
+(`proxmoxer`, say) still go in the environment.
+
+```yaml
+collections:
+  - community.proxmox
+```
+
 ## Hosts, groups and variables
 
 **Edit hosts** changes hosts, the groups they are in, groups inside groups, and variables for

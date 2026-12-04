@@ -15,7 +15,8 @@ import pytest
 
 from antsible.config.loader   import load_config
 from antsible.config.model    import Config
-from antsible.inventories     import InventoryFailed, InventoryPaths, credentials_for
+from antsible.inventories     import (InventoryFailed, InventoryPaths, collections_for,
+                                      credentials_for)
 from antsible.inventory_store import HIDDEN, hosts_of, shown_vars
 from antsible.projects        import ProjectFiles
 
@@ -127,6 +128,24 @@ def test_circles_between_inventories_are_reported(tmp_path: Path) -> None:
 def test_credentials_come_through_what_an_inventory_is_made_from(tmp_path: Path) -> None:
     config, _ = load(tmp_path)
     assert credentials_for(config.organizations["web"], ["prod-web"]) == ["cloud"]
+
+
+def test_collections_come_through_what_an_inventory_is_made_from(tmp_path: Path) -> None:
+    config, _ = load(tmp_path, {
+        "orgs/web/library.yml": "collections:\n  community.proxmox: { version: 1.3.0 }\n",
+        "orgs/web/inventories/prod/inventory.yml": "name: Prod\ncollections: [community.proxmox]\n",
+    })
+    assert config.problems == []
+    assert collections_for(config.organizations["web"], ["prod-web"]) == ["community.proxmox"]
+    assert collections_for(config.organizations["web"], ["main"]) == []
+
+
+def test_an_inventory_names_only_collections_in_the_library(tmp_path: Path) -> None:
+    config, _ = load(tmp_path, {
+        "orgs/web/inventories/prod/inventory.yml": "name: Prod\ncollections: [community.proxmox]\n",
+    })
+    assert any("community.proxmox" in problem.message and "library" in problem.message
+               for problem in config.problems)
 
 
 def test_a_run_gets_combined_and_filtered_hosts(tmp_path: Path) -> None:

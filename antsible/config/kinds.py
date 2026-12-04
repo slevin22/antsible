@@ -391,6 +391,9 @@ INVENTORY_FILE = Record(
         "combine"    : ListOf(INVENTORY_NAME, allow_single=False),
         # Credentials a dynamic source needs (a cloud token, say), given to anything that reads it.
         "credentials": ListOf(CREDENTIAL_NAME),
+        # Library collections a dynamic source's plugin comes from (community.proxmox, say),
+        # likewise given to anything that reads it.
+        "collections": ListOf(COLLECTION),
     },
     required = frozenset({"name"}),
     checks   = (one_inventory_kind,),

@@ -11,7 +11,8 @@ from typing  import Any
 
 from antsible.artifacts          import ArtifactStore
 from antsible.config.model       import CREDENTIAL_KINDS, Credential, Organization
-from antsible.inventories        import InventoryFailed, InventoryPaths, credentials_for
+from antsible.inventories        import (InventoryFailed, InventoryPaths, collections_for,
+                                         credentials_for)
 from antsible.library            import Library
 from antsible.projects           import ProjectFiles
 from antsible.running.commands   import PACKAGE_FOLDER
@@ -100,13 +101,32 @@ class Preparation:
             return set()
         return set(credentials_for(found, launch.template.inventories))
 
+    def _collection_names(self, launch: Launch) -> list[str]:
+        """The library collections a launch uses: its project's ticked ones, then those its
+        inventories' plugins need."""
+        found = self.organization_of(launch.organization)
+        extra = collections_for(found, launch.template.inventories) if found is not None else []
+        return [*launch.project.collections,
+                *(name for name in extra if name not in launch.project.collections)]
+
     def collections(self, launch: Launch, private: Path) -> Path | None:
-        """A collections folder holding only the library collections the project ticked."""
-        if self.library is None or not launch.project.collections:
+        """A collections folder holding only the library collections the launch uses."""
+        names = self._collection_names(launch)
+        return self._collections_folder(launch.organization, names, private)
+
+    def inventory_collections(self, organization: str, slug: str, private: Path) -> Path | None:
+        """A collections folder holding the library collections an inventory's plugins need."""
+        found = self.organization_of(organization)
+        names = collections_for(found, [slug]) if found is not None else []
+        return self._collections_folder(organization, names, private)
+
+    def _collections_folder(self, organization: str, names: list[str],
+                            private: Path) -> Path | None:
+        if self.library is None or not names:
             return None
-        versions = self._library_of(launch.organization)
-        wanted = {name: versions[name] for name in launch.project.collections if name in versions}
-        return self.library.collections_path(launch.organization, wanted, private / "library")
+        versions = self._library_of(organization)
+        wanted = {name: versions[name] for name in names if name in versions}
+        return self.library.collections_path(organization, wanted, private / "library")
 
     def artifact_library(self, launch: Launch) -> Path | None:
         """The project's versioned files, which its runs may read."""
@@ -135,7 +155,7 @@ class Preparation:
             return None
         organization = launch.organization
         reads = [PACKAGE_FOLDER, *self.files.roots(organization, launch.project).values()]
-        if self.library is not None and launch.project.collections:
+        if self.library is not None and self._collection_names(launch):
             reads.append(self.library.folder_of(organization))
         library = self.artifact_library(launch)
         if library is not None:
@@ -161,4 +181,7 @@ class Preparation:
             for name in sorted(source_projects(found, slug)):
                 if name in found.projects:
                     reads += list(self.files.roots(organization, found.projects[name]).values())
+            if self.library is not None and collections_for(found, [slug]):
+                # The collections folder links into the library's installed copies.
+                reads.append(self.library.folder_of(organization))
         return Sandbox(image, reads=tuple(reads), writes=(private,))

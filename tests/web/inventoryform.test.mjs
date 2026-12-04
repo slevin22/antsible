@@ -56,3 +56,10 @@ test("a new inventory starts a file for each source of its own", () => {
                                   files("Script", "cloud/list.py"), project("P", "x"), files("Bad", "../x")]),
                    [["hosts/hosts.yml", "hosts"], ["racks/hosts.yml", "hosts"], ["cloud/aws_ec2.yml", "inventory-plugin"]]);
 });
+
+test("an inventory lists the collections its sources need, and none when it needs none", () => {
+  const sources = [files("Proxmox", "proxmox.yml")];
+  assert.match(inventoryYaml({ name: "Lab", description: "", credentials: [], collections: ["community.proxmox"], sources }),
+               /^collections:\n {2}- community\.proxmox$/m);
+  assert.doesNotMatch(inventoryYaml({ name: "Lab", description: "", credentials: [], collections: [], sources }), /collections/);
+});

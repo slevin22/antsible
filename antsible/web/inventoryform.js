@@ -95,6 +95,7 @@ export function inventoryYaml(inventory) {
     name: inventory.name, description: inventory.description,
     ...sourcesYaml(inventory.sources),
     credentials: inventory.credentials,
+    collections: inventory.collections?.length ? inventory.collections : undefined,
   })}\n`;
 }
 
@@ -129,16 +130,19 @@ export function sourcesProblem(sources) {
 
 // ``inventory`` is its view, or null for a new one; ``listing`` the reply of api/inventories.
 export async function openInventoryForm(container, organization, inventory, listing, done) {
-  const [projects, credentialView] = await Promise.all([
+  const [projects, credentialView, library] = await Promise.all([
     fetch(inOrganization("api/projects", organization)).then((reply) => (reply.ok ? reply.json() : [])).catch(() => []),
     fetch(inOrganization("api/credentials", organization)).then((reply) => (reply.ok ? reply.json() : { credentials: [] })).catch(() => ({ credentials: [] })),
+    fetch(inOrganization("api/library", organization)).then((reply) => (reply.ok ? reply.json() : { collections: [] })).catch(() => ({ collections: [] })),
   ]);
   const draft = structuredClone(inventory ?? { slug: "", name: "", description: "", kind: "files",
-                                               sources: [newSource("files")], credentials: [] });
+                                               sources: [newSource("files")], credentials: [], collections: [] });
+  draft.collections ??= [];
   draft.sources = draft.sources.map((source) => ({ ...newSource(source.kind), ...source, files: source.files ?? "" }));
   const head  = element("div", "builder-head");
   const where = element("div", "source-editor");
   const credentials = element("div");
+  const collections = element("div");
   const note  = element("p", "small failed");
   note.hidden = true;
   const save  = element("button", "button-primary", "Review and save");
@@ -149,7 +153,10 @@ export async function openInventoryForm(container, organization, inventory, list
   actions.append(save, text, quit);
   container.replaceChildren(backBar(() => done(false)), head, element("h3", "section-title", "Where its hosts come from"),
                             element("p", "small muted", "Each source is read by itself or with the others; Ansible merges them in this order, later ones' variables winning."), where,
-                            element("h3", "section-title", "Credentials its sources need"), credentials, note, actions);
+                            element("h3", "section-title", "Credentials its sources need"), credentials,
+                            element("h3", "section-title", "Collections its sources need"),
+                            element("p", "small muted", "From the library, for a dynamic source's plugin (community.proxmox, say). Whatever reads the inventory gets them; Python packages a plugin needs go in the environment."),
+                            collections, note, actions);
   const others = listing.inventories.filter((item) => item.slug !== draft.slug);
   // Each project's files that look like inventories, by project, as they are fetched.
   const inventoryFiles = new Map();
@@ -261,6 +268,14 @@ export async function openInventoryForm(container, organization, inventory, list
     }));
   }
 
+  function drawCollections() {
+    collections.replaceChildren(pickMany({
+      options: library.collections.map((item) => item.name), chosen: draft.collections, change: (list) => { draft.collections = list; },
+      placeholder: "Search the library's collections", label: "Add a collection", unknown: "Not in this organization's library",
+      none: "The library holds no collections yet; add them on the Environments page, Collections.",
+    }));
+  }
+
   function problem() {
     if (!inventory && !SLUG.test(draft.slug)) return "Give the inventory a folder name of lowercase letters, digits, dashes and underscores.";
     if (!inventory && listing.inventories.some((item) => item.slug === draft.slug)) return "There is already an inventory in that folder.";
@@ -313,4 +328,5 @@ export async function openInventoryForm(container, organization, inventory, list
   drawHead();
   drawWhere();
   drawCredentials();
+  drawCollections();
 }

@@ -327,6 +327,8 @@ class Inventory:
     folder     : str
     sources    : tuple[InventorySource, ...] = ()
     credentials: tuple[str, ...]             = ()
+    # Library collections its dynamic sources' plugins need, given to whatever reads it.
+    collections: tuple[str, ...]             = ()
 
     def source(self, name: str) -> InventorySource | None:
         """The source of that name, or None."""

@@ -17,7 +17,8 @@ their groups and variables.
 import shutil
 import subprocess
 
-from pathlib import Path
+from collections.abc import Callable
+from pathlib         import Path
 
 from antsible.config.model import Inventory, InventorySource, Organization
 from antsible.handoff      import HandoffFailed
@@ -46,8 +47,9 @@ class InventoryFailed(HandoffFailed):
 # Core Logic
 # =============================================================================
 
-def credentials_for(organization: Organization, names: tuple[str, ...] | list[str]) -> list[str]:
-    """Every credential the named inventories need, through what they are made from, in order."""
+def _gathered(organization: Organization, names: tuple[str, ...] | list[str],
+              part: Callable[[Inventory], tuple[str, ...]]) -> list[str]:
+    """One kind of thing the named inventories list, through what they are made from, in order."""
     found: list[str] = []
     waiting, seen = list(names), set()
     while waiting:
@@ -56,9 +58,19 @@ def credentials_for(organization: Organization, names: tuple[str, ...] | list[st
         if inventory is None or name in seen:
             continue
         seen.add(name)
-        found += [credential for credential in inventory.credentials if credential not in found]
+        found += [item for item in part(inventory) if item not in found]
         waiting += inventory.parts
     return found
+
+
+def credentials_for(organization: Organization, names: tuple[str, ...] | list[str]) -> list[str]:
+    """Every credential the named inventories need, through what they are made from, in order."""
+    return _gathered(organization, names, lambda inventory: inventory.credentials)
+
+
+def collections_for(organization: Organization, names: tuple[str, ...] | list[str]) -> list[str]:
+    """Every library collection the named inventories need, through what they are made from."""
+    return _gathered(organization, names, lambda inventory: inventory.collections)
 
 
 class InventoryPaths:

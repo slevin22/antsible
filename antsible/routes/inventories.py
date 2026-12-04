@@ -129,6 +129,7 @@ class InventoryRoutes:
                                                    if entry["name"] == source.name), {})}
                         for source in inventory.sources],
             "credentials": list(inventory.credentials),
+            "collections": list(inventory.collections),
             "state": saved.get("state"), "at": saved.get("at", ""),
             "message": saved.get("message", ""), "host_count": len(saved.get("hosts", [])),
             "templates": users,

@@ -6,6 +6,9 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- Inventories list the library collections their dynamic sources' plugins need
+  (`collections:`, ticked in the inventory form); reading the inventory and every run using it get
+  them.
 - The packages add the `antsible` user to `dialout`, so runs outside containers can open serial
   devices; the container image does the same for devices passed in with `--device`.
 - The packages say, after installing, where to open Antsible and where to find the setup code.
@@ -53,6 +56,8 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- On Environments, the built-in Default's Make it your own is now Customize, and the side panel
+  starts as wide as its table.
 - Sign-in works over plain HTTP, with a warning on the sign-in page (HTTPS stays the default).
 - No change asks for a sign-in from the last 15 minutes any more; API tokens still cannot change
   grants, make tokens or webhook secrets, or change sign-in settings.

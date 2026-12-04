@@ -369,7 +369,8 @@ class _OrgLoad:
             found[place.name] = Inventory(
                 slug=place.name, name=value["name"], description=value.get("description", ""),
                 kind=kind_of(sources), file=read.relative, folder=_relative(self.root, place),
-                sources=sources, credentials=_as_list(value.get("credentials")))
+                sources=sources, credentials=_as_list(value.get("credentials")),
+                collections=_as_list(value.get("collections")))
         return found
 
     def _environments(self) -> dict[str, Environment]:

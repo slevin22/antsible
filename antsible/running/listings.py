@@ -188,6 +188,10 @@ class Listings:
                                                           private, env)
             else:
                 paths = prep.inventory_paths.paths(organization, [slug], private, env)
+            # The plugins its dynamic sources name, from the library collections it lists.
+            collections = prep.inventory_collections(organization.slug, slug, private)
+            if collections is not None:
+                env["ANSIBLE_COLLECTIONS_PATH"] = str(collections)
             program = shutil.which("ansible-inventory") or "ansible-inventory"
             given   = [item for path in paths for item in ("--inventory", path)]
             # Of the handoff's arguments, ansible-inventory takes only vault password files.

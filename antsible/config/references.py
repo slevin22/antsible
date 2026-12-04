@@ -369,6 +369,11 @@ def check_references(organization: Organization) -> list[FileProblem]:
                              "add it on the Environments page, Collections, first.")
                  for environment in organization.environments.values()
                  for name in environment.collections if name not in organization.library]
+    problems += [FileProblem(inventory.file, 1,
+                             f"“{name}” is not in the organization's library; "
+                             "add it on the Environments page, Collections, first.")
+                 for inventory in organization.inventories.values()
+                 for name in inventory.collections if name not in organization.library]
     names: dict[str, str] = {}
     for project in organization.projects.values():
         if project.name in names:
