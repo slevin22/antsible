@@ -11,6 +11,7 @@ plugin is never enabled, so a listing never becomes a run.
 
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -41,6 +42,9 @@ PREVIEW_TIMEOUT_S   = 30
 INVENTORY_TIMEOUT_S = 120
 # How many of the last lines Ansible writes beside an inventory listing are kept for its read.
 REPORT_LINES        = 40
+# Ansible's words for an inventory source it gave up on, and before the reason it gives.
+UNPARSED            = re.compile(r"\[WARNING\]: Unable to parse (.+) as an inventory source$")
+CAUSED_BY           = "<<< caused by >>>"
 
 
 # =============================================================================
@@ -63,6 +67,17 @@ def read_listing(done: subprocess.CompletedProcess[str]) -> dict[str, Any] | str
     except ValueError:
         return "Ansible's inventory listing could not be read."
     return listing if isinstance(listing, dict) else "Ansible's inventory listing was empty."
+
+
+def unparsed_of(lines: list[str]) -> dict[str, Any]:
+    """The inventory sources Ansible said it could not parse (it then lists no hosts from them
+    and still succeeds), and the first reason it gave, from its warnings."""
+    unparsed = [found.group(1) for line in lines
+                if (found := UNPARSED.match(line.strip()))]
+    after  = [index for index, line in enumerate(lines) if line.strip() == CAUSED_BY]
+    reason = next((lines[index].strip() for start in after[:1]
+                   for index in range(start + 1, len(lines)) if lines[index].strip()), "")
+    return {"unparsed": unparsed, "unparsed_reason": reason}
 
 
 # =============================================================================
@@ -213,8 +228,9 @@ class Listings:
                 done = run_bounded(command, cwd=private, env=env, capture_output=True,
                                    text=True, timeout=seconds, check=False)
             if report is not None:
-                report.update(paths=paths, streamed=callable(live),
-                              said=done.stderr.strip().splitlines()[-REPORT_LINES:])
+                lines = done.stderr.strip().splitlines()
+                report.update(paths=paths, streamed=callable(live), said=lines[-REPORT_LINES:],
+                              **unparsed_of(lines))
         except subprocess.TimeoutExpired:
             return "Ansible took too long to read the inventory."
         except (HandoffFailed, EnvironmentNotReady) as error:

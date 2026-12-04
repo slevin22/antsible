@@ -79,6 +79,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- A source Ansible cannot parse at all (a plugin missing a Python package, say) is a failed
+  read with Ansible's reason, not "0 hosts" marked as read; and the read output scrolls inside
+  its panel.
 - Containers' output (an inventory read's variables, a run's output) no longer also goes to the
   system journal; and in an LXC, containers with a network of their own no longer fail to start
   over sysctls. The package keeps its Podman settings file up to date.

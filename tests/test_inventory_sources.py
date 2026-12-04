@@ -383,6 +383,29 @@ def test_a_read_is_written_as_it_happens_and_its_run_is_known_meanwhile(tmp_path
     assert [run["outcome"] for run in RunStore(tmp_path / "runs").list_runs()] == ["finished"]
 
 
+class UnparsedListings(Listings):
+    """Stands in for Ansible giving up on a source: no hosts, a warning, and success."""
+
+    def list_inventory(self, _organization: Any, _slug: str, export: bool,
+                       source: str = "", report: dict[str, Any] | None = None,
+                       ) -> dict[str, Any] | str:
+        if report is not None:
+            report.update(paths=[f"/srv/{source}"], unparsed=[f"/srv/{source}"],
+                          unparsed_reason="This module requires Python Requests.")
+        return answer({}, {})
+
+
+def test_a_source_ansible_cannot_parse_is_a_failed_read(tmp_path: Path) -> None:
+    organization, _ = several(tmp_path)
+    store = InventoryStore(tmp_path / "state", UnparsedListings({}))
+    store.sync(organization, "several", "Racks")
+    saved = wait_for(store, organization, "several")
+    racks = saved["sources"][0]
+    assert racks["state"] == "failed"
+    assert racks["message"] == ("Ansible could not read /srv/Racks as an inventory: "
+                                "This module requires Python Requests.")
+
+
 # =============================================================================
 # Tests: a source's file
 # =============================================================================
