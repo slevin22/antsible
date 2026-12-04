@@ -27,7 +27,7 @@ ARTIFACTS_FOLDER = "artifacts"
 # own place for them, which ANSIBLE_COLLECTIONS_PATH would otherwise leave out.
 IMAGE_COLLECTIONS = "/usr/share/ansible/collections"
 # The start of a run's folder for ssh's reused connections (their sockets), kept short.
-CONTROL_FOLDER   = "/tmp/antsible-cp"
+CONTROL_FOLDER   = "/tmp/antsible-cp"  # noqa: S108 - a fixed, short prefix; each run adds its own
 # The verbosity from which a run's SSH says how it connects (which keys it offers, say).
 SSH_DEBUG_FROM   = 4
 

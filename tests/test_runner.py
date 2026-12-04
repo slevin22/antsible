@@ -313,7 +313,8 @@ def test_ssh_keeps_its_connection_sockets_where_the_path_is_short(
                           tmp_path / "runs", private, {"main": tmp_path / "site"}, Handoff())
     folder = env["ANSIBLE_SSH_CONTROL_PATH_DIR"]
     # Room for Ansible's hash and ssh's temporary suffix within a socket path's limit.
-    assert folder.startswith("/tmp/antsible-cp-") and len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100
+    assert folder.startswith("/tmp/antsible-cp-")
+    assert len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100
 
 
 

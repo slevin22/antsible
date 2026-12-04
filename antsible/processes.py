@@ -67,7 +67,9 @@ def run_streaming(command: list[str], timeout: float, on_line: Callable[[str], N
         for reader in readers:
             reader.join(READER_WAIT_S)
         # What it said before it was stopped goes with the exception, for saying why.
-        late.stdout, late.stderr = "".join(out), "".join(err)
+        # Text, as subprocess gives it for a text-mode command; typeshed says bytes only.
+        late.stdout = "".join(out)  # type: ignore[assignment]
+        late.stderr = "".join(err)  # type: ignore[assignment]
         raise
     finally:
         _end_group(process)

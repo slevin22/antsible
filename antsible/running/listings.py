@@ -58,7 +58,8 @@ CAUSED_BY           = "<<< caused by >>>"
 def too_long(late: subprocess.TimeoutExpired) -> str:
     """Why a command was stopped, with the last of what Ansible had said (what it was waiting
     on, often: a dynamic source's API, a host's facts)."""
-    said = late.stderr.decode(errors="replace") if isinstance(late.stderr, bytes) else late.stderr or ""
+    said = (late.stderr.decode(errors="replace") if isinstance(late.stderr, bytes)
+            else late.stderr or "")
     lines = [line.strip() for line in said.splitlines() if line.strip()][-TIMEOUT_LINES:]
     head = f"Ansible did not answer within {late.timeout:g} seconds and was stopped."
     return head + (" What it said last: " + " | ".join(lines) if lines

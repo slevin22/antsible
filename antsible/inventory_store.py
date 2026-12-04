@@ -371,8 +371,10 @@ class InventoryStore:
         except Exception as error:  # Said in the read's run, and kept as the source's error.
             effective = exported = f"The read stopped: {type(error).__name__}."
         unparsed = report.get("unparsed") or []
-        if isinstance(effective, dict) and unparsed and len(unparsed) >= len(report.get("paths", [])) \
-                and not listing_of(effective, exported if isinstance(exported, dict) else {})["effective"]:
+        all_unparsed = bool(unparsed) and len(unparsed) >= len(report.get("paths", []))
+        listed = listing_of(effective, exported if isinstance(exported, dict) else {}) \
+            if isinstance(effective, dict) else {"effective": True}
+        if isinstance(effective, dict) and all_unparsed and not listed["effective"]:
             # Ansible succeeds with no hosts when it cannot parse a source at all: a failure here.
             reason = report.get("unparsed_reason") or "see the read's output"
             effective = exported = f"Ansible could not read {unparsed[0]} as an inventory: {reason}"

@@ -150,7 +150,8 @@ def test_default_has_what_inventories_collections_need(tmp_path: Path) -> None:
     # Installed, the collection says what Python packages it needs.
     meta = (library.folder_of("web") / "community.proxmox" / "1.3.0" / "collections"
             / "ansible_collections" / "community" / "proxmox" / "meta")
-    write(meta, "execution-environment.yml", "dependencies:\n  python:\n    - proxmoxer\n    - requests\n")
+    write(meta, "execution-environment.yml",
+          "dependencies:\n  python:\n    - proxmoxer\n    - requests\n")
     after = environments.recipe(found, default)
     assert after["needed_by_collections"] == {"proxmoxer": ["community.proxmox"],
                                               "requests": ["community.proxmox"]}
