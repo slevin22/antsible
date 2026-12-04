@@ -250,6 +250,8 @@ class Schedule:
     paused     : bool
     file       : str
     group      : tuple[str, ...] = ()
+    # Of a schedule that reads an inventory: the one source it reads, or "" for all of them.
+    source     : str             = ""
 
 
 @dataclass(frozen=True)
@@ -295,10 +297,27 @@ class Environment:
 
 
 @dataclass(frozen=True)
+class InventorySource:
+    """One place an inventory's hosts come from, read on its own. ``kind`` is ``files`` (a folder
+    or file of the inventory's own, given as ``files``), ``project`` (``path`` in a project's
+    repository) or ``inventory`` (another inventory's hosts, those matching ``limit`` if given)."""
+
+    name      : str
+    kind      : str
+    files     : str = ""
+    project   : str = ""
+    repository: str = ""
+    path      : str = ""
+    inventory : str = ""
+    limit     : str = ""
+
+
+@dataclass(frozen=True)
 class Inventory:
-    """Where hosts come from. ``kind`` is ``files`` (its own hosts/ folder, which may hold
-    static hosts, group and host variables, and dynamic source configs), ``source`` (a file in a
-    project), ``filtered`` (another inventory's hosts matching ``limit``) or ``combined``."""
+    """Where hosts come from: its sources, in order, given to Ansible as one --inventory each,
+    which Ansible merges. ``kind`` names the whole for showing: ``files``, ``source`` (a project's
+    file), ``filtered``, ``combined`` (other inventories) or ``several`` (sources of mixed kinds).
+    An inventory.yml written before sources existed is read as the one source it describes."""
 
     slug       : str
     name       : str
@@ -306,11 +325,22 @@ class Inventory:
     kind       : str
     file       : str
     folder     : str
-    source     : dict[str, str]   = field(default_factory=dict)
-    base       : str              = ""
-    limit      : str              = ""
-    combine    : tuple[str, ...]  = ()
-    credentials: tuple[str, ...]  = ()
+    sources    : tuple[InventorySource, ...] = ()
+    credentials: tuple[str, ...]             = ()
+
+    def source(self, name: str) -> InventorySource | None:
+        """The source of that name, or None."""
+        return next((source for source in self.sources if source.name == name), None)
+
+    def source_files(self, files: str) -> InventorySource | None:
+        """The source that is that folder or file of the inventory's own, or None."""
+        return next((source for source in self.sources
+                     if source.kind == "files" and source.files.rstrip("/") == files), None)
+
+    @property
+    def parts(self) -> list[str]:
+        """The other inventories this one is made from."""
+        return [source.inventory for source in self.sources if source.kind == "inventory"]
 
 
 @dataclass(frozen=True)

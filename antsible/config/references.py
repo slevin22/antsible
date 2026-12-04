@@ -131,6 +131,14 @@ def _schedule_problems(organization: Organization) -> list[FileProblem]:
             problems.append(FileProblem(schedule.file, 1,
                                         f"{place} reads “{schedule.target}”, which is not an "
                                         "inventory here."))
+        elif schedule.source and \
+                organization.inventories[schedule.target].source(schedule.source) is None:
+            inventory = organization.inventories[schedule.target]
+            known     = [source.name for source in inventory.sources]
+            problems.append(FileProblem(schedule.file, 1,
+                                        f"{place} reads the source “{schedule.source}”, which "
+                                        f"{inventory.name} does not have."
+                                        f"{_suggest(schedule.source, known)}"))
     for project in organization.projects.values():
         for schedule in project.schedules.values():
             place = f"Schedule “{schedule.name}”"
@@ -275,7 +283,7 @@ def _link_problems(organization: Organization) -> list[FileProblem]:
 
 def _parts_of(inventory: Inventory) -> list[str]:
     """The inventories one is made from."""
-    return [*inventory.combine, *([inventory.base] if inventory.base else [])]
+    return inventory.parts
 
 
 def _inventory_problems(organization: Organization) -> list[FileProblem]:
@@ -287,7 +295,7 @@ def _inventory_problems(organization: Organization) -> list[FileProblem]:
     for inventory in inventories.values():
         def problem(message: str, file: str = inventory.file) -> None:
             problems.append(FileProblem(file, 1, message))
-        for other in (*inventory.combine, *([inventory.base] if inventory.base else [])):
+        for other in inventory.parts:
             if other == inventory.slug:
                 problem("An inventory cannot be made from itself.")
             elif other not in inventories:
@@ -296,15 +304,16 @@ def _inventory_problems(organization: Organization) -> list[FileProblem]:
             if name not in organization.credentials:
                 problem(f"There is no credential “{name}” here."
                         f"{_suggest(name, list(organization.credentials))}")
-        if inventory.source:
-            project = organization.projects.get(inventory.source["project"])
+        for source in inventory.sources:
+            if source.kind != "project":
+                continue
+            project = organization.projects.get(source.project)
             if project is None:
-                problem(f"There is no project “{inventory.source['project']}” here."
-                        f"{_suggest(inventory.source['project'], list(organization.projects))}")
-            elif inventory.source.get("repository", next(iter(project.repositories))) \
+                problem(f"There is no project “{source.project}” here."
+                        f"{_suggest(source.project, list(organization.projects))}")
+            elif (source.repository or next(iter(project.repositories))) \
                     not in project.repositories:
-                problem(f"Project {project.name} has no repository "
-                        f"“{inventory.source['repository']}”.")
+                problem(f"Project {project.name} has no repository “{source.repository}”.")
         seen: set[str] = set()
         waiting = _parts_of(inventory)
         while waiting:
@@ -346,7 +355,8 @@ def check_references(organization: Organization) -> list[FileProblem]:
     problems += _step_problems(organization)
     problems += _schedule_problems(organization)
     problems += [FileProblem(project.file, 1, f"“{name}” is not in the organization's library; "
-                                              f"add it on the Environments page, Collections, first.")
+                                              "add it on the Environments page, Collections, "
+                                              "first.")
                  for project in organization.projects.values()
                  for name in project.collections if name not in organization.library]
     problems += [FileProblem(project.file, 1, f"There is no environment “{project.environment}” "
@@ -354,8 +364,9 @@ def check_references(organization: Organization) -> list[FileProblem]:
                  for project in organization.projects.values()
                  if project.environment != DEFAULT_ENVIRONMENT
                  and project.environment not in organization.environments]
-    problems += [FileProblem(environment.file, 1, f"“{name}” is not in the organization's library; "
-                                                  f"add it on the Environments page, Collections, first.")
+    problems += [FileProblem(environment.file, 1,
+                             f"“{name}” is not in the organization's library; "
+                             "add it on the Environments page, Collections, first.")
                  for environment in organization.environments.values()
                  for name in environment.collections if name not in organization.library]
     names: dict[str, str] = {}

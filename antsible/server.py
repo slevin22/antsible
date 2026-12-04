@@ -713,10 +713,10 @@ class AntsibleServer(ThreadingHTTPServer):
             listings = self.inventories.store
             self.credentials.host_names = lambda organization: {
                 host["name"] for inventory in organization.inventories.values()
-                for host in listings.saved(organization.slug, inventory.slug).get("hosts", [])}
+                for host in listings.saved(organization.slug, inventory).get("hosts", [])}
             self.credentials.group_names = lambda organization: {
                 group for inventory in organization.inventories.values()
-                for group in listings.saved(organization.slug, inventory.slug).get("groups", {})}
+                for group in listings.saved(organization.slug, inventory).get("groups", {})}
         self.hosts        = (HostRoutes(orgs, self.inventories, store, runner)
                              if self.inventories is not None else None)
         self.library      = LibraryRoutes(orgs, runner.library if runner is not None

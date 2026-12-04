@@ -27,8 +27,8 @@ from antsible.config.model      import (Config, ConfigFile, FileProblem, Grant, 
                                         DEFAULT_ANSIBLE, DEFAULT_BASE,
                                         CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, MAIN_REPOSITORY,
                                         Credential, CredentialField, CredentialType,
-                                        Environment, Inventory, Organization, Project,
-                                        Schedule, Template, Workflow,
+                                        Environment, Inventory, InventorySource, Organization,
+                                        Project, Schedule, Template, Workflow,
                                         stand_in_organization)
 from antsible.config.schedules  import schedule_of
 from antsible.config.workflows  import workflow_of
@@ -142,9 +142,48 @@ def _yaml_syntax(relative: str, path: Path) -> tuple[FileProblem, ...]:
 
 
 def _in_hosts(org_folder: Path, path: Path) -> bool:
-    """Whether a file is in an inventory's hosts/ folder: Ansible's to read."""
+    """Whether a file is in a folder inside an inventory's (hosts/, or another of its sources):
+    Ansible's to read."""
     parts = path.relative_to(org_folder).parts
-    return len(parts) > 3 and parts[0] == INVENTORIES_FOLDER and parts[2] == HOSTS_FOLDER
+    return len(parts) > 3 and parts[0] == INVENTORIES_FOLDER
+
+
+# Names given to the one source of an inventory written before sources existed.
+OWN_HOSTS_SOURCE    = "Hosts"
+PROJECT_FILE_SOURCE = "Project file"
+
+
+def sources_of(value: dict[str, Any]) -> tuple[InventorySource, ...]:
+    """An inventory file's sources. One written before sources is read as what it describes:
+    its hosts/ folder, a project's file, or other inventories, each as one source named after
+    what it reads."""
+    if "sources" in value:
+        return tuple(InventorySource(
+            name=item["name"], kind=next(key for key in ("files", "project", "inventory")
+                                         if key in item),
+            files=item.get("files", ""), project=item.get("project", ""),
+            repository=item.get("repository", ""), path=item.get("path", ""),
+            inventory=item.get("inventory", ""), limit=item.get("limit", ""))
+            for item in value["sources"])
+    if "source" in value:
+        return (InventorySource(name=PROJECT_FILE_SOURCE, kind="project", **value["source"]),)
+    if "from" in value:
+        return (InventorySource(name=value["from"], kind="inventory", inventory=value["from"],
+                                limit=value["limit"]),)
+    if "combine" in value:
+        return tuple(InventorySource(name=name, kind="inventory", inventory=name)
+                     for name in dict.fromkeys(_as_list(value["combine"])))
+    return (InventorySource(name=OWN_HOSTS_SOURCE, kind="files", files=HOSTS_FOLDER),)
+
+
+def kind_of(sources: tuple[InventorySource, ...]) -> str:
+    """What an inventory's sources make it, for showing: one kind, or ``several``."""
+    kinds = {source.kind for source in sources}
+    if len(kinds) > 1:
+        return "several"
+    if kinds == {"inventory"}:
+        return "filtered" if len(sources) == 1 and sources[0].limit else "combined"
+    return "source" if kinds == {"project"} else "files"
 
 
 def _yaml_files(folder: Path) -> list[Path]:
@@ -326,14 +365,11 @@ class _OrgLoad:
             if located is None:
                 continue
             value = located.value
-            kind = ("source" if "source" in value else "filtered" if "from" in value
-                    else "combined" if "combine" in value else "files")
+            sources = sources_of(value)
             found[place.name] = Inventory(
                 slug=place.name, name=value["name"], description=value.get("description", ""),
-                kind=kind, file=read.relative, folder=_relative(self.root, place),
-                source=dict(value.get("source", {})), base=value.get("from", ""),
-                limit=value.get("limit", ""), combine=_as_list(value.get("combine")),
-                credentials=_as_list(value.get("credentials")))
+                kind=kind_of(sources), file=read.relative, folder=_relative(self.root, place),
+                sources=sources, credentials=_as_list(value.get("credentials")))
         return found
 
     def _environments(self) -> dict[str, Environment]:

@@ -40,6 +40,7 @@ KINDS: dict[str, str] = {
     "inventory-source"  : f"{EXAMPLE_ORG}/inventories/from-project/inventory.yml",
     "inventory-filtered": f"{EXAMPLE_ORG}/inventories/production-web/inventory.yml",
     "inventory-combined": f"{EXAMPLE_ORG}/inventories/everything/inventory.yml",
+    "inventory-sources" : f"{EXAMPLE_ORG}/inventories/several/inventory.yml",
     "hosts"             : f"{EXAMPLE_ORG}/inventories/datacenter/hosts/hosts.yml",
     "group-vars"        : f"{EXAMPLE_ORG}/inventories/datacenter/hosts/group_vars/web.yml",
     "inventory-plugin"  : f"{EXAMPLE_ORG}/inventories/datacenter/hosts/constructed.yml",

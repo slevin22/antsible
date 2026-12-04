@@ -1,6 +1,8 @@
-"""Each inventory's latest listing, as AWX's inventory updates keep one: read in the background
-with ``ansible-inventory`` (so dynamic sources are asked once, not on every page view) and kept
-beside the organization's state. Runs never use it; they read their inventories afresh.
+"""Each inventory's latest listing, as AWX's inventory updates keep one: each source read in the
+background with ``ansible-inventory`` (so dynamic sources are asked once, not on every page view),
+by itself or with the others, and kept beside the organization's state with how its last read
+went. The inventory's hosts are its sources' listings merged as Ansible merges several
+--inventory. Runs never use it; they read their inventories afresh.
 """
 
 # =============================================================================
@@ -16,7 +18,7 @@ import time
 from pathlib import Path
 from typing  import Any
 
-from antsible.config.model import Organization
+from antsible.config.model import Inventory, Organization
 
 
 # =============================================================================
@@ -58,9 +60,10 @@ def shown_vars(values: dict[str, Any]) -> dict[str, Any]:
     return {name: show(name, value) for name, value in values.items()}
 
 
-def hosts_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, Any]:
-    """Hosts, groups and variables from two listings: ``effective`` (each host's variables as
-    a run sees them) and ``exported`` (group variables kept on their groups)."""
+def listing_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, Any]:
+    """One source's listing as kept, from ``effective`` (each host's variables as a run sees
+    them) and ``exported`` (group variables kept on their groups, each host's own variables),
+    with likely secrets hidden."""
     groups: dict[str, dict[str, Any]] = {}
     for name, group in exported.items():
         if name == "_meta" or not isinstance(group, dict):
@@ -68,32 +71,113 @@ def hosts_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, A
         groups[name] = {"hosts": list(group.get("hosts", [])),
                         "children": list(group.get("children", [])),
                         "vars": shown_vars(group.get("vars", {}))}
-    member: dict[str, list[str]] = {}
-    for name, group in groups.items():
-        for host in group["hosts"]:
-            member.setdefault(host, []).append(name)
+    own = exported.get("_meta", {}).get("hostvars", {})
+    return {"groups": groups,
+            "host_vars": {host: shown_vars(values) for host, values in own.items()},
+            "effective": {host: shown_vars(values) for host, values
+                          in effective.get("_meta", {}).get("hostvars", {}).items()}}
+
+
+def _parents_of(groups: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
     parents: dict[str, list[str]] = {}
     for name, group in groups.items():
         for child in group["children"]:
             parents.setdefault(child, []).append(name)
+    return parents
 
-    def ancestry(group: str, seen: set[str]) -> list[str]:
-        found = []
-        for parent in parents.get(group, []):
-            if parent not in seen and parent != "all":
-                seen.add(parent)
-                found += [parent, *ancestry(parent, seen)]
-        return found
 
-    hostvars = effective.get("_meta", {}).get("hostvars", {})
+def _ancestry(group: str, parents: dict[str, list[str]], seen: set[str]) -> list[str]:
+    found = []
+    for parent in parents.get(group, []):
+        if parent not in seen:
+            seen.add(parent)
+            found += [parent, *_ancestry(parent, parents, seen)]
+    return found
+
+
+def _effective(groups: dict[str, dict[str, Any]], host_vars: dict[str, dict[str, Any]],
+               ) -> dict[str, dict[str, Any]]:
+    """Each host's variables as Ansible works them out from merged sources: ``all`` first, then
+    its groups from the shallowest down (by ansible_group_priority, then name, at one depth),
+    then the host's own, each later one replacing what came before."""
+    parents = _parents_of(groups)
+    depths: dict[str, int] = {}
+
+    def depth(group: str, seen: frozenset[str] = frozenset()) -> int:
+        if group == "all" or group in seen:
+            return 0
+        if group not in depths:
+            depths[group] = 1 + max((depth(parent, seen | {group})
+                                     for parent in parents.get(group, ["all"])), default=0)
+        return depths[group]
+
+    def priority(group: str) -> int:
+        value = groups.get(group, {}).get("vars", {}).get("ansible_group_priority", 1)
+        return value if isinstance(value, int) else 1
+
+    member: dict[str, list[str]] = {}
+    for name, group in groups.items():
+        for host in group["hosts"]:
+            member.setdefault(host, []).append(name)
+    found = {}
+    for host in set(member) | set(host_vars):
+        direct = member.get(host, [])
+        every  = {"all", *direct, *(parent for group in direct
+                                    for parent in _ancestry(group, parents, set()))}
+        values: dict[str, Any] = {}
+        for ancestor in sorted(every, key=lambda name: (depth(name), priority(name), name)):
+            values.update(groups.get(ancestor, {}).get("vars", {}))
+        found[host] = {**values, **host_vars.get(host, {})}
+    return found
+
+
+def merged(listings: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+    """Hosts, groups and variables from sources' listings, merged as Ansible merges several
+    --inventory: a host or group in several is one, later sources' variables replacing earlier
+    ones'. Each host says which sources it came from."""
+    groups    : dict[str, dict[str, Any]] = {}
+    host_vars : dict[str, dict[str, Any]] = {}
+    if len(listings) == 1:
+        groups, effective = listings[0][1]["groups"], listings[0][1]["effective"]
+    else:
+        for _, listing in listings:
+            for name, group in listing["groups"].items():
+                into = groups.setdefault(name, {"hosts": [], "children": [], "vars": {}})
+                into["hosts"]    += [host for host in group["hosts"] if host not in into["hosts"]]
+                into["children"] += [child for child in group["children"]
+                                     if child not in into["children"]]
+                into["vars"]      = {**into["vars"], **group["vars"]}
+            for host, values in listing["host_vars"].items():
+                host_vars[host] = {**host_vars.get(host, {}), **values}
+        effective = _effective(groups, host_vars)
+    origins: dict[str, list[str]] = {}
+    for name, listing in listings:
+        for host in {*listing["effective"], *(host for group in listing["groups"].values()
+                                              for host in group["hosts"])}:
+            origins.setdefault(host, []).append(name)
+    member: dict[str, list[str]] = {}
+    for name, group in groups.items():
+        for host in group["hosts"]:
+            member.setdefault(host, []).append(name)
+    parents = _parents_of(groups)
     hosts = []
-    for host in sorted(set(member) | set(hostvars)):
+    for host in sorted(set(member) | set(effective)):
         direct = member.get(host, [])
         seen: set[str] = set(direct)
-        every = [*direct, *(parent for group in direct for parent in ancestry(group, seen))]
-        hosts.append({"name": host, "groups": [group for group in every if group != "ungrouped"],
-                      "vars": shown_vars(hostvars.get(host, {}))})
+        every = [*direct, *(parent for group in direct
+                            for parent in _ancestry(group, parents, seen))]
+        hosts.append({"name": host,
+                      "groups": [group for group in every if group not in ("ungrouped", "all")],
+                      "vars": effective.get(host, {}), "sources": origins.get(host, [])})
     return {"hosts": hosts, "groups": groups}
+
+
+def hosts_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, Any]:
+    """Hosts, groups and variables of one listing (see listing_of)."""
+    found = merged([("", listing_of(effective, exported))])
+    for host in found["hosts"]:
+        del host["sources"]
+    return found
 
 
 # =============================================================================
@@ -101,60 +185,105 @@ def hosts_of(effective: dict[str, Any], exported: dict[str, Any]) -> dict[str, A
 # =============================================================================
 
 class InventoryStore:
-    """Reads inventories in the background and keeps what they last said."""
+    """Reads inventories' sources in the background and keeps what each last said."""
 
     def __init__(self, state_dir: Path, runner: Any) -> None:
         self._root   = state_dir / ORGS_FOLDER
         self._runner = runner
         self._lock   = threading.Lock()
-        self._busy   : set[tuple[str, str]] = set()
+        # (organization, inventory, source) being read now.
+        self._busy   : set[tuple[str, str, str]] = set()
 
     def _file(self, organization: str, slug: str) -> Path:
         return self._root / organization / FOLDER / f"{slug}.json"
 
-    def saved(self, organization: str, slug: str) -> dict[str, Any]:
-        """The last listing and how it went."""
-        if (organization, slug) in self._busy:
-            saved = self._read(organization, slug)
-            return {**saved, "state": SYNCING}
-        return self._read(organization, slug)
+    def saved(self, organization: str, inventory: Inventory) -> dict[str, Any]:
+        """The merged listing of an inventory's sources as each was last read, how the whole
+        went (any source being read or failed says so), and each source's own state."""
+        kept    = self._read(organization, inventory.slug)
+        legacy  = "sources" not in kept
+        sources = []
+        for source in inventory.sources:
+            entry = dict(kept.get("sources", {}).get(source.name, {}))
+            if legacy and len(inventory.sources) == 1:
+                # Kept before sources existed: the whole is the one source.
+                entry = {name: kept[name] for name in ("state", "at", "message") if name in kept}
+            if (organization, inventory.slug, source.name) in self._busy:
+                entry["state"] = SYNCING
+            entry.setdefault("state", NEVER)
+            sources.append({"name": source.name, "kind": source.kind, **entry})
+        listings = [(entry["name"], entry["listing"]) for entry in sources if "listing" in entry]
+        found = merged(listings) if listings else \
+            {"hosts": kept.get("hosts", []), "groups": kept.get("groups", {})} if legacy else \
+            {"hosts": [], "groups": {}}
+        for entry in sources:
+            listing = entry.pop("listing", None)
+            entry["host_count"] = len(merged([(entry["name"], listing)])["hosts"]) \
+                if listing else len(found["hosts"]) if legacy and len(sources) == 1 else 0
+        states  = {entry["state"] for entry in sources}
+        failed  = [entry for entry in sources if entry["state"] == FAILED]
+        state   = (SYNCING if SYNCING in states else FAILED if failed
+                   else NEVER if NEVER in states or not sources else SYNCED)
+        times   = [entry["at"] for entry in (failed or sources) if entry.get("at")]
+        at      = (max(times) if failed else min(times)) if times else ""
+        message = "; ".join(entry.get("message", "") if len(sources) == 1
+                            else f"{entry['name']}: {entry.get('message', '')}"
+                            for entry in failed)
+        if legacy and not listings and kept.get("state") and len(inventory.sources) != 1:
+            state, at, message = kept["state"], kept.get("at", ""), kept.get("message", "")
+        return {"state": state, "at": at, "message": message, "sources": sources, **found}
 
     def _read(self, organization: str, slug: str) -> dict[str, Any]:
         try:
             found = json.loads(self._file(organization, slug).read_text())
-            return found if isinstance(found, dict) else {"state": NEVER}
+            return found if isinstance(found, dict) else {}
         except (OSError, ValueError):
-            return {"state": NEVER}
+            return {}
 
-    def sync(self, organization: Organization, slug: str) -> bool:
-        """Start reading an inventory. False when it is already being read."""
-        key = (organization.slug, slug)
+    def sync(self, organization: Organization, slug: str, source: str = "") -> bool:
+        """Start reading an inventory's sources again, or just the one named. False when they
+        are all being read already (or there is no such source)."""
+        inventory = organization.inventories.get(slug)
+        if inventory is None:
+            return False
+        names = [item.name for item in inventory.sources if not source or item.name == source]
         with self._lock:
-            if key in self._busy:
-                return False
-            self._busy.add(key)
-        threading.Thread(target=self._sync, args=(organization, slug), daemon=True,
+            names = [name for name in names if (organization.slug, slug, name) not in self._busy]
+            self._busy |= {(organization.slug, slug, name) for name in names}
+        if not names:
+            return False
+        threading.Thread(target=self._sync, args=(organization, slug, names), daemon=True,
                          name=f"inventory-{slug}").start()
         return True
 
-    def _sync(self, organization: Organization, slug: str) -> None:
-        try:
-            effective = self._runner.list_inventory(organization, slug, export=False)
-            exported  = self._runner.list_inventory(organization, slug, export=True) \
-                if isinstance(effective, dict) else effective
+    def _sync(self, organization: Organization, slug: str, names: list[str]) -> None:
+        for name in names:
+            try:
+                self._sync_source(organization, slug, name)
+            finally:
+                with self._lock:
+                    self._busy.discard((organization.slug, slug, name))
+
+    def _sync_source(self, organization: Organization, slug: str, name: str) -> None:
+        effective = self._runner.list_inventory(organization, slug, export=False, source=name)
+        exported  = self._runner.list_inventory(organization, slug, export=True, source=name) \
+            if isinstance(effective, dict) else effective
+        with self._lock:
+            kept    = self._read(organization.slug, slug)
+            sources = kept.get("sources", {}) if isinstance(kept.get("sources"), dict) else {}
             if isinstance(effective, dict) and isinstance(exported, dict):
-                found = hosts_of(effective, exported)
-                saved = {"state": SYNCED, "at": _now(), "message": "", **found}
+                sources[name] = {"state": SYNCED, "at": _now(), "message": "",
+                                 "listing": listing_of(effective, exported)}
             else:
-                previous = self._read(organization.slug, slug)
-                message  = effective if isinstance(effective, str) else str(exported)
-                saved = {**previous, "state": FAILED, "at": _now(), "message": message}
+                message = effective if isinstance(effective, str) else str(exported)
+                sources[name] = {**sources.get(name, {}), "state": FAILED, "at": _now(),
+                                 "message": message}
+            inventory = organization.inventories.get(slug)
+            known     = {item.name for item in inventory.sources} if inventory else set()
             path = self._file(organization.slug, slug)
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             temporary = path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(saved))
+            temporary.write_text(json.dumps({"sources": {key: value for key, value
+                                                         in sources.items() if key in known}}))
             os.chmod(temporary, 0o600)
             os.replace(temporary, path)
-        finally:
-            with self._lock:
-                self._busy.discard((organization.slug, slug))

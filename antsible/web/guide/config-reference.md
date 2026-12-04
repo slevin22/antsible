@@ -218,20 +218,49 @@ system:
 ## inventories/<name>/inventory.yml
 
 `orgs/<org>/inventories/<name>/inventory.yml`: an inventory. The folder name is how templates,
-schedules and other inventories name it. With none of `source`, `from` and `combine`, its hosts
-are in its own `hosts/` folder; otherwise exactly one of them says where they come from.
+schedules and other inventories name it. `sources` lists where its hosts come from, in order; a
+run gets each as an `--inventory`, which Ansible merges. Each source is read on its own (or all
+together) for the Inventory page.
+
+An inventory with one source may instead use the short forms, which are read as that one
+source: none of `sources`, `source`, `from` and `combine` is a source named `Hosts` reading the
+inventory's own `hosts/` folder; `source` one named `Project file`; `from` and `limit` one named
+after the inventory it filters; `combine` one per inventory, each named after it. The form on
+the Inventory page writes a short form whenever the sources are exactly one of these, and
+`sources` otherwise. Give one of `sources`, `source`, `from` and `combine`, or none.
 
 | Setting | Type | Required | Values | Default | What it does |
 |---|---|---|---|---|---|
 | `name` | text | yes | a name | — | Its name in the pages. |
 | `description` | text | no | up to 2000 characters | none | What these hosts are. |
-| `source.project` | text | yes, with `source` | a project's folder name | — | Hosts from a file in this project's repository, kept up to date by its sync. |
+| `sources` | list | no | at least two entries, or one in a list | its own `hosts/` | Where its hosts come from, in order. Each entry has a `name` and one of `files`, `project` or `inventory`. |
+| `sources[].name` | text | yes | a name, different from the other sources' | — | The source's name in the pages and in a schedule's `source`. |
+| `sources[].files` | text | one of three | a folder or file in the inventory's folder, such as `hosts` or `cloud/aws_ec2.yml` | — | Its own hosts: Ansible's inventory format, `group_vars/` and `host_vars/` beside them, or a dynamic source's settings. Never `inventory.yml`, nor outside the folder. |
+| `sources[].project` | text | one of three | a project's folder name | — | A file in this project's repository, kept up to date by its sync. |
+| `sources[].repository` | text | no | one of the project's repository names | its first | Which repository. |
+| `sources[].path` | text | yes, with `project` | a path in the repository | — | The inventory file. |
+| `sources[].inventory` | text | one of three | another inventory's folder name | — | That inventory's hosts... |
+| `sources[].limit` | text | no | a host pattern, such as `"web:&prod"` | all its hosts | ...just those that match. |
+| `source.project` | text | yes, with `source` | a project's folder name | — | Short form: hosts from a file in this project's repository. |
 | `source.repository` | text | no | one of the project's repository names | its first | Which repository. |
 | `source.path` | text | yes, with `source` | a path in the repository | — | The inventory file. |
-| `from` | text | with `limit` | an inventory's folder name | — | Filter another inventory... |
+| `from` | text | with `limit` | an inventory's folder name | — | Short form: filter another inventory... |
 | `limit` | text | with `from` | a host pattern, such as `"web:&prod"` | — | ...to the hosts that match. |
-| `combine` | list | no | at least two inventories' folder names | — | Several inventories read as one. |
+| `combine` | list | no | at least two inventories' folder names | — | Short form: several inventories read as one. |
 | `credentials` | one or a list | no | credential names | none | Credentials a dynamic source needs (a cloud's token), given to whatever reads the inventory. |
+
+```yaml
+name: Several sources
+sources:
+  - name: Racks
+    files: racks
+  - name: Site project
+    project: site
+    path: inventories/production.yml
+  - name: Production web
+    inventory: datacenter
+    limit: "web:&prod"
+```
 
 ```yaml
 name: Everything
@@ -243,7 +272,7 @@ combine:
 ## inventories/<name>/hosts/
 
 Ansible's own inventory folder, read by Ansible (Antsible checks only that each file is YAML, and
-there it allows anchors): `hosts.yml` (hosts and groups in Ansible's YAML inventory format),
+there it allows anchors; so are the folders other `files` sources name): `hosts.yml` (hosts and groups in Ansible's YAML inventory format),
 `group_vars/<group>.yml`, `host_vars/<host>.yml`, and dynamic sources, such as `aws_ec2.yml`, an
 inventory plugin's settings. The Hosts tab edits `hosts.yml` and the variables with a form.
 
@@ -265,6 +294,7 @@ with `read` in place of `run` or `workflow`, and no launch values or answers.
 | Setting | Type | Required | Values | Default | What it does |
 |---|---|---|---|---|---|
 | `read` | text | yes | an inventory's folder name | — | The inventory to read. |
+| `source` | text | no | one of the inventory's sources' names | all of them | Read just this source. |
 
 ```yaml
 name: Read the datacenter

@@ -4,7 +4,8 @@
 name: From the site project
 description: The hosts the site project's repository lists
 
-# Where the file is. One of source, from or combine; none means the inventory's own hosts/.
+# Where the file is. One of sources, source, from or combine; none means the inventory's own
+# hosts/.
 source:
   # The project's folder name. Required.
   project: site

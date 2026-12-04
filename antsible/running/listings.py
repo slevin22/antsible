@@ -152,9 +152,11 @@ class Listings:
         return self._ask_ansible(launch, command_of, seconds, with_credentials=False)
 
     def list_inventory(self, organization: Organization, slug: str, export: bool,
-                       seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
+                       seconds: float = INVENTORY_TIMEOUT_S,
+                       source: str = "") -> dict[str, Any] | str:
         """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
-        group variables on their groups), with the credentials its sources need, or why not."""
+        group variables on their groups), with the credentials its sources need, or why not.
+        Given a source's name, just that source of it."""
         prep = self._prep
         if prep.inventory_paths is None:
             return "Named inventories cannot be read on this server."
@@ -177,7 +179,12 @@ class Listings:
                "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
                "ANSIBLE_CONFIG": str(write_config(private, ProjectConfig())), **handoff.env}
         try:
-            paths   = prep.inventory_paths.paths(organization, [slug], private, env)
+            inventory = organization.inventories.get(slug)
+            if source and inventory is not None:
+                paths = prep.inventory_paths.source_paths(organization, inventory, source,
+                                                          private, env)
+            else:
+                paths = prep.inventory_paths.paths(organization, [slug], private, env)
             program = shutil.which("ansible-inventory") or "ansible-inventory"
             given   = [item for path in paths for item in ("--inventory", path)]
             # Of the handoff's arguments, ansible-inventory takes only vault password files.

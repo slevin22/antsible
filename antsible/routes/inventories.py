@@ -9,6 +9,7 @@ its dynamic sources. Variables that look like secrets are never shown.
 # Imports
 # =============================================================================
 
+from dataclasses import asdict
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
@@ -57,7 +58,7 @@ class InventoryRoutes:
 
     def _view(self, organization: Organization, person: Identity | None,
               inventory: Inventory) -> dict[str, Any]:
-        saved = self.store.saved(organization.slug, inventory.slug)
+        saved = self.store.saved(organization.slug, inventory)
         thing = Thing("inventory", inventory.name)
         users = [{"project": project.slug, "slug": template.slug, "name": template.name}
                  for project in organization.projects.values()
@@ -66,8 +67,10 @@ class InventoryRoutes:
         return {
             "slug": inventory.slug, "name": inventory.name, "description": inventory.description,
             "kind": inventory.kind, "file": inventory.file, "folder": inventory.folder,
-            "source": inventory.source, "from": inventory.base, "limit": inventory.limit,
-            "combine": list(inventory.combine), "credentials": list(inventory.credentials),
+            "sources": [{**asdict(source), **next((entry for entry in saved["sources"]
+                                                   if entry["name"] == source.name), {})}
+                        for source in inventory.sources],
+            "credentials": list(inventory.credentials),
             "state": saved.get("state"), "at": saved.get("at", ""),
             "message": saved.get("message", ""), "host_count": len(saved.get("hosts", [])),
             "templates": users,
@@ -94,7 +97,7 @@ class InventoryRoutes:
                       if item.slug == inventory_slug), None) if organization else None
         if organization is None or found is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        saved = self.store.saved(organization.slug, found.slug)
+        saved = self.store.saved(organization.slug, found)
         return Reply({**self._view(organization, person, found),
                       "hosts": saved.get("hosts", []), "groups": saved.get("groups", {})})
 
@@ -104,7 +107,7 @@ class InventoryRoutes:
         those who may change them, since variables there are shown as written."""
         organization = self._organization(person, slug)
         found = organization.inventories.get(inventory_slug) if organization else None
-        if organization is None or found is None or found.kind != "files" \
+        if organization is None or found is None or found.source_files(HOSTS_FOLDER) is None \
                 or not self._view(organization, person, found)["can_edit"]:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         hosts = self.orgs.watcher.root / found.folder / HOSTS_FOLDER
@@ -150,23 +153,25 @@ class InventoryRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         found: dict[str, dict[str, Any]] = {}
         for inventory in self._visible(organization, person):
-            saved = self.store.saved(organization.slug, inventory.slug)
+            saved = self.store.saved(organization.slug, inventory)
             for host in saved.get("hosts", []):
                 entry = found.setdefault(host["name"], {"name": host["name"], "in": []})
                 entry["in"].append({"slug": inventory.slug, "name": inventory.name,
                                     "kind": inventory.kind, "groups": host["groups"],
-                                    "vars": host["vars"]})
+                                    "vars": host["vars"], "sources": host.get("sources", [])})
         return Reply({"hosts": sorted(found.values(), key=lambda item: item["name"]),
                       "inventories": [{"slug": item.slug, "name": item.name,
                                        "at": self.store.saved(organization.slug,
-                                                              item.slug).get("at", "")}
+                                                              item).get("at", "")}
                                       for item in self._visible(organization, person)]})
 
     def sync(self, person: Identity | None, _signed_in_for: float | None,
              body: dict[str, Any]) -> Reply:
-        """Read an inventory again, in the background."""
+        """Read an inventory again, in the background: all its sources, or the one named."""
         slug, inventory_slug = body.get("org"), body.get("inventory")
-        if not isinstance(slug, str) or not isinstance(inventory_slug, str):
+        source = body.get("source") or ""
+        if not isinstance(slug, str) or not isinstance(inventory_slug, str) \
+                or not isinstance(source, str):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization = self._organization(person, slug)
         found = next((item for item in self._visible(organization, person, "inventory.sync")
@@ -176,8 +181,11 @@ class InventoryRoutes:
                 self.orgs.activity.record(slug, who(person), "refused",
                                           thing=f"inventory:{inventory_slug}")
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        started = self.store.sync(organization, found.slug)
+        if source and found.source(source) is None:
+            return problem(f"{found.name} has no source “{source}”.", HTTPStatus.NOT_FOUND)
+        started = self.store.sync(organization, found.slug, source)
         if started:
             self.orgs.activity.record(organization.slug, who(person), "inventory.sync",
-                                      thing=f"inventory:{found.name}")
+                                      thing=f"inventory:{found.name}",
+                                      **({"detail": f"source {source}"} if source else {}))
         return Reply({"started": started}, HTTPStatus.ACCEPTED if started else HTTPStatus.OK)

@@ -199,11 +199,15 @@ class Scheduler:
         if self.inventories is None or inventory is None:
             record["last_result"] = "refused: inventories cannot be read on this server"
             return f"refused {schedule.slug}"
-        started = self.inventories.sync(organization, inventory.slug)
+        if schedule.source and inventory.source(schedule.source) is None:
+            record["last_result"] = f"refused: {inventory.name} has no source {schedule.source}"
+            return f"refused {schedule.slug}"
+        started = self.inventories.sync(organization, inventory.slug, schedule.source)
         record["last_result"] = "started" if started else "skipped: it was being read already"
         self.orgs.activity.record(organization.slug, who, "inventory.sync" if started
                                   else "schedule.skip", thing=f"inventory:{inventory.name}",
-                                  detail=f"schedule {schedule.name}")
+                                  detail=f"schedule {schedule.name}"
+                                  + (f", source {schedule.source}" if schedule.source else ""))
         return f"read {schedule.slug}" if started else f"skipped {schedule.slug}"
 
     def _fire(self, organization: Organization, project: Project, schedule: Schedule,

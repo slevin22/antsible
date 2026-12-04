@@ -310,37 +310,84 @@ ENVIRONMENT_FILE = Record(
 )
 
 INVENTORY_NAME = Text(r"[a-z0-9][a-z0-9_-]{0,62}", "an inventory's folder name")
+REPOSITORY_PATH = Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-][A-Za-z0-9_./@+-]{0,250}",
+                       "a path in the repository")
+# A folder or file inside the inventory's own folder, never its inventory.yml or above it.
+OWN_PATH = Text(r"(?!inventory\.yml$)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_@+-]"
+                r"[A-Za-z0-9_./@+-]{0,250}", "a folder or file in the inventory's folder, "
+                "such as hosts or cloud/aws_ec2.yml")
+HOST_PATTERN = Text(r"[^\n]{1,500}", "a host pattern such as web:&prod")
+SOURCE_KEYS  = ("files", "project", "inventory")
+
+
+def one_source_kind(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A source is the inventory's own files, a project's file or another inventory, one."""
+    kinds = [name for name in SOURCE_KEYS if name in value]
+    if len(kinds) != 1:
+        return [Problem(path, "Give one of files, project or inventory"
+                              + (f", not {' and '.join(kinds)}." if kinds else "."))]
+    if "project" in value and "path" not in value:
+        return [Problem((*path, "project"), "A project's file needs its path.")]
+    wrong: list[str] = [name for name in ("repository", "path")
+                        if name in value and "project" not in value]
+    wrong += ["limit"] if "limit" in value and "inventory" not in value else []
+    return [Problem((*path, name), f"“{name}” belongs to a source that "
+                    + ("filters another inventory." if name == "limit" else "is a project's file."))
+            for name in wrong]
 
 
 def one_inventory_kind(value: dict[str, Any], path: Path) -> list[Problem]:
-    """An inventory is its own files, a project's file, a filter of another, or a combination,
-    never two of those at once."""
-    kinds = [name for name in ("source", "from", "combine") if name in value]
+    """An inventory is a list of sources, or (as written before sources) its own files, a
+    project's file, a filter of another, or a combination; never two of those at once."""
+    kinds = [name for name in ("sources", "source", "from", "combine") if name in value]
     if len(kinds) > 1:
-        return [Problem(path, f"Give one of source, from or combine, not {' and '.join(kinds)}.")]
+        return [Problem(path, f"Give one of sources, source, from or combine, not "
+                              f"{' and '.join(kinds)}.")]
     if "limit" in value and "from" not in value:
         return [Problem((*path, "limit"), "A limit filters another inventory; name it with from.")]
     if "from" in value and "limit" not in value:
         return [Problem((*path, "from"), "A filtered inventory needs a limit, such as web:&prod.")]
+    names = [str(source.get("name")) for source in value.get("sources", [])
+             if isinstance(source, dict)]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        return [Problem((*path, "sources"), f"Each source needs a name of its own; "
+                                            f"{', '.join(twice)} is used twice.")]
     return []
 
+
+INVENTORY_SOURCE = Record(
+    fields   = {
+        "name"      : NAME,
+        # A folder or file of the inventory's own: hosts, or cloud/aws_ec2.yml.
+        "files"     : OWN_PATH,
+        # A file in a project's repository, kept up to date by its sync.
+        "project"   : Text(SLUG, "a project's folder name"),
+        "repository": Text(r"[a-z0-9][a-z0-9_-]{0,30}", "a repository's name"),
+        "path"      : REPOSITORY_PATH,
+        # Another inventory's hosts, those matching an Ansible host pattern if one is given.
+        "inventory" : INVENTORY_NAME,
+        "limit"     : HOST_PATTERN,
+    },
+    required = frozenset({"name"}),
+    checks   = (one_source_kind,),
+)
 
 INVENTORY_FILE = Record(
     fields   = {
         "name"       : NAME,
         "description": DESCRIPTION,
-        # Hosts from a file in a project's repository, kept up to date by its sync.
+        # Where its hosts come from, in order; each read on its own, all merged as Ansible does.
+        "sources"    : ListOf(INVENTORY_SOURCE, allow_single=False),
+        # Written before sources, still read (as one source each): a project's file, a filter
+        # of another inventory, or several inventories; with none, its own hosts/ folder.
         "source"     : Record(fields={"project"   : Text(SLUG, "a project's folder name"),
                                       "repository": Text(r"[a-z0-9][a-z0-9_-]{0,30}",
                                                          "a repository's name"),
-                                      "path"      : Text(r"(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9_@+-]"
-                                                         r"[A-Za-z0-9_./@+-]{0,250}",
-                                                         "a path in the repository")},
+                                      "path"      : REPOSITORY_PATH},
                               required=frozenset({"project", "path"})),
-        # The hosts of another inventory that match an Ansible host pattern.
         "from"       : INVENTORY_NAME,
-        "limit"      : Text(r"[^\n]{1,500}", "a host pattern such as web:&prod"),
-        # Several inventories as one.
+        "limit"      : HOST_PATTERN,
         "combine"    : ListOf(INVENTORY_NAME, allow_single=False),
         # Credentials a dynamic source needs (a cloud token, say), given to anything that reads it.
         "credentials": ListOf(CREDENTIAL_NAME),

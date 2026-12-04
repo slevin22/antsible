@@ -1,0 +1,26 @@
+# An inventory of several sources, each read on its own (Read again beside it on the Inventory
+# page, or a schedule's source:) or all together. A run gets them all, one --inventory each,
+# in this order, and Ansible merges them: a host or group in several is one, and a later
+# source's variables replace an earlier one's.
+
+name: Several sources
+description: The racks, the site project's hosts and the production web servers
+
+# Where its hosts come from, in order. Each needs a name of its own and one of files, project
+# or inventory.
+sources:
+  # A folder or file in this inventory's own folder: static hosts, group_vars/ and host_vars/,
+  # or a dynamic source such as cloud/aws_ec2.yml.
+  - name: Racks
+    files: racks
+  # A file in a project's repository, kept up to date by the project's sync. repository: as in
+  # from-project/inventory.yml.
+  - name: Site project
+    project: site
+    path: inventories/production.yml
+  # Another inventory, by folder name; with limit:, just its hosts matching that host pattern.
+  - name: Production web
+    inventory: datacenter
+    limit: "web:&prod"
+
+# credentials: (as in datacenter/inventory.yml)

@@ -56,6 +56,9 @@ def schedule_fits(value: dict[str, Any], path: Path) -> list[Problem]:
     if "workflow" in value:
         problems += [Problem((*path, name), "A workflow takes answers only; its steps set the "
                                             "rest.") for name in VALUES if name in value]
+    if "source" in value and "read" not in value:
+        problems.append(Problem((*path, "source"), "Only a schedule that reads an inventory "
+                                                   "names one of its sources."))
     if "read" in value:
         problems += [Problem((*path, name), "Reading an inventory takes no launch values or "
                                             "answers.") for name in (*VALUES, "answers")
@@ -80,6 +83,7 @@ def schedule_of(slug: str, relative: str, value: dict[str, Any]) -> Schedule:
         answers    = dict(value.get("answers", {})),
         paused     = value.get("paused", False),
         file       = relative,
+        source     = value.get("source", ""),
     )
 
 
@@ -94,6 +98,8 @@ SCHEDULE_FILE = Record(
         "run"        : Text(TARGET, "a template in this project, or project/template"),
         "workflow"   : Text(TARGET, "a workflow in this project, or project/workflow"),
         "read"       : Text(r"[a-z0-9][a-z0-9_-]{0,62}", "an inventory's folder name"),
+        # Of a read: the one source to read (by its name); without it, all of them.
+        "source"     : NAME,
         "every"      : Text(r"[^\n]{1,120}", "a rule such as weekday at 02:00"),
         "cron"       : Text(r"[^\n]{1,120}", "five cron fields, such as 0 2 * * 1-5"),
         "timezone"   : Text(r"[A-Za-z0-9_+/-]{1,60}", "a timezone such as Europe/London"),

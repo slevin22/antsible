@@ -1,10 +1,11 @@
 """Inventories as a run sees them: the --inventory paths that stand for named inventories, and
 the credentials their dynamic sources need.
 
-An inventory of ``files`` is its own ``hosts/`` folder, which Ansible reads natively: static
-hosts, ``group_vars/`` and ``host_vars/``, and dynamic source configs such as ``aws_ec2.yml``.
-A ``source`` is a file in a project's repository. A ``combined`` inventory is each of its parts
-given as another --inventory, which Ansible merges. A ``filtered`` one is written for each run
+An inventory is its sources in order, each one or more --inventory paths, which Ansible merges.
+A ``files`` source is a folder or file of the inventory's own (``hosts/`` by default), which
+Ansible reads natively: static hosts, ``group_vars/`` and ``host_vars/``, and dynamic source
+configs such as ``aws_ec2.yml``. A ``project`` source is a file in a project's repository. An
+``inventory`` source is another inventory's paths; with a ``limit`` it is written for each run
 from ``ansible-inventory --list --export --limit``, so it holds just the matching hosts, with
 their groups and variables.
 """
@@ -18,7 +19,7 @@ import subprocess
 
 from pathlib import Path
 
-from antsible.config.model import Inventory, Organization
+from antsible.config.model import Inventory, InventorySource, Organization
 from antsible.handoff      import HandoffFailed
 from antsible.projects     import ProjectFiles
 from antsible.processes    import run_bounded
@@ -56,7 +57,7 @@ def credentials_for(organization: Organization, names: tuple[str, ...] | list[st
             continue
         seen.add(name)
         found += [credential for credential in inventory.credentials if credential not in found]
-        waiting += [*inventory.combine, *([inventory.base] if inventory.base else [])]
+        waiting += inventory.parts
     return found
 
 
@@ -83,31 +84,56 @@ class InventoryPaths:
 
     def _paths_of(self, organization: Organization, inventory: Inventory, private: Path,
                   env: dict[str, str], depth: int) -> list[str]:
-        if inventory.kind == "combined":
-            return self.paths(organization, inventory.combine, private, env, depth + 1)
-        if inventory.kind == "filtered":
-            return [self._filtered(organization, inventory, private, env, depth)]
-        if inventory.kind == "source":
-            project = organization.projects[inventory.source["project"]]
-            repository = inventory.source.get("repository", next(iter(project.repositories)))
-            path = self.files.files_of(organization.slug, project, repository) \
-                / inventory.source["path"]
-            if not path.exists():
-                raise InventoryFailed(f"The inventory {inventory.name} reads "
-                                      f"{inventory.source['path']} from {project.name}, which "
-                                      f"is not there; sync the project first.")
-            return [str(path)]
-        hosts = self.config_root / inventory.folder / HOSTS_FOLDER
-        if not hosts.is_dir() or not any(hosts.iterdir()):
-            raise InventoryFailed(f"The inventory {inventory.name} has no hosts yet.")
-        return [str(hosts)]
+        return [path for index, source in enumerate(inventory.sources)
+                for path in self._source_paths(organization, inventory, index, source, private,
+                                               env, depth)]
 
-    def _filtered(self, organization: Organization, inventory: Inventory, private: Path,
-                  env: dict[str, str], depth: int) -> str:
-        base    = self.paths(organization, [inventory.base], private, env, depth + 1)
-        written = private / f"inventory-{inventory.slug}.yml"
+    def source_paths(self, organization: Organization, inventory: Inventory, name: str,
+                     private: Path, env: dict[str, str]) -> list[str]:
+        """The paths of one source of an inventory, to read it by itself."""
+        for index, source in enumerate(inventory.sources):
+            if source.name == name:
+                return self._source_paths(organization, inventory, index, source, private,
+                                          env, 0)
+        raise InventoryFailed(f"The inventory {inventory.name} has no source “{name}”.")
+
+    def _source_paths(self, organization: Organization, inventory: Inventory, index: int,
+                      source: InventorySource, private: Path, env: dict[str, str],
+                      depth: int) -> list[str]:
+        if source.kind == "inventory" and source.limit:
+            return [self._filtered(organization, inventory, index, source, private, env, depth)]
+        if source.kind == "inventory":
+            return self.paths(organization, [source.inventory], private, env, depth + 1)
+        if source.kind == "project":
+            project = organization.projects.get(source.project)
+            if project is None:
+                raise InventoryFailed(f"There is no project “{source.project}”.")
+            repository = source.repository or next(iter(project.repositories))
+            path = self.files.files_of(organization.slug, project, repository) / source.path
+            if not path.exists():
+                raise InventoryFailed(f"The inventory {inventory.name} reads {source.path} "
+                                      f"from {project.name}, which is not there; sync the "
+                                      f"project first.")
+            return [str(path)]
+        folder = (self.config_root / inventory.folder).resolve()
+        path   = (folder / source.files).resolve()
+        # Never outside the inventory's own folder, through a link or otherwise.
+        if not path.is_relative_to(folder) or path == folder:
+            raise InventoryFailed(f"The source {source.name} of {inventory.name} is not in "
+                                  f"its folder.")
+        if not path.exists() or (path.is_dir() and not any(path.iterdir())):
+            raise InventoryFailed(f"The inventory {inventory.name} has no hosts yet"
+                                  + (f" in {source.files}." if source.files != HOSTS_FOLDER
+                                     else "."))
+        return [str(path)]
+
+    def _filtered(self, organization: Organization, inventory: Inventory, index: int,
+                  source: InventorySource, private: Path, env: dict[str, str],
+                  depth: int) -> str:
+        base    = self.paths(organization, [source.inventory], private, env, depth + 1)
+        written = private / f"inventory-{inventory.slug}-{index}.yml"
         program = shutil.which("ansible-inventory") or "ansible-inventory"
-        command = [program, "--list", "--export", "--yaml", "--limit", inventory.limit,
+        command = [program, "--list", "--export", "--yaml", "--limit", source.limit,
                    *(item for path in base for item in ("--inventory", path)),
                    "--output", str(written)]
         try:

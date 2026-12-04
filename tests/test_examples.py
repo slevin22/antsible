@@ -44,7 +44,7 @@ SPECS: dict[str, tuple[Record, tuple[str, ...]]] = {
     "environment"    : (ENVIRONMENT_FILE, (f"{ORG}/environments/web-tools.yml",)),
     "inventory"      : (INVENTORY_FILE, tuple(f"{ORG}/inventories/{name}/inventory.yml" for name
                                               in ("datacenter", "from-project", "production-web",
-                                                  "everything"))),
+                                                  "everything", "several"))),
     "project"        : (PROJECT_FILE, (f"{SITE}/project.yml",)),
     "template"       : (TEMPLATE_FILE, (f"{SITE}/templates/deploy-web.yml",)),
     "workflow"       : (WORKFLOW_FILE, (f"{SITE}/workflows/release.yml",)),
@@ -91,7 +91,7 @@ def test_the_examples_load_without_a_problem(tmp_path: Path) -> None:
     assert [f"{found.file}:{found.line}: {found.message}" for found in config.problems] == []
     example = config.organizations["example"]
     assert set(example.inventories) == {"datacenter", "from-project", "production-web",
-                                        "everything"}
+                                        "everything", "several"}
     assert set(example.projects["site"].templates) == {"deploy-web"}
     assert set(example.projects["site"].workflows) == {"release"}
     assert set(example.schedules) == {"read-datacenter"}

@@ -27,8 +27,8 @@ from antsible.vault.store        import Vault
 # =============================================================================
 
 def source_projects(organization: Organization, slug: str) -> set[str]:
-    """The projects whose files an inventory reads: its source's, and those of the inventories
-    it filters or combines."""
+    """The projects whose files an inventory reads: its sources', and those of the inventories
+    it is made from."""
     found, seen, waiting = set(), set(), [slug]
     while waiting:
         name = waiting.pop()
@@ -36,9 +36,8 @@ def source_projects(organization: Organization, slug: str) -> set[str]:
         if inventory is None or name in seen:
             continue
         seen.add(name)
-        if inventory.kind == "source" and inventory.source.get("project"):
-            found.add(inventory.source["project"])
-        waiting += [inventory.base, *inventory.combine]
+        found |= {source.project for source in inventory.sources if source.kind == "project"}
+        waiting += inventory.parts
     return found
 
 

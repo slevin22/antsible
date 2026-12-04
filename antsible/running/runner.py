@@ -165,9 +165,10 @@ class Runner:
         return self._listings.command(launch, path, arguments, seconds)
 
     def list_inventory(self, organization: Organization, slug: str, export: bool,
-                       seconds: float = INVENTORY_TIMEOUT_S) -> dict[str, Any] | str:
-        """One named inventory as Ansible lists it, or why not."""
-        return self._listings.list_inventory(organization, slug, export, seconds)
+                       seconds: float = INVENTORY_TIMEOUT_S,
+                       source: str = "") -> dict[str, Any] | str:
+        """One named inventory (or one source of it) as Ansible lists it, or why not."""
+        return self._listings.list_inventory(organization, slug, export, seconds, source)
 
     # -- launching ------------------------------------------------------------
 

@@ -9,6 +9,8 @@ description: Lists the datacenter's hosts every hour
 
 # The inventory to read, by folder name.
 read: datacenter
+# Just one of its sources, by name. Default: all of them.
+# source: Hosts
 
 # When, as a rule such as: day at 02:00, weekday at 02:00, weekend at 10:00,
 # monday and thursday at 18:30, first monday of the month at 09:00, day 15 of the month at

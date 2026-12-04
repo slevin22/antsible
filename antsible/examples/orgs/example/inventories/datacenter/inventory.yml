@@ -3,8 +3,9 @@
 #
 # This one keeps its hosts in its own hosts/ folder, which is Ansible's own inventory folder:
 # hosts.yml, group_vars/ and host_vars/, and any dynamic sources (inventory plugins' files).
-# The other three examples beside it show the other ways: from-project (a file in a project),
-# production-web (some hosts of another inventory) and everything (several as one).
+# The other examples beside it show the other ways: from-project (a file in a project),
+# production-web (some hosts of another inventory), everything (several as one) and several
+# (a list of sources of different kinds, each read on its own).
 
 # The name shown in the pages. Required.
 name: Datacenter
