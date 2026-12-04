@@ -22,6 +22,7 @@ import { drawEnvironmentList, newEnvironment, openEnvironmentForm, showEnvironme
 import { drawPackageList, lookUp }                           from "./pythontab.js";
 import { toYaml }                                            from "./yamlout.js";
 import { plural, timeNode }                                  from "./format.js";
+import { popup }                                             from "./popup.js";
 import { dataTable }                                        from "./datatable.js";
 
 
@@ -47,6 +48,12 @@ let environments = null;
 // keeps it current while one builds.
 let environmentsTable = null;
 let tablePoller       = null;
+// Forms open in a pop-up over the page (new environment, an environment's settings or file, the
+// library's file), so the table or the environment's state stays in view beneath.
+let formBox   = null;
+let formTitle = null;
+// Closed by the page itself (a redraw after saving), not by the person: nothing to refresh.
+let quietClose = false;
 
 
 // =============================================================================
@@ -219,18 +226,44 @@ async function search(event) {
   page.results.replaceChildren(...found.results.map(resultRow));
 }
 
+function closeForm() {
+  if (formBox?.isOpen()) {
+    quietClose = true;
+    formBox.close();
+  }
+  page["library-form"].hidden = true;
+  page["library-form"].replaceChildren();
+}
+
+function openBox(title) {
+  setText(formTitle, title);
+  page["library-form"].hidden = false;
+  formBox.open();
+}
+
+// Ask again while a build goes on; never while a form is open, which a redraw would close.
+function pollEnvironments() {
+  if (formBox?.isOpen()) tablePoller = setTimeout(pollEnvironments, POLL_MS);
+  else refreshEnvironments().catch(() => {});
+}
+
+// Called when the person closes the pop-up by hand (×, Escape): the page is drawn again as it was.
+async function closedByHand() {
+  if (address().tab !== "collections") {
+    await refreshEnvironments();
+    return;
+  }
+  await refresh();
+  if (page.results.children.length) page["search-form"].requestSubmit();
+}
+
 async function openText(changes) {
   const path = library.file;
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
-  const shown = ["results", "search-form", "search-note"];
-  for (const id of shown) page[id].hidden = true;
-  setText(page.heading, changes ? "Change the library" : "Edit library.yml");
-  page["library-form"].hidden = false;
+  openBox(changes ? "Change the library" : "Edit library.yml");
   const close = async () => {
-    page["library-form"].hidden = true;
-    for (const id of shown) page[id].hidden = false;
-    setText(page.heading, "Find on Galaxy");
+    closeForm();
     await refresh();
     if (page.results.children.length) page["search-form"].requestSubmit();
   };
@@ -304,17 +337,19 @@ function drawEnvironmentTable() {
 }
 
 function environmentContext() {
-  return { organization, view: environments, detail: page["environment-detail"], refresh: refreshEnvironments,
+  // ``detail`` is where what changes an environment is drawn: the pop-up's holder. The
+  // environment's own read-only detail stays in the main panel.
+  return { organization, view: environments, detail: page["library-form"], refresh: refreshEnvironments,
+           poll: pollEnvironments, openBox, isOpen: () => Boolean(formBox?.isOpen()),
            edit: (path, draft) => editEnvironmentFile(path, draft) };
 }
 
 async function editEnvironmentFile(path, draft) {
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
-  for (const node of document.querySelectorAll("#galaxy-panel [data-view]")) node.hidden = true;
-  page["library-form"].hidden = false;
+  openBox(`Edit ${path.split("/").pop()}`);
   const close = async () => {
-    page["library-form"].hidden = true;
+    closeForm();
     await refreshEnvironments();
   };
   openEditor(page["library-form"], organization, { ...file, path }, close, draft, null,
@@ -329,7 +364,7 @@ async function refreshEnvironments() {
 function showTab() {
   const { tab, slug } = address();
   for (const link of page["library-tabs"].querySelectorAll("a")) link.setAttribute("aria-current", String(link.dataset.tab === tab));
-  page["library-form"].hidden = true;
+  closeForm();
   for (const node of document.querySelectorAll("[data-view]")) node.hidden = node.dataset.view !== tab;
   setText(page.heading, HEADINGS[tab]);
   page["edit-library"].hidden = tab !== "collections" || !library?.can_edit;
@@ -360,14 +395,14 @@ function showTab() {
   if (!chosen) {
     page["environment-detail"].replaceChildren();
     drawEnvironmentTable();
-    if (environments.environments.some((item) => item.status.state === "building")) tablePoller = setTimeout(() => refreshEnvironments().catch(() => {}), POLL_MS);
+    if (environments.environments.some((item) => item.status.state === "building")) tablePoller = setTimeout(pollEnvironments, POLL_MS);
   }
   if (chosen) showEnvironment(page["environment-detail"], chosen, environmentContext());
   // #environments/<name>/edit (Launch's Edit link) opens its form; the address then drops
   // /edit, so going back or reloading shows the environment.
   if (chosen && address().edit) {
     history.replaceState(history.state, "", `${location.pathname}${location.search}#environments/${encodeURIComponent(chosen.slug)}`);
-    if (environments.can_edit) openEnvironmentForm(page["environment-detail"], chosen, environmentContext());
+    if (environments.can_edit) openEnvironmentForm(page["library-form"], chosen, environmentContext());
   }
 }
 
@@ -386,14 +421,24 @@ async function start() {
   startPanels("environments");
   drawBackdrops();
   organization = chosenOrganization((await readOrganizations()).organizations);
+  // The pop-up the forms open in. Closed with its ×, Escape or a form's own Cancel; closing it
+  // by hand drops a form half filled in, and the page is drawn again as it was.
+  formTitle = element("h2", "", "");
+  const holder = element("div", "popup-content");
+  holder.append(formTitle, page["library-form"]);
+  formBox = popup(holder, { label: "Environments", closed: () => {
+    // Closed and opened again at once (an address that opens a form): that form is not to be dropped.
+    if (formBox.isOpen()) {
+      quietClose = false;
+      return;
+    }
+    page["library-form"].replaceChildren();
+    if (!quietClose) closedByHand().catch(() => {});
+    quietClose = false;
+  } });
   page["search-form"].addEventListener("submit", (event) => search(event).catch((error) => setText(page["search-note"], `Galaxy could not be searched: ${error.message}`)));
   page["edit-library"].addEventListener("click", () => openText(null));
-  page["new-environment"].addEventListener("click", () => {
-    setText(page.heading, "New environment");
-    page["environment-detail"].hidden = false;
-    page["environments-table"].hidden = true;
-    newEnvironment(page["environment-detail"], environmentContext());
-  });
+  page["new-environment"].addEventListener("click", () => newEnvironment(page["library-form"], environmentContext()));
   page["pypi-form"].addEventListener("submit", (event) => {
     event.preventDefault();
     const name = page["pypi-name"].value.trim();

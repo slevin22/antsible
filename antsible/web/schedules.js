@@ -17,6 +17,7 @@ import { reviewRemoval }                                     from "./removal.js"
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape, workflowShape }                        from "./shapes.js";
 import { plural, dateText }                                  from "./format.js";
+import { popup }                                             from "./popup.js";
 
 
 // =============================================================================
@@ -136,7 +137,7 @@ function drawAgenda() {
 
 function drawDetail() {
   const item = chosen();
-  page["schedule-form"].hidden = true;
+  closeForm();
   page["schedule-detail"].hidden = false;
   page["schedule-problem"].hidden = true;
   page.pause.hidden = !item?.can_edit;
@@ -196,11 +197,30 @@ async function togglePause() {
   await refresh();
 }
 
+// Forms open in a pop-up over the page, so the schedule and the list stay in view beneath.
+let formBox   = null;
+let formTitle = null;
+// Closed by the page itself (a redraw after saving), not by the person: nothing to refresh.
+let quietClose = false;
+
+function closeForm() {
+  if (formBox?.isOpen()) {
+    quietClose = true;
+    formBox.close();
+  }
+  page["schedule-form"].hidden = true;
+  page["schedule-form"].replaceChildren();
+}
+
+function openBox(title) {
+  setText(formTitle, title);
+  page["schedule-form"].hidden = false;
+  formBox.open();
+}
+
 // Deleting a schedule removes its file; its runs so far stay on the Runs page.
 function openRemoval(item) {
-  page["schedule-detail"].hidden = true;
-  page.pause.hidden = page["edit-schedule"].hidden = page["delete-schedule"].hidden = true;
-  page["schedule-form"].hidden = false;
+  openBox(`Delete ${item.name}`);
   reviewRemoval(page["schedule-form"], organization, {
     what: `the schedule ${item.name}`, file: item.file, note: "The runs it started stay on the Runs page. ",
     back: drawDetail,
@@ -212,14 +232,7 @@ function openRemoval(item) {
 }
 
 function openForm(item, start = {}) {
-  page["schedule-detail"].hidden = true;
-  page.pause.hidden = true;
-  page["edit-schedule"].hidden = page["delete-schedule"].hidden = true;
-  page["schedule-form"].hidden = false;
-  if (!item) {
-    setText(page["schedule-name"], "New schedule");
-    page["schedule-project"].replaceChildren();
-  }
+  openBox(item ? `Edit ${item.name}` : "New schedule");
   // A new schedule may go only where this person may save it; a saved one stays where it is.
   const offered  = item ? targets : targets.filter(canSchedule);
   const projects = [...new Map(offered.filter((target) => target.project)
@@ -265,6 +278,18 @@ async function start() {
   targets = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows,
              ...inventories.inventories.map((item) => ({ kind: "read", project: "", slug: item.slug, name: item.name,
                                                          sources: (item.sources ?? []).map((source) => source.name) }))];
+  // The pop-up the forms open in. Closed with its ×, Escape or a form's own Cancel; closing it
+  // by hand drops a form half filled in, and the page is drawn again as it was.
+  formTitle = element("h2", "", "");
+  const holder = element("div", "popup-content");
+  holder.append(formTitle, page["schedule-form"]);
+  formBox = popup(holder, { label: "Schedule", closed: () => {
+    page["schedule-form"].replaceChildren();
+    // A form opened from an inventory's address leaves that address behind, as its Cancel does.
+    if (decodeURIComponent(location.hash).startsWith("#read:")) history.replaceState(history.state, "", location.pathname + location.search);
+    if (!quietClose) refresh().catch(() => {});
+    quietClose = false;
+  } });
   page.pause.addEventListener("click", togglePause);
   page["edit-schedule"].addEventListener("click", () => openForm(chosen()));
   page["delete-schedule"].addEventListener("click", () => openRemoval(chosen()));
@@ -286,7 +311,7 @@ async function start() {
   }
   // Kept current, but never while a schedule is being edited.
   setInterval(() => {
-    if (page["schedule-form"].hidden) refresh().catch(() => {});
+    if (!formBox.isOpen()) refresh().catch(() => {});
   }, REFRESH_MS);
 }
 

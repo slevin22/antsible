@@ -86,7 +86,10 @@ export function drawEnvironmentList(list, view, chosen) {
   markCurrent(list, "slug", chosen);
 }
 
-// Show one environment in ``detail``. ``context``: organization, view, refresh().
+// Show one environment in ``detail``: read-only, with the buttons that change it. What a button
+// opens (a form, the text of its file, a review) draws into ``context.detail``, which is the
+// pop-up's holder, not ``detail``. ``context``: organization, view, detail, refresh(), poll(),
+// openBox(title), isOpen().
 export function showEnvironment(detail, environment, context) {
   clearTimeout(poller);
   const { organization, view } = context;
@@ -142,18 +145,21 @@ export function showEnvironment(detail, environment, context) {
   if (view.can_edit) {
     const edit = rowButton(environment.builtin ? "Customize" : "Edit",
       environment.builtin ? "Change the built-in Default with a form; your version is kept as environments/default.yml" : "Change it with a form, then review the file");
-    edit.addEventListener("click", () => openEnvironmentForm(detail, environment, context));
+    edit.addEventListener("click", () => openEnvironmentForm(context.detail, environment, context));
     actions.append(edit);
     if (!environment.builtin) {
       const text = rowButton("Edit as text", `Open ${environment.file}`);
-      text.addEventListener("click", () => editText(detail, environment.file, null, context));
+      text.addEventListener("click", () => editText(context.detail, environment.file, null, context));
       // Projects that still name it stop the review until they choose another.
       const remove = rowButton("Delete…", `Delete the environment ${environment.name}: shows what would be removed first`);
-      remove.addEventListener("click", () => reviewRemoval(detail, context.organization, {
-        what: `the environment ${environment.name}`, file: environment.file,
-        note: environment.slug === "default" ? "The built-in default takes its place. " : "",
-        back: () => context.refresh(), done: () => context.refresh(),
-      }));
+      remove.addEventListener("click", () => {
+        context.openBox(`Delete ${environment.name}`);
+        reviewRemoval(context.detail, context.organization, {
+          what: `the environment ${environment.name}`, file: environment.file,
+          note: environment.slug === "default" ? "The built-in default takes its place. " : "",
+          back: () => context.refresh(), done: () => context.refresh(),
+        });
+      });
       actions.append(text, remove);
     }
   }
@@ -177,7 +183,7 @@ export function showEnvironment(detail, environment, context) {
     const listed = [...offer.python, ...offer.in_library];
     if (!listed.length) continue;
     const add = rowButton("Add them", "Add these to this environment, as a file change you review");
-    add.addEventListener("click", () => editText(detail, environment.file, environmentYaml(environment, {
+    add.addEventListener("click", () => editText(context.detail, environment.file, environmentYaml(environment, {
       python, collections: [...new Set([...environment.collections, ...offer.in_library])] }), context));
     const missing = offer.collections.filter((name) => !offer.in_library.includes(name));
     const note = element("div", "note small");
@@ -187,7 +193,7 @@ export function showEnvironment(detail, environment, context) {
   }
   if (!view.podman) notes.push(element("p", "note small", "Podman is not installed on this server, so environments cannot be built and runs are not separated from it."));
   detail.replaceChildren(...notes, state, facts, actions, results, log);
-  if (environment.status.state === "building") poller = setTimeout(() => context.refresh(), POLL_MS);
+  if (environment.status.state === "building") poller = setTimeout(() => context.poll(), POLL_MS);
 }
 
 async function checkPackages(results, environment, context, button) {
@@ -273,6 +279,7 @@ function moveTo(name, environment, others, context) {
   const quit = rowButton("Cancel");
   const form = element("div", "form-actions");
   form.append(labelled("Move to", target), go, quit);
+  context.openBox(`Move ${name}`);
   context.detail.replaceChildren(element("h3", "section-title", `Move ${name}`), form);
   quit.addEventListener("click", () => context.refresh());
   go.addEventListener("click", () => {
@@ -286,6 +293,8 @@ function moveTo(name, environment, others, context) {
 }
 
 async function editText(detail, path, draft, context, direct = false) {
+  // Opened by a button that has no form before it; one that follows a form keeps its title.
+  if (!context.isOpen()) context.openBox(`Edit ${path.split("/").pop()}`);
   const response = await fetch(inOrganization(`api/config/file?path=${encodeURIComponent(path)}`, context.organization));
   const file = response.ok ? await response.json() : { text: "", base: "" };
   // A change made with a button or the form goes straight to its review: Save, and it is saved.
@@ -295,6 +304,7 @@ async function editText(detail, path, draft, context, direct = false) {
 
 // The form for an environment's file; ``environment`` is null for a new one.
 export function openEnvironmentForm(detail, environment, context) {
+  context.openBox(environment ? `Edit ${environment.name}` : "New environment");
   const fresh = !environment || environment.builtin;
   const draft = environment ? structuredClone({ ...environment, python: { ...environment.python } })
     : { name: "", description: "", ansible: RELEASES[0], base: context.view.environments[0]?.base ?? "", collections: [], python: {}, system: [], keep_conflicts: [] };
@@ -350,7 +360,8 @@ export function openEnvironmentForm(detail, environment, context) {
   const head = element("div", "builder-head");
   head.append(labelled("File name", slug, "environments/<this>.yml; projects name it", { required: !slug.disabled }), labelled("Name", name, "", { required: true }), labelled("Description", about),
               labelled("Ansible", release), labelled("Starts from", base, "An image; Debian-based ones take system packages"));
-  detail.replaceChildren(element("h3", "section-title", fresh && !environment ? "New environment" : `Change ${draft.name}`), head,
+  // The pop-up's own title names it; no second heading.
+  detail.replaceChildren(head,
     element("h3", "section-title", "Collections"), context.view.library.length ? ticks : element("p", "small muted", "The library has no collections yet; add them on the Collections tab."),
     element("h3", "section-title", "Python packages"), packages, addPackage,
     labelled("System packages", system, "Type a package name and press Enter"), problem, actions);
@@ -372,6 +383,7 @@ export function openEnvironmentForm(detail, environment, context) {
 
 // A new environment: start from the example, or the form.
 export function newEnvironment(detail, context) {
+  context.openBox("New environment");
   const form = rowButton("Use the form", "Fill in a form, then review the file", "button-primary");
   const example = rowButton("Start from an example", "A complete file, every setting shown, in the code editor");
   form.addEventListener("click", () => openEnvironmentForm(detail, null, context));
@@ -380,6 +392,6 @@ export function newEnvironment(detail, context) {
   }));
   const actions = element("div", "form-actions");
   actions.append(form, example);
-  detail.replaceChildren(element("h3", "section-title", "New environment"),
+  detail.replaceChildren(
     element("p", "small muted", "An environment is what a project's runs have installed: an ansible-core release, collections from the library, and Python and system packages. Antsible builds it into a container image."), actions);
 }

@@ -20,6 +20,7 @@ import { startPanels }                                       from "./panels.js";
 import { openProjectForm }                                   from "./projectform.js";
 import { colourLines }                                       from "./editor.js";
 import { plural, timeNode }                                  from "./format.js";
+import { popup }                                             from "./popup.js";
 
 
 // =============================================================================
@@ -32,7 +33,7 @@ const page = pageParts(["count", "projects", "project-name", "project-owner", "p
    "playbooks-section", "playbooks", "new-project", "edit-project", "delete-project", "layout-project", "project-form", "children-section",
    "children", "playbook-view", "projects-table-section", "projects-table", "all-projects"]);
 
-// The parts of the detail panel the form takes the place of while it is open.
+// The parts of the detail panel a playbook takes the place of while it is shown.
 const DETAIL = ["project-about", "project-facts", "sync", "children-section", "playbooks-section", "projects-table-section"];
 
 let shownProject = null;
@@ -259,17 +260,31 @@ function drawChildren(project) {
   }) };
 }
 
+// Forms open in a pop-up over the page, so the project or the table stays in view beneath.
+let formBox   = null;
+let formTitle = null;
+// Closed by the page itself (a redraw after saving), not by the person: nothing to refresh.
+let quietClose = false;
+
 function closeForm() {
-  page["project-form"].hidden = true;
+  if (formBox?.isOpen()) {
+    quietClose = true;
+    formBox.close();
+  }
   page["project-form"].replaceChildren();
+  // Also what draws the project's details again after a playbook was shown in their place.
   for (const id of DETAIL) page[id].classList.remove("away");
 }
 
-// The repository's layout, in the form's place.
-function openLayoutPanel(project) {
-  for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
+function openBox(title) {
+  setText(formTitle, title);
   page["project-form"].hidden = false;
+  formBox.open();
+}
+
+// The repository's layout, in the pop-up.
+function openLayoutPanel(project) {
+  openBox(`Layout of ${project.name}`);
   openLayout(page["project-form"], organization, project, async (saved) => {
     closeForm();
     if (saved) await refresh();
@@ -279,9 +294,7 @@ function openLayoutPanel(project) {
 
 // Deleting a project removes its folder: its file, templates, workflows and schedules.
 function openRemoval(project) {
-  for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
-  page["project-form"].hidden = false;
+  openBox(`Delete ${project.name}`);
   reviewRemoval(page["project-form"], organization, {
     what: `the project ${project.name}`, file: project.file,
     note: "That is the project with its templates, workflows and schedules; its repository is not touched. ",
@@ -295,13 +308,7 @@ function openRemoval(project) {
 }
 
 async function openForm(project) {
-  for (const id of DETAIL) page[id].classList.add("away");
-  page["edit-project"].hidden = page["delete-project"].hidden = page["layout-project"].hidden = true;
-  page["project-form"].hidden = false;
-  if (!project) {
-    setText(page["project-name"], "New project");
-    setText(page["project-owner"], "");
-  }
+  openBox(project ? `Edit ${project.name}` : "New project");
   const [library, environments] = await Promise.all([
     fetch(inOrganization("api/library", organization))
       .then((response) => (response.ok ? response.json() : { collections: [] })).catch(() => ({ collections: [] })),
@@ -454,6 +461,16 @@ async function start() {
   page.sync.addEventListener("click", sync);
   page["new-project"].addEventListener("click", () => openForm(null));
   // Only for those who may save one: others would fill in the form and be refused.
+  // The pop-up the forms open in. Closed with its ×, Escape or a form's own Cancel; closing it
+  // by hand drops a form half filled in, and the page is drawn again as it was.
+  formTitle = element("h2", "", "");
+  const holder = element("div", "popup-content");
+  holder.append(formTitle, page["project-form"]);
+  formBox = popup(holder, { label: "Project", closed: () => {
+    page["project-form"].replaceChildren();
+    if (!quietClose) refresh().catch(() => {});
+    quietClose = false;
+  } });
   readWritable(organization).then((writable) => { page["new-project"].hidden = !writable.organization; });
   page["edit-project"].addEventListener("click", () => openForm(shownProject));
   page["delete-project"].addEventListener("click", () => openRemoval(shownProject));
