@@ -667,6 +667,7 @@ export async function openAutoInterpret(container, organization, project, done) 
   }
 
   function refuse(found) {
+    note.classList.add("failed");
     step = found[0];
     draw();
     note.hidden = false;
@@ -683,15 +684,27 @@ export async function openAutoInterpret(container, organization, project, done) 
       return;
     }
     save.disabled = look.disabled = true;
-    // The survey needs each playbook read; a template saved before that would ask for nothing.
-    await readVariables().catch(() => {});
-    save.disabled = look.disabled = false;
-    const choices = hostChoices();
-    const wanted = filesToWrite({ organization, project, playbooks, inventories, hostsOf: (row) => hostsSlug(row, choices) });
-    await reviewFiles(container, organization, {
-      wanted, focus: wanted.keys().next().value, direct, back: show,
-      done: (saved) => done(saved), textAddress: `config.html${inOrganization("", organization)}`,
-    });
+    note.hidden = false;
+    note.classList.remove("failed");
+    setText(note, direct ? "Saving…" : "Checking…");
+    try {
+      // The survey needs each playbook read; a template saved before that would ask for nothing.
+      await readVariables().catch(() => {});
+      const choices = hostChoices();
+      const wanted = filesToWrite({ organization, project, playbooks, inventories, hostsOf: (row) => hostsSlug(row, choices) });
+      await reviewFiles(container, organization, {
+        wanted, focus: wanted.keys().next().value, direct, back: show,
+        done: (saved) => done(saved), textAddress: `config.html${inOrganization("", organization)}`,
+      });
+    } catch (error) {
+      // Whatever went wrong is said here, rather than the buttons seeming to do nothing.
+      note.hidden = false;
+      note.classList.add("failed");
+      setText(note, `It could not be saved: ${error?.message ?? error}. Nothing was written.`);
+      console.error(error);
+    } finally {
+      save.disabled = look.disabled = false;
+    }
   }
 
   back.addEventListener("click", () => { step -= 1; draw(); });
