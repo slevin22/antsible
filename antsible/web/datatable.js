@@ -116,6 +116,10 @@ export function dataTable(holder, given, options) {
     return all.filter((column) => column.fixed || keys.includes(column.key));
   };
 
+  // Select filters, whose choices are worked out again from each set of rows drawn; and what
+  // puts each search box and filter back to nothing, for Clear filters.
+  const following = [];
+  const clearers  = [];
   // The bar: search, filters, and Columns….
   if (search) {
     const box = element("input", "field");
@@ -131,9 +135,6 @@ export function dataTable(holder, given, options) {
     box.addEventListener("input", () => { state.words = box.value; mode.test(); draw(); });
     clearers.push(() => { box.value = ""; });
   }
-  // Select filters, whose choices are worked out again from each set of rows drawn.
-  const following = [];
-  const clearers  = [];
   for (const filter of filters) {
     if (filter.kind === "tick") {
       const tick = element("label", "tick");

@@ -1,5 +1,6 @@
-// The Credentials page: an organization's credentials, whether each secret is set, and a write-only form for
-// setting or removing one. Secrets typed here go to the server once and are never shown again,
+// The Credentials page: an organization's credentials and credential types, a table each under
+// its own tab (there may be many of either), and a pop-up over the table for one of them: whether
+// its secret is set, changing it, and a write-only form for setting or removing the secret. Secrets typed here go to the server once and are never shown again,
 // stored nowhere in the browser, and cleared from the form as soon as they are sent.
 
 // =============================================================================
@@ -7,9 +8,9 @@
 // =============================================================================
 
 import { drawBackdrops }                                     from "./backdrop.js";
-import { element, setText, pageParts, say, sayProblem, emptyState }                  from "./dom.js";
-import { listRow, markCurrent }                              from "./listrow.js";
-import { drawTree, treeOf }                                  from "./tree.js";
+import { element, setText, pageParts, say, sayProblem }      from "./dom.js";
+import { dataTable }                                         from "./datatable.js";
+import { popup }                                             from "./popup.js";
 import { openCredentialTypeForm }                                   from "./credentialtypeform.js";
 import { pickLink }                                          from "./linkpicker.js";
 import { readFile }                                          from "./filereview.js";
@@ -24,7 +25,7 @@ import { reviewRemoval }                                     from "./removal.js"
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
-import { plural, dateText }                                            from "./format.js";
+import { dateText, timeNode }                                from "./format.js";
 
 
 // =============================================================================
@@ -33,11 +34,20 @@ import { plural, dateText }                                            from "./f
 
 const page = pageParts(["onepassword", "vault-status", "vault-closed", "credentials", "credential-name", "credential-kind", "credential-about", "credential-state",
    "secret-form", "secret-fields", "form-problem", "save", "remove", "confirm-remove",
-   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential"]);
+   "confirm-text", "confirm-yes", "confirm-no", "new-open", "new-menu", "new-credential", "edit-credential", "credential-form", "types", "new-type", "edit-type", "type-detail", "delete-credential",
+   "tab-credentials", "tab-types"]);
+// Which of the two tables was last shown, kept for this browser.
+const TAB_STORAGE = "antsible-credentials-tab";
 
 let organization = "";
 let credentials  = [];
 let view         = null;
+// The two tables, and the pop-up one credential or type is shown and changed in.
+let credentialTable = null;
+let typeTable       = null;
+let box             = null;
+// A form for something new is open in the pop-up: nothing is chosen, yet it stays open.
+let making          = false;
 
 
 // =============================================================================
@@ -79,12 +89,63 @@ function showProblem(text, body = null) {
 // Drawing
 // =============================================================================
 
-function credentialRow(credential) {
-  const mark  = credential.stored_in !== "vault" ? "skipped" : credential.set ? "ok" : null;
-  const where = credential.stored_in !== "vault" ? "on the server" : credential.set ? "set" : "not set";
-  return listRow({ href: `#${encodeURIComponent(credential.name)}`, data: { name: credential.name }, name: credential.name,
-                   detail: credential.description, end: where, mark: statusShape(mark),
-                   title: credential.description || `${credential.name}: ${kindName(credential.kind)}, ${where}` });
+// Where a credential's secret is kept, and whether it is there, in a word each.
+const keptIn = (credential) => (credential.stored_in === "vault" ? "Antsible's vault"
+  : credential.stored_in.startsWith("op://") ? "1Password" : "The server");
+const stateOf = (credential) => (credential.stored_in !== "vault" ? "Kept elsewhere" : credential.set ? "Set"
+  : credential.needs.length ? "Not set" : "Nothing to set");
+
+// A state as its mark and its word together.
+function stateCell(mark, word) {
+  const cell = element("span", "with-mark");
+  cell.append(statusShape(mark), word);
+  return cell;
+}
+
+function credentialColumns() {
+  return [
+    { key: "name", label: "Name", value: (item) => item.name, fixed: true, className: "mono" },
+    { key: "type", label: "Type", value: (item) => kindName(item.kind) },
+    { key: "kept", label: "Kept in", value: keptIn },
+    { key: "state", label: "State", value: stateOf,
+      render: (item) => stateCell(item.stored_in !== "vault" ? "skipped" : item.set ? "ok" : null, stateOf(item)) },
+    { key: "by", label: "Set by", value: (item) => item.set?.by ?? "" },
+    { key: "at", label: "Set on", value: (item) => item.set?.at ?? "", render: (item) => (item.set ? timeNode(item.set.at) : "") },
+    { key: "fields", label: "Fields set", value: (item) => item.set?.fields ?? [], shown: false, className: "small mono" },
+    { key: "linked", label: "Linked from", value: (item) => Object.values(item.linked ?? {}), shown: false, className: "small mono" },
+    { key: "about", label: "Description", value: (item) => item.description, className: "small muted" },
+  ];
+}
+
+function typeColumns() {
+  return [
+    { key: "name", label: "Name", value: (item) => item.name, fixed: true },
+    { key: "slug", label: "Written as", value: (item) => item.slug, className: "mono" },
+    { key: "origin", label: "Defined", value: (item) => (item.builtin ? "Built in" : "In this organization") },
+    { key: "fields", label: "Fields", value: (item) => (item.fields ?? []).map((spec) => spec.name), className: "small mono" },
+    { key: "used", label: "Credentials", number: true, value: (item) => credentials.filter((credential) => credential.kind === item.slug).length },
+    { key: "file", label: "File", value: (item) => item.file ?? "", shown: false, className: "small mono" },
+  ];
+}
+
+// Show one of the two tables; ``keep`` remembers it for next time.
+function showTab(types, keep = true) {
+  page.credentials.hidden = types;
+  page.types.hidden       = !types;
+  page["tab-credentials"].setAttribute("aria-pressed", String(!types));
+  page["tab-types"].setAttribute("aria-pressed", String(types));
+  if (!keep) return;
+  try {
+    localStorage.setItem(TAB_STORAGE, types ? "types" : "credentials");
+  } catch {
+    // Not kept; the choice lasts for this visit.
+  }
+}
+
+// Choosing a row puts it in the address, which opens it in the pop-up (drawCredential).
+function choose(address) {
+  if (location.hash === address) drawCredential();
+  else location.hash = address;
 }
 
 const kindName   = (kind) => view?.kinds[kind]?.name ?? kind;
@@ -196,14 +257,6 @@ function addFieldControl(credential, optional, holder) {
   return line;
 }
 
-function typeRow(slug, kind) {
-  const used = credentials.filter((credential) => credential.kind === slug).length;
-  return listRow({ href: `#type:${encodeURIComponent(slug)}`, data: { type: slug }, name: kind.name,
-                   detail: `${kind.builtin ? "Built in" : slug} · ${plural(used, "credential")}`,
-                   mark: statusShape(kind.builtin ? "skipped" : "ok"),
-                   title: kind.builtin ? `${kind.name}, built in` : `${kind.name}, defined in this organization` });
-}
-
 function drawType(kind) {
   setText(page["credential-name"], kind.name);
   setText(page["credential-kind"], kind.builtin ? "Built-in credential type" : `Credential type · ${kind.file}`);
@@ -241,12 +294,13 @@ function drawType(kind) {
 }
 
 function drawCredential() {
-  markCurrent(page.types, "type", location.hash.startsWith("#type:") ? decodeURIComponent(location.hash.slice(6)) : null);
   page["type-detail"].hidden = true;
   page["edit-type"].hidden = true;
   const kind = chosenType();
   if (kind) {
-    markCurrent(page.credentials, "name", null);
+    making = false;
+    showTab(true, false);
+    box.open();
     page["credential-form"].hidden = true;
     page["credential-form"].replaceChildren();
     page["secret-form"].hidden = true;
@@ -257,7 +311,6 @@ function drawCredential() {
     return;
   }
   const credential = chosenCredential();
-  markCurrent(page.credentials, "name", credential?.name);
   page["confirm-remove"].hidden = true;
   page["credential-form"].hidden = true;
   page["credential-form"].replaceChildren();
@@ -266,11 +319,16 @@ function drawCredential() {
   if (credential) page["delete-credential"].title = `Delete the credential ${credential.name}, with its secret: shows what would be removed first`;
   showProblem(null);
   if (!credential) {
-    setText(page["credential-name"], credentials.length ? "Choose a credential" : "No credentials yet");
+    // Nothing chosen: the pop-up has nothing to show, and closes.
     for (const id of ["credential-kind", "credential-about", "credential-state"]) setText(page[id], "");
     page["secret-form"].hidden = true;
+    making = false;
+    box.close();
     return;
   }
+  making = false;
+  showTab(false, false);
+  box.open();
   setText(page["credential-name"], credential.name);
   setText(page["credential-kind"], kindName(credential.kind));
   setText(page["credential-about"], credential.description);
@@ -296,15 +354,12 @@ function drawCredentials(reply) {
   credentials = reply.credentials;
   page["new-credential"].hidden = !reply.can_create;
   page["new-type"].hidden = !reply.can_create;
-  page.types.replaceChildren(...Object.entries(reply.kinds).map(([slug, kind]) => typeRow(slug, kind)));
+  typeTable.draw(Object.entries(reply.kinds).map(([slug, kind]) => ({ slug, ...kind })));
   setText(page["vault-status"], vault.open ? `Vault open, master key from ${vault.source}.`
                                            : "Vault closed: no master key.");
   page["vault-closed"].hidden = vault.open;
   page.onepassword.replaceChildren(onePasswordCard(reply, organization, openConnect));
-  // Credentials by their type, as folders that fold.
-  page.credentials.replaceChildren(...(credentials.length
-    ? drawTree(treeOf(credentials, (credential) => [kindName(credential.kind)]), credentialRow, { storage: "antsible-credentials-closed" })
-    : [emptyState("No credentials yet. Make one with New…, Credential. Or list them in the organization's credentials.yml.", "credentials/making-a-credential")]));
+  credentialTable.draw(credentials);
   drawCredential();
 }
 
@@ -427,8 +482,12 @@ function openForm(credential, options = {}) {
   if (!credential) {
     setText(page["credential-name"], "New credential");
     setText(page["credential-kind"], "");
+    // Nothing to delete or edit yet.
+    for (const id of ["delete-credential", "edit-type", "type-detail"]) page[id].hidden = true;
   }
   page["credential-form"].hidden = false;
+  making = true;
+  box.open();
   openCredentialForm(page["credential-form"], organization, credential, view, async (saved, name) => {
     if (saved && !credential && name) history.replaceState(history.state, "", `#${encodeURIComponent(name)}`);
     await load();
@@ -443,6 +502,8 @@ function openConnect() {
   setText(page["credential-name"], "1Password");
   setText(page["credential-kind"], "");
   page["credential-form"].hidden = false;
+  making = true;
+  box.open();
   openConnectForm(page["credential-form"], organization, view, async () => {
     page["credential-form"].hidden = true;
     await load();
@@ -457,8 +518,11 @@ function openTypeForm(kind) {
   if (!kind) {
     setText(page["credential-name"], "New credential type");
     setText(page["credential-kind"], "");
+    for (const id of ["delete-credential", "credential-about", "credential-state"]) page[id].hidden = true;
   }
   page["credential-form"].hidden = false;
+  making = true;
+  box.open();
   openCredentialTypeForm(page["credential-form"], organization, kind, view.folder, async (saved, slug) => {
     if (saved && !kind && slug) history.replaceState(history.state, "", `#type:${encodeURIComponent(slug)}`);
     await load();
@@ -478,6 +542,45 @@ async function start() {
   drawBackdrops();
   const { organizations } = await readOrganizations();
   organization = chosenOrganization(organizations);
+  // Closing the pop-up lets go of what it showed: the address names nothing again, and a form
+  // left half filled in is dropped.
+  box = popup(document.getElementById("credential-box"), { label: "Credential", closed: () => {
+    making = false;
+    page["credential-form"].hidden = true;
+    page["credential-form"].replaceChildren();
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+  } });
+  credentialTable = dataTable(page.credentials, null, {
+    id: "credentials", columns: credentialColumns(), search: "Find credentials", sort: "name", noun: "credential",
+    rowKey: (item) => item.name, pick: (item) => choose(`#${encodeURIComponent(item.name)}`),
+    empty: "No credentials yet. A credential holds a secret runs use: a password, an SSH key, a token. Make one with New…, Credential.",
+    howTo: "credentials/making-a-credential", noMatch: "No credential matches these filters.",
+    filters: [
+      { key: "type", label: "Type", options: (rows) => [...new Set(rows.map((item) => item.kind))].sort().map((kind) => [kind, kindName(kind)]),
+        match: (item, value) => item.kind === value },
+      { key: "kept", label: "Place", all: "Kept anywhere", options: (rows) => [...new Set(rows.map(keptIn))].sort().map((place) => [place, place]),
+        match: (item, value) => keptIn(item) === value },
+      { key: "state", label: "State", options: (rows) => [...new Set(rows.map(stateOf))].sort().map((state) => [state, state]),
+        match: (item, value) => stateOf(item) === value },
+    ],
+  });
+  typeTable = dataTable(page.types, null, {
+    id: "credential-types", columns: typeColumns(), search: "Find credential types", sort: "name", noun: "credential type",
+    rowKey: (item) => item.slug, pick: (item) => choose(`#type:${encodeURIComponent(item.slug)}`),
+    empty: "No credential types.", noMatch: "No credential type matches these filters.",
+    filters: [{ key: "origin", label: "Origin", all: "Built in and our own",
+                options: () => [["builtin", "Built in"], ["own", "In this organization"]],
+                match: (item, value) => (value === "builtin") === Boolean(item.builtin) }],
+  });
+  page["tab-credentials"].addEventListener("click", () => showTab(false));
+  page["tab-types"].addEventListener("click", () => showTab(true));
+  let kept = "";
+  try {
+    kept = localStorage.getItem(TAB_STORAGE) ?? "";
+  } catch {
+    // The Credentials table first, then.
+  }
+  showTab(kept === "types" || location.hash.startsWith("#type:"), false);
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
   wireNewMenu(page["new-open"], page["new-menu"]);

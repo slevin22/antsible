@@ -504,6 +504,19 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .confirm-dialog      { max-width: min(28rem, calc(100vw - 32px)); padding: 20px 24px; border: 1px solid var(--edge);
                        border-radius: calc(12px * var(--smooth)); background: var(--raised); color: var(--text); }
 .confirm-dialog::backdrop { background: color-mix(in oklab, var(--page) 70%, transparent); }
+/* A pop-up over a table (popup.js): one thing shown or changed, the table still underneath. */
+.popup               { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+                       padding: 20px 24px; border: 1px solid var(--edge); color: var(--text); background: var(--panel);
+                       border-radius: calc(12px * var(--smooth)) calc(32px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
+.popup::backdrop     { background: color-mix(in oklab, var(--page) 70%, transparent); }
+.popup-close         { position: sticky; top: 0; float: right; z-index: 2; width: 28px; height: 28px; margin: -8px -12px 0 8px;
+                       border: 0; border-radius: 50%; background: var(--raised); color: var(--text);
+                       font-size: 1.125rem; line-height: 1; cursor: pointer; }
+.popup-close:hover   { background: var(--edge); }
+.popup-content       { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* A status as its mark and its word, on one line. */
+.with-mark           { display: inline-flex; gap: 6px; align-items: center; }
+.table-holder        { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
 .confirm-words       { display: grid; gap: 8px; margin-bottom: 16px; }
 .confirm-words h2    { font-size: 1.125rem; }
 .confirm-dialog:has(.launch-summary) { max-width: min(40rem, calc(100vw - 32px)); }
