@@ -4,6 +4,17 @@ All notable changes to Antsible are recorded here.
 
 ## [Unreleased]
 
+### Security
+
+- A workflow's webhook step may name only a credential its writer may use, and must be https
+  when it carries one. Before, an editor of one project could have any token credential sent
+  to an address of their choosing.
+- Runs no longer have the organization's `known_hosts` to write. Each gets a copy; the server
+  takes only new hosts' keys from it afterwards, and reads and writes its own file refusing
+  links. Before, a playbook could plant a link there and have Forget write over another file.
+- The packages write Podman's settings for the `antsible` user as that user. Before, root
+  wrote them in the service user's own folder, following links.
+
 ### Added
 
 - A template may choose its plays' strategy (Strategy in its defaults; `strategy: free`): each
