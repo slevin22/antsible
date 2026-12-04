@@ -60,3 +60,16 @@ def test_the_grid_says_what_each_principal_holds_and_why(tmp_path: Path) -> None
     assert rows["pam:pat"]["organization"]["level"] is None
     assert not reply.body["can_edit"]
     assert routes.people_of(Identity("pam", "stranger"), "web").status == HTTPStatus.NOT_FOUND
+
+
+def test_a_grant_to_a_non_member_gets_a_row_and_the_administrators_are_named(
+        tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", ORG + "  - to: pam:guest\n    can: view\n    on: all\n")
+    write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
+    auth: Any = FakeAuth()
+    auth.settings["access"]["admins"] = ["pam:root"]
+    routes = PeopleRoutes(OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth))
+    body = routes.people_of(Identity("pam", "sam"), "web").body
+    assert "pam:guest" in [row["principal"] for row in body["grid"]]
+    assert body["instance_admins"] == ["pam:root"]

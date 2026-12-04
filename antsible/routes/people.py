@@ -14,7 +14,7 @@ from typing import Any
 from antsible.access        import WHOLE_ORGANIZATION, Thing, explain
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import Reply, problem
-from antsible.config.model  import EVERYONE, Grant
+from antsible.config.model  import Grant
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
@@ -48,9 +48,10 @@ class PeopleRoutes:
                                       *(rule for rules in organization.teams.values()
                                         for rule in rules)]),
                       *(f"team:{name}" for name in organization.teams)]
-        if EVERYONE not in principals and any(grant.to == EVERYONE
-                                              for grant in organization.grants):
-            principals.append(EVERYONE)
+        # Everyone a grant names gets a row, a member or not (a grant to a person who is not
+        # a member is saved, and still worth seeing).
+        principals = list(dict.fromkeys([*principals,
+                                         *(grant.to for grant in organization.grants)]))
         projects = sorted(organization.projects.values(), key=lambda item: item.name.lower())
         columns  = [("organization", "The organization", WHOLE_ORGANIZATION)] + [
             (project.slug, project.name, Thing("project", project.name)) for project in projects]
@@ -69,6 +70,9 @@ class PeopleRoutes:
                         *(f"project:{project.name}" for project in projects),
                         *(f"credential:{name}" for name in organization.credentials)],
             "members": list(organization.members),
+            # Who looks after the whole instance (they hold every right here), for the page
+            # to show beside the grants.
+            "instance_admins": list(self.orgs.auth.settings["access"].get("admins", [])),
             "teams": {name: list(rules) for name, rules in organization.teams.items()},
             "grants": [_grant_view(grant) for grant in organization.grants],
             "columns": [{"key": key, "name": name} for key, name, _ in columns],
