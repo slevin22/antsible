@@ -99,11 +99,11 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
             for step in workflow.steps:
                 # A webhook sends its credential's token to the address the step gives, so
                 # naming one is using it, as giving one to a template is.
-                name = step.call.get("credential") if step.action == "webhook" else None
-                if name and name not in old_tokens and \
-                        not allows("credential.use", Thing("credential", name)):
+                sent = step.call.get("credential") if step.action == "webhook" else None
+                if sent and sent not in old_tokens and \
+                        not allows("credential.use", Thing("credential", sent)):
                     found.append(_problem(workflow.file, f"You may not use the credential "
-                                          f"“{name}”, so a webhook you write may not send it."))
+                                          f"“{sent}”, so a webhook you write may not send it."))
                 if step.action != "run" or step.target in old_targets:
                     continue
                 target = find_template(after, project, step.target)
