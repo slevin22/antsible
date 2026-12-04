@@ -144,8 +144,9 @@ config, and with it every project's secrets.
   means "unchanged".
 - **There is no endpoint that returns a secret.** The only code that decrypts one is the code
   that hands it to a run or to a credential's Test action.
-- Saving or changing a secret asks the person to confirm their identity again if their sign-in
-  is older than 15 minutes (ASVS V7).
+- Saving or changing a secret no longer asks for a fresh sign-in (removed by decision on
+  2026-12-03; an unused sign-in ends after two hours). An API token changes one only when made
+  at edit level or above.
 - Every create, change, test, use in a run, failed use and deletion is written to the activity
   log with who, when, which credential, and which run. The value is never logged.
 - Every vault endpoint checks access itself, for reads as well as writes. Semaphore UI's
