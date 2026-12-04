@@ -12,6 +12,16 @@ All notable changes to Antsible are recorded here.
 - A setup code leads straight to making the first administrator account, which is then signed in.
 - New local accounts are made with their password, and Edit can set a new one.
 - An Administrator box and column on People, Accounts.
+- A fresh install's sign-in page leads with the setup code, and Home lists the way to a first
+  run (Get started) until there is one.
+- Making the first administrator also lets local accounts sign in (`local:*` in Who may view);
+  People, Accounts flags an account the access rules keep out.
+- Folder and file names fill in from a new item's Name; a refused form points at the field.
+- An organization's Members and grants search the server's local accounts by name.
+- **Connect 1Password** on the Credentials page: paste a service account's token, which is
+  tried, named in `credentials.yml` and kept in the vault; **Test** lists the vaults it reads,
+  and a credential kept in 1Password picks its vault, item and field from lists.
+- The OpenID Connect settings show the redirect address to register with the provider.
 - A first start makes a real organization, `default`, so there is always one to work in.
 - A playbook's view in Projects has Make a template, which opens a new template's form with
   that project and playbook chosen and a name made from the playbook's.
@@ -40,6 +50,12 @@ All notable changes to Antsible are recorded here.
 
 ### Changed
 
+- Sign-in works over plain HTTP, with a warning on the sign-in page (HTTPS stays the default).
+- No change asks for a sign-in from the last 15 minutes any more; API tokens still cannot change
+  grants, make tokens or webhook secrets, or change sign-in settings.
+- The instance's own settings (`instance.yml`) are the Antsible settings tab of Server settings.
+- Names under `.localhost` count as this machine, for plain-HTTP addresses.
+- Links to the Guide read Help, not How?
 - A new project's Folder name sits beside its Name.
 - Organizations have their own page under Oversight, no longer part of Configurations, Instance.
 - The Library page is now Environments: environments first, with the library they are built from
@@ -51,6 +67,11 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- A credential's Kept in could not be set to 1Password, a file or an environment variable in
+  the form; it went back to the vault.
+- Launch offered no project when making a first template.
+- A form that rewrites a file keeps the comments at its top.
+- Switching a repository's Kind keeps what was typed; hosts keep one order at launch.
 - **Schedule reads…** on the Inventory page opens the new read's form again.
 - The New… menu on Launch and Credentials opened clipped by its panel, its items out of
   sight; it is now a popover under its button.
