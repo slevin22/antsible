@@ -76,7 +76,9 @@ def test_runs_follow_grants_and_never_cross_organizations(tmp_path: Path) -> Non
     assert ids(orgs.runs_in(SAM,   "other",    RUNS)) == []
     assert ids(orgs.runs_in(STRAY, "web-team", RUNS)) == []
     assert ids(orgs.runs_in(None,  "web-team", RUNS)) == []
-    assert ids(orgs.runs_in(ADMIN, "web-team", RUNS)) == ["4"]
+    # Instance administrators enter every organization, and also see runs that have none.
+    assert ids(orgs.runs_in(ADMIN, "web-team", RUNS)) == ["1", "2", "4"]
+    assert ids(orgs.runs_in(ADMIN, "other",    RUNS)) == ["3", "4"]
 
 
 def test_a_single_run_is_checked_the_same_way(tmp_path: Path) -> None:
@@ -91,6 +93,9 @@ def test_a_single_run_is_checked_the_same_way(tmp_path: Path) -> None:
 def test_people_are_told_only_of_their_own_organizations(tmp_path: Path) -> None:
     listed = routes(tmp_path).organizations(STRAY).body["organizations"]
     assert [org["slug"] for org in listed] == ["other"]
+    everything = routes(tmp_path).organizations(ADMIN).body["organizations"]
+    assert sorted(org["slug"] for org in everything) == ["other", "web-team"]
+    assert all(org["admin"] for org in everything)
 
 
 @pytest.mark.parametrize("path", [

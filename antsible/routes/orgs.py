@@ -100,9 +100,15 @@ class OrgRoutes:
         """With sign-in turned off, Antsible has one user, who may see and do everything."""
         return person is None and not self.auth.settings["access"]["require_sign_in"]
 
+    def _everywhere(self, person: Identity | None) -> bool:
+        """Whether a person may do anything in every organization: the one user with sign-in
+        off, and instance administrators, who already may change every organization's files.
+        An API token never counts, so a token keeps to its own grants."""
+        return self._is_open(person) or self.auth.is_admin(person)
+
     def _can(self, organization: Organization, person: Identity | None, action: str,
              thing: Thing) -> bool:
-        return self._is_open(person) or may(organization, person, action, thing)
+        return self._everywhere(person) or may(organization, person, action, thing)
 
     def allows(self, organization: Organization, person: Identity | None, action: str,
                thing: Thing) -> bool:
@@ -130,7 +136,7 @@ class OrgRoutes:
         return self._is_open(person) or self.auth.is_admin(person)
 
     def _organizations_for(self, person: Identity | None) -> list[Organization]:
-        if self._is_open(person):
+        if self._everywhere(person):
             everything = self.watcher.config.organizations.values()
             return sorted(everything, key=lambda org: org.name.lower())
         return organizations_for(self.watcher.config, person)

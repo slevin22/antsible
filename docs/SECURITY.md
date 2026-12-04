@@ -31,6 +31,7 @@ Version 0.1, 2026-12-02. Research for this version is listed in section 13. Each
 | Anyone on the network | Reach the sign-in page | Read anything, run anything, guess sessions |
 | A signed-in person | Use what their grants allow | Exceed their grants, by URL, API, forged form, or crafted launch values |
 | A member of another organization | Use their own organization | See, name or use anything in this one |
+| An instance administrator | Everything in every organization, as an organization administrator there (they may already change every organization's files and the sign-in settings) | Act through an API token beyond that token's own grants |
 | A playbook, role or collection author | Run code during a run they are part of | Read the vault, the master key, other runs' secrets, or other organizations' files |
 | Someone with a copy of the disk or a backup | Read files at rest | Decrypt any secret |
 | A local user on the server who is not root | Use the machine | Read secrets from process lists, environments or temporary files |
