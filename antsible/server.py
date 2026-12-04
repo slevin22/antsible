@@ -46,7 +46,7 @@ from antsible.problems            import CONTENT_TYPE as PROBLEM_TYPE, as_proble
 from antsible.projects            import ProjectFiles
 from antsible.request_info        import RequestInfo, describe
 from antsible.routes.artifacts    import ArtifactRoutes
-from antsible.routes.auth         import AuthRoutes, Reply
+from antsible.routes.auth         import AuthRoutes, Reply, sign_in_address
 from antsible.routes.credentials  import CredentialRoutes
 from antsible.routes.environments import EnvironmentRoutes
 from antsible.routes.examples     import ExampleRoutes
@@ -348,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/accounts":
             self._send_reply(routes.accounts(who))
         elif path == "/auth/oidc/start":
-            self._send_reply(routes.oidc_start(info))
+            self._send_reply(routes.oidc_start(info, query))
         elif path == "/auth/oidc/callback":
             self._send_reply(routes.oidc_callback(info, query))
         elif path in STATIC_FILES and path not in PRIVATE_PAGES:
@@ -362,7 +362,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _refuse(self, path: str) -> None:
         if path in PRIVATE_PAGES:
-            self._send_reply(Reply(status=HTTPStatus.FOUND, location="/login.html"))
+            query = urllib.parse.urlsplit(self.path).query
+            self._send_reply(Reply(status=HTTPStatus.FOUND, location=sign_in_address(path, query)))
         else:
             self._send_reply(Reply({"error": "Sign-in is required."}, HTTPStatus.UNAUTHORIZED))
 

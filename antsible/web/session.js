@@ -33,27 +33,36 @@ export async function send(path, body) {
   return { ok: response.ok, status: response.status, body: reply };
 }
 
-// After signing in, the sign-in page returns to ``next``: one of Antsible's own pages only.
-export function goToLogin(next = "") {
+// This page as signing in returns to it: its name, query and fragment (the tab or item shown).
+export function here() {
+  const name = location.pathname.split("/").pop();
+  return `${name.endsWith(".html") ? name : ""}${location.search}${location.hash}`;
+}
+
+// After signing in, the sign-in page returns to ``next`` (by default this page): one of
+// Antsible's own pages only.
+export function goToLogin(next = here()) {
   location.href = next ? `login.html?next=${encodeURIComponent(next)}` : "login.html";
 }
 
 // Read JSON from the server. Signed out, it goes to sign in and comes back to this page.
 export async function fetchJson(path) {
   const response = await fetch(path);
-  if (response.status === 401) {
-    const page = location.pathname.split("/").pop();
-    goToLogin(page.endsWith(".html") ? `${page}${location.search}` : "");
-  }
+  if (response.status === 401) goToLogin();
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
 
-const OWN_PAGE = /^[a-z][a-z-]*\.html(?:\?[\w=&%.-]*)?$/;
+// One of Antsible's own pages (or Home), with its query and fragment; the server checks the
+// same (routes/auth.py, OWN_PAGE).
+const OWN_PAGE = /^(?:[a-z][a-z-]*\.html)?(?:\?[^#\s\\]*)?(?:#[^\s\\]*)?$/;
 
-export function returnAddress() {
-  const next = new URLSearchParams(location.search).get("next") ?? "";
-  return OWN_PAGE.test(next) ? next : "./";
+// Where to go after signing in. A fragment the server's redirect left on the sign-in page's
+// own address (a tab, say) goes along when ``next`` has none.
+export function returnAddress(search = location.search, hash = location.hash) {
+  let next = new URLSearchParams(search).get("next") ?? "";
+  if (!next.includes("#") && hash && !hash.startsWith("#reset=")) next += hash;
+  return next && OWN_PAGE.test(next) ? `./${next}` : "./";
 }
 
 export async function signOut() {

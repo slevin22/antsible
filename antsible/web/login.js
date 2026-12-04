@@ -36,6 +36,9 @@ function showProblem(text) {
 function showMethods(session) {
   page.oidc.hidden = !session.oidc;
   setText(page.oidc, session.oidc ?? "");
+  // The identity provider sends the browser back to the server, which returns it here.
+  const back = returnAddress().slice(2);
+  if (back) page.oidc.href = `auth/oidc/start?${new URLSearchParams({ next: back })}`;
   page["password-form"].hidden = !session.methods.length;
   page["method-row"].hidden    = session.methods.length < 2;
   page.method.replaceChildren(...session.methods.map((method) => {

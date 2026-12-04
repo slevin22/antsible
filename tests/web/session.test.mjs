@@ -19,3 +19,16 @@ test("send passes a refusal's own message through", async () => {
   globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: "Not yours." }) });
   assert.equal((await send("api/x", {})).body.error, "Not yours.");
 });
+
+test("signing in returns to the page asked for, with its tab, and only to Antsible's own", async () => {
+  const { returnAddress } = await import("../../antsible/web/session.js");
+  const next = (address) => `?${new URLSearchParams({ next: address })}`;
+  assert.equal(returnAddress(next("runs.html?org=web"), ""), "./runs.html?org=web");
+  assert.equal(returnAddress(next("environments.html"), "#collections"), "./environments.html#collections");
+  assert.equal(returnAddress(next("people.html#accounts"), "#other"), "./people.html#accounts");
+  assert.equal(returnAddress(next("?org=web"), ""), "./?org=web");
+  assert.equal(returnAddress("", "#reset=abc"), "./");
+  for (const away of ["https://elsewhere.example/", "//elsewhere.example/x.html", "/etc/passwd", "javascript:alert(1)"]) {
+    assert.equal(returnAddress(next(away), ""), "./");
+  }
+});

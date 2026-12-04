@@ -5,6 +5,7 @@
 # =============================================================================
 
 import logging
+import re
 import urllib.parse
 
 from dataclasses import dataclass, field
@@ -28,6 +29,11 @@ PASSWORD_LABELS = {"pam": "System account", "ldap": "Directory account", "local"
 REFUSED         = "Sign-in failed."
 NOT_SECURE      = "Signing in needs HTTPS. This page was opened over an unencrypted connection."
 PAUSED          = "Too many attempts. Try again in a few minutes."
+# Where signing in may return to: one of Antsible's own pages (or Home), with its query and
+# fragment; never another site or a path that leaves the page folder.
+OWN_PAGE        = re.compile(r"(?:[a-z][a-z-]*\.html)?(?:\?[^#\s\\]*)?(?:#[^\s\\]*)?")
+# The single sign-on state cookie carries the page to return to after it, after this mark.
+NEXT_MARK       = "."
 # Changing secrets, who may do what, or how people sign in needs a sign-in this recent.
 RECENT_SIGN_IN_SECONDS = 15 * 60
 SIGN_IN_AGAIN_SETTINGS = ("Sign in again to change how people sign in; your sign-in is more "
@@ -324,23 +330,26 @@ class AuthRoutes:
 
     # -- OpenID Connect -------------------------------------------------------
 
-    def oidc_start(self, info: RequestInfo) -> Reply:
-        """Send the browser to the identity provider."""
+    def oidc_start(self, info: RequestInfo, query: dict[str, str] | None = None) -> Reply:
+        """Send the browser to the identity provider, remembering the page to come back to."""
         if not info.secure or "oidc" not in self._auth.enabled_methods():
             return self._login_page("unavailable")
         try:
             location, state = self._auth.oidc.start(self._auth.settings)
         except MethodUnavailable:
             return self._login_page("unavailable")
-        return Reply(status=HTTPStatus.FOUND, location=location, cookies=[info.set_state(state)])
+        back = own_page((query or {}).get("next", ""))
+        kept = f"{state}{NEXT_MARK}{urllib.parse.quote(back, safe='')}" if back else state
+        return Reply(status=HTTPStatus.FOUND, location=location, cookies=[info.set_state(kept)])
 
     def oidc_callback(self, info: RequestInfo, query: dict[str, str]) -> Reply:
         """Finish a sign-in that came back from the identity provider."""
         state = query.get("state", "")
         if not info.secure or "oidc" not in self._auth.enabled_methods():
             return self._login_page("unavailable")
+        kept, _, back = info.cookies.get(STATE_COOKIE, "").partition(NEXT_MARK)
         # The cookie shows that this browser is the one that started the sign-in.
-        if not state or info.cookies.get(STATE_COOKIE) != state or "code" not in query:
+        if not state or kept != state or "code" not in query:
             return self._login_page("failed")
         try:
             identity = self._auth.oidc.finish(self._auth.settings, state, query["code"])
@@ -353,7 +362,8 @@ class AuthRoutes:
             return self._login_page("unavailable")
 
         seconds = self._auth.settings["access"]["session_hours"] * 3600
-        return Reply(status=HTTPStatus.FOUND, location="/", cookies=[
+        return Reply(status=HTTPStatus.FOUND,
+                     location="/" + own_page(urllib.parse.unquote(back)), cookies=[
             info.set_session(token, seconds), info.set_state(""),
         ])
 
@@ -361,3 +371,15 @@ class AuthRoutes:
     def _login_page(reason: str) -> Reply:
         query = urllib.parse.urlencode({"problem": reason})
         return Reply(status=HTTPStatus.FOUND, location=f"/login.html?{query}")
+
+
+def own_page(address: str) -> str:
+    """``address`` when it is one of Antsible's own pages to return to after signing in, else
+    an empty text (Home)."""
+    return address if OWN_PAGE.fullmatch(address) else ""
+
+
+def sign_in_address(path: str, query: str) -> str:
+    """The sign-in page, told to come back to ``path`` (with its query) afterwards."""
+    back = own_page(path.lstrip("/") + (f"?{query}" if query else ""))
+    return "/login.html" + (f"?{urllib.parse.urlencode({'next': back})}" if back else "")

@@ -326,7 +326,7 @@ async function change(path, body) {
   const result = await send(path, { org: organization, ...body });
   if (result.status === 403 && result.body.sign_in_again) {
     showProblem(`${result.body.error} Taking you to sign in…`);
-    setTimeout(() => goToLogin(`credentials.html${location.search}`), 1500);
+    setTimeout(() => goToLogin(), 1500);
     return false;
   }
   if (!result.ok) {
@@ -450,7 +450,7 @@ function openTypeForm(kind) {
 
 async function load() {
   const response = await fetch(inOrganization("api/credentials", organization));
-  if (response.status === 401) goToLogin(`credentials.html${location.search}`);
+  if (response.status === 401) goToLogin();
   if (!response.ok) throw new Error(String(response.status));
   drawCredentials(await response.json());
 }

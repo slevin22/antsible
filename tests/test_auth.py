@@ -26,6 +26,7 @@ from antsible.auth.service  import AuthService, TooManyAttempts
 from antsible.auth.sessions import MAX_FAILURES, SessionStore
 from antsible.auth.settings import InvalidSettings, defaults, merged, validate
 from antsible.request_info  import describe
+from antsible.routes.auth   import own_page
 from antsible.runs          import RunStore
 from antsible.server        import AntsibleServer
 
@@ -136,10 +137,28 @@ def test_run_data_needs_sign_in(address: str, path: str) -> None:
     assert request(address + path)[0] == 401
 
 
-@pytest.mark.parametrize("path", ["/", "/log.html"])
-def test_pages_lead_to_sign_in(address: str, path: str) -> None:
+@pytest.mark.parametrize(("path", "location"), [
+    ("/", "/login.html"),
+    ("/?org=web", "/login.html?next=%3Forg%3Dweb"),
+    ("/log.html?id=r1&org=web", "/login.html?next=log.html%3Fid%3Dr1%26org%3Dweb"),
+])
+def test_pages_lead_to_sign_in_and_back(address: str, path: str, location: str) -> None:
     status, _, headers = request(address + path)
-    assert (status, headers["Location"]) == (302, "/login.html")
+    assert (status, headers["Location"]) == (302, location)
+
+
+@pytest.mark.parametrize(("address", "kept"), [
+    ("runs.html?org=web#queue", "runs.html?org=web#queue"),
+    ("environments.html#environments/tools", "environments.html#environments/tools"),
+    ("?org=web", "?org=web"),
+    ("https://elsewhere.example/", ""),
+    ("//elsewhere.example/x.html", ""),
+    ("/etc/passwd", ""),
+    ("../settings.json", ""),
+    ("javascript:alert(1)", ""),
+])
+def test_signing_in_returns_only_to_antsibles_own_pages(address: str, kept: str) -> None:
+    assert own_page(address) == kept
 
 
 def test_a_viewer_can_read_runs_but_not_settings(address: str) -> None:

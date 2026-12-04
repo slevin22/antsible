@@ -29,6 +29,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- Opening a page while signed out (from a bookmark, say) leads to sign-in and then back to that
+  page, with its tab; single sign-on returns there too. Before, Home, Runs and run logs, and
+  any address with a tab, went Home.
 - The ⋯ menu of an account was clipped by the table and could not be used.
 - The Accounts tab no longer overflows its panel, and "Signed in now" is no longer squeezed.
 - Saving into an organization that does not exist yet (as on a fresh install, before any is
