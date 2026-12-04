@@ -24,9 +24,11 @@ export const SHOWN_HOSTS = 60;
 // Helpers
 // =============================================================================
 
-// Up to SHOWN_HOSTS hosts as chips, and how many more there are.
+// Up to SHOWN_HOSTS hosts as chips, and how many more there are. Always in one order (natural,
+// so lab2 comes before lab10): Ansible's own order can change from one check to the next.
 export function hostChips(holder, hosts) {
-  holder.replaceChildren(...hosts.slice(0, SHOWN_HOSTS).map((host) => element("span", "chip", host)));
+  const ordered = [...hosts].sort((one, two) => one.localeCompare(two, undefined, { numeric: true }));
+  holder.replaceChildren(...ordered.slice(0, SHOWN_HOSTS).map((host) => element("span", "chip", host)));
   if (hosts.length > SHOWN_HOSTS) holder.append(element("span", "small muted", `and ${hosts.length - SHOWN_HOSTS} more`));
   return holder;
 }
