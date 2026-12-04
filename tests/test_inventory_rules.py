@@ -49,6 +49,7 @@ GROUPS = ("all:\n  hosts:\n    extra1: { ansible_host: 10.0.0.9 }\n  children:\n
 RULES  = """\
 plugin: ansible.builtin.constructed
 strict: false
+use_vars_plugins: true
 groups:
   # glob: web*
   webs: inventory_hostname is match('^web.*$')
@@ -56,6 +57,7 @@ groups:
 compose:
   role: ('front' if (inventory_hostname is match('^web')) else role)
   site: ('east' if ('extra' in inventory_hostname) else site)
+  zone: rack | upper
 """
 
 ACCEPTED = [
@@ -128,6 +130,8 @@ def ruled(tmp_path: Path, rules: str = RULES, inventory: str = INVENTORY,
     write(root, "orgs/web/org.yml", "name: Web\n")
     write(root, "orgs/web/inventories/ruled/inventory.yml", inventory)
     write(root, "orgs/web/inventories/ruled/hosts/hosts.yml", HOSTS)
+    # A variable only a group_vars file sets, which the rules read (use_vars_plugins).
+    write(root, "orgs/web/inventories/ruled/hosts/group_vars/web.yml", "rack: r1\n")
     write(root, "orgs/web/inventories/ruled/groups.yml", GROUPS)
     write(root, "orgs/web/inventories/ruled/rules.yml", rules)
     return load_config(root), root
@@ -194,7 +198,8 @@ def test_a_rules_file_is_a_constructed_config_and_nothing_more() -> None:
                           "    prefix: tier\nuse_vars_plugins: false\n") == []
     assert rules_problems("plugin: amazon.aws.aws_ec2\n") == [
         "plugin: must be ansible.builtin.constructed."]
-    assert "use_vars_plugins" in rules_problems(RULES + "use_vars_plugins: true\n")[0]
+    assert rules_problems(RULES + "use_vars_plugins: true\n") == []
+    assert "use_vars_plugins" in rules_problems(RULES + "use_vars_plugins: yes please\n")[0]
     assert "“cache”" in rules_problems(RULES + "cache: true\n")[0]
     assert rules_problems(RULES.replace("(env == 'prod')", "lookup('pipe', 'id')")) == [
         "groups.production: Calling something is not allowed; use a filter (| lower) or a "
@@ -231,7 +236,7 @@ def test_rules_that_fail_the_allowlist_are_a_problem_of_their_file(tmp_path: Pat
     assert problems_of(config) == ["orgs/web/inventories/ruled/rules.yml: groups.production: "
                                    "“__” is not allowed in an expression."]
     found = next(problem for problem in config.problems)
-    assert found.line == 6
+    assert found.line == 7
     # The organization keeps loading as it last did, as with any other problem.
     assert "web" not in config.organizations
 
@@ -325,6 +330,7 @@ def test_the_page_shows_what_the_rules_add_and_runs_get_their_groups(tmp_path: P
     assert hosts["web2"]["vars"]["role"] == "front"
     assert "role" not in hosts["db1"]["vars"]
     assert hosts["extra1"]["vars"]["site"] == "east"
+    assert hosts["web1"]["vars"]["zone"] == "R1" and "zone" not in hosts["db1"]["vars"]
     assert hosts["web1"]["sources"] == ["Hosts", "Rules"]
     assert hosts["db1"]["sources"] == ["Hosts", "Groups"]
     assert saved["groups"]["webs"]["hosts"] == ["web1", "web2"]
@@ -336,6 +342,7 @@ def test_the_page_shows_what_the_rules_add_and_runs_get_their_groups(tmp_path: P
     assert set(limited["_meta"]["hostvars"]) == {"web1"}
     # Ansible 2.19 and later mark what a rule worked out as never to template again.
     assert limited["_meta"]["hostvars"]["web1"]["role"] in ("front", {"__ansible_unsafe": "front"})
+    assert limited["_meta"]["hostvars"]["web1"]["zone"] in ("R1", {"__ansible_unsafe": "R1"})
     # Reading another source again reads the rules again, with the change.
     (root / "orgs/web/inventories/ruled/hosts/hosts.yml").write_text(
         HOSTS.replace("env: test", "env: prod"))

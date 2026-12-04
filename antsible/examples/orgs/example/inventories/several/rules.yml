@@ -4,6 +4,7 @@
 # Jinja expression held to an allowlist (see the Guide, Inventories, Rules).
 plugin: ansible.builtin.constructed
 strict: false
+use_vars_plugins: true
 groups:
   # glob: rack*
   racks_all: inventory_hostname is match('^rack.*$')

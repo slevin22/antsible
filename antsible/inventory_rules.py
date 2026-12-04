@@ -32,7 +32,7 @@ PLUGINS          = ("constructed", "ansible.builtin.constructed")
 MAX_EXPRESSION   = 2_000
 MAX_ENTRIES      = 200
 MAX_FILE_BYTES   = 256 * 1024
-# What a rules file may hold, beside plugin: (and use_vars_plugins: false).
+# What a rules file may hold, beside plugin:.
 TOP_KEYS         = frozenset({"plugin", "strict", "groups", "compose", "keyed_groups",
                               "leading_separator", "use_vars_plugins"})
 KEYED_KEYS       = frozenset({"key", "prefix", "separator", "default_value", "parent_group"})
@@ -206,8 +206,8 @@ def rules_problems(text: str) -> list[str]:
         problems.append("plugin: must be ansible.builtin.constructed.")
     if "strict" in value and not isinstance(value["strict"], bool):
         problems.append("strict: is true or false.")
-    if value.get("use_vars_plugins", False) is not False:
-        problems.append("use_vars_plugins: may only be false.")
+    if "use_vars_plugins" in value and not isinstance(value["use_vars_plugins"], bool):
+        problems.append("use_vars_plugins: is true or false.")
     if "leading_separator" in value and not isinstance(value["leading_separator"], bool):
         problems.append("leading_separator: is true or false.")
     if value.get("groups") is not None:

@@ -264,7 +264,8 @@ export function composeExpressions(rules) {
 
 // rules.yml as the builder writes it.
 export function rulesYaml(model) {
-  const lines = [...HEADER, `plugin: ${PLUGIN}`, "strict: false"];
+  // use_vars_plugins: the rules see what group_vars/ and host_vars/ files set, as runs do.
+  const lines = [...HEADER, `plugin: ${PLUGIN}`, "strict: false", "use_vars_plugins: true"];
   const groups = groupConditions(model);
   if (groups.size) {
     lines.push("groups:");
@@ -288,7 +289,7 @@ export function readRules(text) {
   const patterns = [], rules = [];
   let section = "", globs = [];
   for (const line of lines) {
-    if (line === `plugin: ${PLUGIN}` || line === "strict: false") continue;
+    if (line === `plugin: ${PLUGIN}` || line === "strict: false" || line === "use_vars_plugins: true") continue;
     if (line === "groups:" || line === "compose:") {
       section = line.slice(0, -1);
       continue;
@@ -324,7 +325,10 @@ export function readRules(text) {
     if (globs.length) return null;
   }
   const model = { patterns, rules };
-  return bodyOf(rulesYaml(model)) === bodyOf(text) ? model : null;
+  // Written before the builder added use_vars_plugins: true, a file is still the builder's (it
+  // then gains the line, so its rules see group_vars/ and host_vars/ too).
+  const plain = (body) => body.replace(/^use_vars_plugins: true\n/m, "");
+  return plain(bodyOf(rulesYaml(model))) === plain(bodyOf(text)) ? model : null;
 }
 
 // Typed values from "Add hosts": numbers and true/false as such, the rest as text.

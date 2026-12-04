@@ -162,9 +162,9 @@ when the file is saved and again every time it is read or run:
 
 Anything else is refused: `.` attributes, `__`, calling anything (`lookup(...)`, `query`,
 `range(...)`), `{{ }}` and `{% %}`. The file may hold only `plugin`, `strict`, `groups`,
-`compose`, `keyed_groups`, `leading_separator` and `use_vars_plugins: false`. Rules see the
-variables the sources set on their hosts and groups, not those in `group_vars/` and
-`host_vars/` files.
+`compose`, `keyed_groups`, `leading_separator` and `use_vars_plugins`. The builder writes
+`use_vars_plugins: true`, so rules see the variables in `group_vars/` and `host_vars/` files
+beside the sources as well as those the sources set; with `false` they see only the latter.
 
 Why not Python? A Python function would run on the server, and whoever can write one could do
 anything the server can: read its secrets, reach other organizations' hosts. That is the same as
