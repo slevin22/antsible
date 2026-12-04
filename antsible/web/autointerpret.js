@@ -421,15 +421,17 @@ export async function openAutoInterpret(container, organization, project, done) 
     return box;
   }
 
-  // Select all / Select none, for the rows of a step's table.
+  // Select all (the rows not made already) / Select none, for the rows of a step's table.
   function allOrNone(rows, which) {
     const all  = element("button", "button", "Select all");
     const none = element("button", "button", "Select none");
     for (const [button, value] of [[all, true], [none, false]]) {
       button.type = "button";
-      button.title = value ? "Tick every row" : "Untick every row";
+      button.title = value ? "Tick every row not already made: those that have a template or an inventory stay as they are" : "Untick every row";
       button.addEventListener("click", () => {
-        for (const row of rows) row.chosen = value;
+        // Select all leaves alone what a template runs or an inventory reads already: ticking
+        // those would make a second one.
+        for (const row of rows) if (!value || !(row.runBy ?? row.readBy ?? []).length) row.chosen = value;
         tables[which].draw(rows);
         updateCount();
       });
