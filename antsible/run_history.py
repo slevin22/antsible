@@ -50,12 +50,15 @@ class RunHistory:
         self.store  = store
         self.runner = runner
 
-    def _deletable(self, person: Identity | None, slug: str) -> dict[str, dict[str, Any]]:
+    def _deletable(self, person: Identity | None, slug: str,
+                   runs: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
         """The finished runs in an organization's history that a person may delete."""
         config = self.orgs.watcher.config
         found  = {}
         everywhere = self.orgs.is_admin(person)
-        for run in self.orgs.runs_in(person, slug, self.store.list_runs()):
+        seen = runs if runs is not None else self.orgs.runs_in(person, slug,
+                                                              self.store.list_runs())
+        for run in seen:
             if run["outcome"] == RUNNING:
                 continue
             organization, thing = run_place(config, run.get("organization"), run.get("project"),
@@ -100,6 +103,8 @@ class RunHistory:
         return Reply({"deleted": self._delete(person, slug,
                                               list(self._deletable(person, slug).values()))})
 
-    def can_delete(self, person: Identity | None, slug: str) -> set[str]:
-        """Which runs the person could delete now, for the Runs page."""
-        return set(self._deletable(person, slug))
+    def can_delete(self, person: Identity | None, slug: str,
+                   runs: list[dict[str, Any]] | None = None) -> set[str]:
+        """Which runs the person could delete now, for the Runs page; of ``runs`` (already
+        those the person sees) when given, rather than listing them all again."""
+        return set(self._deletable(person, slug, runs))

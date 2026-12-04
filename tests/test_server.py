@@ -225,3 +225,15 @@ def test_files_come_over_one_connection_compressed_and_unchanged_ones_are_not_se
     page.read()
     assert page.getheader("Cache-Control") == "no-store"
     connection.close()
+
+
+def test_runs_come_a_page_at_a_time_when_asked(tmp_path: Path, address: str) -> None:
+    for number in range(2, 6):
+        EventWriter(tmp_path / f"run-{number}", Redactor()).write_start("site.yml", "2.21")
+    every = get(f"{address}/api/runs")
+    assert [run["id"] for run in every] == ["run-5", "run-4", "run-3", "run-2", "run-1"]
+    first = get(f"{address}/api/runs?limit=2")
+    assert [run["id"] for run in first["runs"]] == ["run-5", "run-4"] and first["more"]
+    rest = get(f"{address}/api/runs?limit=3&before=run-4")
+    assert [run["id"] for run in rest["runs"]] == ["run-3", "run-2", "run-1"]
+    assert not rest["more"]

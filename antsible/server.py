@@ -559,14 +559,24 @@ class Handler(BaseHTTPRequestHandler):
         match parts:
             case ["api", "runs"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
+                # A page at a time when asked (?limit=, then ?before=<the last id> for older):
+                # the list only grows.
+                limit  = query.get("limit", "")
+                paged  = limit.isdigit() and int(limit) > 0
+                before = query.get("before", "")
+                if before:
+                    runs = [run for run in runs if run["id"] < before]
+                more = paged and len(runs) > int(limit)
+                if paged:
+                    runs = runs[:int(limit)]
                 if self.server.launches is not None:
                     running = [run["id"] for run in runs if run["outcome"] == "running"]
                     allowed = self.server.launches.cancellable(who, org, running)
                     runs    = [{**run, "can_cancel": run["id"] in allowed} for run in runs]
-                deletable = self.server.history.can_delete(who, org)
+                deletable = self.server.history.can_delete(who, org, runs)
                 runs = [{**run, "can_delete": run["id"] in deletable,
                          **self.server.launch_facts(run)} for run in runs]
-                self._send_json(runs)
+                self._send_json({"runs": runs, "more": more} if paged else runs)
             case ["api", "home"]:
                 runs = orgs.runs_in(who, org, self.server.store.list_runs())
                 self._send_json(home_view(runs, self.server.store, orgs.visible_problems(who, org),
@@ -896,7 +906,9 @@ class AntsibleServer(ThreadingHTTPServer):
                       if self.launches is not None and organization else None)
             made   = (record.who, record.project, record.template) if record is not None else None
             if len(self._facts) > MAX_FACTS:
-                self._facts.clear()
+                # The oldest half goes, rather than all of it at once.
+                for key in list(self._facts)[:MAX_FACTS // 2]:
+                    del self._facts[key]
             self._facts[run["id"]] = made
         if made is None:
             return {"launched_by": None, "template": None, "inventory": None}

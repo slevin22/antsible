@@ -28,7 +28,8 @@ from antsible.run_model  import RUNNING, RunModel
 # Constants
 # =============================================================================
 
-MAX_CACHED_RUNS = 8
+# Above Home's limit on runs shown going (12), so polling it never evicts one it shows.
+MAX_CACHED_RUNS = 16
 TAIL_BYTES      = 4096
 # The server's record of where each run belongs, beside the runs' own folders.
 PLACES_FOLDER   = ".places"
@@ -197,7 +198,11 @@ class RunStore:
         only the ones still being written.
         """
         paths = sorted(self._root.glob(f"*/{EVENTS_FILE}"), reverse=True)
-        runs  = (self._described_once(path) for path in paths)
+        runs  = [self._described_once(path) for path in paths]
+        with self._lock:
+            # Runs removed by other means (retention, by hand) are forgotten too.
+            for gone in self._described.keys() - set(paths):
+                del self._described[gone]
         return [run for run in runs if run is not None]
 
     def _described_once(self, path: Path) -> dict[str, Any] | None:
