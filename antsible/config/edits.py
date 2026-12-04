@@ -58,7 +58,7 @@ GRANT_FILES   = frozenset({"org.yml", "org.yaml"})
 # Said when a file would go into an organization that has no org.yml: on a fresh install the
 # page works in a stand-in organization that has no folder, and saving there would make one.
 NO_ORGANIZATION = ("There is no organization “{slug}” to save this in. An instance administrator "
-                   "makes one under Configurations, Instance; then add this inside it.")
+                   "makes one under Oversight, Organizations; then add this inside it.")
 SIGN_IN_AGAIN_GRANTS = ("Sign in again to change who may do what; your sign-in is more than 15 "
                         "minutes old.")
 # How each change reads in the config's history.
