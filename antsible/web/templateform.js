@@ -178,7 +178,6 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!draft.name.trim()) found[0] = "Give the template a name.";
     else if (!template && !SLUG.test(draft.slug)) found[0] = "Give the template a file name.";
     else if (!draft.playbook) found[0] = "Choose the playbook it runs.";
-    else if (!draft.inventory && !draft.inventories.length) found[0] = "Choose where its hosts come from.";
     found[1] = numberProblem(typed) || null;
     found[3] = surveyProblem(draft.survey) || null;
     found[4] = presetsProblem(draft.presets) || null;
@@ -348,7 +347,7 @@ export function openTemplateForm(container, organization, template, projects, gr
         none: "No inventories yet; make one on the Inventory page.",
       });
       // Asked at launch, the person launching picks the inventories, these filled in.
-      const asking = element("p", "small muted ask-line", "Several are combined, as Ansible does. ");
+      const asking = element("p", "small muted ask-line", "Several are combined, as Ansible does. With none chosen, it asks for one each time it is launched. ");
       asking.append(askButton("inventories"));
       where.replaceChildren(asking, picker);
     }
@@ -519,7 +518,6 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!draft.name.trim()) return [0, "Give the template a name."];
     if (!template && !SLUG.test(draft.slug)) return [0, "Give the template a file name of lowercase letters, digits, dashes and underscores."];
     if (!draft.playbook) return [0, "Choose the playbook it runs."];
-    if (!draft.inventory && !draft.inventories.length) return [0, "Choose the inventories it runs on, or an inventory file."];
     const badNumber = numberProblem(typed);
     if (badNumber) return [1, badNumber];
     const wrong = surveyProblem(draft.survey);

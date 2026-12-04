@@ -303,13 +303,22 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         become      = value.get("become", False),
         credentials = _as_list(value.get("credentials")),
         vars        = dict(value.get("vars", {})),
-        ask         = _as_list(value.get("ask")),
+        ask         = _asked(value),
         allow_vars  = _as_list(value.get("allow_vars")),
         file        = relative,
         line        = 1,
         survey      = questions_of(value.get("survey", {})),
         presets     = presets_of(value.get("presets", {})),
     )
+
+
+def _asked(value: dict[str, Any]) -> tuple[str, ...]:
+    """What a template asks for at launch. One that names no inventory asks which to run on, so
+    it is never launched without hosts."""
+    asked = _as_list(value.get("ask"))
+    if not value.get("inventory") and not value.get("inventories") and "inventories" not in asked:
+        asked = (*asked, "inventories")
+    return asked
 
 
 # =============================================================================

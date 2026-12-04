@@ -367,7 +367,7 @@ workflows and schedules name it; folders under `templates/` are its groups. It h
 | `become` | true/false | no | | false | Run tasks with sudo or the like. |
 | `credentials` | one or a list | no | credential names | none | The credentials a run gets. |
 | `vars` | mapping | no | a variable name to any value | none | Extra variables. |
-| `ask` | one or a list | no | `limit`, `tags`, `skip_tags`, `check`, `diff`, `verbosity`, `vars`, `inventories`, `credentials` | none | What people may change at launch (inventories and credentials are chosen from the organization's, among those the person launching may use; named inventories chosen replace an `inventory` file); presets, schedules and workflow steps may set only these. |
+| `ask` | one or a list | no | `limit`, `tags`, `skip_tags`, `check`, `diff`, `verbosity`, `vars`, `inventories`, `credentials` | none | What people may change at launch (inventories and credentials are chosen from the organization's, among those the person launching may use; named inventories chosen replace an `inventory` file); presets, schedules and workflow steps may set only these. A template that names no `inventory` or `inventories` asks for `inventories` whether listed or not, and a launch must choose at least one. |
 | `allow_vars` | one or a list | no | variable names | none | With `vars` in `ask`: `ansible_` variables that may be set at launch, which are otherwise refused. |
 | `notify.when` | text | no | `failure`, `fixed`, `always` | failure | When people hear how a run went. `fixed`: works again after failing. |
 | `notify.to` | one or a list | yes, with `notify` | people, `team:<name>`, or email addresses (see `outbound` in [org.yml](config-reference.md#org-yml)) | — | Who hears. |

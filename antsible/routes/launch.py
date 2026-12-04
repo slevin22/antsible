@@ -344,6 +344,9 @@ class LaunchRoutes:
         if unusable:
             return problem(unusable, HTTPStatus.UNPROCESSABLE_ENTITY)
         template = chosen_template(template, values)
+        if not template.inventory and not template.inventories:
+            return problem("Choose at least one inventory to run on.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
         launch = Launch(organization.slug, project, template, who(person), values["limit"],
                         tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
                         values["diff"], values["verbosity"], values["vars"], answers, secrets,
