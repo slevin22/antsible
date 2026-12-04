@@ -107,6 +107,13 @@ fail with `cannot set up namespace using "/usr/bin/newuidmap"`). The package the
 antsible user a free block below 65534 instead, and has Podman keep files owned by higher IDs as
 root's. To give it a full range, map more IDs into the container on its host.
 
+Such a container often has no `/dev/net/tun` either, which rootless Podman needs to give
+containers a network of their own. The package then writes
+`/etc/systemd/system/antsible.service.d/network.conf`, setting
+`ANTSIBLE_CONTAINER_NETWORK=host`, so builds and runs use the server's network; they can then
+reach what listens on its loopback. To keep them apart, pass the device into the container on its
+host and remove that file.
+
 ## The master key
 
 Runs that use credentials hand them over in a folder in memory, under `$XDG_RUNTIME_DIR` (a

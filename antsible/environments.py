@@ -71,11 +71,15 @@ BUILDING = "building"
 BUILT    = "built"
 FAILED   = "failed"
 
+# apt runs as root throughout rather than dropping to _apt and nogroup: in rootless Podman with
+# a short range of IDs (an LXC, say) nogroup (65534) does not exist, and the switch fails.
 CONTAINERFILE = """\
 # Written by Antsible for the {name} environment; built again whenever it changes.
 FROM {base}
 RUN if command -v apt-get >/dev/null; then \\
-      apt-get update && apt-get install -y --no-install-recommends openssh-client {system} \\
+      apt-get -o APT::Sandbox::User=root update \\
+      && apt-get -o APT::Sandbox::User=root install -y --no-install-recommends \\
+         openssh-client {system} \\
       && rm -rf /var/lib/apt/lists/*; \\
     elif command -v dnf >/dev/null; then \\
       dnf install -y openssh-clients {system} && dnf clean all; \\

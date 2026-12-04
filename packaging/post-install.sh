@@ -26,6 +26,9 @@ SUBID_FLOOR=100000
 SMALL_START=40000
 SMALL_MIN=10000
 STORAGE_CONF=$STATE_DIR/.config/containers/storage.conf
+# Rootless Podman gives containers their own network through /dev/net/tun; where there is none
+# (an unprivileged LXC, often) builds and runs use the server's network instead, set by this.
+NETWORK_DROP_IN=/etc/systemd/system/antsible.service.d/network.conf
 SERIAL_GROUP=dialout
 PORT=8765
 
@@ -148,6 +151,28 @@ compile_python() {
 }
 
 
+# Without /dev/net/tun no container gets a network of its own, so environment builds cannot
+# reach their package mirrors: builds and runs share the server's network instead. A drop-in
+# already there (or one an administrator wrote) is left alone.
+use_host_network() {
+    command -v podman >/dev/null 2>&1 || return 0
+    [ -e /dev/net/tun ] && return 0
+    [ -e "$NETWORK_DROP_IN" ] && return 0
+    mkdir -p "$(dirname "$NETWORK_DROP_IN")"
+    cat > "$NETWORK_DROP_IN" <<CONF
+# Written by Antsible's package: this system has no /dev/net/tun, which rootless Podman needs
+# to give containers their own network, so builds and runs use the server's. Runs can then
+# reach what listens on this machine's loopback. Remove this once the device is there.
+[Service]
+Environment=ANTSIBLE_CONTAINER_NETWORK=host
+CONF
+    chmod 0644 "$NETWORK_DROP_IN"
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+    fi
+    echo "antsible: no /dev/net/tun here, so containers use the server's network ($NETWORK_DROP_IN)" >&2
+}
+
 # =============================================================================
 # Entry point
 # =============================================================================
@@ -157,6 +182,7 @@ join_serial_group
 own_folders
 open_config_folders
 give_subids
+use_host_network
 compile_python
 "$HOME_DIR/first-install"
 echo "antsible: open https://$(hostname -f 2>/dev/null || uname -n):$PORT/ and sign in with the setup code"

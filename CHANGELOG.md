@@ -35,6 +35,9 @@ All notable changes to Antsible are recorded here.
 - In an unprivileged container (a Proxmox LXC, say) the package gives the antsible user
   sub-IDs that exist there, so rootless Podman can build and run; builds that failed before a
   restart are tried again.
+- Where there is no `/dev/net/tun` (an LXC, often) the package has builds and runs use the
+  server's network, so environment builds can reach their mirrors; apt in a build no longer
+  switches to a user that a short ID range lacks.
 - A project read from a folder that is not there says so ("Folder not found"), rather than
   asking for a sync that folder projects do not have.
 
