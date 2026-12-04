@@ -6,6 +6,9 @@ All notable changes to Antsible are recorded here.
 
 ### Added
 
+- Each organization keeps the SSH host keys its runs meet: recorded the first time, refused when
+  changed. Credentials, Known hosts lists them with Forget for its administrators, and a run
+  refused for a changed key links there from the host's line.
 - Runs and the selection check use each inventory source as last read, as AWX does, reading it
   first only when never read or older than the inventory's new cache timeout (`cache_minutes`,
   in its settings; empty reads only when asked, 0 before every run).

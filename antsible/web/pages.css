@@ -888,3 +888,13 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .op-picker           { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 8px 16px;
                        align-items: start; margin-top: 8px; }
 .op-picker > p       { grid-column: 1 / -1; margin: 0; }
+
+/* Credentials: the SSH host keys runs have met, each with Forget for its administrators. */
+.known-hosts-part    { margin-top: 12px; }
+.known-hosts-part > summary { cursor: pointer; }
+.known-hosts         { display: grid; gap: 6px; margin-top: 8px; }
+.known-host          { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center;
+                       padding: 6px 8px; border-top: 1px solid var(--line); }
+.known-host > .known-key { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.known-host > button { grid-column: 2; grid-row: 1 / span 2; }
+.known-host.marked   { background: color-mix(in oklab, var(--changed) 14%, transparent); border-radius: calc(6px * var(--smooth)); }

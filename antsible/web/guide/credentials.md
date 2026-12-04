@@ -70,6 +70,19 @@ links:
   token: cloud.api_token
 ```
 
+## SSH host keys
+
+An `ssh` credential gives a run its key (in an agent of its own) and its username (`--user`), as
+AWX's Machine credential does; `password` and `become` credentials give the rest.
+
+Each organization keeps the SSH host keys its runs have met. The first time a run connects to a
+host, its key is recorded; after that, a host offering a different key is refused, and the run
+says it failed host-key verification (with **Forget its old key…** beside the host in its log).
+When you know why a key changed (the host was built again, say), open **Known hosts** at the foot
+of the Credentials list and choose **Forget** beside the host: the next run records the key it
+meets. Only the organization's administrators may forget a key. A project whose `ansible.cfg`
+sets `host_key_checking = False` still connects without checking.
+
 ## 1Password
 
 Antsible reads secrets kept in 1Password with a **service account**: a token that reads only the

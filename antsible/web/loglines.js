@@ -35,6 +35,8 @@ export function plainHeading(text) {
 }
 
 const PROBLEMS = new Set(["failed", "unreachable"]);
+// What OpenSSH says when a host's key is not the one recorded (known_hosts.py says the same).
+const CHANGED_KEY = /REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed/;
 
 // ``kind`` is given for a heading shown as a name, and is set quietly before it. Output that the
 // log's own text leaves out is shown beside it, set apart so that the two are
@@ -51,6 +53,15 @@ export function updateLine(line, { number, text, kind, output, shape, status, ri
   setText(rest, status || kind !== undefined ? parts.rest : text);
   setClass(words, `words ${status ?? ""}`);
   setText(said, output ? `→ ${output}` : "");
-  setText(rightNode, right ?? "");
+  // A host refused for a changed SSH key: the way to forget the old one, one click away.
+  const changed = PROBLEMS.has(status) && parts.host && CHANGED_KEY.test(`${text} ${output ?? ""}`);
+  if (changed) {
+    const forget = element("a", "small", "Forget its old key…");
+    forget.href  = `credentials.html${location.search}#known-hosts/${encodeURIComponent(parts.host)}`;
+    forget.title = `${parts.host}'s SSH key is not the one runs recorded. If you know why (it was built again, say), forget the old one on Credentials, Known hosts`;
+    rightNode.replaceChildren(forget);
+  } else {
+    setText(rightNode, right ?? "");
+  }
   setClass(line, `log-line ${className} ${PROBLEMS.has(status) ? "problem" : ""}`.trimEnd());
 }

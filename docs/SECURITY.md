@@ -206,6 +206,11 @@ that receives decrypted secrets.
   it; vault-encrypted values stay encrypted; and values Ansible marked unsafe stay marked
   (`!unsafe`), so a host name or tag a cloud API returns is never run as a template. A filtered
   inventory is written the same way.
+- **SSH host keys:** each organization has one `known_hosts` in the state folder (0600), which
+  its runs use with `StrictHostKeyChecking=accept-new` (through `ANSIBLE_SSH_COMMON_ARGS`, which
+  a project's `ansible.cfg` may not set): a host's key is recorded the first time and a changed
+  key is refused. Forgetting a key, which lets the next one in, is for the organization's
+  administrators and goes into its activity log.
 - **SSH keys:** a separate `ssh-agent` for each run, its socket in that folder; the key is added
   through `ssh-add -` on standard input with a lifetime no longer than the run's time limit;
   the agent is killed when the run ends. ansible-core 2.19 and later can be pointed at it with

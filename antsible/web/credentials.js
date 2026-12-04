@@ -16,6 +16,7 @@ import { readFile }                                          from "./filereview.
 import { openCredentialForm, spliceEntry }                          from "./credentialform.js";
 import { onePasswordCard, openConnectForm }                  from "./onepassword.js";
 import { fieldName }                                         from "./forms.js";
+import { drawKnownHosts }                                    from "./knownhosts.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
@@ -480,6 +481,12 @@ async function start() {
   page["secret-form"].addEventListener("submit", save);
   page.remove.addEventListener("click", askToRemove);
   wireNewMenu(page["new-open"], page["new-menu"]);
+  // The SSH host keys runs have met, with Forget for one that changed for a good reason.
+  const knownHosts = document.getElementById("known-hosts-part");
+  drawKnownHosts(knownHosts, organization).catch(() => {});
+  addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#known-hosts")) drawKnownHosts(knownHosts, organization).catch(() => {});
+  });
   page["new-credential"].addEventListener("click", () => openForm(null));
   page["new-type"].addEventListener("click", () => openTypeForm(null));
   page["edit-type"].addEventListener("click", () => openTypeForm(chosenType()));

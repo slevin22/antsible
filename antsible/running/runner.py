@@ -34,6 +34,7 @@ from antsible.runs                import HOST_PROCESS
 from antsible.handoff             import (HandoffFailed, forget_variables, hand_over,
                                           secret_of, take_back)
 from antsible.vault.sealing       import wipe
+from antsible.known_hosts         import KnownHosts
 from antsible.library             import Library
 from antsible.projects            import ProjectFiles
 from antsible.running.commands    import ARTIFACTS_FOLDER, command_for, environment_for
@@ -85,6 +86,8 @@ class Runner:
         self.library   = library
         self.artifacts = artifacts
         self.records   = LaunchRecords(state_dir)
+        # Each organization's SSH host keys, which its runs record and check (known_hosts.py).
+        self.known_hosts = KnownHosts(state_dir)
         self._prep     = Preparation(self.records, vault, files, credentials_of, library,
                                      library_of, organization_of, config_root, artifacts, image_of)
         self._listings = Listings(self._prep, run_dir)
@@ -246,10 +249,14 @@ class Runner:
                                       prep.collections(launch, private),
                                       prep.artifact_library(launch))
             command = command_for(launch, root, handoff, prep.inventories(launch, private, env))
+            # A host's key is recorded the first time and must match after (known_hosts.py).
+            env["ANSIBLE_SSH_COMMON_ARGS"] = self.known_hosts.ssh_options(launch.organization)
             run_folder = self.run_dir / record.run_id
             run_folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             sandbox = prep.sandbox(launch, private, run_folder)
             if sandbox is not None:
+                sandbox = replace(sandbox, writes=(*sandbox.writes,
+                                                   self.known_hosts.folder(launch.organization)))
                 command, env = wrap(command, env, root, sandbox), podman_environment()
             with output.open("wb") as sink:
                 os.chmod(output, 0o600)

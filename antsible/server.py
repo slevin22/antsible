@@ -48,6 +48,7 @@ from antsible.request_info        import RequestInfo, describe
 from antsible.routes.artifacts    import ArtifactRoutes
 from antsible.routes.auth         import AuthRoutes, Reply, sign_in_address
 from antsible.routes.credentials  import CredentialRoutes
+from antsible.routes.known_hosts  import KnownHostRoutes
 from antsible.routes.environments import EnvironmentRoutes
 from antsible.routes.examples     import ExampleRoutes
 from antsible.routes.hosts        import HostRoutes
@@ -136,6 +137,7 @@ TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again;
 CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/credentials/set"   : ("credentials", CredentialRoutes.set_secret, "edit"),
     "/api/credentials/remove": ("credentials", CredentialRoutes.remove_secret, "edit"),
+    "/api/known-hosts/forget": ("known_hosts", KnownHostRoutes.forget, "admin"),
     "/api/credentials/onepassword": ("credentials", CredentialRoutes.browse_onepassword, "edit"),
     "/api/projects/sync": ("projects", ProjectRoutes.sync, "run"),
     "/api/launch"       : ("launches", LaunchRoutes.launch, "run"),
@@ -203,6 +205,7 @@ READS: dict[str, tuple[str, str, tuple[str, ...], str]] = {
     "/api/config/version" : ("orgs",        "config_version",  ("org", "path", "commit"), "view"),
     "/api/activity"       : ("orgs",        "activity_of",     ("org",), "admin"),
     "/api/credentials"    : ("credentials", "credentials_of",  ("org",), "view"),
+    "/api/known-hosts"    : ("known_hosts", "hosts_of",        ("org",), "view"),
     "/api/projects"       : ("projects",    "projects_of",     ("org",), "view"),
     "/api/playbook"       : ("projects",    "playbook",
                              ("org", "project", "repository", "path"), "view"),
@@ -710,6 +713,8 @@ class AntsibleServer(ThreadingHTTPServer):
                                                                      runner.state_dir))
                             if runner is not None else None)
         self.config_edits = ConfigEdits(orgs)
+        self.known_hosts  = (KnownHostRoutes(orgs, runner.known_hosts)
+                             if runner is not None else None)
         self.preferences  = Preferences(orgs.watcher.root)
         self.examples     = ExampleRoutes()
         self.people       = PeopleRoutes(orgs)
