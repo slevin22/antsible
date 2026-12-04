@@ -6,21 +6,34 @@ versioned files, its named inventories, and a private folder for all of it."""
 # Imports
 # =============================================================================
 
-from pathlib import Path
-from typing  import Any
+import secrets
+import subprocess
+
+from dataclasses import replace
+from pathlib     import Path
+from typing      import Any
 
 from antsible.artifacts          import ArtifactStore
 from antsible.config.model       import CREDENTIAL_KINDS, Credential, Organization
-from antsible.inventories        import (InventoryFailed, InventoryPaths, collections_for,
-                                         credentials_for)
+from antsible.inventories        import (Ask, InventoryFailed, InventoryPaths, ask_here,
+                                         collections_for, credentials_for)
 from antsible.library            import Library
 from antsible.projects           import ProjectFiles
 from antsible.running.commands   import PACKAGE_FOLDER
-from antsible.running.containers import Sandbox, podman
+from antsible.processes          import run_bounded
+from antsible.running.containers import Sandbox, podman, podman_environment, remove, wrap
 from antsible.running.launches   import Launch
 from antsible.running.private    import PRIVATE_FOLDER, private_base, sweep
 from antsible.running.records    import LaunchRecords
 from antsible.vault.store        import Vault
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# How long filtering an inventory for a run may take.
+INVENTORY_FILTER_S = 120
 
 
 # =============================================================================
@@ -40,6 +53,22 @@ def source_projects(organization: Organization, slug: str) -> set[str]:
         found |= {source.project for source in inventory.sources if source.kind == "project"}
         waiting += inventory.parts
     return found
+
+
+def asker(sandbox: Sandbox | None, cwd: Path, seconds: float) -> Ask:
+    """Runs an Ansible command in ``sandbox`` (a container of its own each time, seeing what the
+    sandbox may), or as a process when there is none, as everything else then runs."""
+    if sandbox is None:
+        return ask_here
+
+    def ask(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        box = replace(sandbox, name=f"{sandbox.name}-{secrets.token_hex(3)}")
+        try:
+            return run_bounded(wrap(command, env, cwd, box), cwd=cwd, env=podman_environment(),
+                               capture_output=True, text=True, timeout=seconds, check=False)
+        finally:
+            remove(box)
+    return ask
 
 
 # =============================================================================
@@ -136,8 +165,10 @@ class Preparation:
             return None
         return self.artifacts.library_folder(launch.organization, launch.project.slug)
 
-    def inventories(self, launch: Launch, private: Path, env: dict[str, str]) -> list[str] | None:
-        """The paths of the template's named inventories, or None when it names a path."""
+    def inventories(self, launch: Launch, private: Path, env: dict[str, str],
+                    ask: Ask | None = None) -> list[str] | None:
+        """The paths of the template's named inventories, or None when it names a path. Ansible
+        filters inventories through ``ask``; left out, in the launch's own container."""
         if not launch.template.inventories:
             return None
         found = self.organization_of(launch.organization)
@@ -148,8 +179,10 @@ class Preparation:
         if self.ready_for_use is not None:
             self.ready_for_use(found, launch.template.inventories,
                                f"a run of {launch.template.name}")
+        if ask is None:
+            ask = asker(self.sandbox(launch, private), private, INVENTORY_FILTER_S)
         return self.inventory_paths.paths(found, launch.template.inventories, private, env,
-                                          use_saved=True)
+                                          use_saved=True, ask=ask)
 
     # -- containers -----------------------------------------------------------
 
@@ -170,6 +203,15 @@ class Preparation:
             reads.append(library)
         if launch.template.inventories and self.config_root is not None:
             reads.append(self.config_root / "orgs" / organization / "inventories")
+            # The projects its inventories' sources are in: their group_vars/ and host_vars/
+            # are read beside the saved listings that stand for them.
+            found = self.organization_of(organization)
+            if found is not None:
+                for name in sorted({project for slug in launch.template.inventories
+                                    for project in source_projects(found, slug)}):
+                    if name in found.projects and name != launch.project.slug:
+                        reads += list(self.files.roots(organization,
+                                                       found.projects[name]).values())
         writes = [private, *([run_folder] if run_folder is not None else [])]
         return Sandbox(image, reads=tuple(reads), writes=tuple(writes))
 

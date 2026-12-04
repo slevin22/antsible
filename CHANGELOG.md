@@ -14,6 +14,9 @@ All notable changes to Antsible are recorded here.
   links. Before, a playbook could plant a link there and have Forget write over another file.
 - The packages write Podman's settings for the `antsible` user as that user. Before, root
   wrote them in the service user's own folder, following links.
+- Filtering an inventory (`from:` with `limit:`, or a source with a limit) runs Ansible in the
+  read's or run's container, like everything else. Before, it ran on the server, so an
+  inventory script in a project's repository could run as the service user.
 
 ### Added
 
@@ -112,6 +115,18 @@ All notable changes to Antsible are recorded here.
   open folders older releases made 0700.
 
 ### Fixed
+
+- Runs using an inventory as last read get the variables Ansible gives from its files again.
+  The saved copy holds only what the source itself says; its `group_vars/` and `host_vars/` are
+  read beside it, ranked as before. Before, they were folded into the copy and ranked lower (a
+  playbook's `group_vars/all.yml` could win over the inventory's `group_vars/web.yml`). The
+  Inventory page shows Ansible's own answer for several sources together, too.
+- A source changed since its last read (another file, project or limit) is read again before a
+  run, rather than its old hosts used; a source Ansible cannot parse is a failed read on
+  ansible-core 2.16 as on 2.21; an inventory with no sources is refused rather than run with
+  none.
+- One inventory read that fails to write no longer leaves the other sources "syncing" and its
+  run "running"; a read that ends after the inventory changed keeps sources added meanwhile.
 
 - Pages no longer offer what saving would refuse: New project, New schedule, Launch's New…
   (templates, workflows, groups) and Config's Edit appear only for those who may save them, and

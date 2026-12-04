@@ -66,11 +66,15 @@ class Listings:
 
     def list_inventory(self, _organization: Any, _slug: str, export: bool,
                        source: str = "", report: dict[str, Any] | None = None,
-                       ) -> dict[str, Any] | str:
+                       **_options: Any) -> dict[str, Any] | str:
+        # A read asks once with its report (what Ansible reads); the listings of its saved
+        # copy, and of the sources together, follow without one.
         if report is not None:
             report.update(paths=[f"/srv/{source}"], said=["[WARNING]: a warning"])
-        self.gate.wait(5)
-        self.asked.append(source)
+            self.gate.wait(5)
+            self.asked.append(source)
+        if not source:
+            return "Not listed together by this stand-in."
         return self.answers[source]
 
 
@@ -178,7 +182,9 @@ def test_a_run_gets_every_source_in_order_and_one_source_alone(tmp_path: Path) -
     with pytest.raises(InventoryFailed, match="no source"):
         resolver.source_paths(organization, inventory, "Nope", private, env)
     every = resolver.paths(organization, ["several"], private, env)
-    assert len(every) == 3 and every[1].startswith(str(private))
+    # The filtered source stands as one folder for each path of what it filters (everything
+    # is two inventories), each beside that path's group_vars/ and host_vars/.
+    assert len(every) == 4 and all(path.startswith(str(private)) for path in every[1:3])
     assert hosts_in(listing(every)) == {"pdu1", "web1", "web2", "db1"}
 
 
@@ -254,7 +260,8 @@ def test_sources_are_read_alone_or_together(tmp_path: Path) -> None:
 
     assert store.sync(organization, "several", "Racks")
     saved = wait_for(store, organization, "several")
-    assert runner.asked == ["Racks", "Racks"]
+    # Ansible reads the source once; its saved copy is listed from there.
+    assert runner.asked == ["Racks"]
     assert [entry["state"] for entry in saved["sources"]] == [SYNCED, NEVER, NEVER]
     assert saved["state"] == NEVER and [host["name"] for host in saved["hosts"]] == ["pdu1", "web1"]
 
@@ -344,7 +351,7 @@ class LiveListings(Listings):
 
     def list_inventory(self, _organization: Any, _slug: str, export: bool,
                        source: str = "", report: dict[str, Any] | None = None,
-                       ) -> dict[str, Any] | str:
+                       **_options: Any) -> dict[str, Any] | str:
         live = (report or {}).get("live")
         if callable(live) and report is not None:
             live(f"Read /srv/{source} with ansible-inventory --list.")
@@ -353,6 +360,8 @@ class LiveListings(Listings):
                           streamed=True)
             self.gate.wait(5)
         self.asked.append(source)
+        if not source:
+            return "Not listed together by this stand-in."
         return self.answers[source]
 
 
@@ -389,7 +398,7 @@ class UnparsedListings(Listings):
 
     def list_inventory(self, _organization: Any, _slug: str, export: bool,
                        source: str = "", report: dict[str, Any] | None = None,
-                       ) -> dict[str, Any] | str:
+                       **_options: Any) -> dict[str, Any] | str:
         if report is not None:
             report.update(paths=[f"/srv/{source}"], unparsed=[f"/srv/{source}"],
                           unparsed_reason="This module requires Python Requests.")
@@ -429,11 +438,11 @@ def test_runs_use_the_saved_copy_and_read_again_only_when_due(tmp_path: Path) ->
     private = tmp_path / "private"
     private.mkdir()
     shown = paths.paths(organization, ["main"], private, {}, use_saved=True)
-    assert shown == [str(private / "saved-main-0.yml")]
-    assert "web1" in Path(shown[0]).read_text()
+    assert shown == [str(private / "saved-main-0")]
+    assert "web1" in (Path(shown[0]) / "hosts.yml").read_text()
     racks = paths._saved(organization, organization.inventories["several"], 0,
                          organization.inventories["several"].sources[0], private)
-    assert racks is not None and "!unsafe '{{ bad }}'" in Path(racks).read_text()
+    assert racks is not None and "!unsafe '{{ bad }}'" in (Path(racks) / "hosts.yml").read_text()
     # A cache timeout of 0 reads before every run; a read that fails stops it.
     timed = replace(organization, inventories={**organization.inventories, "several": replace(
         organization.inventories["several"], cache_minutes=0)})
@@ -442,6 +451,101 @@ def test_runs_use_the_saved_copy_and_read_again_only_when_due(tmp_path: Path) ->
     runner.answers["Racks"] = "ansible-inventory failed: the API is down"
     with pytest.raises(InventoryFailed, match="the API is down"):
         store.ready_for_use(timed, ["several"])
+
+
+def test_a_write_that_fails_ends_that_read_and_the_others_still_go(tmp_path: Path) -> None:
+    from antsible.runs import RunStore
+    organization, _ = several(tmp_path)
+    main = answer({"web": {"hosts": ["web1"]}}, {"web1": {}})
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}}),
+                       "Prod web": main, "Main": main})
+    runner.run_dir = tmp_path / "runs"  # type: ignore[attr-defined]
+    store = InventoryStore(tmp_path / "state", runner)
+
+    def full(*_args: Any) -> None:
+        raise OSError("No space left on device")
+    store._keep_saved = full  # type: ignore[method-assign]
+    store.sync(organization, "several")
+    saved = wait_for(store, organization, "several")
+    assert [entry["state"] for entry in saved["sources"]] == [FAILED, SYNCED, SYNCED]
+    assert "OSError" in saved["sources"][0]["message"]
+    outcomes = {run["read_source"]: run["outcome"]
+                for run in RunStore(tmp_path / "runs").list_runs()}
+    assert outcomes == {"Racks": "failed", "Prod web": "finished", "Main": "finished"}
+
+
+def test_a_source_changed_since_its_read_is_read_again(tmp_path: Path) -> None:
+    from dataclasses import replace
+    organization, _ = several(tmp_path)
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}}),
+                       "Hosts": answer({}, {})})
+    store = InventoryStore(tmp_path / "state", runner)
+    inventory = organization.inventories["several"]
+    store.ready_for_use(organization, ["several"])
+    racks = inventory.sources[0]
+    assert not store._due("web", inventory, racks)
+    moved = replace(racks, files="elsewhere")
+    assert store.saved_file("web", "several", moved) != store.saved_file("web", "several", racks)
+    assert store._due("web", inventory, moved)
+
+
+def test_a_read_keeps_a_source_added_while_it_went_on(tmp_path: Path) -> None:
+    from dataclasses import replace
+    organization, _ = several(tmp_path)
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}}),
+                       "Main": answer({"web": {"hosts": ["web1"]}}, {"web1": {}})})
+    store = InventoryStore(tmp_path / "state", runner)
+    inventory = organization.inventories["several"]
+    # The read of Racks starts with a config that has no Main yet...
+    before = replace(organization, inventories={**organization.inventories, "several": replace(
+        inventory, sources=(inventory.sources[0],))})
+    runner.gate.clear()
+    store.sync(before, "several", "Racks")
+    # ...which is added and read meanwhile.
+    threading.Thread(target=lambda: (threading.Event().wait(0.1), runner.gate.set())).start()
+    store._sync(organization, "several", ["Main"], "")
+    saved = wait_for(store, organization, "several")
+    assert {entry["name"]: entry["state"] for entry in saved["sources"]} == {
+        "Racks": SYNCED, "Prod web": NEVER, "Main": SYNCED}
+
+
+def test_an_inventory_with_no_sources_gives_a_run_nothing(tmp_path: Path) -> None:
+    from dataclasses import replace
+    organization, root = several(tmp_path)
+    empty = replace(organization, inventories={**organization.inventories, "several": replace(
+        organization.inventories["several"], sources=())})
+    paths = InventoryPaths(root, ProjectFiles(tmp_path / "state"))
+    with pytest.raises(InventoryFailed, match="no sources"):
+        paths.paths(empty, ["several"], tmp_path, {})
+
+
+def test_a_damaged_state_file_still_shows(tmp_path: Path) -> None:
+    organization, _ = several(tmp_path)
+    kept = tmp_path / "state/orgs/web/inventories/several.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text(json.dumps({"sources": ["not", "a", "mapping"]}))
+    store = InventoryStore(tmp_path / "state", Listings({}))
+    assert store.saved("web", organization.inventories["several"])["state"] == NEVER
+
+
+def test_runs_filter_their_inventories_in_their_own_container(tmp_path: Path,
+                                                              monkeypatch: Any) -> None:
+    import antsible.running.preparation as preparation
+    from antsible.running.containers import Sandbox
+    boxes: list[Any] = []
+    monkeypatch.setattr(preparation, "asker", lambda sandbox, *_args: boxes.append(sandbox)
+                        or (lambda *_: (_ for _ in ()).throw(AssertionError("asked"))))
+    prep = preparation.Preparation.__new__(preparation.Preparation)
+    box = Sandbox("image")
+    prep.sandbox = lambda *_args: box  # type: ignore[method-assign]
+    prep.ready_for_use = None
+    prep.organization_of = lambda _slug: object()
+    prep.inventory_paths = type("Paths", (), {"paths": lambda *_args, **options: [
+        options["ask"]]})()
+    launch = type("Launch", (), {"organization": "web", "template": type(
+        "Template", (), {"inventories": ("several",), "name": "Deploy"})()})()
+    asked = prep.inventories(launch, tmp_path, {})  # type: ignore[arg-type]
+    assert boxes == [box] and asked is not None and callable(asked[0])
 
 
 # =============================================================================

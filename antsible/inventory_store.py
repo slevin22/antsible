@@ -2,7 +2,12 @@
 background with ``ansible-inventory`` (so dynamic sources are asked once, not on every page view),
 by itself or with the others, and kept beside the organization's state with how its last read
 went. The inventory's hosts are its sources' listings merged as Ansible merges several
---inventory. Runs never use it; they read their inventories afresh.
+--inventory.
+
+What runs use is each source's saved listing of what the source itself says (Ansible's vars
+plugins off); the ``group_vars/`` and ``host_vars/`` beside the source are read beside it at
+run time (see inventories.stand_in), so every variable keeps Ansible's precedence. The page's
+variables are Ansible's own answer over those saved copies, never worked out here.
 """
 
 # =============================================================================
@@ -20,8 +25,8 @@ import time
 from pathlib import Path
 from typing  import Any
 
-from antsible.config.model    import Inventory, Organization
-from antsible.inventories    import InventoryFailed, made_from
+from antsible.config.model    import Inventory, InventorySource, Organization
+from antsible.inventories    import InventoryFailed, definition_of, hosts_in, made_from
 from antsible.inventory_runs import ReadRun, found_note
 
 
@@ -145,10 +150,13 @@ def _effective(groups: dict[str, dict[str, Any]], host_vars: dict[str, dict[str,
     return found
 
 
-def merged(listings: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+def merged(listings: list[tuple[str, dict[str, Any]]],
+           effective: dict[str, Any] | None = None) -> dict[str, Any]:
     """Hosts, groups and variables from sources' listings, merged as Ansible merges several
     --inventory: a host or group in several is one, later sources' variables replacing earlier
-    ones'. Each host says which sources it came from."""
+    ones'. Each host says which sources it came from. ``effective``, each host's variables as
+    Ansible itself gave them for the sources together, is used when given; without it they
+    are worked out here, roughly (group_vars/ files rank as the inventory's own)."""
     groups    : dict[str, dict[str, Any]] = {}
     host_vars : dict[str, dict[str, Any]] = {}
     if len(listings) == 1:
@@ -163,7 +171,8 @@ def merged(listings: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
                 into["vars"]      = {**into["vars"], **group["vars"]}
             for host, values in listing["host_vars"].items():
                 host_vars[host] = {**host_vars.get(host, {}), **values}
-        effective = _effective(groups, host_vars)
+        if effective is None:
+            effective = _effective(groups, host_vars)
     origins: dict[str, list[str]] = {}
     for name, listing in listings:
         for host in {*listing["effective"], *(host for group in listing["groups"].values()
@@ -218,9 +227,12 @@ class InventoryStore:
         went (any source being read or failed says so), and each source's own state."""
         kept    = self._read(organization, inventory.slug)
         legacy  = "sources" not in kept
+        found_sources = kept.get("sources")
+        every: dict[str, Any] = found_sources if isinstance(found_sources, dict) else {}
         sources = []
         for source in inventory.sources:
-            entry = dict(kept.get("sources", {}).get(source.name, {}))
+            entry = every.get(source.name)
+            entry = dict(entry) if isinstance(entry, dict) else {}
             if legacy and len(inventory.sources) == 1:
                 # Kept before sources existed: the whole is the one source.
                 entry = {name: kept[name] for name in ("state", "at", "message") if name in kept}
@@ -230,8 +242,10 @@ class InventoryStore:
                                                 entry.get("run", ""))
             entry.setdefault("state", NEVER)
             sources.append({"name": source.name, "kind": source.kind, **entry})
-        listings = [(entry["name"], entry["listing"]) for entry in sources if "listing" in entry]
-        found = merged(listings) if listings else \
+        listings = [(entry["name"], entry["listing"]) for entry in sources
+                    if isinstance(entry.get("listing"), dict)]
+        together = kept.get("effective") if isinstance(kept.get("effective"), dict) else None
+        found = merged(listings, together) if listings else \
             {"hosts": kept.get("hosts", []), "groups": kept.get("groups", {})} if legacy else \
             {"hosts": [], "groups": {}}
         for entry in sources:
@@ -253,13 +267,16 @@ class InventoryStore:
 
     # -- the saved copy runs use ----------------------------------------------
 
-    def saved_file(self, organization: str, slug: str, source: str) -> Path:
-        """Where a source's whole listing (``ansible-inventory --list --export``, variables and
-        all, Ansible's unsafe and vault markings kept) is saved when it is read."""
-        name = hashlib.sha256(source.encode()).hexdigest()[:20]
-        return self._root / organization / FOLDER / SAVED_FOLDER / slug / f"{name}.json"
+    def saved_file(self, organization: str, slug: str, source: InventorySource) -> Path:
+        """Where a source's listing of what it itself says (``ansible-inventory --list
+        --export`` with the vars plugins off, Ansible's unsafe and vault markings kept) is
+        saved when it is read: named for the source and for what it is, so a source changed
+        since (or a new one of the same name) is never given an old listing."""
+        name = hashlib.sha256(source.name.encode()).hexdigest()[:20]
+        return (self._root / organization / FOLDER / SAVED_FOLDER / slug
+                / f"{name}-{definition_of(source)}.json")
 
-    def _keep_saved(self, organization: str, slug: str, source: str,
+    def _keep_saved(self, organization: str, slug: str, source: InventorySource,
                     exported: dict[str, Any]) -> None:
         path = self.saved_file(organization, slug, source)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -267,6 +284,11 @@ class InventoryStore:
         temporary.write_text(json.dumps(exported))
         os.chmod(temporary, 0o600)
         os.replace(temporary, path)
+        # What the source used to be (and copies kept before this naming) is never used again.
+        name = path.name.split("-", 1)[0]
+        for other in path.parent.glob(f"{name}*.json"):
+            if other != path:
+                other.unlink(missing_ok=True)
 
     def ready_for_use(self, organization: Organization, names: list[str] | tuple[str, ...],
                       by: str = "a run") -> None:
@@ -278,20 +300,22 @@ class InventoryStore:
             inventory = organization.inventories.get(slug)
             if inventory is None:
                 continue
-            due = [source.name for source in inventory.sources if source.kind != "inventory"
-                   and self._due(organization.slug, inventory, source.name)]
+            due = [source for source in inventory.sources if source.kind != "inventory"
+                   and self._due(organization.slug, inventory, source)]
             if not due:
                 continue
-            self._read_now(organization, slug, due, by)
-            kept = self._read(organization.slug, slug).get("sources", {})
-            failed = [f"{name}: {kept.get(name, {}).get('message', '')}" for name in due
-                      if kept.get(name, {}).get("state") == FAILED
-                      or not self.saved_file(organization.slug, slug, name).is_file()]
+            self._read_now(organization, slug, [source.name for source in due], by)
+            kept = self._read(organization.slug, slug).get("sources")
+            kept = kept if isinstance(kept, dict) else {}
+            failed = [f"{source.name}: {(kept.get(source.name) or {}).get('message', '')}"
+                      for source in due
+                      if (kept.get(source.name) or {}).get("state") == FAILED
+                      or not self.saved_file(organization.slug, slug, source).is_file()]
             if failed:
                 raise InventoryFailed(f"The inventory {inventory.name} could not be read: "
                                       + "; ".join(failed))
 
-    def _due(self, organization: str, inventory: Inventory, source: str) -> bool:
+    def _due(self, organization: str, inventory: Inventory, source: InventorySource) -> bool:
         path = self.saved_file(organization, inventory.slug, source)
         if not path.is_file():
             return True
@@ -352,67 +376,144 @@ class InventoryStore:
             return None
 
     def _sync(self, organization: Organization, slug: str, names: list[str], by: str) -> None:
-        for name in names:
-            try:
-                self._sync_source(organization, slug, name, by)
-            finally:
-                with self._lock:
-                    self._busy.discard((organization.slug, slug, name))
+        try:
+            for name in names:
+                try:
+                    self._sync_source(organization, slug, name, by)
+                except Exception:  # One source's trouble never stops the others' reads.
+                    LOGGER.exception("The read of %s: %s stopped", slug, name)
+                finally:
+                    with self._lock:
+                        self._busy.discard((organization.slug, slug, name))
+                        self._live.pop((organization.slug, slug, name), None)
+            self._keep_together(organization, slug)
+        finally:
+            with self._lock:
+                self._busy -= {(organization.slug, slug, name) for name in names}
+                for name in names:
                     self._live.pop((organization.slug, slug, name), None)
+
+    def _keep_together(self, organization: Organization, slug: str) -> None:
+        """Each host's variables as Ansible gives them for the inventory's saved sources read
+        together, for the page, when it has several sources."""
+        inventory = organization.inventories.get(slug)
+        if inventory is None or len(inventory.sources) < 2:
+            return
+        try:
+            together = self._runner.list_inventory(organization, slug, export=False,
+                                                   use_saved=True, saved_only=True)
+        except Exception:  # The page then works the variables out itself.
+            LOGGER.exception("The sources of %s could not be listed together", slug)
+            return
+        if not isinstance(together, dict):
+            return
+        hostvars = together.get("_meta", {}).get("hostvars", {})
+        effective = {host: shown_vars(hostvars.get(host, {})) for host in hosts_in(together)}
+        self._change(organization.slug, slug, lambda kept: {**kept, "effective": effective})
+
+    def _change(self, organization: str, slug: str, change: Any) -> None:
+        """Rewrite an inventory's state as ``change(kept)`` says, one change at a time."""
+        with self._lock:
+            kept = change(self._read(organization, slug))
+            path = self._file(organization, slug)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(kept))
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, path)
+
+    def _listed(self, organization: Organization, slug: str, source: InventorySource,
+                report: dict[str, Any]) -> tuple[Any, Any, bool]:
+        """Read a source: what it itself says (saved for runs), then, from that saved copy, its
+        listing with groups' variables and each host's variables as Ansible gives them. Each is
+        a listing or why it could not be had; the flag says whether the read gave nothing
+        Ansible could parse."""
+        name = source.name
+        if source.kind == "inventory":
+            # Other inventories' hosts, as runs get them: from their saved copies.
+            exported = self._runner.list_inventory(organization, slug, export=True,
+                                                   source=name, report=report, use_saved=True)
+        else:
+            own = self._runner.list_inventory(organization, slug, export=True, source=name,
+                                              report=report, own_vars=True)
+            unparsed = report.get("unparsed") or []
+            if isinstance(own, dict) and unparsed and \
+                    len(unparsed) >= len(report.get("paths", [])) and not hosts_in(own):
+                return own, own, True
+            if not isinstance(own, dict):
+                return own, own, False
+            self._keep_saved(organization.slug, slug, source, own)
+            exported = self._runner.list_inventory(organization, slug, export=True,
+                                                   source=name, use_saved=True)
+        if not isinstance(exported, dict):
+            return exported, exported, False
+        effective = self._runner.list_inventory(organization, slug, export=False, source=name,
+                                                use_saved=True)
+        return effective, exported, False
 
     def _sync_source(self, organization: Organization, slug: str, name: str, by: str) -> None:
         inventory = organization.inventories.get(slug)
+        source    = next((item for item in inventory.sources if item.name == name), None) \
+            if inventory is not None else None
+        started   = _now()
         run       = self._start_run(organization, slug, name, by)
         report: dict[str, Any] = {"live": run.note} if run is not None else {}
         if run is not None:
             with self._lock:
                 self._live[(organization.slug, slug, name)] = run.run_id
+        ended = False
         try:
-            effective = self._runner.list_inventory(organization, slug, export=False,
-                                                    source=name, report=report)
-            exported  = self._runner.list_inventory(organization, slug, export=True,
-                                                    source=name) \
-                if isinstance(effective, dict) else effective
-        except Exception as error:  # Said in the read's run, and kept as the source's error.
-            effective = exported = f"The read stopped: {type(error).__name__}."
-        unparsed = report.get("unparsed") or []
-        all_unparsed = bool(unparsed) and len(unparsed) >= len(report.get("paths", []))
-        listed = listing_of(effective, exported if isinstance(exported, dict) else {}) \
-            if isinstance(effective, dict) else {"effective": True}
-        if isinstance(effective, dict) and all_unparsed and not listed["effective"]:
-            # Ansible succeeds with no hosts when it cannot parse a source at all: a failure here.
-            reason = report.get("unparsed_reason") or "see the read's output"
-            effective = exported = f"Ansible could not read {unparsed[0]} as an inventory: {reason}"
-        read = isinstance(effective, dict) and isinstance(exported, dict)
-        if read:
-            self._keep_saved(organization.slug, slug, name, exported)
-        why  = "" if read else effective if isinstance(effective, str) else str(exported)
-        if run is not None:
-            # Read live, the paths and Ansible's messages are in the run already.
-            if not report.get("streamed"):
-                for path in report.get("paths", []):
-                    run.note(f"Read {path} with ansible-inventory --list.")
-            run.note(found_note(listing_of(effective, exported)) if read
-                     else f"Could not be read: {why}")
-            if not report.get("streamed"):
-                for line in report.get("said", []):
-                    run.note(line)
-            run.end(failed=not read)
-        with self._lock:
-            kept    = self._read(organization.slug, slug)
-            sources = kept.get("sources", {}) if isinstance(kept.get("sources"), dict) else {}
-            if read:
-                sources[name] = {"state": SYNCED, "at": _now(), "message": "",
-                                 "listing": listing_of(effective, exported)}
-            else:
-                sources[name] = {**sources.get(name, {}), "state": FAILED, "at": _now(),
-                                 "message": why}
-            sources[name]["run"] = run.run_id if run is not None else ""
-            known     = {item.name for item in inventory.sources} if inventory else set()
-            path = self._file(organization.slug, slug)
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            temporary = path.with_suffix(".tmp")
-            temporary.write_text(json.dumps({"sources": {key: value for key, value
-                                                         in sources.items() if key in known}}))
-            os.chmod(temporary, 0o600)
-            os.replace(temporary, path)
+            try:
+                if source is None:
+                    raise InventoryFailed(f"There is no source “{name}”.")
+                effective, exported, unparsable = self._listed(organization, slug, source,
+                                                               report)
+            except Exception as error:  # Said in the read's run, and kept as its error.
+                LOGGER.exception("The read of %s: %s stopped", slug, name)
+                effective = exported = (str(error) if isinstance(error, InventoryFailed)
+                                        else f"The read stopped: {type(error).__name__}.")
+                unparsable = False
+            if unparsable:
+                # Ansible succeeds with no hosts when it cannot parse a source at all.
+                unparsed = report.get("unparsed") or ["it"]
+                reason = report.get("unparsed_reason") or "see the read's output"
+                effective = exported = (f"Ansible could not read {unparsed[0]} as an "
+                                        f"inventory: {reason}")
+            read = isinstance(effective, dict) and isinstance(exported, dict)
+            why  = "" if read else effective if isinstance(effective, str) else str(exported)
+            listing = listing_of(effective, exported) if read else None
+            if run is not None:
+                # Read live, the paths and Ansible's messages are in the run already.
+                if not report.get("streamed"):
+                    for path in report.get("paths", []):
+                        run.note(f"Read {path} with ansible-inventory --list.")
+                run.note(found_note(listing) if listing is not None
+                         else f"Could not be read: {why}")
+                if not report.get("streamed"):
+                    for line in report.get("said", []):
+                        run.note(line)
+                run.end(failed=not read)
+                ended = True
+            known = {item.name for item in inventory.sources} if inventory else set()
+
+            def change(kept: dict[str, Any]) -> dict[str, Any]:
+                found = kept.get("sources")
+                sources: dict[str, Any] = found if isinstance(found, dict) else {}
+                if listing is not None:
+                    sources[name] = {"state": SYNCED, "at": _now(), "message": "",
+                                     "listing": listing}
+                else:
+                    before = sources.get(name)
+                    sources[name] = {**(before if isinstance(before, dict) else {}),
+                                     "state": FAILED, "at": _now(), "message": why}
+                sources[name]["run"] = run.run_id if run is not None else ""
+                # Sources the config no longer names go; one added while this read went on (so
+                # unknown to the config it started with) stays.
+                kept["sources"] = {key: value for key, value in sources.items()
+                                   if key in known or (isinstance(value, dict)
+                                                       and str(value.get("at", "")) >= started)}
+                return kept
+            self._change(organization.slug, slug, change)
+        finally:
+            if run is not None and not ended:
+                run.end(failed=True)

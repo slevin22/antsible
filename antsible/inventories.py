@@ -8,12 +8,20 @@ configs such as ``aws_ec2.yml``. A ``project`` source is a file in a project's r
 ``inventory`` source is another inventory's paths; with a ``limit`` it is written for each run
 from ``ansible-inventory --list --export --limit``, so it holds just the matching hosts, with
 their groups and variables.
+
+Variables keep Ansible's precedence wherever a listing stands in for a source (a saved copy, a
+filtered inventory): the listing holds only what the source itself says (read with Ansible's vars
+plugins off), and its folder links to the source's own ``group_vars/`` and ``host_vars/``, which
+Ansible reads beside it exactly as beside the source, ranked above the inventory's own variables.
+Ansible is never started here except through ``ask``, which runs it where the read or the run
+does (in its container).
 """
 
 # =============================================================================
 # Imports
 # =============================================================================
 
+import hashlib
 import json
 import os
 import shutil
@@ -41,6 +49,15 @@ DEPTH_LIMIT      = 10
 # How ``ansible-inventory --list`` marks a value never to template, and an encrypted one.
 UNSAFE_KEY       = "__ansible_unsafe"
 VAULT_KEY        = "__ansible_vault"
+# The folders Ansible's host_group_vars plugin reads beside an inventory source.
+VARS_FOLDERS     = ("group_vars", "host_vars")
+# A listing's own file in the folder that stands for a source.
+LISTING_FILE     = "hosts.yml"
+# Ansible's environment for a listing of what a source itself says: no vars plugins.
+OWN_VARS_ONLY    = {"ANSIBLE_VARS_ENABLED": ""}
+
+# Runs an Ansible command where it belongs (a read's or a run's container), never directly.
+Ask = Callable[[list[str], dict[str, str]], subprocess.CompletedProcess[str]]
 
 
 # =============================================================================
@@ -49,6 +66,56 @@ VAULT_KEY        = "__ansible_vault"
 
 class InventoryFailed(HandoffFailed):
     """An inventory could not be given to a run. The message is safe to show."""
+
+
+def ask_here(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run an Ansible command as a process, where runs themselves are processes (no Podman, or
+    no image): the server's own way when there is no container to run it in."""
+    return run_bounded(command, env=env, capture_output=True, text=True,
+                       timeout=FILTER_TIMEOUT_S, check=False)
+
+
+def definition_of(source: InventorySource) -> str:
+    """A short digest of what a source is, so a saved listing of what it used to be is never
+    taken for it."""
+    said = [source.kind, source.files, source.project, source.repository, source.path,
+            source.inventory, source.limit]
+    return hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
+
+
+def vars_base(path: Path) -> Path:
+    """Where Ansible looks for ``group_vars/`` and ``host_vars/`` beside an inventory source:
+    in it when it is a folder, else beside it."""
+    return path if path.is_dir() else path.parent
+
+
+def stand_in(folder: Path, exported: dict[str, Any], bases: list[Path]) -> str:
+    """Write ``folder`` to stand for a source: ``exported`` (what the source itself says) as its
+    listing, and links to the ``group_vars/`` and ``host_vars/`` beside the source (``bases``,
+    the first having them), which Ansible then reads as beside the source itself."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    listing = folder / LISTING_FILE
+    listing.write_text(saved_as_yaml(exported))
+    os.chmod(listing, 0o600)
+    for name in VARS_FOLDERS:
+        link = folder / name
+        if link.is_symlink() or link.exists():
+            continue
+        # Linked, never copied: the files are read where they are, by Ansible in the run's
+        # container, which sees only what it may.
+        found = next((base / name for base in bases if (base / name).is_dir()), None)
+        if found is not None:
+            link.symlink_to(found, target_is_directory=True)
+    return str(folder)
+
+
+def hosts_in(listing: dict[str, Any]) -> set[str]:
+    """Every host an ``ansible-inventory --list`` answer names."""
+    found = set(listing.get("_meta", {}).get("hostvars", {}))
+    for name, group in listing.items():
+        if name != "_meta" and isinstance(group, dict):
+            found |= set(group.get("hosts", []))
+    return found
 
 
 # =============================================================================
@@ -150,14 +217,17 @@ class InventoryPaths:
         self.config_root = config_root
         self.files       = files
         # Where a source's listing is saved when read (InventoryStore.saved_file), for runs.
-        self.saved_file: Callable[[str, str, str], Path] | None = None
+        self.saved_file: Callable[[str, str, InventorySource], Path] | None = None
 
     def paths(self, organization: Organization, names: tuple[str, ...] | list[str],
               private: Path, env: dict[str, str], depth: int = 0,
-              use_saved: bool = False) -> list[str]:
+              use_saved: bool = False, saved_only: bool = False,
+              ask: Ask = ask_here) -> list[str]:
         """The paths, in order. Filtered inventories are written into ``private``, using
-        ``env`` (which carries the credentials) to read what they filter. With ``use_saved``
-        (a run), each source read before is its saved listing, written into ``private``."""
+        ``env`` (which carries the credentials) and ``ask`` (which runs Ansible where the read
+        or the run does) to list what they filter. With ``use_saved`` (a run), each source read
+        before is its saved listing, written into ``private``; with ``saved_only`` too, sources
+        never read are left out rather than read."""
         if depth > DEPTH_LIMIT:
             raise InventoryFailed("Inventories are made from each other too deeply.")
         paths: list[str] = []
@@ -165,82 +235,99 @@ class InventoryPaths:
             inventory = organization.inventories.get(name)
             if inventory is None:
                 raise InventoryFailed(f"There is no inventory “{name}”.")
-            paths += self._paths_of(organization, inventory, private, env, depth, use_saved)
+            if not inventory.sources and not saved_only:
+                raise InventoryFailed(f"The inventory {inventory.name} has no sources.")
+            paths += [path for index, source in enumerate(inventory.sources)
+                      for path in self._source_paths(organization, inventory, index, source,
+                                                     private, env, depth, use_saved,
+                                                     saved_only, ask)]
         return paths
 
-    def _paths_of(self, organization: Organization, inventory: Inventory, private: Path,
-                  env: dict[str, str], depth: int, use_saved: bool = False) -> list[str]:
-        return [path for index, source in enumerate(inventory.sources)
-                for path in self._source_paths(organization, inventory, index, source, private,
-                                               env, depth, use_saved)]
-
     def source_paths(self, organization: Organization, inventory: Inventory, name: str,
-                     private: Path, env: dict[str, str]) -> list[str]:
+                     private: Path, env: dict[str, str], use_saved: bool = False,
+                     ask: Ask = ask_here) -> list[str]:
         """The paths of one source of an inventory, to read it by itself."""
         for index, source in enumerate(inventory.sources):
             if source.name == name:
                 return self._source_paths(organization, inventory, index, source, private,
-                                          env, 0)
+                                          env, 0, use_saved, False, ask)
         raise InventoryFailed(f"The inventory {inventory.name} has no source “{name}”.")
 
     def _source_paths(self, organization: Organization, inventory: Inventory, index: int,
                       source: InventorySource, private: Path, env: dict[str, str],
-                      depth: int, use_saved: bool = False) -> list[str]:
+                      depth: int, use_saved: bool = False, saved_only: bool = False,
+                      ask: Ask = ask_here) -> list[str]:
         if source.kind == "inventory" and source.limit:
-            return [self._filtered(organization, inventory, index, source, private, env, depth,
-                                   use_saved)]
+            base = self.paths(organization, [source.inventory], private, env, depth + 1,
+                              use_saved, saved_only, ask)
+            return self._filtered(inventory, index, source, base, private, env, ask) \
+                if base else []
         if source.kind == "inventory":
             return self.paths(organization, [source.inventory], private, env, depth + 1,
-                              use_saved)
+                              use_saved, saved_only, ask)
         saved = self._saved(organization, inventory, index, source, private) \
             if use_saved else None
         if saved is not None:
             return [saved]
+        if saved_only:
+            return []
+        return [str(self._origin(organization, inventory, source, strict=True))]
+
+    def _origin(self, organization: Organization, inventory: Inventory,
+                source: InventorySource, strict: bool = False) -> Path | None:
+        """Where a ``files`` or ``project`` source is. ``strict`` raises InventoryFailed when it
+        is not there (or has nothing in it); otherwise it is None then."""
+        def fail(message: str) -> None:
+            if strict:
+                raise InventoryFailed(message)
         if source.kind == "project":
             project = organization.projects.get(source.project)
             if project is None:
-                raise InventoryFailed(f"There is no project “{source.project}”.")
+                fail(f"There is no project “{source.project}”.")
+                return None
             repository = source.repository or next(iter(project.repositories))
             path = self.files.files_of(organization.slug, project, repository) / source.path
             if not path.exists():
-                raise InventoryFailed(f"The inventory {inventory.name} reads {source.path} "
-                                      f"from {project.name}, which is not there; sync the "
-                                      f"project first.")
-            return [str(path)]
+                fail(f"The inventory {inventory.name} reads {source.path} from {project.name}, "
+                     f"which is not there; sync the project first.")
+                return None
+            return path
         folder = (self.config_root / inventory.folder).resolve()
         path   = (folder / source.files).resolve()
         # Never outside the inventory's own folder, through a link or otherwise.
         if not path.is_relative_to(folder) or path == folder:
-            raise InventoryFailed(f"The source {source.name} of {inventory.name} is not in "
-                                  f"its folder.")
+            fail(f"The source {source.name} of {inventory.name} is not in its folder.")
+            return None
         if not path.exists() or (path.is_dir() and not any(path.iterdir())):
-            raise InventoryFailed(f"The inventory {inventory.name} has no hosts yet"
-                                  + (f" in {source.files}." if source.files != HOSTS_FOLDER
-                                     else "."))
-        return [str(path)]
+            fail(f"The inventory {inventory.name} has no hosts yet"
+                 + (f" in {source.files}." if source.files != HOSTS_FOLDER else "."))
+            return None
+        return path
 
     def _saved(self, organization: Organization, inventory: Inventory, index: int,
                source: InventorySource, private: Path) -> str | None:
-        """A source's saved listing as a YAML inventory in ``private``, or None when it has
-        none: its hosts as last read, without running its plugin or reading its files again."""
+        """A source's saved listing as a folder in ``private`` that stands for it (see
+        stand_in), or None when it has none: its hosts as last read, without running its
+        plugin or reading its inventory files again."""
         if self.saved_file is None:
             return None
-        found = self.saved_file(organization.slug, inventory.slug, source.name)
+        found = self.saved_file(organization.slug, inventory.slug, source)
         try:
             exported = json.loads(found.read_text())
         except (OSError, ValueError):
             return None
-        written = private / f"saved-{inventory.slug}-{index}.yml"
-        written.write_text(saved_as_yaml(exported))
-        os.chmod(written, 0o600)
-        return str(written)
+        if not isinstance(exported, dict):
+            return None
+        origin = self._origin(organization, inventory, source)
+        return stand_in(private / f"saved-{inventory.slug}-{index}", exported,
+                        [vars_base(origin)] if origin is not None else [])
 
-    def _filtered(self, organization: Organization, inventory: Inventory, index: int,
-                  source: InventorySource, private: Path, env: dict[str, str],
-                  depth: int, use_saved: bool = False) -> str:
-        base    = self.paths(organization, [source.inventory], private, env, depth + 1,
-                             use_saved)
-        written = private / f"inventory-{inventory.slug}-{index}.yml"
+    def _filtered(self, inventory: Inventory, index: int, source: InventorySource,
+                  base: list[str], private: Path, env: dict[str, str], ask: Ask) -> list[str]:
+        """Folders standing for the hosts of ``base`` that match the source's limit: one per
+        base path, each with the matching hosts and what the base itself says of them, and the
+        ``group_vars/`` and ``host_vars/`` beside that base path, so Ansible ranks every
+        variable as it would reading ``base`` with ``--limit``."""
         listed  = private / f"inventory-{inventory.slug}-{index}.json"
         program = shutil.which("ansible-inventory") or "ansible-inventory"
         # As JSON, which keeps what Ansible marked unsafe; its own YAML output does not.
@@ -249,19 +336,21 @@ class InventoryPaths:
                    "--output", str(listed)]
         try:
             # A list, never a shell; the limit is passed as one argument.
-            done = run_bounded(command, env=env, capture_output=True, text=True,
-                                  timeout=FILTER_TIMEOUT_S, check=False, cwd=private)
+            done = ask(command, {**env, **OWN_VARS_ONLY})
         except subprocess.TimeoutExpired as error:
             raise InventoryFailed(f"Filtering {inventory.name} took too long.") from error
         if done.returncode != 0 or not listed.is_file():
             said = (done.stderr.strip().splitlines() or ["ansible-inventory failed"])[-1][:300]
             raise InventoryFailed(f"The inventory {inventory.name} could not be filtered: {said}")
         try:
-            written.write_text(saved_as_yaml(json.loads(listed.read_text())))
+            exported = json.loads(listed.read_text())
         except ValueError as error:
             raise InventoryFailed(f"The inventory {inventory.name} could not be filtered: "
                                   f"Ansible's listing could not be read.") from error
         finally:
             listed.unlink(missing_ok=True)
-        written.chmod(0o600)
-        return str(written)
+        # The same listing beside each base path's variables, in the base's order: Ansible's
+        # vars plugins read each source's folders in turn, later ones ranked higher.
+        return [stand_in(private / f"inventory-{inventory.slug}-{index}-{at}", exported,
+                         [vars_base(Path(path))])
+                for at, path in enumerate(base)]

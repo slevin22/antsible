@@ -21,14 +21,14 @@ from typing  import Any
 
 from antsible.config.model        import Organization
 from antsible.handoff             import HandoffFailed, Handoff, hand_over, take_back
-from antsible.inventories         import credentials_for
+from antsible.inventories         import OWN_VARS_ONLY, credentials_for
 from antsible.running.commands    import (IMAGE_COLLECTIONS, command_for, environment_for,
                                           inventory_of, parse_listing)
 from antsible.running.ansible_cfg import ProjectConfig, write_config
 from antsible.running.containers  import (EnvironmentNotReady, podman_environment,
                                           remove, wrap)
 from antsible.running.launches    import Launch
-from antsible.running.preparation import Preparation
+from antsible.running.preparation import Preparation, asker
 from antsible.running.private     import NOT_IN_MEMORY, in_memory, make_private
 from antsible.vault.store         import VaultClosed
 from antsible.processes           import run_bounded, run_streaming
@@ -141,8 +141,9 @@ class Listings:
                                    prep.collections(launch, private))
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
-            command = command_of(root, handoff, prep.inventories(launch, private, env))
             sandbox = prep.sandbox(launch, private)
+            command = command_of(root, handoff, prep.inventories(
+                launch, private, env, asker(sandbox, root, seconds)))
             if sandbox is not None:
                 command, env = wrap(command, env, root, sandbox), podman_environment()
             return run_bounded(command, cwd=root, env=env, capture_output=True,
@@ -192,11 +193,16 @@ class Listings:
 
     def list_inventory(self, organization: Organization, slug: str, export: bool,
                        seconds: float = INVENTORY_TIMEOUT_S, source: str = "",
-                       report: dict[str, Any] | None = None) -> dict[str, Any] | str:
+                       report: dict[str, Any] | None = None, use_saved: bool = False,
+                       saved_only: bool = False, own_vars: bool = False,
+                       ) -> dict[str, Any] | str:
         """One named inventory as ``ansible-inventory --list`` gives it (``--export`` keeps
         group variables on their groups), with the credentials its sources need, or why not.
         Given a source's name, just that source of it. ``report``, when given, is filled with
-        the paths read and what Ansible said besides the listing (its warnings)."""
+        the paths read and what Ansible said besides the listing (its warnings). ``use_saved``
+        reads the saved listings runs use (``saved_only``: and leaves out sources never read);
+        ``own_vars`` lists only what the sources themselves say, without the ``group_vars/``
+        and ``host_vars/`` beside them."""
         prep = self._prep
         if prep.inventory_paths is None:
             return "Named inventories cannot be read on this server."
@@ -217,14 +223,26 @@ class Listings:
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(private / "home"),
                "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCAL_TEMP": str(private),
                "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
+               # A source Ansible cannot parse at all fails the read, on every version (2.16
+               # wraps its warning, so the warning alone cannot be relied on).
+               "ANSIBLE_INVENTORY_UNPARSED_FAILED": "True",
                "ANSIBLE_CONFIG": str(write_config(private, ProjectConfig())), **handoff.env}
         try:
+            # Where everything Ansible does for this read runs, filtering included.
+            sandbox = prep.inventory_sandbox(organization.slug, private, slug)
+            ask = asker(sandbox, private, seconds)
             inventory = organization.inventories.get(slug)
             if source and inventory is not None:
                 paths = prep.inventory_paths.source_paths(organization, inventory, source,
-                                                          private, env)
+                                                          private, env, use_saved, ask)
             else:
-                paths = prep.inventory_paths.paths(organization, [slug], private, env)
+                paths = prep.inventory_paths.paths(organization, [slug], private, env,
+                                                   use_saved=use_saved, saved_only=saved_only,
+                                                   ask=ask)
+            if not paths:
+                return "Nothing of this inventory has been read yet."
+            if own_vars:
+                env.update(OWN_VARS_ONLY)
             # The plugins its dynamic sources name, from the library collections it lists.
             collections = prep.inventory_collections(organization.slug, slug, private)
             # Then those built into the environment, which this path would otherwise hide.
@@ -237,7 +255,6 @@ class Listings:
             vaults  = [item for option, value in pairs if option == "--vault-password-file"
                        for item in (option, value)]
             command = [program, "--list", *(["--export"] if export else []), *given, *vaults]
-            sandbox = prep.inventory_sandbox(organization.slug, private, slug)
             if sandbox is not None:
                 command, env = wrap(command, env, private, sandbox), podman_environment()
             # A read watched as it happens gets Ansible's messages line by line; else at the end.
