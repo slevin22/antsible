@@ -535,6 +535,9 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .help.warn-text      { color: var(--changed); }
 .help.changed        { color: var(--changed); }
 
+/* A field the form refused (forms.js pointAt): the failed colour, kept until it is typed in. */
+.field.field-problem { border-color: var(--failed); box-shadow: 0 0 0 1px var(--failed); }
+
 /* The star after the name of a field that must be filled in (forms.js). Quiet, since being
    required is normal rather than wrong. */
 .required-mark       { margin-left: 0.2em; color: var(--muted); font-weight: 600; cursor: help; }

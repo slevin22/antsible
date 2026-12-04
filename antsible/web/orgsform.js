@@ -8,7 +8,7 @@
 
 import { confirmAction }                from "./confirm.js";
 import { element, setText, sayProblem } from "./dom.js";
-import { folderName, input, labelled }  from "./forms.js";
+import { folderFollows, folderName, input, labelled, pointAtMissing }  from "./forms.js";
 import { openEditor }                   from "./editor.js";
 import { openExample }                  from "./examples.js";
 import { inOrganization }               from "./orgs.js";
@@ -93,6 +93,7 @@ export function drawOrganizations(node, orgs) {
   title.addEventListener("input", () => { fresh.name = title.value.trim(); });
   const slug = folderName(input("", "operations"));
   slug.addEventListener("input", () => { fresh.slug = slug.value.trim(); });
+  folderFollows(title, slug);
   const description = input("", "What it looks after");
   description.addEventListener("input", () => { fresh.description = description.value; });
   newOrg.append(labelled("Name", title, "", { required: true }),
@@ -138,6 +139,7 @@ export function drawOrganizations(node, orgs) {
     if (wrong) {
       note.hidden = false;
       setText(note, wrong);
+      pointAtMissing(node);
       return;
     }
     showEditor();

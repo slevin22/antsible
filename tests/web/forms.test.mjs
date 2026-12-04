@@ -59,3 +59,12 @@ test("a required group of controls stars its name", async () => {
   assert.match(said.textContent, /required/);
   assert.equal(group.attributes["aria-labelledby"], name.id);
 });
+
+test("a folder name made from a name keeps only what folder names allow", async () => {
+  const { folderNameFrom } = await import("../../antsible/web/forms.js");
+  assert.equal(folderNameFrom("Home Lab"), "home_lab");
+  assert.equal(folderNameFrom("  Café  Déploy "), "cafe_deploy");
+  assert.equal(folderNameFrom("Web (prod) #2"), "web_prod_2");
+  assert.equal(folderNameFrom("-- Nightly"), "nightly");
+  assert.equal(folderNameFrom("x".repeat(80)).length, 63);
+});

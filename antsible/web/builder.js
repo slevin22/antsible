@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, setText, emptyState }                  from "./dom.js";
-import { backBar, choice, folderName, input, labelled }  from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, pointAt }  from "./forms.js";
 import { openEditor }                                    from "./editor.js";
 import { openExample }                                   from "./examples.js";
 import { pieceName, piecesIn, reviewFiles }              from "./filereview.js";
@@ -184,6 +184,7 @@ export function openBuilder(container, organization, workflow, templates, projec
       project.addEventListener("change", () => { draft.project = project.value; });
       const file = folderName(input(draft.slug, "release"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      folderFollows(name, file);
       head.append(labelled("Project", project, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }),
                   labelled("Group", group, "Folders, separated by /"));
     }
@@ -612,6 +613,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     if (!workflow && !SLUG.test(draft.slug)) {
       note.hidden = false;
       setText(note, "Give the workflow a file name of lowercase letters, digits, dashes and underscores.");
+      pointAt(container.querySelector(".folder-name-box:not(:disabled)"));
       return;
     }
     const place    = path();

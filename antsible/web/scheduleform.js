@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, setText, fillOptions }                from "./dom.js";
-import { backBar, choice, folderName, input, labelled } from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, pointAt } from "./forms.js";
 import { openEditor }                                   from "./editor.js";
 import { openExample }                                  from "./examples.js";
 import { attachFill, NOW_NAMES }                        from "./fillpreview.js";
@@ -100,10 +100,12 @@ export function openScheduleForm(container, organization, schedule, targets, pro
       project.addEventListener("change", () => { draft.project = project.value; draft.target = ""; drawRuns(); drawExtra(); });
       const file = folderName(input(draft.slug, "nightly-patch"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      folderFollows(name, file);
       head.append(labelled("Project", project, "", { required: true }), labelled("File name", file, "Lowercase letters, digits, dashes and underscores", { required: true }));
     } else if (!schedule) {
       const file = folderName(input(draft.slug, "read-datacenter"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      folderFollows(name, file);
       head.append(labelled("File name", file, "schedules/<this>.yml in the organization's folder", { required: true }));
     }
   }
@@ -226,6 +228,7 @@ export function openScheduleForm(container, organization, schedule, targets, pro
     if (!schedule && !SLUG.test(draft.slug)) {
       note.hidden = false;
       setText(note, "Give the schedule a file name of lowercase letters, digits, dashes and underscores.");
+      pointAt(container.querySelector(".folder-name-box:not(:disabled)"));
       return;
     }
     const path = schedule ? draft.file : draft.kind === "read" ? `orgs/${organization}/schedules/${draft.slug}.yml`

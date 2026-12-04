@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                           from "./dom.js";
-import { backBar, folderName, input, labelled, tick } from "./forms.js";
+import { backBar, folderFollows, folderName, input, labelled, pointAtMissing, tick } from "./forms.js";
 import { openEditor }                                 from "./editor.js";
 import { openExample }                                from "./examples.js";
 import { inOrganization }                             from "./orgs.js";
@@ -85,6 +85,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     if (!kind) {
       const slug = folderName(input(draft.slug, "example-cloud"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
+      folderFollows(name, slug);
       head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind", { required: true }));
     }
   }
@@ -177,6 +178,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     if (found) {
       note.hidden = false;
       setText(note, found);
+      pointAtMissing(container);
       return;
     }
     const path = kind ? kind.file : `${folder}/credential-types/${draft.slug}.yml`;

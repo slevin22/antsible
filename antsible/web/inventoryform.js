@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                             from "./dom.js";
-import { backBar, choice, folderName, input, labelled } from "./forms.js";
+import { backBar, choice, folderFollows, folderName, input, labelled, pointAtMissing } from "./forms.js";
 import { openEditor }                                   from "./editor.js";
 import { openExample, readExample }                     from "./examples.js";
 import { reviewFiles }                                  from "./filereview.js";
@@ -83,6 +83,7 @@ export async function openInventoryForm(container, organization, inventory, list
     if (!inventory) {
       const slug = folderName(input(draft.slug, "datacenter"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
+      folderFollows(name, slug);
       head.append(labelled("Folder name", slug, "Lowercase letters, digits, dashes and underscores; templates name it", { required: true }));
     }
   }
@@ -160,6 +161,7 @@ export async function openInventoryForm(container, organization, inventory, list
     if (found) {
       note.hidden = false;
       setText(note, found);
+      pointAtMissing(container);
       return;
     }
     const path = `${folder()}/inventory.yml`;

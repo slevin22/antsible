@@ -78,6 +78,7 @@ export const folderNameFor = (text) => text.toLowerCase().replace(/\s/g, "_");
 
 export function folderName(box) {
   box.autocapitalize = "none";
+  box.classList.add("folder-name-box");
   box.addEventListener("input", () => {
     const help = box.parentElement?.querySelector(":scope > .help");
     const wanted = folderNameFor(box.value);
@@ -96,6 +97,52 @@ export function folderName(box) {
     }
   });
   return box;
+}
+
+// A field a form refused: marked invalid until it is typed in, scrolled to and focused, so the
+// message under the form leads to it.
+const FOLDER_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+export function pointAt(field) {
+  if (!field) return;
+  field.setAttribute("aria-invalid", "true");
+  field.classList.add("field-problem");
+  field.addEventListener("input", () => {
+    field.removeAttribute("aria-invalid");
+    field.classList.remove("field-problem");
+  }, { once: true });
+  field.scrollIntoView({ block: "nearest" });
+  field.focus({ preventScroll: true });
+}
+
+// Point at the first field in ``root`` that is required and empty, or a folder name that is not
+// one Antsible accepts.
+export function pointAtMissing(root) {
+  const fields = [...root.querySelectorAll("input, select, textarea")]
+    .filter((field) => !field.disabled && field.getClientRects().length);
+  pointAt(fields.find((field) => (field.getAttribute("aria-required") === "true" && !field.value.trim())
+    || (field.classList.contains("folder-name-box") && field.value && !FOLDER_PATTERN.test(field.value))));
+}
+
+// The folder name Antsible would make from an item's name: lowercase, _ for spaces, only
+// letters, digits, dashes and underscores, starting with a letter or digit, at most 63 long.
+export const folderNameFrom = (text) => text.toLowerCase().normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "_").replace(/[^a-z0-9_-]/g, "")
+  .replace(/^[^a-z0-9]+/, "").slice(0, 63);
+
+// A new item's folder name follows its name as the name is typed, until someone types in the
+// folder box (emptying it hands it back to the name). A box that already holds a name, or is
+// disabled, is left alone. The box hears an input event, so the form's own listeners see it.
+export function folderFollows(nameBox, folderBox) {
+  let own = Boolean(folderBox.value);
+  folderBox.addEventListener("input", (event) => {
+    if (event.isTrusted) own = Boolean(folderBox.value);
+  });
+  nameBox.addEventListener("input", () => {
+    if (own || folderBox.disabled) return;
+    folderBox.value = folderNameFrom(nameBox.value);
+    folderBox.dispatchEvent(new Event("input"));
+  });
 }
 
 // A list to choose from: ``options`` are [value, text] pairs.

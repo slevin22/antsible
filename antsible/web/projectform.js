@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { element, fillOptions, setText }        from "./dom.js";
-import { backBar, folderName, input, labelled } from "./forms.js";
+import { backBar, folderFollows, folderName, input, labelled, pointAt } from "./forms.js";
 import { openExample }                          from "./examples.js";
 import { openEditor }                           from "./editor.js";
 import { inOrganization }                       from "./orgs.js";
@@ -125,6 +125,7 @@ export function openProjectForm(container, organization, project, done, availabl
     if (!project) {
       const folder = folderName(input(draft.slug, "website"));
       folder.addEventListener("input", () => { draft.slug = folder.value.trim(); });
+      folderFollows(name, folder);
       naming.push(labelled("Folder name", folder, "Lowercase letters, digits, dashes and underscores", { required: true }));
     }
     head.replaceChildren(...naming, labelled("Description", about),
@@ -195,6 +196,7 @@ export function openProjectForm(container, organization, project, done, availabl
     if (!project && !SLUG.test(draft.slug)) {
       note.hidden = false;
       setText(note, "Give the project a folder name of lowercase letters, digits, dashes and underscores.");
+      pointAt(container.querySelector(".folder-name-box:not(:disabled)"));
       return;
     }
     if (draft.repositories.length > 1 && draft.repositories.some((repository) => !REPO_NAME.test(repository.name))) {

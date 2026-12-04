@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { element, setText }                                         from "./dom.js";
-import { backBar, checkField, choice, folderName, input, labelled } from "./forms.js";
+import { backBar, checkField, choice, folderFollows, folderName, input, labelled, pointAtMissing } from "./forms.js";
 import { openEditor }                                               from "./editor.js";
 import { pieceName, piecesIn, reviewFiles }                         from "./filereview.js";
 import { openExample }                                              from "./examples.js";
@@ -214,6 +214,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       });
       const file = folderName(input(draft.slug, "deploy-web"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
+      folderFollows(name, file);
       const known = groups.get(draft.project) ?? [];
       const group = choice([["", "No group"], ...known.map((path) => [path.join("/"), path.join(" / ")])], draft.group.join("/"));
       group.addEventListener("change", () => { draft.group = group.value ? group.value.split("/") : []; });
@@ -469,6 +470,7 @@ export function openTemplateForm(container, organization, template, projects, gr
       draw();
       note.hidden = false;
       setText(note, found[1]);
+      pointAtMissing(container);
       return;
     }
     if (split) {

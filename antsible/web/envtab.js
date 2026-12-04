@@ -12,7 +12,7 @@ import { openEditor }                                                         fr
 import { openExample }                                                        from "./examples.js";
 import { reviewFiles }                                                        from "./filereview.js";
 import { plural, dateText }                                                   from "./format.js";
-import { folderName, input, labelled }                                        from "./forms.js";
+import { folderFollows, folderName, input, labelled }                                        from "./forms.js";
 import { listRow, markCurrent }                                               from "./listrow.js";
 import { inOrganization }                                                     from "./orgs.js";
 import { pickMany }                                                           from "./pickmany.js";
@@ -299,6 +299,7 @@ export function openEnvironmentForm(detail, environment, context) {
   const slug  = folderName(input(environment?.builtin ? "default" : "", "web-tools"));
   slug.disabled = Boolean(environment?.builtin);
   const name  = input(draft.name, "Web tools");
+  folderFollows(name, slug);
   const about = input(draft.description ?? "", "What it is for");
   const release = element("select", "field");
   fillOptions(release, RELEASES.map((item) => [item, `ansible-core ${item}`]));
