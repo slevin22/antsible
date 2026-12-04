@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { element, flash, formatSeconds, setClass, setText, syncChildren } from "./dom.js";
-import { MARKS, STATUSES, countStatuses, isQuiet, longest, mapKind, shortHosts, shownStatus }
+import { MARKS, STATUSES, countStatuses, isQuiet, longest, mapLayout, shortHosts, shownStatus }
   from "./logic.js";
 import { cellsOfTask, hostMatches, passesFilters, serverNow, showsTask, state }
   from "./state.js";
@@ -15,7 +15,8 @@ import { cellsOfTask, hostMatches, passesFilters, serverNow, showsTask, state }
 // Constants
 // =============================================================================
 
-const SIZES    = { slimHosts: 5, nameWidth: 328, boxWidth: 11, gapWidth: 6 };
+// sideWidth: the map at the side (its widest); logMin: what the log needs beside it.
+const SIZES    = { slimHosts: 5, nameWidth: 328, boxWidth: 11, gapWidth: 6, sideWidth: 400, logMin: 560 };
 const TEN      = 10;
 const PROBLEMS = new Set(["failed", "unreachable"]);
 const ACTIVE   = new Set(["running", "failed", "unreachable", "interrupted"]);
@@ -34,10 +35,11 @@ function currentHost() {
   return state.soloHost ?? state.cells.get(state.selected)?.host ?? null;
 }
 
-// Decide how the map is drawn. Returns the choice, which the stylesheet lays the page out by.
-export function chooseMap(width) {
+// Decide where the map goes and how it is drawn ({ place, kind }), which the stylesheet lays the
+// page out by. ``choice`` is the person's: auto, top or side.
+export function chooseMap(width, choice = "auto") {
   const most = Math.max(0, ...[...state.plays.values()].map((play) => shownHosts(play).length));
-  return mapKind(most, width, SIZES);
+  return mapLayout(most, width, choice, SIZES);
 }
 
 

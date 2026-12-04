@@ -26,10 +26,10 @@
 #time    { grid-area: time; min-height: 0; max-height: 45vh; display: flex; flex-direction: column; }
 #time-content { min-height: 0; overflow: auto; }
 
-[data-map="wide"] #layout, [data-map="bars"] #layout {
+[data-place="top"] #layout {
   grid-template: "summary map" minmax(0, var(--map-rows, 45fr)) "summary log" minmax(0, var(--log-rows, 55fr))
                  / var(--summary-width) minmax(0, 1fr); }
-[data-map="wide"] #time, [data-map="bars"] #time { display: none; }
+[data-place="top"] #time { display: none; }
 
 @media (max-width: 79.94em) {
   #layout  { grid-template: "summary log" minmax(0, 1fr) "map log" minmax(0, 1fr) / var(--summary-width) minmax(0, 1fr); }
@@ -69,19 +69,17 @@
   [data-folded~="summary"] #summary > .strip,
   [data-folded~="map"]     #map > .strip { display: flex; }
   [data-folded~="map"]     #time      { display: none; }
-  [data-folded~="map"][data-map="wide"] #layout,
-  [data-folded~="map"][data-map="bars"] #layout {
+  [data-folded~="map"][data-place="top"] #layout {
     grid-template-rows: auto minmax(0, 1fr); }
-  [data-folded~="map"][data-map="wide"] #map .strip span,
-  [data-folded~="map"][data-map="bars"] #map .strip span { writing-mode: horizontal-tb; }
+  [data-folded~="map"][data-place="top"] #map .strip span { writing-mode: horizontal-tb; }
 }
 /* Summary and map share a column here, so folding one gives its room to the other. */
 @media (min-width: 56.2em) and (max-width: 79.94em) {
-  [data-map="slim"][data-folded~="map"]:not([data-folded~="summary"]) #layout { grid-template-rows: minmax(0, 1fr) auto; }
-  [data-map="slim"][data-folded~="summary"]:not([data-folded~="map"]) #layout {
+  [data-place="side"][data-folded~="map"]:not([data-folded~="summary"]) #layout { grid-template-rows: minmax(0, 1fr) auto; }
+  [data-place="side"][data-folded~="summary"]:not([data-folded~="map"]) #layout {
     grid-template-columns: var(--map-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  [data-map="slim"][data-folded~="map"]:not([data-folded~="summary"]) #map .strip span,
-  [data-map="slim"][data-folded~="summary"]:not([data-folded~="map"]) #summary .strip span { writing-mode: horizontal-tb; }
+  [data-place="side"][data-folded~="map"]:not([data-folded~="summary"]) #map .strip span,
+  [data-place="side"][data-folded~="summary"]:not([data-folded~="map"]) #summary .strip span { writing-mode: horizontal-tb; }
 }
 @media (max-width: 56.19em) { .fold { display: none; } }
 
@@ -99,7 +97,7 @@
   .frame       { height: 100dvh; }
   .pane-switch { display: flex; }
   .pane-switch > * { flex: 1; justify-content: center; }
-  #layout, [data-map="wide"] #layout, [data-map="bars"] #layout {
+  #layout, [data-place="top"] #layout {
     display: flex; flex-direction: column; overflow: auto; }
   #left, #summary, #totals-panel { overflow: visible; flex: none; }
   #summary     { border-bottom-right-radius: calc(44px * var(--smooth)); }
@@ -533,3 +531,8 @@ body[data-full] #log-pane         { display: flex; }
 .launch-wait .marching[hidden] { display: none; }
 .launch-wait-words   { margin: 0; font-size: 1.0625rem; }
 .launch-wait .marching .ant { -webkit-mask-image: url("ant.svg"); mask-image: url("ant.svg"); }
+
+/* Where the task map goes: Auto, Top or Right, small, at the top of the map. */
+.map-place           { display: flex; gap: 4px; justify-content: end; margin: -4px 32px 6px 0; }
+.map-place .chip     { min-height: 22px; padding: 0 8px; font-size: 0.75rem; }
+.map-place .chip[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: -2px; }

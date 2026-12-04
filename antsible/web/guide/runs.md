@@ -21,8 +21,11 @@ Results open where they happened. Secrets are masked before anything is written.
 
 ## The map and the time
 
-At the right, a grid of tasks by host shows the whole run at a glance; below it, **Where the
-time went** shows the slowest tasks.
+At the right, a grid of tasks by host shows the whole run at a glance (a column per host for a
+few hosts, a bar per task for more); below it, **Where the time went** shows the slowest tasks.
+The map goes above the log instead only when there is not room for both side by side. **Auto**,
+**Top** and **Right**, at the top of the map, choose its place: Top and Right keep it there,
+whatever the width, and the choice is kept in this browser.
 
 ## Reading the log
 

@@ -7,7 +7,7 @@ import test   from "node:test";
 
 import { antPlaces, attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
          hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
-         longestTasks, mapKind, markers, ringParts, shortHosts, shownStatus, splitHeading,
+         longestTasks, mapKind, mapLayout, markers, ringParts, shortHosts, shownStatus, splitHeading,
          splitLine, startsFolded, taskProgress } from "../../antsible/web/logic.js";
 
 
@@ -225,4 +225,14 @@ test("ants go to running hosts in inventory order, lined up per task, up to a li
                    [{ host: "a", task: "t1", slot: 0 }, { host: "b", task: "t1", slot: 1 },
                     { host: "c", task: "t2", slot: 0 }]);
   assert.equal(antPlaces(cells, ["a", "b", "c", "d"], 2).length, 2);
+});
+
+test("the map stays at the side while the log has room, and where it is put when chosen", () => {
+  const sizes = { slimHosts: 5, nameWidth: 180, boxWidth: 11, gapWidth: 6, sideWidth: 400, logMin: 560 };
+  assert.deepEqual(mapLayout(3,  500,  "auto", sizes), { place: "side", kind: "slim" });
+  assert.deepEqual(mapLayout(8,  1400, "auto", sizes), { place: "side", kind: "bars" });
+  assert.deepEqual(mapLayout(8,  800,  "auto", sizes), { place: "top", kind: "wide" });
+  assert.deepEqual(mapLayout(8,  1400, "top",  sizes), { place: "top", kind: "wide" });
+  assert.deepEqual(mapLayout(3,  1400, "top",  sizes), { place: "top", kind: "wide" });
+  assert.deepEqual(mapLayout(80, 800,  "side", sizes), { place: "side", kind: "bars" });
 });

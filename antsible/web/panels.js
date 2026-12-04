@@ -517,7 +517,7 @@ export async function startPanels(page, extra = () => []) {
   const watcher = new ResizeObserver(place);
   watcher.observe(host);
   for (const node of document.querySelectorAll(".panel")) watcher.observe(node);
-  new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ["data-folded", "data-map", "data-pane"] });
+  new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ["data-folded", "data-map", "data-place", "data-pane"] });
   place();
   startPhoneTabs();
   return { place };

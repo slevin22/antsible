@@ -142,6 +142,18 @@ export function mapKind(hostCount, wideWidth, { slimHosts, nameWidth, boxWidth, 
   return needed <= wideWidth ? "wide" : "bars";
 }
 
+// Where the task map goes and how it is drawn. ``choice`` is the person's: "top" or "side" keep
+// it there; "auto" puts it at the side while the log keeps room beside it (``room`` is the width
+// beside the summary), and always for a few hosts. At the side it is a column per host for a few
+// hosts, or else a bar per task; on top, a box per host while they fit, or else bars.
+export function mapLayout(hostCount, room, choice, sizes) {
+  const sideFits = hostCount <= sizes.slimHosts || room - sizes.sideWidth >= sizes.logMin;
+  const place = choice === "top" || choice === "side" ? choice : sideFits ? "side" : "top";
+  if (place === "side") return { place, kind: hostCount <= sizes.slimHosts ? "slim" : "bars" };
+  const kind = mapKind(hostCount, room, sizes);
+  return { place, kind: kind === "slim" ? "wide" : kind };
+}
+
 // Host names without the domain they all share, which would otherwise fill every label.
 export function shortHosts(hosts) {
   const parts  = hosts.map((host) => host.split("."));

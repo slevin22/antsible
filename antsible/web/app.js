@@ -217,9 +217,37 @@ function hostOrder() {
   return [...new Set([...state.plays.values()].flatMap((play) => play.hosts))];
 }
 
+// Where the task map goes, as the person chose it (Auto, Top or Right), kept in this browser.
+const PLACE_STORAGE = "antsible-map-place";
+let mapChoice = "auto";
+try {
+  mapChoice = localStorage.getItem(PLACE_STORAGE) ?? "auto";
+} catch {
+  // Not kept: Auto it is.
+}
+
+function wireMapPlace() {
+  const buttons = [...document.querySelectorAll("#map-place [data-place]")];
+  const mark = () => { for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.place === mapChoice)); };
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      mapChoice = button.dataset.place;
+      try {
+        localStorage.setItem(PLACE_STORAGE, mapChoice);
+      } catch {
+        // It applies to this page all the same.
+      }
+      mark();
+      renderMapPane();
+    });
+  }
+  mark();
+}
+
 function renderMapPane() {
   if (fullPage) return;
-  const kind = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH);
+  const { place, kind } = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH, mapChoice);
+  document.body.dataset.place = place;
   document.body.dataset.map = kind;
   // Following keeps the map at its newest task too, as it keeps the log at its end.
   redraw(page.lanes, () => renderMap(page.lanes, kind), isFollowing());
@@ -706,6 +734,7 @@ async function start() {
   setFollow(followByDefault);
   connectControls();
   if (!fullPage) startPanels("run", runPageSplits(page.layout));
+  wireMapPlace();
   wireLaunchButtons(launchParts, (message) => {
     say(page["launch-problem"], message);
   });

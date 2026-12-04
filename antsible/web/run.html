@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="run.css">
   <script src="theme.js"></script>
 </head>
-<body data-map="slim" data-pane="overview">
+<body data-map="slim" data-place="side" data-pane="overview">
   <a class="skip-link" href="#log">Skip to the log</a>
   <div class="frame">
     <nav id="slim-bar" class="slim-bar" aria-label="Pages"></nav>
@@ -120,6 +120,11 @@
       <aside id="map" class="panel" aria-label="Task map" data-backdrop="map">
         <button class="strip" data-fold-area="map" data-fold-name="the task map"><span>Task map</span></button>
         <button class="fold" data-fold-area="map" data-fold-name="the task map"></button>
+        <div id="map-place" class="map-place chips" role="group" aria-label="Where the task map goes">
+          <button class="chip" type="button" data-place="auto" title="At the right while there is room beside the log; on top when there is not">Auto</button>
+          <button class="chip" type="button" data-place="top" title="Always above the log">Top</button>
+          <button class="chip" type="button" data-place="side" title="Always at the right of the log">Right</button>
+        </div>
         <div id="lanes" class="lane-scroll"></div>
       </aside>
 
