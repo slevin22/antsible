@@ -708,3 +708,25 @@ def test_a_file_without_an_extension_is_a_config_file_not_a_folder(tmp_path: Pat
                                        inventories={**organization.inventories, "cloud": moved})
     shown = routes.source_file(None, "web", "cloud", "Static").body
     assert shown["where"] == "config" and shown["path"].endswith("static/hosts")
+
+
+def test_an_inventory_is_merged_once_until_its_file_changes(tmp_path: Path,
+                                                           monkeypatch: Any) -> None:
+    import antsible.inventory_store as store_module
+    organization, _ = several(tmp_path)
+    runner = Listings({"Racks": answer({"racks": {"hosts": ["pdu1"]}}, {"pdu1": {}}),
+                       "Main": answer({}, {}), "Prod web": answer({}, {})})
+    store = InventoryStore(tmp_path / "state", runner)
+    inventory = organization.inventories["several"]
+    calls: list[int] = []
+    real = store_module.merged
+    monkeypatch.setattr(store_module, "merged",
+                        lambda *args, **kw: (calls.append(1), real(*args, **kw))[1])
+    store.sync(organization, "several", "Racks")
+    first = wait_for(store, organization, "several")
+    count = len(calls)
+    assert count and store.saved("web", inventory) == first and len(calls) == count
+    store.sync(organization, "several", "Main")
+    wait_for(store, organization, "several")
+    store.saved("web", inventory)
+    assert len(calls) > count

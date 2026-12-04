@@ -219,6 +219,10 @@ class InventoryStore:
         self._busy   : set[tuple[str, str, str]] = set()
         # The run each read being done now is written as, so its output can be followed.
         self._live   : dict[tuple[str, str, str], str] = {}
+        # Each inventory's file as parsed, and its listings merged, kept while the file is
+        # unchanged (its stat is the key): pages ask for the same inventory many times.
+        self._parsed : dict[tuple[str, str], tuple[Any, dict[str, Any]]] = {}
+        self._merges : dict[tuple[str, str], tuple[Any, tuple[Any, ...], Any]] = {}
 
     def _file(self, organization: str, slug: str) -> Path:
         return self._root / organization / FOLDER / f"{slug}.json"
@@ -226,7 +230,7 @@ class InventoryStore:
     def saved(self, organization: str, inventory: Inventory) -> dict[str, Any]:
         """The merged listing of an inventory's sources as each was last read, how the whole
         went (any source being read or failed says so), and each source's own state."""
-        kept    = self._read(organization, inventory.slug)
+        key, kept = self._parsed_of(organization, inventory.slug)
         legacy  = "sources" not in kept
         found_sources = kept.get("sources")
         every: dict[str, Any] = found_sources if isinstance(found_sources, dict) else {}
@@ -246,12 +250,20 @@ class InventoryStore:
         listings = [(entry["name"], entry["listing"]) for entry in sources
                     if isinstance(entry.get("listing"), dict)]
         together = kept.get("effective") if isinstance(kept.get("effective"), dict) else None
-        found = merged(listings, together) if listings else \
-            {"hosts": kept.get("hosts", []), "groups": kept.get("groups", {})} if legacy else \
-            {"hosts": [], "groups": {}}
+        signature = tuple(name for name, _ in listings)
+        cached = self._merges.get((organization, inventory.slug))
+        if key is not None and cached is not None and cached[0] == key and cached[1] == signature:
+            found, counts = cached[2]
+        else:
+            found = merged(listings, together) if listings else \
+                {"hosts": kept.get("hosts", []), "groups": kept.get("groups", {})} if legacy else \
+                {"hosts": [], "groups": {}}
+            counts = {name: len(merged([(name, listing)])["hosts"]) for name, listing in listings}
+            if key is not None:
+                self._merges[(organization, inventory.slug)] = (key, signature, (found, counts))
         for entry in sources:
             listing = entry.pop("listing", None)
-            entry["host_count"] = len(merged([(entry["name"], listing)])["hosts"]) \
+            entry["host_count"] = counts[entry["name"]] \
                 if listing else len(found["hosts"]) if legacy and len(sources) == 1 else 0
         states  = {entry["state"] for entry in sources}
         failed  = [entry for entry in sources if entry["state"] == FAILED]
@@ -337,6 +349,21 @@ class InventoryStore:
                                            for name in names):
             time.sleep(0.2)
             waited += 0.2
+
+    def _parsed_of(self, organization: str, slug: str) -> tuple[Any, dict[str, Any]]:
+        """An inventory's state file, parsed once while it is unchanged, with the key that says
+        so. For reading only: what it returns is shared (_read gives a copy to change)."""
+        try:
+            status = self._file(organization, slug).stat()
+            key    = (status.st_mtime_ns, status.st_size, status.st_ino)
+        except OSError:
+            return None, {}
+        held = self._parsed.get((organization, slug))
+        if held is not None and held[0] == key:
+            return key, held[1]
+        kept = self._read(organization, slug)
+        self._parsed[(organization, slug)] = (key, kept)
+        return key, kept
 
     def _read(self, organization: str, slug: str) -> dict[str, Any]:
         try:
