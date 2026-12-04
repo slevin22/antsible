@@ -794,6 +794,15 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
                        background: var(--panel); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 0.35); }
 .palette[open]       { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; }
 .palette::backdrop   { background: color-mix(in oklab, var(--page) 60%, transparent); }
+/* Home's first steps, until the organization has run something (home.js). */
+.get-started         { display: grid; gap: 8px; margin-top: 16px; }
+.get-started-steps   { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.get-started-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; counter-increment: step; }
+.get-started-mark    { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+                       border: 1px solid var(--edge); font-size: 12px; color: var(--muted); }
+.get-started-mark:empty::before { content: counter(step); }
+.get-started-steps li.done .get-started-mark { border-color: var(--ok); color: var(--ok); }
+.get-started-steps li.done a { color: var(--muted); }
 .palette .field      { width: 100%; min-height: 40px; font-size: 1rem; }
 .palette-list        { margin: 0; padding: 0; list-style: none; overflow: auto; }
 .palette-list li     { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px; align-items: baseline;

@@ -23,7 +23,7 @@ import { plural }                                            from "./format.js";
 const LIVE_MS  = 2000;
 const QUIET_MS = 10000;
 
-const page = pageParts(["history-part", "history", "organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
+const page = pageParts(["get-started", "get-started-steps", "history-part", "history", "organization", "headline", "freshness", "running", "needs", "finished", "all-runs"]);
 
 let organization = "";
 
@@ -96,6 +96,40 @@ function draw(home) {
   fill(page.finished, finishedOrder(home.finished).map((run) => finishedRow(run, now)),
        "No finished runs yet.");
   drawHistory(home.history ?? [], now);
+  if (home.running.length || home.finished.length) page["get-started"].hidden = true;
+  else drawGetStarted();
+}
+
+// Until the organization has run something, Home lists the way there: where playbooks come
+// from, which hosts, the template that joins them, a first run, and a schedule. Each step links
+// to the page that does it and is ticked once done.
+let started = false;
+
+async function drawGetStarted() {
+  if (started) return;
+  started = true;
+  const read = (path) => fetchJson(inOrganization(path, organization)).catch(() => null);
+  const [projects, inventories, templates, schedules] = await Promise.all([
+    read("api/projects"), read("api/inventories"), read("api/templates"), read("api/schedules")]);
+  const steps = [
+    ["Make a project: where the playbooks come from, a Git repository or a folder on the server.",
+     "projects.html", projects?.length],
+    ["Say which hosts to run on, in Inventory. Optional: a template can also use an inventory file from the project.",
+     "inventory.html", inventories?.inventories?.length],
+    ["Make a template: a playbook and its hosts, ready to run. On a project's playbook, Make a template does it in one click.",
+     "launch.html", templates?.length],
+    ["Run it from Launch, and watch it on its run page.", "launch.html", false],
+    ["Optional: run it on a schedule.", "schedules.html", schedules?.length],
+  ];
+  page["get-started-steps"].replaceChildren(...steps.map(([text, address, done]) => {
+    const item = element("li", done ? "done" : "");
+    const link = element("a", "", text);
+    link.href  = inOrganization(address, organization);
+    item.append(element("span", "get-started-mark", done ? "✓" : ""), link);
+    if (done) item.title = "Done";
+    return item;
+  }));
+  page["get-started"].hidden = false;
 }
 
 // Each project's last 14 days: a square per day, colored by how its runs went, that opens that
