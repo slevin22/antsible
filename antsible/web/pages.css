@@ -646,12 +646,13 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .chip-note           { color: var(--failed); font-family: var(--sans, inherit); }
 .people-view         { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }
 
-/* New…: a small menu of what a page can make, under its button. */
-.new-holder          { position: relative; display: inline-flex; }
-.new-menu            { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; display: grid; min-width: 160px;
-                       padding: 6px; border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth));
+/* New…: a small menu of what a page can make, under its button. A popover (newmenu.js places
+   it), so the side panel it opens from cannot clip it. */
+.new-holder          { display: inline-flex; }
+.new-menu            { position: fixed; inset: auto; margin: 0; min-width: 160px; padding: 6px; color: var(--text);
+                       border: 1px solid var(--edge); border-radius: calc(8px * var(--smooth));
                        background: var(--panel); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
-.new-menu[hidden]    { display: none; }
+.new-menu:popover-open { display: grid; }
 .new-menu > button   { min-height: 34px; padding: 0 10px; border-radius: calc(6px * var(--smooth)); color: var(--text);
                        text-align: left; }
 .new-menu > button:hover, .new-menu > button:focus-visible { background: var(--raised); }

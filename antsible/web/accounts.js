@@ -7,29 +7,19 @@
 // Imports
 // =============================================================================
 
-import { actionRow, rowButton } from "./actionrow.js";
-import { confirmAction }    from "./confirm.js";
-import { dataTable }        from "./datatable.js";
+import { actionRow, rowButton }         from "./actionrow.js";
+import { confirmAction }                from "./confirm.js";
+import { dataTable }                    from "./datatable.js";
 import { element, setText, sayProblem } from "./dom.js";
-import { checkField, input, labelled } from "./forms.js";
-import { plural }           from "./format.js";
-import { send }             from "./session.js";
+import { checkField, input, labelled }  from "./forms.js";
+import { plural }                       from "./format.js";
+import { placeUnder }                   from "./newmenu.js";
+import { send }                         from "./session.js";
 
 
 // =============================================================================
 // Helpers
 // =============================================================================
-
-// A popover menu sits in the top layer, positioned against the window: put it under its
-// button, right edges lined up, and kept inside the window.
-const EDGE = 8;
-
-function placeUnder(menu, anchor) {
-  const box   = anchor.getBoundingClientRect();
-  const width = menu.offsetWidth;
-  menu.style.top  = `${Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - EDGE)}px`;
-  menu.style.left = `${Math.max(EDGE, Math.min(box.right - width, window.innerWidth - width - EDGE))}px`;
-}
 
 function button(text, primary = false) {
   const node = element("button", primary ? "button-primary" : "button", text);

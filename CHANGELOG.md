@@ -31,6 +31,8 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- The New… menu on Launch and Credentials opened clipped by its panel, its items out of
+  sight; it is now a popover under its button.
 - Opening a page while signed out (from a bookmark, say) leads to sign-in and then back to that
   page, with its tab; single sign-on returns there too. Before, Home, Runs and run logs, and
   any address with a tab, went Home.
