@@ -63,7 +63,7 @@ pass "antsible is in dialout"
 [ "$(stat -c %U /etc/antsible)" = antsible ] || fail "/etc/antsible is not antsible's"
 pass "/etc/antsible belongs to antsible"
 
-if [ -e /etc/antsible/master-key.cred ]; then
+if [ -e /etc/antsible-sealed/master-key.cred ]; then
     pass "master key sealed"
     [ -e /etc/systemd/system/antsible.service.d/master-key.conf ] || fail "no drop-in for the key"
     pass "the service loads the sealed key (drop-in)"

@@ -98,15 +98,19 @@ the server log say which one is in use.
 1. **systemd encrypted credential** (recommended). Encrypted with
    `systemd-creds encrypt --with-key=host+tpm2` and loaded with `LoadCredentialEncrypted=`; the
    service reads it from `$CREDENTIALS_DIRECTORY`, which is unswappable, readable only by the
-   service, and not inherited by child processes. It decrypts only on this machine (TPM plus
+   service, and not inherited by child processes. The sealed file is `/etc/antsible-sealed/
+   master-key.cred`, in a folder owned by root (0750 `root:antsible`), not in the config folder,
+   which the service's user owns and could swap for a link. It decrypts only on this machine (TPM plus
    the host secret), so a stolen disk or backup holds nothing usable, and the service still
    restarts unattended. Without a TPM, `--with-key=host` gives the same handling with weaker
    binding.
-2. **A key file outside the state folder,** for example `/etc/antsible/master.key`, mode 0400,
+2. **A key file outside the state folder,** for example `/etc/antsible-sealed/master.key`, mode 0400,
    owned by root and readable by the service through its group or `LoadCredential=`. Simple
-   and unattended, but anyone with root or a full disk image has it. Never in the config
-   folder, a repository, or an environment variable. Antsible refuses a key file that every
-   user can read. `python3 -m antsible make-master-key [path]` creates one (0400,
+   and unattended, but anyone with root or a full disk image has it. Keep it out of the config
+   folder (the service's user owns and can write it), a repository, and environment variables. Antsible refuses a key file that every
+   user can read. The default path is `/etc/antsible/master.key` (`DEFAULT_KEY_FILE`), inside
+   the config folder, which is the weaker place; point `--master-key` at a root-owned folder
+   instead. `python3 -m antsible make-master-key [path]` creates one (0400,
    never overwriting).
 3. **A passphrase entered at start** (optional, for high-security installs). The master key is
    derived with Argon2id (`cryptography` 44.0 and later) using a random 16-byte salt and RFC
@@ -161,7 +165,9 @@ So, as best effort:
 - Never put a secret in an exception message, a repr, a log call, or a cached object.
 - The server process sets `PR_SET_DUMPABLE` to 0 and `RLIMIT_CORE` to 0 at start, so it leaves
   no core dumps and cannot be attached to by other processes of the same user. Under systemd,
-  `LimitCORE=0` as well.
+  `LimitCORE=0` as well (both shipped units set it, with `ProtectHome=yes`,
+  `RestrictSUIDSGID=yes` and `RestrictAddressFamilies=`; `NoNewPrivileges=` stays off so `become`
+  and rootless Podman work).
 - The README recommends encrypted swap or no swap on the server.
 
 ---

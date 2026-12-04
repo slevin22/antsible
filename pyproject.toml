@@ -9,7 +9,10 @@ readme          = "README.md"
 license         = "AGPL-3.0-or-later"
 license-files   = ["LICENSE", "antsible/web/fonts/OFL.txt", "antsible/web/vendor/codemirror-LICENSES.txt"]
 requires-python = ">=3.10"
-dependencies    = []
+# cryptography 44 added Argon2id (the passphrase key, SECURITY.md 2.2); PyYAML 6 is the oldest
+# the distributions ship that loads safely. Upper bounds are the next major version, past what
+# the tests have run against (cryptography 51, PyYAML 6.0.4).
+dependencies    = ["cryptography>=44.0,<52", "PyYAML>=6.0,<7"]
 dynamic         = ["version"]
 classifiers     = [
     "Development Status :: 4 - Beta",

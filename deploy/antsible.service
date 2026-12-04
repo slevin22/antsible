@@ -6,7 +6,8 @@
 # The vault's master key comes from systemd's credentials, encrypted at rest, never a plain key
 # file. Make it once (as root), from a key made with `python3 -m antsible
 # make-master-key /root/antsible.key`:
-#   systemd-creds encrypt --name=antsible-master-key /root/antsible.key /etc/antsible/master-key.cred
+#   install -d -m 0750 -o root -g antsible /etc/antsible-sealed
+#   systemd-creds encrypt --name=antsible-master-key /root/antsible.key /etc/antsible-sealed/master-key.cred
 #   shred -u /root/antsible.key
 #
 # Until runs are separated into containers, playbooks run as this service's user and could read
@@ -27,7 +28,7 @@ WorkingDirectory=/opt/antsible/src
 ExecStart=/usr/bin/python3 -m antsible --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
 
 # The master key, from an encrypted credential (LoadCredential= takes a plain file instead).
-LoadCredentialEncrypted=antsible-master-key:/etc/antsible/master-key.cred
+LoadCredentialEncrypted=antsible-master-key:/etc/antsible-sealed/master-key.cred
 
 # Runs hand their keys over in a folder in memory (tmpfs); Antsible refuses runs with secrets
 # without one. RuntimeDirectory= makes /run/antsible, private to this service.
@@ -42,6 +43,15 @@ UMask=0077
 # (sudo), so it is left out; add it if no playbook becomes another user locally.
 PrivateTmp=yes
 ProtectSystem=full
+ReadWritePaths=/etc/antsible
+# Nothing the service needs is under /home: its own home is /var/lib/antsible. (If you put the
+# code under /home, use ProtectHome=read-only instead.)
+ProtectHome=yes
+# No core dump can hold a key, and nothing the service runs can gain privilege through a
+# set-user-ID file. User namespaces (rootless Podman) are left alone on purpose.
+LimitCORE=0
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

@@ -43,8 +43,8 @@ BuildRequires:  tar
 BuildRequires:  gzip
 
 Requires:       %{antsible_python}
-Requires:       %{python_prefix}-pyyaml
-Requires:       %{python_prefix}-cryptography
+Requires:       %{python_prefix}-pyyaml >= 6.0
+Requires:       %{python_prefix}-cryptography >= 44.0
 Requires:       git-core
 Requires:       openssh-clients
 Requires:       pam

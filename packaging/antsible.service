@@ -1,7 +1,7 @@
 # Antsible as a systemd service, as the packages install it.
 #
 # The vault's master key comes from an encrypted credential the package made on first install
-# (/etc/antsible/master-key.cred, sealed with systemd-creds; see below). The configuration in
+# (/etc/antsible-sealed/master-key.cred, sealed with systemd-creds; see below). The configuration in
 # /etc/antsible and the state in /var/lib/antsible belong to the antsible user.
 
 [Unit]
@@ -18,7 +18,7 @@ Group=antsible
 WorkingDirectory=/var/lib/antsible
 ExecStart=/usr/bin/antsible-server --run-dir /var/lib/antsible/runs serve --config-dir /etc/antsible --state-dir /var/lib/antsible
 
-# The master key comes from the encrypted credential /etc/antsible/master-key.cred, loaded by
+# The master key comes from the encrypted credential /etc/antsible-sealed/master-key.cred, loaded by
 # the drop-in antsible.service.d/master-key.conf that the package writes once the key is sealed
 # (packaging/first-install.sh). Without it the server starts with the vault closed.
 
@@ -36,6 +36,13 @@ UMask=0077
 # (sudo), so it is left out; add it if no playbook becomes another user locally.
 PrivateTmp=yes
 ProtectSystem=full
+# Nothing the service needs is under /home: its own home is /var/lib/antsible.
+ProtectHome=yes
+# No core dump can hold a key, and nothing the service runs can gain privilege through a
+# set-user-ID file. User namespaces (rootless Podman) are left alone on purpose.
+LimitCORE=0
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 ReadWritePaths=/etc/antsible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

@@ -4,7 +4,7 @@
 set -e
 
 if [ "$1" = "purge" ]; then
-    rm -rf /etc/antsible /var/lib/antsible /etc/systemd/system/antsible.service.d
+    rm -rf /etc/antsible /etc/antsible-sealed /var/lib/antsible /etc/systemd/system/antsible.service.d
 fi
 
 #DEBHELPER#

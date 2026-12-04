@@ -83,8 +83,12 @@ own_folders() {
 # the service's own.
 open_config_folders() {
     [ -d "$CONFIG_DIR/antsible.d" ] || return 0
-    find "$CONFIG_DIR/antsible.d" -name .git -prune -o -type d -user antsible ! -perm -g=rx \
-        -exec chmod g+rx {} +
+    # The antsible user owns these folders, so it could swap one for a link while this runs.
+    # -P never follows a link while walking, and -execdir runs chmod from inside the folder
+    # that holds the entry, on its bare name, so no swapped parent folder can redirect it
+    # (only the entry's own name could be swapped, in the instant between find's test and chmod).
+    find -P "$CONFIG_DIR/antsible.d" -name .git -prune -o -type d -user antsible ! -perm -g=rx \
+        -execdir chmod g+rx {} +
 }
 
 # The first free subordinate ID in a file such as /etc/subuid: past every range there.

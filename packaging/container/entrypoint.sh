@@ -50,6 +50,14 @@ MESSAGE
 # Antsible refuses a key file anyone else could read, and a secret is mounted world-readable,
 # so the server gets a private copy in memory (the tmpfs), never on disk.
 private_copy_of_secret() {
+    # The image makes /run/antsible, so the copy would succeed on the container's own disk
+    # layer; only a tmpfs keeps the key in memory.
+    kind=$(stat -f -c %T "${KEY_COPY%/*}" 2>/dev/null || echo unknown)
+    if [ "$kind" != tmpfs ]; then
+        echo "antsible: ${KEY_COPY%/*} is not in memory (it is $kind), so the master key would" >&2
+        echo "antsible: be copied to disk. Run the container with --tmpfs $TMPFS (or --tmpfs /run)." >&2
+        exit 73
+    fi
     ( umask 077 && cat "$SECRET" > "$KEY_COPY" ) || {
         echo "antsible: cannot copy the master key into ${KEY_COPY%/*}: run with --tmpfs $TMPFS" >&2
         exit 73
