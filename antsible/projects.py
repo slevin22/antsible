@@ -107,7 +107,7 @@ def plays_of(text: str) -> tuple[str, ...] | None:
     as ``!vault``) are fine.
     """
     try:
-        root = yaml.compose(text, Loader=yaml.SafeLoader)
+        root = yaml.compose(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     except yaml.YAMLError:
         return None
     if not isinstance(root, yaml.SequenceNode) or not root.value:
@@ -121,6 +121,27 @@ def plays_of(text: str) -> tuple[str, ...] | None:
             return None
         names.append(_play_name(keys))
     return tuple(names)
+
+
+# Parsed plays by (path, change time, size): a playbook is read again only when it changed.
+_PLAYS: dict[tuple[str, int, int], tuple[str, ...] | None] = {}
+_PLAYS_LOCK = threading.Lock()
+MAX_CACHED_PLAYBOOKS = 4000
+
+
+def _plays_cached(path: Path) -> tuple[str, ...] | None:
+    status = path.stat()
+    key    = (str(path), status.st_mtime_ns, status.st_size)
+    with _PLAYS_LOCK:
+        if key in _PLAYS:
+            return _PLAYS[key]
+    plays = plays_of(path.read_text(encoding="utf-8", errors="replace"))
+    with _PLAYS_LOCK:
+        if len(_PLAYS) >= MAX_CACHED_PLAYBOOKS:
+            for old in list(_PLAYS)[:len(_PLAYS) // 2]:
+                del _PLAYS[old]
+        _PLAYS[key] = plays
+    return plays
 
 
 def _play_name(keys: dict[str, yaml.Node]) -> str:
@@ -311,7 +332,7 @@ class ProjectFiles:
                 continue
             if path.stat().st_size > MAX_PLAYBOOK:
                 continue
-            plays = plays_of(path.read_text(encoding="utf-8", errors="replace"))
+            plays = _plays_cached(path)
             if plays is not None:
                 found.append(Playbook(repository, path.relative_to(root).as_posix(), plays))
         return found

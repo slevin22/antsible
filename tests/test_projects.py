@@ -236,3 +236,22 @@ def test_a_failed_sync_is_recorded_with_gits_reason(tmp_path: Path) -> None:
     status = files.status("web-team", project, "main")
     assert status.state == "failed"
     assert status.message
+
+
+def test_parsed_playbooks_are_cached_until_the_file_changes(tmp_path: Path,
+                                                            monkeypatch: pytest.MonkeyPatch,
+                                                            ) -> None:
+    import antsible.projects as projects
+    place = tmp_path / "playbooks"
+    place.mkdir()
+    book = place / "site.yml"
+    book.write_text(PLAYBOOK)
+    calls = []
+    real  = projects.plays_of
+    monkeypatch.setattr(projects, "plays_of", lambda text: (calls.append(1), real(text))[1])
+    first = ProjectFiles._playbooks_in("r", tmp_path, place, 10)
+    again = ProjectFiles._playbooks_in("r", tmp_path, place, 10)
+    assert first == again and first[0].plays == real(PLAYBOOK) and len(calls) == 1
+    book.write_text("- hosts: all\n  name: Other\n")
+    changed = ProjectFiles._playbooks_in("r", tmp_path, place, 10)
+    assert changed[0].plays == ("Other",) and len(calls) == 2

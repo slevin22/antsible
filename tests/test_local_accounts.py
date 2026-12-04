@@ -333,3 +333,30 @@ def test_a_fresh_install_says_the_setup_code_is_the_way_in(tmp_path: Path) -> No
     assert fresh.first_run()
     fresh.accounts.save("someone", "Someone", "", False)
     assert not fresh.first_run()
+
+
+def test_accounts_are_parsed_once_and_changes_are_seen_at_once(tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch,
+                                                               ) -> None:
+    accounts = local_module.LocalAccounts(tmp_path)
+    accounts.save("kim", "Kim", "", False)
+    parsed = []
+    real   = json.loads
+    monkeypatch.setattr(local_module.json, "loads", lambda text: (parsed.append(1), real(text))[1])
+    accounts._cached = None
+    for _ in range(5):
+        assert accounts.get("kim") is not None
+    assert len(parsed) == 1
+    # A change written by anything else (a replaced file) is seen at once.
+    path = tmp_path / local_module.FOLDER / local_module.FILE_NAME
+    data = real(path.read_text())
+    data["kim"]["disabled"] = True
+    other = path.with_suffix(".other")
+    other.write_text(json.dumps(data))
+    other.replace(path)
+    found = accounts.get("kim")
+    assert found is not None and found.disabled
+    # A change through the class never leaves a stale copy, even in the same time tick.
+    accounts.save("kim", "Kim", "", False)
+    found = accounts.get("kim")
+    assert found is not None and not found.disabled

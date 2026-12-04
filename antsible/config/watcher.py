@@ -37,9 +37,13 @@ def fingerprint(root: Path) -> tuple[tuple[str, int, int], ...]:
     """Name, size and change time of every config file below ``root``: cheap to compare."""
     found = []
     for folder, folders, names in os.walk(root):
-        if Path(folder) == root:
-            folders[:] = [name for name in folders if name not in NOT_CONFIG]
+        # Hidden folders and files (``.git`` above all) are never config, as the loader skips
+        # them too; a save would otherwise show up a second time as Git writes.
+        folders[:] = [name for name in folders if not name.startswith(".")
+                      and not (Path(folder) == root and name in NOT_CONFIG)]
         for name in names:
+            if name.startswith("."):
+                continue
             path = Path(folder) / name
             try:
                 status = path.stat()

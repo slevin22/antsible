@@ -170,13 +170,14 @@ class OrgRoutes:
         mine   = self._organizations_for(person)
         slug   = slug or (mine[0].slug if mine else "")
         shown  = []
+        everywhere = self._everywhere(person)
         for run in runs:
             found, thing = run_place(config, run.get("organization"), run.get("project"),
                                      run.get("read_inventory"))
-            if found is None and self.is_admin(person):
+            if found is None and everywhere:
                 shown.append({**run, "organization": None})
             elif (found is not None and found.slug == slug
-                  and self._can(found, person, "run.view", thing)):
+                  and (everywhere or may(found, person, "run.view", thing))):
                 project   = found.projects.get(run.get("project") or "")
                 inventory = found.inventories.get(run.get("read_inventory") or "")
                 shown.append({**run, "project_name": project.name if project else None,

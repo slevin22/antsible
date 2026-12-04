@@ -26,7 +26,7 @@ import secrets
 import threading
 import time
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib     import Path
 from typing      import Any
 
@@ -182,17 +182,33 @@ class LocalAccounts:
     def __init__(self, state_dir: Path) -> None:
         self._file = state_dir / FOLDER / FILE_NAME
         self._lock = threading.Lock()
+        # The parsed file and the (change time, size, inode) it was read at.
+        self._cached: tuple[tuple[int, int, int], dict[str, Account]] | None = None
 
     # -- storage --------------------------------------------------------------
 
     def _load(self) -> dict[str, Account]:
+        """The accounts, parsed again only when the file changed. Callers that change accounts
+        hold the lock and save them; readers get copies they may change."""
+        try:
+            status = self._file.stat()
+        except OSError:
+            return {}
+        key = (status.st_mtime_ns, status.st_size, status.st_ino)
+        cached = self._cached
+        if cached is not None and cached[0] == key:
+            return {name: replace(account, resets=dict(account.resets))
+                    for name, account in cached[1].items()}
         try:
             raw = json.loads(self._file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        return {name: Account(**{key: value for key, value in item.items()
-                                 if key in Account.__dataclass_fields__})
-                for name, item in raw.items() if isinstance(item, dict)}
+        accounts = {name: Account(**{key: value for key, value in item.items()
+                                     if key in Account.__dataclass_fields__})
+                    for name, item in raw.items() if isinstance(item, dict)}
+        self._cached = (key, accounts)
+        return {name: replace(account, resets=dict(account.resets))
+                for name, account in accounts.items()}
 
     def _save(self, accounts: dict[str, Account]) -> None:
         self._file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -201,6 +217,7 @@ class LocalAccounts:
                   encoding="utf-8") as handle:
             json.dump({name: asdict(account) for name, account in accounts.items()}, handle)
         os.replace(temporary, self._file)
+        self._cached = None  # a write inside the same time tick must not be missed
 
     # -- reading --------------------------------------------------------------
 

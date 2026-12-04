@@ -245,3 +245,21 @@ def test_the_organization_reads_inventories_on_schedule(setup: Any, tmp_path: Pa
     assert "read read-prod" in scheduler.tick()
     assert reads.read == ["prod"]
     assert scheduler.state_of("web")["_organization/read-prod"]["last_result"] == "started"
+
+
+def test_ticks_with_nothing_to_do_write_nothing(setup: Any, monkeypatch: Any) -> None:
+    scheduler, clock = setup
+    saved: list[str] = []
+    original = scheduler._save
+    monkeypatch.setattr(scheduler, "_save", lambda slug, state: (saved.append(slug),
+                                                                 original(slug, state))[1])
+    scheduler.tick()
+    first = len(saved)
+    for _ in range(5):
+        clock.now += 15
+        assert scheduler.tick() == []
+    assert len(saved) == first
+    # The checked time alone is still written now and then.
+    clock.now += 6 * 60
+    scheduler.tick()
+    assert len(saved) > first

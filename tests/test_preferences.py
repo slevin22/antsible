@@ -81,3 +81,15 @@ def test_hand_written_options_that_do_not_fit_are_not_sent(tmp_path: Path) -> No
     sam = Identity("pam", "sam")
     preferences.write(sam, {"options": {"vim_keys": "sometimes", "show_diff": True, "other": 1}})
     assert preferences.of(sam).body["options"] == {"show_diff": True}
+
+
+def test_git_and_hidden_files_do_not_change_the_fingerprint(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "index").write_text("1")
+    (tmp_path / "org.yml").write_text("a: 1\n")
+    before = fingerprint(tmp_path)
+    (tmp_path / ".git" / "index").write_text("22")
+    (tmp_path / ".hidden").write_text("x")
+    assert fingerprint(tmp_path) == before
+    (tmp_path / "org.yml").write_text("a: 22\n")
+    assert fingerprint(tmp_path) != before

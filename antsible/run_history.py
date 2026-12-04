@@ -16,6 +16,7 @@ from typing import Any
 from antsible.activity      import who
 from antsible.auth.identity import Identity
 from antsible.routes.auth   import Reply, problem
+from antsible.access       import may
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes, run_place
 from antsible.running       import Runner
 from antsible.runs          import RUNNING, RunStore
@@ -53,13 +54,14 @@ class RunHistory:
         """The finished runs in an organization's history that a person may delete."""
         config = self.orgs.watcher.config
         found  = {}
+        everywhere = self.orgs.is_admin(person)
         for run in self.orgs.runs_in(person, slug, self.store.list_runs()):
             if run["outcome"] == RUNNING:
                 continue
             organization, thing = run_place(config, run.get("organization"), run.get("project"),
                                             run.get("read_inventory"))
-            allowed = (self.orgs.is_admin(person) if organization is None
-                       else self.orgs.allows(organization, person, "run.delete", thing))
+            allowed = (everywhere or (organization is not None
+                                      and may(organization, person, "run.delete", thing)))
             if allowed:
                 found[run["id"]] = run
         return found

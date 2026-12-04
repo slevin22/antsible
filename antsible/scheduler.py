@@ -43,6 +43,10 @@ from antsible.routes.workflows import WorkflowRoutes
 # =============================================================================
 
 LOOK_EVERY_S = 15
+# How often the time of the last check alone is written. After a restart, times missed while
+# stopped are found from it, so it may lag by at most this long (a paused schedule that is
+# resumed, then Antsible restarted within this time, may fire once for a time in the pause).
+CHECKED_SAVE_S = 300
 STATE_FILE   = "schedules.json"
 ORGS_FOLDER  = "orgs"
 UTC          = datetime.timezone.utc
@@ -72,6 +76,11 @@ def _iso(moment: datetime.datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
+def _without_checked(state: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {key: {name: value for name, value in record.items() if name != "checked"}
+            for key, record in state.items()}
+
+
 def _parse(text: str) -> datetime.datetime | None:
     try:
         return datetime.datetime.fromisoformat(text)
@@ -96,6 +105,11 @@ class Scheduler:
         self._lock     = threading.Lock()
         self._started  = datetime.datetime.fromtimestamp(clock(), UTC)
         self._stop     = threading.Event()
+        # Each organization's state as last read or written, what is on disk without the
+        # ``checked`` times, and when it was last written: ticks write only on real change.
+        self._memory : dict[str, dict[str, dict[str, Any]]] = {}
+        self._on_disk: dict[str, dict[str, dict[str, Any]]] = {}
+        self._written: dict[str, float] = {}
         # What reads inventories, set by the server when it has one.
         self.inventories: InventoryStore | None = None
 
@@ -148,7 +162,11 @@ class Scheduler:
         done = []
         with self._lock:
             for organization in self.orgs.watcher.config.organizations.values():
-                state = self.state_of(organization.slug)
+                state = self._memory.get(organization.slug)
+                if state is None:
+                    state = self.state_of(organization.slug)
+                    self._on_disk[organization.slug] = _without_checked(state)
+                    self._written[organization.slug] = now.timestamp()
                 for project in organization.projects.values():
                     for schedule in project.schedules.values():
                         record = state.setdefault(key_of(project, schedule), {})
@@ -162,12 +180,23 @@ class Scheduler:
                     if due is not None:
                         done.append(self._safely(schedule, partial(
                             self._read, organization, schedule, record, due)))
-                try:
-                    self._save(organization.slug, state)
-                except OSError as error:
-                    LOGGER.warning("Schedules of %s: their state could not be saved: %s",
-                                   organization.slug, error)
+                self._memory[organization.slug] = state
+                self._save_if_changed(organization.slug, state, now.timestamp())
         return done
+
+    def _save_if_changed(self, slug: str, state: dict[str, dict[str, Any]], moment: float,
+                         ) -> None:
+        """Write the state when something besides ``checked`` changed (which goes along with
+        it), or when the checked times alone are CHECKED_SAVE_S old."""
+        core = _without_checked(state)
+        if core == self._on_disk.get(slug) and moment - self._written.get(slug, 0) < CHECKED_SAVE_S:
+            return
+        try:
+            self._save(slug, state)
+        except OSError as error:
+            LOGGER.warning("Schedules of %s: their state could not be saved: %s", slug, error)
+            return
+        self._on_disk[slug], self._written[slug] = core, moment
 
     def _due(self, schedule: Schedule, record: dict[str, Any],
              now: datetime.datetime) -> datetime.datetime | None:
