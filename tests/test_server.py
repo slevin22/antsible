@@ -201,3 +201,27 @@ def test_a_token_that_does_not_work_is_refused_even_with_sign_in_off(address: st
         assert error.value.code == 401
         assert json.loads(error.value.read())["code"] == "bad-token"
 
+
+
+def test_files_come_over_one_connection_compressed_and_unchanged_ones_are_not_sent_again(
+        address: str) -> None:
+    import gzip
+    import http.client
+    host, port = address.removeprefix("http://").split(":")
+    connection = http.client.HTTPConnection(host, int(port), timeout=5)
+    connection.request("GET", "/app.js", headers={"Accept-Encoding": "gzip"})
+    first = connection.getresponse()
+    body  = gzip.decompress(first.read())
+    assert first.version == 11 and first.getheader("Content-Encoding") == "gzip"
+    assert first.getheader("Cache-Control") == "no-cache" and b"import" in body
+    tag = first.getheader("ETag")
+    # The same connection again, naming the version it has: unchanged, so no body.
+    connection.request("GET", "/app.js", headers={"If-None-Match": tag})
+    again = connection.getresponse()
+    assert again.status == 304 and again.read() == b""
+    # Pages that show run data, and data itself, are never kept by the browser.
+    connection.request("GET", "/run.html")
+    page = connection.getresponse()
+    page.read()
+    assert page.getheader("Cache-Control") == "no-store"
+    connection.close()

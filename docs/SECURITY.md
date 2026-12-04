@@ -419,7 +419,7 @@ own.
 | Rule | Status |
 |---|---|
 | Content Security Policy with no inline script or style, `frame-ancestors 'none'`, `base-uri 'none'` | Done, with one exception: the nine pages that can open the code editor (Launch, Projects, Inventory, Credentials, Schedules, People, Library, Configurations, Server settings) allow style *attributes* (`style-src-attr 'unsafe-inline'`) and `<style>` only with a per-response nonce. No page uses `innerHTML`. |
-| `nosniff`, `no-referrer`, `no-store` on every response; HSTS when serving HTTPS | Done |
+| `nosniff` and `no-referrer` on every response; `no-store` on every response but the pages' own scripts, styles and fonts (nothing private; kept with `no-cache`, so always asked again) and pages without run data or a nonce; HSTS when serving HTTPS | Done |
 | Page changes through `textContent` and DOM methods only; task output is untrusted text | Done |
 | Static files served from a list found at start; no request names a path | Done |
 | Request bodies limited in size; idle connections closed | Done |

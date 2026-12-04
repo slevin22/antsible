@@ -10,6 +10,8 @@ person may see; a run is shown only to people who may view its organization or p
 
 import contextlib
 import functools
+import gzip
+import hashlib
 import ipaddress
 import json
 import logging
@@ -110,6 +112,18 @@ SECURITY_HEADERS = {
 
 # Pages that show run data. The others hold nothing private until they call the API.
 PRIVATE_PAGES = frozenset({"/", "/index.html", "/run.html", "/runs.html", "/log.html"})
+
+# The page's own files (scripts, styles, fonts: nothing private) are kept by the browser and
+# asked again each time, answered "unchanged" when they are; pages with a nonce never are.
+STATIC_CACHE  = "no-cache"
+# Text worth compressing, and replies too small to bother.
+COMPRESSED    = ("text/", "application/json", "image/svg+xml", PROBLEM_TYPE)
+COMPRESS_FROM = 1024
+GZIP_LEVEL    = 5
+# Compressed files kept in memory, by their tag.
+MAX_ZIPPED    = 512
+# Connections waiting to be taken: a browser opens six at once, and a page needs dozens of files.
+ACCEPT_QUEUE  = 128
 
 # Requests that change something in an organization: which routes answer each, and how. Each
 # answer takes the routes, the person, how long ago they signed in, and the request's body.
@@ -284,6 +298,17 @@ def static_files() -> dict[str, tuple[Path, str]]:
 STATIC_FILES = static_files()
 
 
+@functools.lru_cache(maxsize=MAX_ZIPPED)
+def _zipped(body: bytes) -> bytes:
+    """A page file's bytes compressed, kept while the file is unchanged (its bytes are the key)."""
+    return gzip.compress(body, compresslevel=GZIP_LEVEL, mtime=0)
+
+
+def tag_of(body: bytes) -> str:
+    """An entity tag for a reply's bytes."""
+    return f'"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+
+
 # =============================================================================
 # Core Logic
 # =============================================================================
@@ -295,6 +320,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # Ends connections that send nothing, so they cannot pile up.
     timeout = IDLE_SECONDS
+    # Connections are kept for the next request (each reply says its length), so a page's
+    # dozens of files do not each pay for a new connection and TLS handshake.
+    protocol_version = "HTTP/1.1"
 
     def do_GET(self) -> None:
         """Answer one request for a page or data."""
@@ -305,7 +333,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         """Answer one request to sign in, sign out, or change settings."""
         url = urllib.parse.urlsplit(self.path)
+        self._body_read = False
         self._guarded(lambda: self._post(url.path, dict(urllib.parse.parse_qsl(url.query))))
+        if not self._body_read:
+            # Answered without reading what was sent (refused first): the rest of it would be
+            # taken for the next request, so this connection ends here.
+            self.close_connection = True
 
     def _guarded(self, answer: Callable[[], None]) -> None:
         try:
@@ -402,6 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE))
                 return
             raw = self.rfile.read(int(length))
+            self._body_read = True
             self._send_reply(self.server.webhooks.receive(path[len("/hooks/"):], self.headers,
                                                           raw))
             return
@@ -472,6 +506,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_reply(Reply({"error": "Say how long the file is."},
                                    HTTPStatus.LENGTH_REQUIRED))
             return
+        # The upload may stop reading early (too large, refused): the connection ends after it.
         self._send_reply(self.server.artifacts.upload(who, query, self.rfile, int(length)))
 
     def _send_file(self, path: Path, name: str) -> None:
@@ -495,7 +530,9 @@ class Handler(BaseHTTPRequestHandler):
         if not length.isdigit() or int(length) > MAX_BODY_BYTES:
             return None
         try:
-            body = json.loads(self.rfile.read(int(length)))
+            raw = self.rfile.read(int(length))
+            self._body_read = True
+            body = json.loads(raw)
         except (ValueError, RecursionError):
             # RecursionError: JSON nested thousands deep, which no page ever sends.
             return None
@@ -642,7 +679,11 @@ class Handler(BaseHTTPRequestHandler):
         if content_type.startswith("text/html") and NONCE_MARK in body:
             nonce = secrets.token_urlsafe(18)
             body  = body.replace(NONCE_MARK, nonce.encode("ascii"))
-        self._send(HTTPStatus.OK, body, content_type, nonce=nonce)
+        if nonce is not None or path in PRIVATE_PAGES:
+            # A page with a fresh nonce, or one that shows run data, is never kept.
+            self._send(HTTPStatus.OK, body, content_type, nonce=nonce)
+            return
+        self._send(HTTPStatus.OK, body, content_type, cache=STATIC_CACHE, tag=tag_of(body))
 
     def _send_json(self, value: Any) -> None:
         self._send_reply(Reply(value))
@@ -657,13 +698,30 @@ class Handler(BaseHTTPRequestHandler):
         headers = [("Set-Cookie", cookie) for cookie in reply.cookies]
         if reply.location is not None:
             headers.append(("Location", reply.location))
-        self._send(reply.status, body, kind, headers)
+        # Data the page asks for again and again (lists while it polls) is answered "unchanged"
+        # when the page names the version it has; never stored by the browser all the same.
+        tagged = self.command == "GET" and reply.status == HTTPStatus.OK and not reply.cookies
+        self._send(reply.status, body, kind, headers, tag=tag_of(body) if tagged else None)
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str,
-              extra: list[tuple[str, str]] | None = None, nonce: str | None = None) -> None:
+              extra: list[tuple[str, str]] | None = None, nonce: str | None = None,
+              cache: str | None = None, tag: str | None = None) -> None:
+        """A reply. With ``tag``, a request naming that tag (If-None-Match) is answered 304
+        with no body; ``cache`` replaces the usual Cache-Control (no-store). Text is
+        compressed when the browser takes gzip."""
+        if tag is not None and tag in self.headers.get("If-None-Match", ""):
+            status, body = HTTPStatus.NOT_MODIFIED, b""
+        elif len(body) >= COMPRESS_FROM and content_type.startswith(COMPRESSED) \
+                and "gzip" in self.headers.get("Accept-Encoding", ""):
+            body  = _zipped(body) if cache is not None else gzip.compress(
+                body, compresslevel=GZIP_LEVEL, mtime=0)
+            extra = [*(extra or []), ("Content-Encoding", "gzip")]
         self.send_response(status)
         for name, value in extra or []:
             self.send_header(name, value)
+        if tag is not None:
+            self.send_header("ETag", tag)
+            self.send_header("Vary", "Accept-Encoding")
         if self.server.has_tls:
             self.send_header("Strict-Transport-Security", f"max-age={HSTS_SECONDS}")
         for name, value in SECURITY_HEADERS.items():
@@ -672,7 +730,12 @@ class Handler(BaseHTTPRequestHandler):
                 # allowed on its pages, while <style> elements still need the nonce.
                 value = value.replace("style-src 'self'", f"style-src 'self' 'nonce-{nonce}'; "
                                                           "style-src-attr 'unsafe-inline'")
+            if name == "Cache-Control" and cache is not None:
+                value = cache
             self.send_header(name, value)
+        if status == HTTPStatus.NOT_MODIFIED:
+            self.end_headers()
+            return
         self.send_header("Content-Type",   content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -706,7 +769,8 @@ def known_host(host: str, public_url: str) -> bool:
 class AntsibleServer(ThreadingHTTPServer):
     """HTTP server that knows where the runs are."""
 
-    daemon_threads = True
+    daemon_threads     = True
+    request_queue_size = ACCEPT_QUEUE
 
     def __init__(self, address: tuple[str, int], store: RunStore, auth: AuthService,
                  orgs: OrgRoutes, tls: ssl.SSLContext | None = None,
