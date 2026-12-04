@@ -518,8 +518,14 @@ class Environments:
                                   capture_output=True, text=True, timeout=CHECK_TIMEOUT,
                                   check=False)
             found = json.loads(done.stdout.strip().splitlines()[-1])
-        except (subprocess.TimeoutExpired, ValueError, IndexError):
-            return {"error": "The image could not be checked."}
+        except subprocess.TimeoutExpired:
+            return {"error": "The image could not be checked: it took too long."}
+        except (ValueError, IndexError):
+            # Podman's own last words say why (a container that could not start, say).
+            said = next((line.strip() for line in reversed(done.stderr.splitlines())
+                         if line.strip()), "")
+            return {"error": "The image could not be checked" + (f": {said[:300]}" if said
+                                                                   else ".")}
         collections: dict[str, str] = {}
         try:
             for listing in json.loads(found["collections"] or "{}").values():

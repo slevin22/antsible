@@ -160,8 +160,9 @@ compile_python() {
 #    cgroups itself, and logs its events to a file rather than the journal.
 #  - Containers' output goes to Antsible, which masks secrets in it, and to a log file removed
 #    with the container; never also to the system journal, Podman's default.
-#  - Where /proc/sys cannot be written (an unprivileged LXC), a container with a network of its
-#    own cannot get Podman's default sysctls and fails to start, so it is given none.
+#  - In a system that is itself a container (an LXC), the antsible user's containers cannot
+#    get Podman's default sysctls when they have a network of their own, and fail to start, so
+#    they are given none.
 PODMAN_MARK="# Written by Antsible's package, which keeps this file up to date while this line is here."
 # The file 0.9.0 and its first fixes wrote, before it had the mark: replaced as the package's own.
 PODMAN_EARLIER='[engine]
@@ -173,8 +174,11 @@ podman_settings() {
             && [ "$(cat "$CONTAINERS_CONF")" != "$PODMAN_EARLIER" ]; then
         return 0
     fi
+    # Root inside such a container may well write /proc/sys; the antsible user's containers
+    # cannot. So it is whether this system is itself a container that decides.
     sysctls=""
-    if ! sh -c 'cat /proc/sys/net/ipv4/ping_group_range > /proc/sys/net/ipv4/ping_group_range' 2>/dev/null; then
+    if systemd-detect-virt --container --quiet 2>/dev/null \
+            || grep -qa 'container=' /proc/1/environ 2>/dev/null; then
         sysctls='default_sysctls = []\n'
     fi
     install -d -m 0700 -o antsible -g antsible "$STATE_DIR/.config" "$STATE_DIR/.config/containers"

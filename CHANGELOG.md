@@ -92,6 +92,9 @@ All notable changes to Antsible are recorded here.
 
 ### Fixed
 
+- In an LXC, an environment's Test (and other containers with no network) failed to start:
+  the package checked whether root could set sysctls, which it can there, instead of whether the
+  system is a container. Test now says Podman's error when an image cannot be checked.
 - A filtered inventory keeps Ansible's unsafe markings (it was written through Ansible's YAML
   output, which drops them).
 - Runs, selection checks and inventory reads see the collections built into their environment:
