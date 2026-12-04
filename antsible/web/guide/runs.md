@@ -64,7 +64,10 @@ password.
 
 ## Deleting runs
 
-On the Runs page, choose runs and **Delete**, or **Clear history**; a confirmation comes first.
+On the Runs page, tick the runs and choose **Delete** in the bar above the table, or **Clear
+history**; a confirmation comes first. A running run cannot be deleted. The same bar has **Run
+again…** (each with the values it was given; a run that was given a password is left out) and
+**Cancel** for running ones. See [Acting on several rows](conventions.md#acting-on-several-rows).
 How long runs are kept otherwise is a setting: see [Settings and retention](settings.md).
 
 ## Waiting to start

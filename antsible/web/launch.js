@@ -137,6 +137,19 @@ async function loadLastRuns() {
   templateTable.draw(templates);
 }
 
+// The templates, workflows and groups read again and drawn, so a bulk action's result shows
+// without leaving the page (and its message stays).
+async function readAgain() {
+  const [found, workflows] = await Promise.all([
+    fetchJson(inOrganization("api/templates", organization)),
+    fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
+  ]);
+  templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
+  await readGroups();
+  drawList();
+  drawTemplate();
+}
+
 // Which view the list panel shows: the tree and its search, or the table beside them.
 function applyView() {
   const table = view === "table";
@@ -587,6 +600,7 @@ async function start() {
   templateTable = buildTemplateTable(page["templates-table"], null, {
     pick: (item) => { location.hash = keyOf(item); },
     lastRun: (item) => (lastRuns?.loaded ? lastRuns.get(`${item.project}/${item.slug}`) ?? null : undefined),
+    bulk: { organization, groups: () => groupsByProject(templates, madeGroups), report: showProblem, reload: readAgain },
   });
   page["templates-table"].hidden = view !== "table" || Boolean(location.hash);
   selection = selectionCheck(

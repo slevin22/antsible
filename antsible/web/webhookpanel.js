@@ -38,7 +38,7 @@ export function webhookFact(facts, organization, item, workflow) {
   const holder = element("span", "webhook-fact");
   holder.append(`${name}${hook.branch ? `, pushes to ${hook.branch}` : ""}`);
   if (item.can_edit) {
-    const open = rowButton("Address…", "Its webhook address, and a way to make a new address and secret");
+    const open = rowButton("Address", "Its webhook address, and a way to make a new address and secret");
     open.classList.add("small-button");
     const panel = element("div", "note webhook-panel");
     panel.hidden = true;
@@ -49,7 +49,7 @@ export function webhookFact(facts, organization, item, workflow) {
       const query = new URLSearchParams({ project: item.project, template: workflow ? "" : item.slug, workflow: workflow ? item.slug : "" });
       const reply = await fetch(inOrganization(`api/webhook?${query}`, organization));
       const view = reply.ok ? await reply.json() : { address: null };
-      const make = rowButton(view.address ? "Make a new address and secret…" : "Make the address and secret", "");
+      const make = rowButton(view.address ? "Make a new address and secret" : "Make the address and secret", "");
       const said = element("p", "small");
       panel.replaceChildren(element("p", "small", view.address ? `Address: ${location.origin}${view.address}` : "No address yet."), make, said);
       make.addEventListener("click", async () => {

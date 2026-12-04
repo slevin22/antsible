@@ -82,6 +82,10 @@ changing a value afterwards says the answer is out of date. If Ansible does not 
 says what Ansible said last. Before anything starts, a confirmation lists the values you gave and
 the hosts, when a check was run with those values.
 
+In the table view, tick rows to act on several at once: **Run** (templates that ask for nothing
+and have no survey, each with its own values), **Clone**, **Move to group…** (things of one
+project) and **Delete**. Each asks once, and anything you may not change is left out and said so.
+
 > Answers typed at launch are never treated as templates, by Antsible or Ansible: `{{ ... }}` in
 > an answer stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at
 > launch unless the template allows it by name in `allow_vars`.
@@ -153,7 +157,7 @@ webhook:
 ```
 
 (**Launch by webhook** on the Defaults step, or in a workflow's builder.) Once saved, its
-editors choose **Address…** beside *Webhook* on the Launch page and make an address and a
+editors choose **Address** beside *Webhook* on the Launch page and make an address and a
 secret, shown once; making new ones stops the old. The address and secret are kept by Antsible,
 the secret in the organization's vault, never in a file.
 

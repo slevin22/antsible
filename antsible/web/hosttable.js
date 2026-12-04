@@ -84,6 +84,9 @@ export function drawHostTable(container, rows, { pick, chosen = "", several = fa
       { key: "variable", label: "Variable, or name=value", kind: "text", match: (row, value) => matchesVariable(row.vars, value) },
       ...(several ? [{ key: "many", label: "In more than one inventory", kind: "tick", match: (row) => row.inventories.length > 1 }] : []),
     ],
+    // Hosts are data, not config: nothing is deleted here. Ticked rows can be copied (their names, say).
+    // Launch takes no limit in its address, so there is no "Run on these" yet.
+    select: {},
     empty, howTo: "inventories/hosts-groups-and-variables", noMatch: "No host matches these filters.",
   });
 }

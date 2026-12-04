@@ -8,10 +8,13 @@
 
 import { matcher } from "./search.js";
 import { dataTable }                from "./datatable.js";
+import { cloneMany }                from "./clone.js";
+import { confirmAction }            from "./confirm.js";
 import { element, linkTo }          from "./dom.js";
-import { timeNode }                 from "./format.js";
+import { plural, timeNode }         from "./format.js";
 import { outcomeOf }                from "./homeview.js";
 import { listRow }                  from "./listrow.js";
+import { bulkOutcome, removeMany }  from "./removal.js";
 import { send }                     from "./session.js";
 import { statusShape, workflowShape } from "./shapes.js";
 import { drawTree, treeOf }         from "./tree.js";
@@ -159,10 +162,130 @@ export function groupsFact(facts, item, organization, problem) {
 }
 
 
+// A group's name as typed: parts of letters, digits, spaces and - _ . @ + joined with /.
+const GROUP_PART = /^[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}$/;
+
+// Things named in a confirmation: each with its kind, project and group.
+function itemList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((item) => element("li", "",
+    `${item.name} · ${isWorkflow(item) ? "workflow" : "template"} · ${item.project_name}${item.group.length ? ` · ${item.group.join(" / ")}` : ""}`)));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+// The bulk actions of the table. ``bulk`` is the page's: { organization, groups() (each
+// project's groups, as groupsByProject gives them), report(text) (the status line), reload()
+// (read them again from the server and draw; awaited) }. Each acts on the ticked rows the person may change.
+function bulkActions(bulk) {
+  const { organization, report, reload } = bulk;
+  const may = (item) => item.can_edit !== false;
+
+  async function clone(rows, skipped) {
+    const { made, refused } = await cloneMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+                                                              noun: "template or workflow", nouns: "templates and workflows" });
+    if (!made.length && !refused) return false;
+    if (made.length === 1) {
+      // One copy opens, ready to edit, as a saved one does.
+      const source = rows.find((item) => item.name === made[0].name);
+      const slug   = made[0].file.replace(/\/(?:template|workflow)\.ya?ml$/, "").split("/").pop().replace(/\.ya?ml$/, "");
+      history.replaceState(history.state, "", `#${isWorkflow(source) ? "w:" : ""}${source.project}/${slug}`);
+      location.reload();
+      return true;
+    }
+    if (made.length) await reload();
+    report(refused || bulkOutcome(`Copied ${plural(made.length, "template or workflow", "templates and workflows")}.`, "template",
+                                  [[skipped, "not yours to change"]]));
+    return Boolean(made.length);
+  }
+
+  async function move(rows, skipped) {
+    const projects = new Set(rows.map((item) => item.project));
+    if (projects.size > 1) {
+      report("Those are in different projects. A group belongs to one project: tick things of one project to move them.");
+      return false;
+    }
+    const project = rows[0].project;
+    const groups  = bulk.groups().get(project) ?? [];
+    const choice  = element("select", "field");
+    choice.append(element("option", "", "No group (the top)"), ...groups.map((path) => Object.assign(element("option", "", path.join(" / ")), { value: path.join("/") })));
+    choice.firstChild.value = "";
+    const typed = element("input", "field");
+    typed.placeholder = "Or a new group, such as Web / Staging";
+    typed.autocomplete = "off";
+    const detail = element("div");
+    const pickGroup = element("label", "form-field");
+    pickGroup.append(element("span", "name", "Group"), choice);
+    const newGroup = element("label", "form-field");
+    newGroup.append(element("span", "name", "New group"), typed);
+    detail.append(itemList(rows), pickGroup, newGroup, element("p", "small muted", `They move within ${rows[0].project_name}; the group is made if it is new.`));
+    if (!await confirmAction(`Move ${plural(rows.length, "thing")} to a group?`, detail, "Move", "Cancel", false)) return false;
+    const target = typed.value.trim() ? typed.value.split("/").map((part) => part.trim()).filter(Boolean) : choice.value.split("/").filter(Boolean);
+    if (target.length > 7 || target.some((part) => !GROUP_PART.test(part) || part.endsWith(".d"))) {
+      report("A group name is letters, digits, spaces and - _ . @ + ; use / to nest.");
+      return false;
+    }
+    const refused = [];
+    let moved = 0;
+    let already = 0;
+    for (const item of rows) {
+      if (item.group.join("/") === target.join("/")) {
+        already += 1;
+        continue;
+      }
+      const to    = groupsFolder(organization, project, kindFolder(item), target);
+      const reply = await send("api/config/move", { org: organization, from: homeOf(item), to });
+      if (reply.ok) moved += 1;
+      else refused.push(`${item.name}: ${reply.body.error ?? "refused"}`);
+    }
+    if (moved) await reload();
+    report(bulkOutcome(`Moved ${plural(moved, "thing")} to ${target.length ? target.join(" / ") : "the top"}.`, "thing",
+                       [[skipped, "not yours to change"], [already, "already there"], [refused.length, `refused (${refused.join("; ")})`]]));
+    return true;
+  }
+
+  // Only a template that asks for nothing and has no survey: it runs on its own values.
+  async function run(rows, skipped) {
+    const detail = element("div");
+    detail.append(itemList(rows), element("p", "small muted", "Each runs with its own values and starts at once."));
+    if (!await confirmAction(`Run ${plural(rows.length, "template")}?`, detail, `Run ${rows.length === 1 ? "it" : "them"}`, "Cancel", false)) return false;
+    const refused = [];
+    let started = 0;
+    for (const item of rows) {
+      const reply = await send("api/launch", { org: organization, project: item.project, template: item.slug, values: {}, preset: "", answers: {} });
+      if (reply.ok) started += 1;
+      else refused.push(`${item.name}: ${reply.body.error ?? "refused"}`);
+    }
+    report(bulkOutcome(`Started ${plural(started, "run")}.`, "run",
+                       [[skipped, "workflows, or templates that ask for values or a survey, or not yours to launch"], [refused.length, `refused (${refused.join("; ")})`]]));
+    return true;
+  }
+
+  async function remove(rows, skipped) {
+    const { deleted, refused } = await removeMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+                                                                  noun: "template or workflow", nouns: "templates and workflows" });
+    if (!deleted && !refused) return false;
+    if (deleted) await reload();
+    report(refused ? refused : bulkOutcome(`Deleted ${plural(deleted, "template or workflow", "templates and workflows")}.`, "template",
+                                           [[skipped, "not yours to delete"]]));
+    return Boolean(deleted);
+  }
+
+  return [
+    { text: "Run", title: "Run each ticked template that asks for nothing, with its own values", allowed: (item) => item.can_launch && !isWorkflow(item)
+        && !(item.ask ?? []).length && !(item.survey ?? []).length, run },
+    { text: "Clone", title: "Make a copy of each ticked template or workflow", allowed: may, run: clone },
+    { text: "Move to group…", title: "Move the ticked templates and workflows, all of one project, into a group", allowed: may, run: move },
+    { text: "Delete", title: "Delete the ticked templates and workflows; shows what would go first", danger: true, allowed: may, run: remove },
+  ];
+}
+
+
 // The templates and workflows as a table, shown in the main panel (the list panel is too narrow).
 // ``pick(item)`` opens one for launch, as a click in the tree does. ``lastRun(item)`` is the
 // latest run of a template, null when it never ran, undefined while that is not known yet.
-export function buildTemplateTable(holder, rows, { pick, lastRun }) {
+// ``bulk`` (see bulkActions) gives the table its tick boxes and actions.
+export function buildTemplateTable(holder, rows, { pick, lastRun, bulk = null }) {
   const where  = (item) => item.group.join(" / ");
   const groups = (item) => [item.group, ...(item.also_in ?? [])].map((path) => path.join(" / ")).filter(Boolean);
   const none   = (why) => Object.assign(element("span", "small muted", "—"), { title: why });
@@ -170,6 +293,7 @@ export function buildTemplateTable(holder, rows, { pick, lastRun }) {
   return dataTable(holder, rows, {
     id: "launch-templates", search: "Find templates and workflows", sort: "name", noun: "template or workflow", nouns: "templates and workflows",
     rowKey: keyOf, pick,
+    select: bulk ? { actions: bulkActions(bulk), label: (item) => `${item.name}, ${isWorkflow(item) ? "workflow" : "template"} in ${item.project_name}` } : undefined,
     columns: [
       { key: "name", label: "Name", fixed: true, value: (item) => item.name,
         render: (item) => linkTo(item.name, `#${keyOf(item)}`, item.description || `Open ${item.name} to run it`) },

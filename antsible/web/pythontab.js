@@ -40,6 +40,7 @@ export function drawPackageList(list, view) {
                                                     versions: [...item.versions], for: [...item.for].sort() }));
   dataTable(list, rows, {
     id: "python-packages", search: "Find packages", noun: "package", sort: "name", rowKey: (row) => row.name,
+    select: {},
     empty: "No environment installs a Python package yet. Look one up and add it.", howTo: "library/python-packages", noMatch: "No package matches these filters.",
     columns: [
       { key: "name", label: "Package", value: (row) => row.name, className: "mono", fixed: true },

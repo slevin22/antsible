@@ -180,6 +180,7 @@ function buildMembers(rows) {
       render: (row) => levelCell(row, column),
     })),
     moreLabel: "Projects as columns",
+    select: {},
     filters: [
       { key: "kind", label: "Kind", options: (found) => ["Account", "Team", "Everyone", "Rule"].filter((kind) => found.some((row) => row.kind === kind)).map((kind) => [kind, kind]),
         match: (row, value) => row.kind === value },
@@ -220,6 +221,7 @@ function buildGrants(rows) {
       { key: "to", label: "To", all: "Everyone and everything", options: (found) => [...new Set(found.map((grant) => grant.to))].sort().map((to) => [to, displayName(to)]),
         match: (grant, value) => grant.to === value },
     ],
+    select: {},
     empty: "No grants yet. A grant gives a person, group, team or everyone a level on the organization or something in it.",
     howTo: "organizations/people-and-teams", noMatch: "No grant matches these filters.",
   });

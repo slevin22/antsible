@@ -9,7 +9,8 @@ import { rowButton }                 from "./actionrow.js";
 import { dataTable }                 from "./datatable.js";
 import { confirmAction }             from "./confirm.js";
 import { element, fillOptions, say, sayProblem } from "./dom.js";
-import { dateText }                  from "./format.js";
+import { dateText, plural }          from "./format.js";
+import { bulkOutcome }               from "./removal.js";
 import { input, labelled, numberField, numberIn, pointAt } from "./forms.js";
 import { inOrganization }            from "./orgs.js";
 import { pickMany }                  from "./pickmany.js";
@@ -61,8 +62,32 @@ export async function drawTokens(holder, organizations) {
       ],
       filters: [{ key: "expired", label: "Hide expired", kind: "tick", when: (all) => all.some((token) => token.expired),
                   match: (token) => !token.expired }],
+      select: {
+        label: (token) => token.name,
+        actions: [{
+          text: "Revoke", title: "Stop the ticked tokens working, now; this cannot be undone", danger: true, allowed: () => true,
+          run: async (rows) => {
+            const detail = element("div");
+            const names  = element("ul", "small removal-list");
+            names.append(...rows.slice(0, 20).map((token) => element("li", "", token.name)));
+            if (rows.length > 20) names.append(element("li", "muted", `and ${rows.length - 20} more`));
+            detail.append(names, element("p", "small muted", "Anything using them stops working at once. This cannot be undone."));
+            if (!await confirmAction(`Revoke ${plural(rows.length, "token")}?`, detail, `Revoke ${plural(rows.length, "token")}`, "Keep them")) return false;
+            let done = 0;
+            const refused = [];
+            for (const token of rows) {
+              const result = await send("api/tokens/revoke", { id: token.id });
+              if (result.ok) done += 1;
+              else refused.push(`${token.name}: ${result.body.error ?? "refused"}`);
+            }
+            await refreshList();
+            say(said, bulkOutcome(`Revoked ${plural(done, "token")}.`, "token", [[refused.length, `refused (${refused.join("; ")})`]]));
+            return true;
+          },
+        }],
+      },
       actions: (token) => {
-        const revoke = rowButton("Revoke…", `Stop ${token.name} working, now`);
+        const revoke = rowButton("Revoke", `Stop ${token.name} working, now`);
         revoke.addEventListener("click", async () => {
           if (!await confirmAction(`Revoke ${token.name}?`, "Anything using it stops working at once. This cannot be undone.",
                                    "Revoke", "Keep it")) return;

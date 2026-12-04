@@ -55,7 +55,9 @@ use **Tidy up** to lay the graph out again. The survey and presets are in folds 
 ## Watching one run
 
 A workflow run's page shows the graph with each step's state, and follows the step that is
-running; its runs open as ordinary run pages, each linking back to the workflow run.
+running; its runs open as ordinary run pages, each linking back to the workflow run. In the table
+of workflow runs, tick rows to **Cancel** those still running or **Delete** finished ones, with
+one confirmation for all.
 
 ## Approvals
 
@@ -74,7 +76,8 @@ go-ahead:
 
 The **Approvals** page lists the approvals waiting in the organization's running workflows.
 Those named may **Approve** or **Deny**, with a reason kept in the activity log; a denied
-approval fails its step, so the steps after it do not run. Nobody approves a run they started,
+approval fails its step, so the steps after it do not run. Tick several approvals to **Approve**
+or **Deny** them together with one reason. Nobody approves a run they started,
 unless they are an administrator (logged as *approved own run*) or the organization sets
 `self_approval: true` in its `org.yml`. In the builder it is **Wait for approval**.
 

@@ -19,3 +19,20 @@ for (const phrase of RETIRED) {
     assert.deepEqual(found, []);
   });
 }
+
+// A label ends in "…" only when the button opens a choice of several (New…, Columns…): anywhere
+// else it suggests more options that are not there.
+const CHOOSERS = new Set(["New…", "Columns…", "Link…", "Change link…", "Move it…", "Move to group…", "Add to environment…", "Add to group…"]);
+const LABELS = [/<button[^>]*>([^<]*…)<\/button>/g, /rowButton\(\s*"([^"]*…)"/g, /element\(\s*"button"\s*,\s*"[^"]*"\s*,\s*"([^"]*…)"/g,
+                /button\(\s*"([^"]*…)"/g, /\btext:\s*"([^"]*…)"/g];
+
+test("only buttons that open a choice of several end in …", () => {
+  const found = [];
+  for (const name of pages) {
+    const text = readFileSync(new URL(name, WEB), "utf8");
+    for (const pattern of LABELS) {
+      for (const [, label] of text.matchAll(pattern)) if (!CHOOSERS.has(label)) found.push(`${name}: ${label}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});

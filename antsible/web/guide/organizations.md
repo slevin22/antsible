@@ -88,3 +88,6 @@ Server administrators delete an organization with the **×** beside its name in 
 takes everything: its config, its secrets, its runs and workflow runs, its activity log and the
 images built for its environments. Nothing of it may be running at the time. The config's
 removal is kept in the config history, and the deletion is written to the server's log.
+
+Ticking several organizations in the list and choosing **Delete** deletes them together:
+the pop-up lists each one and asks for the number of them to be typed, instead of a name.

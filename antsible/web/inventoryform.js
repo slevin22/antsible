@@ -216,7 +216,7 @@ export async function openInventoryForm(container, organization, inventory, list
     } else if (source.kind === "rules") {
       const rules = input(source.rules, "rules.yml");
       rules.addEventListener("input", () => { source.rules = rules.value.trim(); });
-      fields.push(labelled("Rules file", rules, "In the inventory's folder; Groups… on the inventory changes it. Keep it after the sources it works on", { required: true }));
+      fields.push(labelled("Rules file", rules, "In the inventory's folder; Groups on the inventory changes it. Keep it after the sources it works on", { required: true }));
     } else if (source.kind === "project") {
       if (!source.project) source.project = projects[0]?.slug ?? "";
       const project = choice(projects.map((item) => [item.slug, item.name]), source.project);

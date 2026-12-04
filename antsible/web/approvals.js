@@ -7,6 +7,8 @@
 // =============================================================================
 
 import { rowButton }                                     from "./actionrow.js";
+import { confirmAction }                                 from "./confirm.js";
+import { bulkOutcome }                                   from "./removal.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { dataTable }                                         from "./datatable.js";
 import { element, linkTo, pageParts, setText, sayProblem }   from "./dom.js";
@@ -62,6 +64,38 @@ function approvalActions(item) {
   return [reason, yes, no];
 }
 
+// The page's status line, kept in view a while after a bulk action (the refresh would reset it).
+let reportedAt = 0;
+function report(text) {
+  reportedAt = Date.now();
+  setText(page.count, text);
+}
+
+// Several approvals at once: one confirmation with one reason for them all, then one request each.
+async function decideMany(rows, skipped, approve) {
+  const detail = element("div");
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((item) => element("li", "", `${item.workflow}, ${item.step}`)));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  const reason = input("", "Why (optional; kept in the activity log)");
+  reason.setAttribute("aria-label", "Reason for all of them");
+  detail.append(list, element("p", "small muted", "The same reason is kept in the activity log for each."), reason);
+  const word = approve ? "Approve" : "Deny";
+  if (!await confirmAction(`${word} ${plural(rows.length, "approval")}?`, detail, `${word} ${rows.length === 1 ? "it" : "them"}`,
+                           "Cancel", !approve)) return false;
+  const refused = [];
+  let done = 0;
+  for (const item of rows) {
+    const result = await send("api/approvals/decide", { org: organization, run: item.run, step: item.step, approve, reason: reason.value.trim() });
+    if (result.ok) done += 1;
+    else refused.push(`${item.workflow}, ${item.step}: ${result.body.error ?? "refused"}`);
+  }
+  await refresh();
+  report(bulkOutcome(`${approve ? "Approved" : "Denied"} ${plural(done, "approval")}.`, "approval",
+                     [[skipped, "not yours to answer"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
 function lateCell(item) {
   const at = lateAt(item);
   if (at === null) return element("span", "small muted", "No time limit");
@@ -97,6 +131,15 @@ function drawTable(approvals) {
     table = dataTable(page.approvals, approvals, {
       id: "approvals", columns: COLUMNS, sort: "since", noun: "approval", search: "Find approvals",
       rowKey: (item) => `${item.run}/${item.step}`, actions: approvalActions,
+      select: {
+        label: (item) => `${item.workflow}, ${item.step}`,
+        actions: [
+          { text: "Approve", title: "Let each ticked workflow go on past its step, with one reason", allowed: (item) => item.can_answer,
+            run: (rows, skipped) => decideMany(rows, skipped, true) },
+          { text: "Deny", title: "Stop each ticked workflow at its step, with one reason", allowed: (item) => item.can_answer,
+            run: (rows, skipped) => decideMany(rows, skipped, false) },
+        ],
+      },
       filters: [
         { key: "mine", label: "For me", kind: "tick", match: (item) => item.can_answer },
         { key: "workflow", label: "Workflow", options: (found) => [...new Set(found.map((item) => item.workflow))].sort().map((name) => [name, name]),
@@ -127,7 +170,7 @@ function drawTable(approvals) {
 async function refresh() {
   const { approvals } = await fetchJson(inOrganization("api/approvals", organization));
   const mine = approvals.filter((item) => item.can_answer).length;
-  setText(page.count, approvals.length ? `${plural(approvals.length, "approval")} waiting · ${mine} for you to answer` : "");
+  if (Date.now() - reportedAt > 15000) setText(page.count, approvals.length ? `${plural(approvals.length, "approval")} waiting · ${mine} for you to answer` : "");
   // Redrawn when something changed, and each minute for the times shown, but never while a
   // reason is being typed.
   const typing = [...page.approvals.querySelectorAll(".table-actions input")].some((box) => box.value);

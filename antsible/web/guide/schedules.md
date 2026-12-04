@@ -41,7 +41,7 @@ read: datacenter
 every: day at 05:00
 ```
 
-Choose **An inventory read** in the form, or **Schedule reads…** on the inventory's page, which
+Choose **An inventory read** in the form, or **Schedule reads** on the inventory's page, which
 fills it in. The inventory then says when it is next read. Inventories read more than a week
 ago are shown in amber.
 

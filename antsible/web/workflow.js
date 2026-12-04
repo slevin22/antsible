@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { drawBackdrops }                                         from "./backdrop.js";
+import { confirmAction }                                         from "./confirm.js";
 import { dataTable }                                             from "./datatable.js";
 import { element, formatSeconds, setText, pageParts, linkTo, sayProblem }    from "./dom.js";
 import { drawGraph }                                             from "./graph.js";
@@ -13,8 +14,9 @@ import { drawNavbar }                                            from "./navbar.
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                           from "./panels.js";
 import { fetchJson, send }                                       from "./session.js";
+import { bulkOutcome }                                           from "./removal.js";
 import { statusShape }                                           from "./shapes.js";
-import { plural, timeNode }                                              from "./format.js";
+import { dateText, plural, timeNode }                                              from "./format.js";
 
 
 // =============================================================================
@@ -158,6 +160,65 @@ const RUN_COLUMNS = [
   { key: "who", label: "Started by", value: (run) => run.who, className: "small" },
 ];
 
+// The rows carry no permission flags (only a single run's page does), so what the page already
+// uses to show its own buttons decides which rows may be tried; the server refuses the rest.
+const canCancel = (run) => run.state === "running";
+const canDelete = (run) => !(run.state === "running" || run.state.startsWith("waiting"));
+
+// The page's status line, said after a bulk action.
+function report(text) {
+  page.problem.hidden = false;
+  setText(page.problem, text);
+}
+
+// A run named in a confirmation: its workflow and when it started.
+function runList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((run) => element("li", "", `${run.workflow} · ${run.project_name} · started ${dateText(run.started)}`)));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+// Several runs at once, one request each: how many went, and why the rest did not.
+async function eachRun(rows, route) {
+  const refused = [];
+  let done = 0;
+  for (const run of rows) {
+    const result = await send(route, { org: organization, run: run.id });
+    if (result.ok) done += 1;
+    else refused.push(`${run.workflow}: ${result.body.error ?? "refused"}`);
+  }
+  return { done, refused };
+}
+
+async function reloadRuns() {
+  runsKey  = "";
+  drawnKey = "";
+  await refresh();
+}
+
+async function cancelRuns(rows, skipped) {
+  if (!await confirmAction(`Cancel ${plural(rows.length, "workflow run")}?`, runList(rows), `Cancel ${plural(rows.length, "run")}`, "Let them run")) return false;
+  const { done, refused } = await eachRun(rows, "api/workflow-runs/cancel");
+  await reloadRuns();
+  report(bulkOutcome(`Cancelling ${plural(done, "workflow run")}.`, "workflow run",
+                     [[skipped, "not running"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
+async function deleteRuns(rows, skipped) {
+  const detail = element("div");
+  detail.append(runList(rows), element("p", "small muted", "Their records are removed for good. This cannot be undone."));
+  if (!await confirmAction(`Delete ${plural(rows.length, "workflow run")}?`, detail, `Delete ${plural(rows.length, "run")}`, "Keep them")) return false;
+  const { done, refused } = await eachRun(rows, "api/workflow-runs/delete");
+  // The run shown may be one that went: leave it, and the newest is shown instead.
+  if (rows.some((run) => run.id === runId())) history.replaceState(history.state, "", location.pathname + location.search);
+  await reloadRuns();
+  report(bulkOutcome(`Deleted ${plural(done, "workflow run")}.`, "workflow run",
+                     [[skipped, "still running or waiting"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
 // The table of every workflow run (the Runs page lists only playbook runs): the one run shown
 // is marked, and choosing another sets the address, as a link did.
 function drawRuns(runs) {
@@ -166,6 +227,13 @@ function drawRuns(runs) {
       id: "workflow-runs", columns: RUN_COLUMNS, sort: "started", down: true, noun: "workflow run", search: "Find workflow runs",
       rowKey: (run) => run.id, pick: (run) => { location.hash = `#${encodeURIComponent(run.id)}`; },
       rowClass: (run) => (run.id === runId() ? "current-run" : ""),
+      select: {
+        label: (run) => `${run.workflow}, started ${dateText(run.started)}`,
+        actions: [
+          { text: "Cancel", title: "Cancel the ticked runs that are running", allowed: canCancel, run: cancelRuns },
+          { text: "Delete", title: "Delete the ticked runs' records; this cannot be undone", danger: true, allowed: canDelete, run: deleteRuns },
+        ],
+      },
       filters: [
         { key: "state", label: "Show runs that are", kind: "toggles", options: () => RUN_GROUPS, match: (run, value) => groupOf(run.state) === value },
         { key: "workflow", label: "Workflow", options: (found) => [...new Set(found.map((run) => run.workflow))].sort().map((name) => [name, name]),

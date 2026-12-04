@@ -195,7 +195,6 @@ a.file-row          { color: var(--text); text-decoration: none; }
 .cancellable .runs-item { grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px; }
 .selecting .runs-item { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
 .selecting.cancellable .runs-item { grid-template-columns: 24px minmax(0, 1fr) 7rem; }
-.runs-pick           { width: 18px; height: 18px; justify-self: center; accent-color: var(--failed); }
 .cancellable .runs-item > span:empty { display: block; }
 .with-hosts .runs-item { grid-template-columns: minmax(0, 1fr) 6rem; gap: 8px; }
 .with-hosts.cancellable .runs-item { grid-template-columns: minmax(0, 1fr) 6rem 7rem; }
@@ -929,6 +928,15 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
   .data-table .table-actions:not(:empty), .data-table .table-actions-head { box-shadow: -1px 0 0 var(--line); }
 }
 .table-actions > * + * { margin-left: 6px; }
+/* Ticking rows: a box first in each row, and while any are ticked, a bar to act on them. */
+.data-table .table-tick-head, .data-table .table-tick-cell { width: 1%; min-width: 0; padding: 6px 4px 6px 8px; }
+.data-table input.table-tick, .data-table input.table-tick-all { width: 16px; height: 16px; margin: 2px 0 0; cursor: pointer; }
+.data-table input:disabled { cursor: not-allowed; }
+.data-table tr:has(input.table-tick:checked) td { background: color-mix(in oklab, var(--brand) 8%, var(--panel)); }
+.table-status.with-ticks { display: flex; align-items: center; min-height: 2.25rem; }
+.table-selection     { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px;
+                       background: color-mix(in oklab, var(--brand) 10%, var(--panel)); }
+.table-selection-count { font-weight: 600; font-size: 0.875rem; margin-right: 4px; }
 
 /* Runs in the table engine. */
 #runs-panel          { display: flex; flex-direction: column; gap: 8px; }
@@ -1059,3 +1067,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 /* Artifacts: the templates that use a version, in a pop-up. */
 .artifact-users h2   { margin: 0 32px 4px 0; font-size: 1rem; }
 .artifact-users-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* What still uses a thing being deleted, linked to each. */
+.used-by             { display: flex; flex-direction: column; gap: 6px; }
+.used-by-line        { margin: 0; }

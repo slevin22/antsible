@@ -108,6 +108,7 @@ function draw(host) {
     : [element("p", "small muted", "No template has run on it yet.")]));
   dataTable(page["host-runs"], host.runs, {
     id: "host-runs", search: "Find runs", noun: "run", sort: "started", down: true,
+    select: {},
     empty: "No run has reached it yet.", noMatch: "No run matches these filters.",
     columns: [
       { key: "result", label: "Result", value: (run) => RESULT_TEXT[run.result] ?? "", render: (run) => {

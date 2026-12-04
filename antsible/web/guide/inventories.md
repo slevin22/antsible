@@ -105,7 +105,7 @@ keyed_groups:
 
 ## Groups and rules
 
-**Groups…** (on an inventory you may change) groups hosts and sets variables without writing
+**Groups** (on an inventory you may change) groups hosts and sets variables without writing
 Ansible's files by hand. It has three tabs, and **Save** writes them all at once (**Review the
 change** shows each file's change first). Both files it writes are ordinary Ansible files in the
 inventory's folder, added as its last two sources, so `ansible-inventory -i` reads them without
@@ -179,6 +179,10 @@ source shows when it was last read, how many hosts it gave, or why it could not 
 again** beside one reads just that source, and **Read all again** (**Read again** for an
 inventory of one source) reads each in turn. A source that cannot be read keeps the hosts it gave
 last, and the inventory says it failed until it is read again.
+
+On the Inventories table, tick several and choose **Read again**, **Clone** (copies each with its
+hosts, groups, rules and sources, under a new name) or **Delete**; each acts only on those you may
+read, edit or delete. Ticked hosts can be copied as text, but not deleted: hosts are data.
 
 **Read output**, at the bottom of the inventory, shows what Ansible says while a source is read,
 line by line, and afterwards the last read's output (each read is also a run on the Runs page).

@@ -41,6 +41,9 @@ path on the server:
 
 Leave out the version for the newest.
 
+Tick versions in the table to **Download** them (one file each), or **Delete** them in one
+confirmation, where you may upload.
+
 Each version's row says when it was **Last accessed** (read by a run's lookup, or downloaded;
 *Never* until then) and what it is **Used by**: a count of templates that opens their list,
 each linked to its Launch page. A template uses a version when one of its runs read it, or when
@@ -53,8 +56,9 @@ files it includes, so a template that reads an artifact from a role shows once i
 **Public**, at the top of the Artifacts page's list, holds files tied to no project: an agent's
 installer, a bundle to hand to another team. Each version has a link that downloads it **without
 signing in**, so anyone on the local network who has the link can fetch the file; **Copy link** puts it on the
-clipboard. Uploading, removing and **New link…** (which gives a version a fresh link and stops
-the old one at once) need upload on the whole organization; every member sees the list. Links are
+clipboard. Uploading, removing and **New link** (which gives a version a fresh link and stops
+the old one at once) need upload on the whole organization; every member sees the list. Tick several public
+versions to **Copy links** (one to a line), or give them all **New link** together. Links are
 long and random, so they cannot be guessed, but treat one like a password-protected share: give
 it only to those who should have the file, and give the version a new link if it went further.
 Links work only from the local network: private addresses (10.0.0.0/8, 172.16.0.0/12,

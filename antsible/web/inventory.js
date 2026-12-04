@@ -24,7 +24,9 @@ import { backBar }                                           from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                       from "./panels.js";
-import { reviewRemoval }                                     from "./removal.js";
+import { reviewRemoval, removeMany, bulkOutcome }              from "./removal.js";
+import { cloneMany }                                           from "./clone.js";
+import { confirmAction }                                       from "./confirm.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { plural, dateText, timeNode }                        from "./format.js";
@@ -199,9 +201,79 @@ function buildInventoryTable(rows) {
       read.addEventListener("click", () => sync("", item.slug).catch(() => {}));
       return [read];
     },
+    // Several at once: read again, copy, delete. Each acts only on those the person may.
+    select: {
+      noun: "inventory", nouns: "inventories", label: (item) => item.name,
+      actions: [
+        { text: "Read again", title: "Read every source of the ticked inventories again now",
+          allowed: (item) => item.can_sync && stateOf(item) !== "syncing", run: readInventories },
+        { text: "Clone", title: "Copy the ticked inventories, with their hosts, groups and sources",
+          allowed: (item) => item.can_edit, run: cloneInventories },
+        { text: "Delete", title: "Delete the ticked inventories", danger: true,
+          allowed: (item) => item.can_edit, run: deleteInventories },
+      ],
+    },
     empty: "No inventories yet. An inventory is the list of hosts a template runs on. Make one with New inventory.",
     howTo: "inventories/sources", noMatch: "No inventory matches these filters.",
   });
+}
+
+// The status line after a bulk action on the table.
+function say(text) {
+  page.status.className = "small";
+  setText(page.status, text);
+}
+
+// The names of ticked inventories in a confirmation, up to twenty.
+function nameList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((item) => element("li", "", item.name)));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+async function readInventories(rows, skipped) {
+  const detail = element("div");
+  detail.append(nameList(rows), element("p", "small muted", "Every source of each is read again, which may take a while."));
+  if (!await confirmAction(`Read ${plural(rows.length, "inventory", "inventories")} again?`, detail, "Read again", "Cancel", false)) return false;
+  const refused = [];
+  let done = 0;
+  for (const item of rows) {
+    const reply = await send("api/inventories/sync", { org: organization, inventory: item.slug });
+    if (reply.ok) done += 1;
+    else refused.push(`${item.name}: ${reply.body?.error ?? `the server said ${reply.status}`}`);
+  }
+  await refresh();
+  say(bulkOutcome(`Reading ${plural(done, "inventory", "inventories")}.`, "inventory",
+                  [[skipped, "already being read, or not yours to read"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
+async function cloneInventories(rows, skipped) {
+  const result = await cloneMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+                                                 noun: "inventory", nouns: "inventories" });
+  if (!result.made.length && !result.refused) return false;
+  const text = bulkOutcome(result.made.length ? `Copied ${plural(result.made.length, "inventory", "inventories")}.` : result.refused, "inventory",
+                           [[skipped, "not yours to edit"]]);
+  await refresh();
+  // One copy is opened, as choosing an inventory does, so it can be edited.
+  const made = result.made.length === 1 ? listing.inventories.find((item) => item.name === result.made[0].copy) : null;
+  if (made) {
+    go(made.slug);
+    await drawMain();
+  }
+  say(text);
+  return true;
+}
+
+async function deleteInventories(rows, skipped) {
+  const result = await removeMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+                                                  noun: "inventory", nouns: "inventories" });
+  if (!result.deleted && !result.refused) return false;
+  await refresh();
+  say(bulkOutcome(result.deleted ? `Deleted ${plural(result.deleted, "inventory", "inventories")}.` : result.refused, "inventory",
+                  [[skipped, "not yours to delete"]]));
+  return result.deleted > 0;
 }
 
 function drawInventoryTable() {
@@ -508,7 +580,7 @@ function drawNextRead(inventory) {
       `${schedules}#${encodeURIComponent(`/${mine[0].slug}`)}`, `Open the schedule ${mine[0].name}`), ` (${mine[0].words}).`);
     return;
   }
-  const add = linkTo("Schedule reads…", `${schedules}#${encodeURIComponent(`read:${inventory.slug}`)}`,
+  const add = linkTo("Schedule reads", `${schedules}#${encodeURIComponent(`read:${inventory.slug}`)}`,
                      "Read this inventory again by itself, on a schedule");
   add.className = "button";
   page["next-read"].replaceChildren("Not read on a schedule. ", add);

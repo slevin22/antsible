@@ -19,6 +19,9 @@ is and where its secret lives; the secret itself never appears in any config fil
 Secrets typed into the Credentials page go to the server once, are sealed at once, and are cleared
 from the form. Changing a secret asks you to sign in again if your sign-in is old.
 
+Tick credentials in the table to **Clone** or **Delete** several at once. A clone copies the
+settings, never the secret: set each copy's secret. Deleting removes the stored secrets first.
+
 ## Built-in kinds
 
 `ssh` (private key, passphrase, username), `password` (password, username), `become`
@@ -28,7 +31,8 @@ from the form. Changing a secret asks you to sign in again if your sign-in is ol
 
 A **credential type** is a kind of your own, like AWX's credential types: the fields its credentials
 hold, and what a run is given from them. **New…, Credential type** builds one; it is kept in
-`credential-types/<name>.yml`.
+`credential-types/<name>.yml`. Tick types in the table to **Clone** or **Delete** them
+together; built-in kinds can be neither, and a type a credential uses cannot be deleted.
 
 ```yaml
 name: Example cloud
@@ -77,7 +81,7 @@ AWX's Machine credential does; `password` and `become` credentials give the rest
 
 Each organization keeps the SSH host keys its runs have met. The first time a run connects to a
 host, its key is recorded; after that, a host offering a different key is refused, and the run
-says it failed host-key verification (with **Forget its old key…** beside the host in its log).
+says it failed host-key verification (with **Forget its old key** beside the host in its log).
 When you know why a key changed (the host was built again, say), open **Known hosts** at the foot
 of the Credentials list and choose **Forget** beside the host: the next run records the key it
 meets. Only the organization's administrators may forget a key. A project whose `ansible.cfg`

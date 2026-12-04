@@ -56,7 +56,7 @@ export function updateLine(line, { number, text, kind, output, shape, status, ri
   // A host refused for a changed SSH key: the way to forget the old one, one click away.
   const changed = PROBLEMS.has(status) && parts.host && CHANGED_KEY.test(`${text} ${output ?? ""}`);
   if (changed) {
-    const forget = element("a", "small", "Forget its old key…");
+    const forget = element("a", "small", "Forget its old key");
     forget.href  = `credentials.html${location.search}#known-hosts/${encodeURIComponent(parts.host)}`;
     forget.title = `${parts.host}'s SSH key is not the one runs recorded. If you know why (it was built again, say), forget the old one on Credentials, Known hosts`;
     rightNode.replaceChildren(forget);

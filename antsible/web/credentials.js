@@ -21,7 +21,10 @@ import { drawKnownHosts }                                    from "./knownhosts.
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
-import { reviewRemoval }                                     from "./removal.js";
+import { bulkOutcome, removeMany, reviewRemoval }            from "./removal.js";
+import { cloneMany }                                         from "./clone.js";
+import { confirmAction }                                     from "./confirm.js";
+import { plural }                                            from "./format.js";
 import { goToLogin, send }                                   from "./session.js";
 import { statusShape }                                       from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
@@ -463,7 +466,7 @@ async function openRemoval() {
   const inCredentialsFile = /\/credentials\.ya?ml$/.test(credential.file);
   const file = inCredentialsFile ? await readFile(organization, credential.file) : null;
   reviewRemoval(page["credential-form"], organization, {
-    what: `the credential ${credential.name}`, back, done,
+    what: `the credential ${credential.name}`, name: credential.name, back, done,
     ...(inCredentialsFile ? { wanted: [[credential.file, spliceEntry(file?.text ?? "", credential.line, credential.name, null)]] } : { file: credential.file }),
     note: credential.set ? "Its secret is removed from the vault first, for good. " : "",
     before: async () => {
@@ -529,6 +532,76 @@ function openTypeForm(kind) {
   });
 }
 
+// The bulk actions of the two tables, from their ticked rows. The status line is the vault's.
+function nameList(names) {
+  const list = element("ul", "small removal-list");
+  list.append(...names.slice(0, 20).map((name) => element("li", "mono", name)));
+  if (names.length > 20) list.append(element("li", "muted", `and ${names.length - 20} more`));
+  return list;
+}
+
+const report = (text) => setText(page["vault-status"], text);
+// A file's name without its folder and ending: the name a copy is opened by.
+const stem = (path) => path.split("/").pop().replace(/\.ya?ml$/, "");
+
+async function cloneCredentials(rows, skipped) {
+  const result = await cloneMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file, line: item.line, credential: true })),
+    noun: "credential", nouns: "credentials",
+    note: `${rows.length === 1 ? "Its secret is" : "Their secrets are"} not copied: set each copy's secret.` });
+  if (!result.made.length && !result.refused) return false;
+  await load();
+  report(bulkOutcome(result.made.length ? `Copied ${plural(result.made.length, "credential")}. Set ${result.made.length === 1 ? "its" : "each copy's"} secret.` : result.refused,
+                     "credential", [[skipped, "not yours to copy"]]));
+  if (result.made.length === 1) choose(`#${encodeURIComponent(result.made[0].copy)}`);
+  return result.made.length > 0;
+}
+
+async function deleteCredentials(rows, skipped) {
+  // Entries sharing a credentials.yml go highest line first, so each removal leaves the lines of the rest where they were.
+  const ordered = [...rows].sort((a, b) => (b.line ?? 0) - (a.line ?? 0));
+  const items = ordered.map((item) => (/\/credentials\.ya?ml$/.test(item.file)
+    ? { name: item.name, wanted: [[item.file, (text) => spliceEntry(text, item.line, item.name, null)]] }
+    : { name: item.name, file: item.file }));
+  const withSecrets = ordered.filter((item) => item.set);
+  const result = await removeMany(organization, { items, noun: "credential", nouns: "credentials",
+    note: withSecrets.length ? `Stored secrets (${withSecrets.length}) are removed from the vault first, for good. ` : "",
+    before: async () => {
+      for (const item of withSecrets) {
+        const reply = await send("api/credentials/remove", { org: organization, name: item.name });
+        if (!reply.ok) return `${item.name}: ${reply.body.error ?? "its secret could not be removed, so nothing was deleted."}`;
+      }
+      return "";
+    } });
+  if (!result.deleted && !result.refused) return false;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  await load();
+  report(bulkOutcome(result.deleted ? `Deleted ${plural(result.deleted, "credential")}.` : result.refused, "credential",
+                     [[skipped, "not yours to delete"]]));
+  return result.deleted > 0;
+}
+
+async function cloneTypes(rows, skipped) {
+  const result = await cloneMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+    noun: "credential type", nouns: "credential types" });
+  if (!result.made.length && !result.refused) return false;
+  await load();
+  report(bulkOutcome(result.made.length ? `Copied ${plural(result.made.length, "credential type")}.` : result.refused,
+                     "credential type", [[skipped, "built in, or not yours to copy"]]));
+  if (result.made.length === 1) choose(`#type:${encodeURIComponent(stem(result.made[0].file))}`);
+  return result.made.length > 0;
+}
+
+async function deleteTypes(rows, skipped) {
+  const result = await removeMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+    noun: "credential type", nouns: "credential types" });
+  if (!result.deleted && !result.refused) return false;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  await load();
+  report(bulkOutcome(result.deleted ? `Deleted ${plural(result.deleted, "credential type")}.` : result.refused, "credential type",
+                     [[skipped, "built in, or not yours to delete"]]));
+  return result.deleted > 0;
+}
+
 async function load() {
   const response = await fetch(inOrganization("api/credentials", organization));
   if (response.status === 401) goToLogin();
@@ -553,6 +626,11 @@ async function start() {
   credentialTable = dataTable(page.credentials, null, {
     id: "credentials", columns: credentialColumns(), search: "Find credentials", sort: "name", noun: "credential",
     rowKey: (item) => item.name, pick: (item) => choose(`#${encodeURIComponent(item.name)}`),
+    select: { actions: [
+      { text: "Clone", title: "Copy the ticked credentials' settings; their secrets are not copied", allowed: (item) => Boolean(item.can_edit && item.file), run: cloneCredentials },
+      { text: "Delete", title: "Delete the ticked credentials and their stored secrets; this cannot be undone", danger: true,
+        allowed: (item) => Boolean(item.can_edit && item.file), run: deleteCredentials },
+    ] },
     empty: "No credentials yet. A credential holds a secret runs use: a password, an SSH key, a token. Make one with New…, Credential.",
     howTo: "credentials/making-a-credential", noMatch: "No credential matches these filters.",
     filters: [
@@ -567,6 +645,11 @@ async function start() {
   typeTable = dataTable(page.types, null, {
     id: "credential-types", columns: typeColumns(), search: "Find credential types", sort: "name", noun: "credential type",
     rowKey: (item) => item.slug, pick: (item) => choose(`#type:${encodeURIComponent(item.slug)}`),
+    select: { actions: [
+      { text: "Clone", title: "Copy the ticked credential types under new names", allowed: (item) => Boolean(view?.can_create && !item.builtin && item.file), run: cloneTypes },
+      { text: "Delete", title: "Delete the ticked credential types' files; one a credential uses stops it", danger: true,
+        allowed: (item) => Boolean(view?.can_create && !item.builtin && item.file), run: deleteTypes },
+    ] },
     empty: "No credential types.", noMatch: "No credential type matches these filters.",
     filters: [{ key: "origin", label: "Origin", all: "Built in and our own",
                 options: () => [["builtin", "Built in"], ["own", "In this organization"]],

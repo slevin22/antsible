@@ -9,6 +9,7 @@
 import { actionRow, rowButton }                              from "./actionrow.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
+import { bulkOutcome }                                       from "./removal.js";
 import { dataTable }                                         from "./datatable.js";
 import { element, formatSeconds, linkTo, pageParts, setText, sayProblem, closeOnOutside } from "./dom.js";
 import { plural, dateText, timeNode }                                  from "./format.js";
@@ -26,7 +27,7 @@ import { statusShape }                                       from "./shapes.js";
 
 const REFRESH_MS = 5000;
 
-const page = pageParts(["day-chip", "count", "runs", "select", "delete-selected", "clear", "queue-section", "queue-why", "queue"]);
+const page = pageParts(["day-chip", "count", "runs", "clear", "queue-section", "queue-why", "queue"]);
 
 let organization = "";
 let runs         = [];
@@ -37,9 +38,6 @@ let startProject = "";
 let startTemplate = "";
 // Runs this page asked to cancel, so their buttons stay "Cancelling…" until they end.
 const cancelling = new Set();
-// Choosing runs to delete.
-let selecting = false;
-const chosen  = new Set();
 
 
 // =============================================================================
@@ -99,23 +97,9 @@ function nameCell(run) {
   return cell;
 }
 
-// Each run's buttons: its tick while choosing runs to delete, and Cancel while it runs.
+// Each run's buttons: Cancel while it runs, and Relaunch.
 function runActions(run) {
   const found = [];
-  if (selecting) {
-    const pick = element("input", "runs-pick");
-    pick.type     = "checkbox";
-    pick.disabled = !run.can_delete;
-    pick.checked  = chosen.has(run.id);
-    pick.setAttribute("aria-label", `Choose ${run.playbook}, started ${ago(Date.now() / 1000 - run.started)}, to delete`);
-    pick.title = run.can_delete ? "" : run.outcome === "running" ? "A running run cannot be deleted" : "You may not delete this run";
-    pick.addEventListener("change", () => {
-      if (pick.checked) chosen.add(run.id);
-      else chosen.delete(run.id);
-      drawActions();
-    });
-    found.push(pick);
-  }
   if (run.can_cancel) {
     const cancel = rowButton(cancelling.has(run.id) ? "Cancelling…" : "Cancel", `Cancel ${run.playbook}`);
     cancel.disabled = cancelling.has(run.id);
@@ -157,7 +141,7 @@ function relaunchFailedButton(run) {
       return;
     }
     button.disabled = false;
-    setText(page.count, result.body.error ?? "It could not be relaunched.");
+    report(result.body.error ?? "It could not be relaunched.");
   });
   return button;
 }
@@ -202,24 +186,71 @@ function drawDayChip() {
 }
 
 function drawActions() {
-  const deletable = runs.filter((run) => run.can_delete).length;
-  page.select.hidden = !deletable;
-  page.select.textContent = selecting ? "Done" : "Select";
-  page["delete-selected"].hidden = !selecting;
-  page["delete-selected"].disabled = !chosen.size;
-  page["delete-selected"].textContent = chosen.size ? `Delete ${plural(chosen.size, "run")}…` : "Delete…";
-  page.clear.hidden = !deletable;
+  page.clear.hidden = !runs.some((run) => run.can_delete);
 }
 
-async function deleteRuns(ids) {
-  const sure = await confirmAction(`Delete ${plural(ids.length, "run")}?`,
-    "Their logs and records are removed for good. This cannot be undone.", "Delete");
-  if (!sure) return;
-  const result = await send("api/runs/delete", { org: organization, runs: ids });
-  chosen.clear();
-  selecting = false;
-  setText(page.count, result.ok ? `Deleted ${result.body.deleted}.` : result.body.error ?? "They could not be deleted.");
+// The page's status line, kept in view a while after a bulk action.
+let reportedAt = 0;
+function report(text) {
+  reportedAt = Date.now();
+  page.count.hidden = false;
+  setText(page.count, text);
+}
+
+// A run named in a confirmation: its playbook and when it started.
+const runItem = (run) => element("li", "", `${run.template ?? run.playbook} · ${ago(Date.now() / 1000 - run.started)}`);
+
+function runList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map(runItem));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+async function deleteRuns(rows, skipped) {
+  const detail = element("div");
+  detail.append(runList(rows), element("p", "small muted", "Their logs and records are removed for good. This cannot be undone."));
+  if (!await confirmAction(`Delete ${plural(rows.length, "run")}?`, detail, `Delete ${plural(rows.length, "run")}`, "Keep them")) return false;
+  const result = await send("api/runs/delete", { org: organization, runs: rows.map((run) => run.id) });
+  report(bulkOutcome(result.ok ? `Deleted ${plural(result.body.deleted, "run")}.` : result.body.error ?? "They could not be deleted.", "run",
+                     [[skipped, "running, or not yours to delete"]]));
   await refresh(false);
+  return result.ok;
+}
+
+// Several runs at once, one request each: what went and why the rest did not.
+async function eachRun(rows, ask) {
+  const refused = [];
+  let done = 0;
+  for (const run of rows) {
+    const result = await ask(run);
+    if (result.ok) done += 1;
+    else refused.push(`${run.template ?? run.playbook}: ${result.body.error ?? "refused"}`);
+  }
+  return { done, refused };
+}
+
+async function cancelRuns(rows, skipped) {
+  if (!await confirmAction(`Cancel ${plural(rows.length, "run")}?`, runList(rows), `Cancel ${plural(rows.length, "run")}`, "Let them run")) return false;
+  const { done, refused } = await eachRun(rows, (run) => send("api/runs/cancel", { org: organization, run: run.id }).then((result) => {
+    if (result.ok) cancelling.add(run.id);
+    return result;
+  }));
+  report(bulkOutcome(`Cancelling ${plural(done, "run")}.`, "run", [[skipped, "not running, or not yours to cancel"], [refused.length, `refused (${refused.join("; ")})`]]));
+  await refresh(false);
+  return true;
+}
+
+// Run again: each with exactly what it was given; a run given a password is refused by the
+// server (a password is never kept), and said so.
+async function runAgain(rows, skipped) {
+  const detail = element("div");
+  detail.append(runList(rows), element("p", "small muted", "Each runs again with the values it was given. A run that was given a password is left out: launch it from Launch."));
+  if (!await confirmAction(`Run ${plural(rows.length, "run")} again?`, detail, `Run ${rows.length === 1 ? "it" : "them"} again`, "Cancel", false)) return false;
+  const { done, refused } = await eachRun(rows, (run) => send("api/runs/again", { org: organization, run: run.id }));
+  report(bulkOutcome(`Started ${plural(done, "run")}.`, "run", [[skipped, "not templates' runs you may launch"], [refused.length, `refused (${refused.join("; ")})`]]));
+  await refresh(false);
+  return true;
 }
 
 async function clearHistory() {
@@ -229,9 +260,7 @@ async function clearHistory() {
     "Clear history");
   if (!sure) return;
   const result = await send("api/runs/clear", { org: organization });
-  chosen.clear();
-  selecting = false;
-  setText(page.count, result.ok ? `Deleted ${result.body.deleted}.` : result.body.error ?? "The history could not be cleared.");
+  report(result.ok ? `Deleted ${plural(result.body.deleted, "run")}.` : result.body.error ?? "The history could not be cleared.");
   await refresh(false);
 }
 
@@ -261,7 +290,16 @@ function draw() {
           .map((run) => [`${run.project}/${run.template_slug}`, run.template]))].sort(([, a], [, b]) => a.localeCompare(b)),
         match: (run, value) => `${run.project}/${run.template_slug}` === value },
     ],
-    tools: [page.select, page["delete-selected"], page.clear],
+    tools: [page.clear],
+    select: {
+      label: (run) => `${run.template ?? run.playbook}, started ${ago(Date.now() / 1000 - run.started)}`,
+      actions: [
+        { text: "Run again", title: "Run each ticked run again with the values it was given", allowed: (run) => run.can_again, run: runAgain },
+        { text: "Cancel", title: "Cancel the ticked runs that are running", allowed: (run) => run.can_cancel && !cancelling.has(run.id), run: cancelRuns },
+        { text: "Delete", title: "Delete the ticked runs' records and logs; this cannot be undone", danger: true,
+          allowed: (run) => run.can_delete, run: deleteRuns },
+      ],
+    },
     empty: "No runs yet.", howTo: "templates/launching", noMatch: "No runs match these filters.",
   });
 }
@@ -319,7 +357,7 @@ async function refresh(again = true) {
     if (response.status === 401) goToLogin();
     if (!response.ok) throw new Error(String(response.status));
     runs = await response.json();
-    page.count.hidden = true;
+    page.count.hidden = Date.now() - reportedAt > 30000;
     draw();
   } catch (error) {
     page.count.hidden = false;
@@ -331,12 +369,6 @@ async function refresh(again = true) {
 async function start() {
   drawNavbar("runs");
   startPanels("runs");
-  page.select.addEventListener("click", () => {
-    selecting = !selecting;
-    chosen.clear();
-    draw();
-  });
-  page["delete-selected"].addEventListener("click", () => deleteRuns([...chosen]));
   page.clear.addEventListener("click", clearHistory);
   drawBackdrops();
   const { organizations } = await readOrganizations();

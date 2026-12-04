@@ -11,6 +11,7 @@ import { colourLines, lineDiff }   from "./editor.js";
 import { inOrganization }          from "./orgs.js";
 import { send }                    from "./session.js";
 import { plural }                  from "./format.js";
+import { usedByProblems }          from "./usedby.js";
 
 
 // =============================================================================
@@ -40,13 +41,16 @@ export const pieceName = (path) => path.split("/").pop().replace(/\.ya?ml$/, "")
 // ``back()`` returns to the form; ``done(true)`` follows a save. ``textAddress`` opens the files.
 // ``folders`` are removed whole, with every file in them; ``intro`` says what the change is.
 //
+// ``usedBy`` ([{ name, file, keys }], when deleting): problems naming those things are shown as
+// what still uses each, linked to its page (usedby.js).
+//
 // With ``direct`` (a form's Save), the change is checked and, when it has no problem, saved at
 // once: nothing is shown, and ``done(true)`` follows. Only a change with a problem (or one
 // that could not be saved) opens this review, which then says why. Reviewing first stays one
 // click away on every form (Review the change), which calls this without ``direct``.
 export async function reviewFiles(container, organization, { wanted, removed = [], folders = [], focus, back, done,
                                                              textAddress, intro = "", saveText = "", before = null,
-                                                             edit = null, direct = false }) {
+                                                             edit = null, direct = false, usedBy = null }) {
   const files = [], remove = [], shown = [];
   for (const [path, text] of wanted) {
     const current = await readFile(organization, path);
@@ -145,7 +149,9 @@ export async function reviewFiles(container, organization, { wanted, removed = [
     : found.length ? `${plural(found.length, "problem")}; it would not be saved.`
                    : `${plural(shown.length, "file")} change. Antsible would load this.`;
   status.className = `small ${found.length ? "failed" : "muted"}`;
-  problems.replaceChildren(...found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`)));
+  // Deleting: what still uses the thing, each linked to its page.
+  problems.replaceChildren(...(usedBy && found.length ? [usedByProblems(found, usedBy, organization)]
+    : found.map((item) => element("div", "code-problem", `${item.file}, line ${item.line}: ${item.message}`))));
   confirm.disabled = Boolean(found.length);
   confirm.addEventListener("click", async () => {
     confirm.disabled = true;

@@ -151,7 +151,7 @@ export function showEnvironment(detail, environment, context) {
       const text = rowButton("Edit as text", `Open ${environment.file}`);
       text.addEventListener("click", () => editText(context.detail, environment.file, null, context));
       // Projects that still name it stop the review until they choose another.
-      const remove = rowButton("Delete…", `Delete the environment ${environment.name}: shows what would be removed first`);
+      const remove = rowButton("Delete", `Delete the environment ${environment.name}: shows what would be removed first`);
       remove.addEventListener("click", () => {
         context.openBox(`Delete ${environment.name}`);
         reviewRemoval(context.detail, context.organization, {

@@ -83,6 +83,7 @@ export async function showHistory(container, organization, file, { restore, clos
   const rows = versions.map((item, index) => ({ ...item, index }));
   dataTable(list, rows, {
     id: "history", search: "Find versions", noun: "version", sort: "at", down: true,
+    select: {},
     rowKey: (item) => item.commit, empty: "No versions yet.", noMatch: "No version matches these filters.",
     columns: [
       { key: "at", label: "When", value: (item) => item.at, render: (item) => dateText(item.at), className: "small" },
@@ -98,7 +99,7 @@ export async function showHistory(container, organization, file, { restore, clos
       const look = rowButton("Compare with now", "Show what changed since this version");
       look.addEventListener("click", () => { from.value = item.commit; to.value = NOW; compare(); });
       if (item.index === 0 || file.can_edit === false) return [look];
-      const again = rowButton("Restore…", "Open the editor with this version's text, to review and save");
+      const again = rowButton("Restore", "Open the editor with this version's text, to review and save");
       again.addEventListener("click", async () => restore(await textAt(organization, file.path, item.commit, file)));
       return [look, again];
     },

@@ -13,8 +13,12 @@ import { element } from "./dom.js";
 // =============================================================================
 
 // Resolves true only when the person chooses ``yes``. With ``mustType``, yes stays off until
-// that text is typed exactly, for things that cannot be undone and take a lot with them.
+// that text is typed exactly, for things that cannot be undone and take a lot with them (it may
+// be { text, prompt } to ask for something other than a name). With ``yes`` null there is only
+// ``no``: telling why something will not be done.
 export function confirmAction(question, detail, yes = "Yes", no = "No", danger = true, mustType = "") {
+  const typing = typeof mustType === "string" ? { text: mustType, prompt: "To confirm, type its name:" } : mustType;
+  mustType = typing.text;
   return new Promise((resolve) => {
     const dialog = element("dialog", "confirm-dialog");
     const words  = element("div", "confirm-words");
@@ -24,7 +28,7 @@ export function confirmAction(question, detail, yes = "Yes", no = "No", danger =
     const accept = element("button", danger ? "button-danger" : "button-primary", yes);
     const refuse = element("button", "button", no);
     const actions = element("div", "form-actions");
-    actions.append(refuse, accept);
+    actions.append(...(yes === null ? [refuse] : [refuse, accept]));
     dialog.append(words);
     if (mustType) {
       const typed = element("input", "field");
@@ -32,7 +36,7 @@ export function confirmAction(question, detail, yes = "Yes", no = "No", danger =
       typed.spellcheck   = false;
       typed.setAttribute("aria-label", `Type ${mustType} to confirm`);
       const label = element("label", "form-field confirm-typed");
-      label.append(element("span", "name", "To confirm, type its name:"), element("span", "mono", mustType), typed);
+      label.append(element("span", "name", typing.prompt), element("span", "mono", mustType), typed);
       accept.disabled = true;
       typed.addEventListener("input", () => { accept.disabled = typed.value !== mustType; });
       typed.addEventListener("keydown", (event) => {
@@ -54,7 +58,8 @@ export function confirmAction(question, detail, yes = "Yes", no = "No", danger =
       answer(false);
     });
     dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) answer(false);
+      // A link in the words (to what still uses a thing, say) leaves the question unanswered.
+      if (event.target === dialog || event.target.closest("a[href]")) answer(false);
     });
     dialog.showModal();
     (dialog.querySelector(".confirm-typed input") ?? refuse).focus();

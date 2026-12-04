@@ -331,8 +331,9 @@ export function takenNames(paths, organization, slug) {
 // =============================================================================
 
 // The wizard for ``project`` (its view from api/project) in ``container``; ``done(saved)``
-// closes it.
-export async function openAutoInterpret(container, organization, project, done) {
+// closes it. ``only``, when given, is a list of playbook keys ("repository/path"): just those
+// start ticked, and no inventory file does.
+export async function openAutoInterpret(container, organization, project, done, only = null) {
   container.replaceChildren(marchingAnt());
   const optional = (path, fallback) => fetch(inOrganization(path, organization))
     .then((reply) => (reply.ok ? reply.json() : fallback)).catch(() => fallback);
@@ -346,7 +347,8 @@ export async function openAutoInterpret(container, organization, project, done) 
   const playbooks   = playbookRows(project, templates, takenFiles);
   const inventories = inventoryRows(project, existing, takenFolders);
   const canMakeInventories = Boolean(listing.can_create);
-  if (!canMakeInventories) for (const row of inventories) row.chosen = false;
+  if (!canMakeInventories || only) for (const row of inventories) row.chosen = false;
+  if (only) for (const row of playbooks) row.chosen = only.includes(row.key);
   const projectNames = templates.filter((item) => item.project === project.slug).map((item) => item.name);
   const projectFiles = [...new Set([...templates.filter((item) => item.project === project.slug).map((item) => item.slug), ...takenFiles])];
   const inventoryNameList = existing.map((item) => item.name);
@@ -474,7 +476,7 @@ export async function openAutoInterpret(container, organization, project, done) 
         filters: [...repositoryFilter,
                   { key: "bare", label: "Not run by a template", kind: "tick", match: (row) => !row.runBy.length },
                   { key: "ticked", label: "Ticked", kind: "tick", match: (row) => row.chosen }],
-        empty: "No playbooks found at the top or in playbooks/. Sync the project, or set its layout with Layout….",
+        empty: "No playbooks found at the top or in playbooks/. Sync the project, or set its layout with Layout.",
         howTo: "projects/auto-interpret", noMatch: "No playbook matches these filters.",
       });
     } else {

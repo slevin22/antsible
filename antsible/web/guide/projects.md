@@ -24,11 +24,16 @@ playbook is in.
 ## Playbooks
 
 After a sync, the project page lists every playbook it found, with its plays. Choose one to read
-it, and to see which templates run it.
+it, and to see which templates run it. Tick several and choose **Make templates** to open Auto
+interpret with only those playbooks ticked.
+
+On the Projects table, tick several and choose **Sync**, **Clone** or **Delete**. A clone
+copies only `project.yml`, not the templates, workflows or schedules. Deleting removes each
+project with its templates, workflows and schedules; repositories are not touched.
 
 ## Auto interpret
 
-**Auto interpret…** on a project's page (for those who may edit it) makes many templates and
+**Auto interpret** on a project's page (for those who may edit it) makes many templates and
 inventories at once, in three steps:
 
 1. **Playbooks.** Each ticked playbook becomes a template, named after its first play (or its
@@ -93,7 +98,7 @@ ansible_cfg:
 
 Antsible looks for playbooks at the top of a repository or in `playbooks/`, and for `roles/` and
 `collections/` at the top. A repository laid out another way can be used as it is, or moved.
-**Layout…** on the project's page scans it and shows where its playbooks, roles, collections and
+**Layout** on the project's page scans it and shows where its playbooks, roles, collections and
 inventory files are, and what its `ansible.cfg` says, then offers:
 
 - **Map: use it as it is.** A `layout:` on the repository in `project.yml` says where things are;

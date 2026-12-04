@@ -298,7 +298,7 @@ async function start() {
   // Only for those who may save a schedule of something: others would be refused at the end.
   page["new-schedule"].hidden = !targets.some(canSchedule);
   addEventListener("hashchange", drawDetail);
-  // From an inventory's Schedule reads…: a new inventory read, filled in; "#read:<inventory>|<source>"
+  // From an inventory's Schedule reads: a new inventory read, filled in; "#read:<inventory>|<source>"
   // reads one source of it.
   const asked = decodeURIComponent(location.hash);
   const [reading, source = ""] = asked.startsWith("#read:") ? asked.slice(6).split("|") : [""];

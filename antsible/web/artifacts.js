@@ -8,6 +8,7 @@
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
+import { bulkOutcome }                                       from "./removal.js";
 import { element, setText, pageParts, fillOptions }          from "./dom.js";
 import { listRow }                                           from "./listrow.js";
 import { popup }                                             from "./popup.js";
@@ -59,6 +60,85 @@ function copyLinkButton(row) {
     setTimeout(() => setText(copy, "Copy link"), 1500);
   });
   return copy;
+}
+
+// Several versions at once: the ones ticked, named in a confirmation (cap at 20), and one
+// request each; what went and why the rest did not is said in the status line.
+const versionName = (row) => `${row.name} ${row.version}`;
+
+function versionList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((row) => element("li", "", versionName(row))));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+async function eachVersion(rows, ask) {
+  const refused = [];
+  let done = 0;
+  for (const row of rows) {
+    const result = await ask(row);
+    if (result.ok) done += 1;
+    else refused.push(`${versionName(row)}: ${result.body.error ?? "refused"}`);
+  }
+  return { done, refused };
+}
+
+// The page's status line is redrawn with every refresh, so say what happened after it.
+async function reportAfter(text) {
+  await refresh();
+  setText(page.count, text);
+}
+
+// Download each ticked version by following its own link in turn.
+async function downloadVersions(rows) {
+  const project = chosen();
+  if (rows.length >= 5 && !await confirmAction(`Download ${plural(rows.length, "version")}?`, versionList(rows),
+                                                `Download ${plural(rows.length, "file")}`, "Cancel", false)) return false;
+  for (const row of rows) {
+    const link = element("a");
+    link.href  = inOrganization(`api/artifacts/file?project=${encodeURIComponent(project.slug)}&name=${encodeURIComponent(row.name)}&version=${encodeURIComponent(row.version)}`, organization);
+    link.setAttribute("download", row.file);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  setText(page.count, `Downloading ${plural(rows.length, "file")}.`);
+  return true;
+}
+
+async function removeVersions(rows, skipped) {
+  const project  = chosen();
+  const isPublic = project === shared;
+  const detail   = element("div");
+  detail.append(versionList(rows), element("p", "small muted",
+    isPublic ? "Their links stop working. This cannot be undone." : "Runs that ask for these versions will fail. This cannot be undone."));
+  if (!await confirmAction(`Remove ${plural(rows.length, "version")}?`, detail, `Remove ${plural(rows.length, "version")}`, "Keep them")) return false;
+  const { done, refused } = await eachVersion(rows, (row) => send("api/artifacts/delete", { org: organization, project: project.slug, name: row.name, version: row.version }));
+  await reportAfter(bulkOutcome(`Removed ${plural(done, "version")}.`, "version", [[skipped, "not yours to remove"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
+// Every ticked public version's link, one to a line.
+async function copyLinks(rows) {
+  const text = rows.map(linkOf).join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    setText(page.count, `Copied ${plural(rows.length, "link")}.`);
+  } catch {
+    window.prompt("Copy these links:", text);
+  }
+  return true;
+}
+
+async function newLinks(rows, skipped) {
+  const detail = element("div");
+  detail.append(versionList(rows), element("p", "small muted", "The links they have now stop working at once; anyone who needs them gets the new ones from you."));
+  if (!await confirmAction(`New ${rows.length === 1 ? "link" : "links"} for ${plural(rows.length, "version")}?`, detail, "New links", "Keep these", false)) return false;
+  const { done, refused } = await eachVersion(rows, (row) => send("api/artifacts/new-link", { org: organization, name: row.name, version: row.version }));
+  await reportAfter(bulkOutcome(`Gave ${plural(done, "version")} a new link.`, "version", [[skipped, "not public, or not yours to change"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
 }
 
 const when = (iso) => dateText(iso);
@@ -166,11 +246,24 @@ function drawProject() {
     filters: [{ key: "name", label: "Artifact", kind: "select", all: "Every artifact",
                 options: (rows) => [...new Set(rows.map((row) => row.name))].sort().map((name) => [name, name]),
                 match: (row, value) => row.name === value }],
+    select: {
+      label: versionName,
+      actions: [
+        { text: "Download", title: "Download the ticked versions' files, one after another", allowed: () => true, run: downloadVersions },
+        ...(isPublic ? [
+          { text: "Copy links", title: "Copy the links of the ticked versions, one to a line", allowed: (row) => Boolean(row.link), run: copyLinks },
+          ...(project.can_upload ? [{ text: "New link", title: "Give each ticked version a new link; the old ones stop working",
+                                      allowed: (row) => Boolean(row.link), run: newLinks }] : []),
+        ] : []),
+        ...(project.can_upload ? [{ text: "Delete", title: "Remove the ticked versions; this cannot be undone", danger: true,
+                                    allowed: () => true, run: removeVersions }] : []),
+      ],
+    },
     // Copy link stays in view at the right, for every member; the rest for those who may change them.
     actions: project.can_upload || isPublic ? (row) => {
       const copy = isPublic && row.link ? [copyLinkButton(row)] : [];
       if (!project.can_upload) return copy;
-      const remove = element("button", "button small-button", "Remove…");
+      const remove = element("button", "button small-button", "Remove");
       remove.type  = "button";
       remove.title = `Remove ${row.name} ${row.version}`;
       remove.addEventListener("click", async () => {
@@ -183,7 +276,7 @@ function drawProject() {
       });
       if (!isPublic) return [remove];
       // A new link for a version whose link went somewhere it should not have.
-      const relink = element("button", "button small-button", "New link…");
+      const relink = element("button", "button small-button", "New link");
       relink.type  = "button";
       relink.title = `Give ${row.name} ${row.version} a new link; the old one stops working`;
       relink.addEventListener("click", async () => {

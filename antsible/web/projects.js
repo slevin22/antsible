@@ -13,7 +13,9 @@ import { ago }                                               from "./homeview.js
 import { drawNavbar }                                        from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
 import { openLayout }                                        from "./layoutpanel.js";
-import { reviewRemoval }                                     from "./removal.js";
+import { reviewRemoval, removeMany, bulkOutcome }              from "./removal.js";
+import { cloneMany }                                           from "./clone.js";
+import { confirmAction }                                       from "./confirm.js";
 import { fetchJson, send }                                   from "./session.js";
 import { statusShape }                                        from "./shapes.js";
 import { startPanels }                                       from "./panels.js";
@@ -163,6 +165,66 @@ const PROJECT_COLUMNS = [
   { key: "owner", label: "Owner", value: (project) => project.owner ?? "", className: "small" },
 ];
 
+const projectSyncing = (project) => project.repositories.some((repository) => repository.status.state === "syncing");
+
+// The page's status line, after a bulk action on the table.
+function say(text) {
+  setText(page.count, text);
+}
+
+// Ticked projects named in a confirmation, up to twenty.
+function nameList(rows) {
+  const list = element("ul", "small removal-list");
+  list.append(...rows.slice(0, 20).map((project) => element("li", "", project.name)));
+  if (rows.length > 20) list.append(element("li", "muted", `and ${rows.length - 20} more`));
+  return list;
+}
+
+async function syncProjects(rows, skipped) {
+  const detail = element("div");
+  detail.append(nameList(rows), element("p", "small muted", "Every repository of each is synced, which may take a while."));
+  if (!await confirmAction(`Sync ${plural(rows.length, "project")}?`, detail, "Sync", "Cancel", false)) return false;
+  const refused = [];
+  let done = 0;
+  for (const project of rows) {
+    const result = await send("api/projects/sync", { org: organization, project: project.slug });
+    if (result.ok) done += 1;
+    else refused.push(`${project.name}: ${result.body?.error ?? `the server said ${result.status}`}`);
+  }
+  await refresh();
+  say(bulkOutcome(`Syncing ${plural(done, "project")}.`, "project",
+                  [[skipped, "already syncing, or not yours to sync"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
+async function cloneProjects(rows, skipped) {
+  const result = await cloneMany(organization, { items: rows.map((project) => ({ name: project.name, file: project.file })),
+                                                 noun: "project", nouns: "projects",
+                                                 note: "Its templates, workflows and schedules are not copied. " });
+  if (!result.made.length && !result.refused) return false;
+  const text = bulkOutcome(result.made.length ? `Copied ${plural(result.made.length, "project")}.` : result.refused, "project",
+                           [[skipped, "not yours to edit"]]);
+  await refresh();
+  // One copy is opened, as choosing a project does, so it can be edited.
+  const made = result.made.length === 1 ? projects.find((project) => project.name === result.made[0].copy) : null;
+  if (made) {
+    history.replaceState(history.state, "", `#${encodeURIComponent(made.slug)}`);
+    await showChosen();
+  }
+  say(text);
+  return true;
+}
+
+async function deleteProjects(rows, skipped) {
+  const result = await removeMany(organization, { items: rows.map((project) => ({ name: project.name, file: project.file })),
+                                                  noun: "project", nouns: "projects",
+                                                  note: "That is each project with its templates, workflows and schedules; repositories are not touched. " });
+  if (!result.deleted && !result.refused) return false;
+  await refresh();
+  say(bulkOutcome(result.deleted ? `Deleted ${plural(result.deleted, "project")}.` : result.refused, "project", [[skipped, "not yours to delete"]]));
+  return result.deleted > 0;
+}
+
 // Every project in the table engine, in the main panel while none is opened; choosing one sets
 // the address, as its row in the side list does.
 function drawProjectsTable() {
@@ -181,6 +243,17 @@ function drawProjectsTable() {
       { key: "environment", label: "Environment", options: (found) => [...new Set(found.map(environmentOf))].sort().map((name) => [name, name]),
         match: (project, value) => environmentOf(project) === value },
     ],
+    // Several at once: sync, copy, delete. Each acts only on those the person may.
+    select: {
+      actions: [
+        { text: "Sync", title: "Sync the ticked projects' repositories now",
+          allowed: (project) => project.can_sync && !projectSyncing(project), run: syncProjects },
+        { text: "Clone", title: "Copy the ticked projects (not their templates, workflows or schedules)",
+          allowed: (project) => project.can_edit, run: cloneProjects },
+        { text: "Delete", title: "Delete the ticked projects", danger: true,
+          allowed: (project) => project.can_edit, run: deleteProjects },
+      ],
+    },
     empty: "No projects yet. A project says where playbooks come from: a Git repository or a folder on the server. Make one with New project.",
     howTo: "projects", noMatch: "No project matches these filters.",
   });
@@ -223,6 +296,11 @@ function drawPlaybooks(project, named, waiting) {
     id: named ? "playbooks-named" : "playbooks", columns, sort: "file", noun: "playbook", search: "Find playbooks",
     rowKey: (book) => `${book.repository}/${book.path}`, pick: (book) => { location.hash = playbookAddress(project.slug, book); },
     actions: project.can_edit ? (book) => [makeLink(book)] : null,
+    // Those who may edit can make templates from several playbooks at once, in Auto interpret.
+    select: { noun: "playbook", label: (book) => book.path,
+              actions: project.can_edit ? [{ text: "Make templates", title: "Open Auto interpret with only the ticked playbooks ticked",
+                                             allowed: () => true,
+                                             run: (rows) => { openAutoPanel(project, rows.map((book) => `${book.repository}/${book.path}`)); return true; } }] : [] },
     filters: [
       ...(named ? [{ key: "repository", label: "Repository", options: (found) => [...new Set(found.map((book) => book.repository))].sort().map((name) => [name, name]),
                      match: (book, value) => book.repository === value }] : []),
@@ -243,6 +321,7 @@ function drawChildren(project) {
   }
   const kind = (item) => (item.workflow ? "Workflow" : "Template");
   childrenTable = { slug: project.slug, table: dataTable(page.children, rows, {
+    select: {},
     id: "project-children", noun: "template or workflow", nouns: "templates and workflows", sort: "name", search: "Find templates and workflows",
     rowKey: (item) => `${kind(item)}/${item.slug}`, pick: (item) => { location.href = launchAddress(project.slug, item, item.workflow); },
     columns: [
@@ -294,13 +373,14 @@ function openLayoutPanel(project) {
 }
 
 // Every playbook made a template and every inventory file an inventory, those ticked, in the pop-up.
-function openAutoPanel(project) {
+// ``only`` (playbook keys) starts just those ticked.
+function openAutoPanel(project, only = null) {
   openBox(`Auto interpret ${project.name}`);
   openAutoInterpret(page["project-form"], organization, project, async (saved) => {
     closeForm();
     if (saved) await refresh();
     else drawDetail(project);
-  }).catch((error) => setText(page["project-form"], `It could not be opened: ${error.message}`));
+  }, only).catch((error) => setText(page["project-form"], `It could not be opened: ${error.message}`));
 }
 
 // Deleting a project removes its folder: its file, templates, workflows and schedules.

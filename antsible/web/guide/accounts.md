@@ -43,6 +43,8 @@ Add `local:*` (or `local:name`) to an access rule, and the person to an organiza
   whether or not the account exists.
 - Changing or resetting a password signs that account out everywhere else.
 - Local users change their own password on their **Profile**.
+- Tick accounts in the table to **Make administrator**, **Remove administrator** or **Delete**
+  several at once, with one confirmation. Your own account is left out of all three.
 - **People, Accounts** also lists who is signed in now, by any method, and can sign someone out
   everywhere.
 
@@ -56,7 +58,8 @@ at the public address set under **Server settings, HTTPS**.
 
 Scripts and pipelines call Antsible with a token, made in **Profile, API tokens**: a name, one
 organization, a level no higher than your own there, optionally only some templates, and an
-expiry of up to a year. The token is shown once; Antsible keeps only its hash.
+expiry of up to a year. The token is shown once; Antsible keeps only its hash. Tick several
+tokens in the table to **Revoke** them together.
 
 ```bash
 curl -H "Authorization: Bearer ant_…" "https://antsible.example.com/api/templates?org=web"

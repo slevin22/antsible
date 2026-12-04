@@ -24,6 +24,10 @@ import { toYaml }                                            from "./yamlout.js"
 import { plural, timeNode }                                  from "./format.js";
 import { popup }                                             from "./popup.js";
 import { dataTable }                                        from "./datatable.js";
+import { confirmAction }                                     from "./confirm.js";
+import { cloneMany }                                         from "./clone.js";
+import { bulkOutcome, removeMany }                           from "./removal.js";
+import { usedByLine }                                        from "./usedby.js";
 
 
 // =============================================================================
@@ -155,11 +159,12 @@ function collectionActions(item) {
                             `Install ${item.name} ${item.version} from Galaxy into the library`);
   install.disabled = item.status.state === "installing";
   install.addEventListener("click", () => startInstall(item.name, install));
-  const inUse  = item.projects.length ? "Untick it in its projects first"
-    : environmentsWith(item).length ? "Take it out of its environments first" : "";
-  const remove = rowButton("Remove…", inUse || `Take ${item.name} out of the library`);
-  remove.disabled = Boolean(inUse);
-  remove.addEventListener("click", () => openText({ [item.name]: null }));
+  const remove = rowButton("Remove", inUseNow(item) ? `${item.name} is still used; shows by what`
+                                                     : `Take ${item.name} out of the library`);
+  remove.addEventListener("click", async () => {
+    if (await refuseInUse([item])) return;
+    openText({ [item.name]: null });
+  });
   return [...found, install, remove];
 }
 
@@ -195,6 +200,76 @@ const COLLECTION_COLUMNS = [
 
 let collectionsTable = null;
 
+// Names for a confirmation: up to twenty, then how many more.
+function nameList(names) {
+  const list = element("ul", "small removal-list");
+  list.append(...names.slice(0, 20).map((name) => element("li", "mono", name)));
+  if (names.length > 20) list.append(element("li", "muted", `and ${names.length - 20} more`));
+  return list;
+}
+
+// Several things at once, one request each: how many went and why the rest did not.
+async function eachOne(rows, ask) {
+  const refused = [];
+  let done = 0;
+  for (const row of rows) {
+    const result = await ask(row);
+    if (result.ok) done += 1;
+    else refused.push(`${row.name}: ${result.body.error ?? "refused"}`);
+  }
+  return { done, refused };
+}
+
+const inUseNow = (item) => item.projects.length > 0 || environmentsWith(item).length > 0;
+
+// Collections a project ticks or an environment builds in stay in the library: say which use
+// them, each linked, and take none out. True when it refused.
+async function refuseInUse(rows) {
+  const used = rows.filter(inUseNow);
+  if (!used.length) return false;
+  const detail = element("div", "used-by");
+  detail.append(element("p", "small muted", "Nothing was removed. Untick them in their projects and take them out of their environments first (each opens its page):"),
+    ...used.map((item) => usedByLine(item.name, [
+      ...item.projects.map((project) => ({ label: project.name, kind: "project",
+                                           href: `projects.html${inOrganization("", organization)}#${encodeURIComponent(project.slug)}` })),
+      ...environmentsWith(item).map((environment) => ({ label: environment.name, kind: "environment",
+                                                        href: `#environments/${encodeURIComponent(environment.slug)}` })),
+    ])));
+  await confirmAction(used.length === 1 ? `${used[0].name} is still used` : `${plural(used.length, "collection")} are still used`,
+                      detail, null, "Close", false);
+  return true;
+}
+
+async function installMany(rows, skipped) {
+  const detail = element("div");
+  detail.append(nameList(rows.map((item) => `${item.name} ${item.version}`)),
+                element("p", "small muted", "Each is installed from Galaxy in the background; its State column shows how it goes."));
+  if (!await confirmAction(`Install ${plural(rows.length, "collection")}?`, detail, `Install ${plural(rows.length, "collection")}`, "Cancel", false)) return false;
+  const { done, refused } = await eachOne(rows, (item) => send("api/library/install", { org: organization, name: item.name }));
+  await refresh();
+  setText(page.count, bulkOutcome(`Started installing ${plural(done, "collection")}.`, "collection",
+                                  [[skipped, "already installing, or not yours to install"], [refused.length, `refused (${refused.join("; ")})`]]));
+  return true;
+}
+
+async function removeCollections(rows, skipped) {
+  if (await refuseInUse(rows)) {
+    setText(page.count, `Nothing was removed: ${plural(rows.filter(inUseNow).length, "collection")} still used.`);
+    return false;
+  }
+  const names = rows.map((item) => item.name);
+  // Each item changes library.yml to the library without it and the ones before it.
+  const items = rows.map((item, index) => ({ name: item.name, wanted: [[library.file,
+    () => libraryYaml(library.collections, Object.fromEntries(names.slice(0, index + 1).map((name) => [name, null])))]] }));
+  const result = await removeMany(organization, { items, noun: "collection", nouns: "collections",
+    note: "They are taken out of library.yml. " });
+  if (!result.deleted && !result.refused) return false;
+  await refresh();
+  setText(page.count, bulkOutcome(result.deleted ? `Removed ${plural(result.deleted, "collection")} from the library.` : result.refused,
+                                  "collection", [[skipped, "not yours to change"]]));
+  return true;
+}
+
 function drawLibrary() {
   const busy = library.collections.some((item) => item.status.state === "installing");
   clearTimeout(poller);
@@ -211,6 +286,12 @@ function drawLibrary() {
   collectionsTable = dataTable(page.collections, library.collections, {
     id: "collections", columns: COLLECTION_COLUMNS, search: "Find collections", noun: "collection", sort: "name",
     rowKey: (item) => item.name, actions: collectionActions,
+    select: library.can_edit ? { actions: [
+      { text: "Install", title: "Install the ticked collections from Galaxy into the library (Reinstall for those already there)",
+        allowed: (item) => item.status.state !== "installing", run: installMany },
+      { text: "Remove", title: "Take the ticked collections out of the library; refused, with what uses them, while a project ticks one or an environment builds it in", danger: true,
+        run: removeCollections },
+    ] } : undefined,
     filters: [
       { key: "state", label: "State", all: "Every state", options: () => [["installed", "Installed"], ["installing", "Installing"], ["failed", "Failed"], ["missing", "Not installed"]],
         match: (item, value) => (value === "missing" ? !["installed", "installing", "failed"].includes(item.status.state) : item.status.state === value) },
@@ -365,6 +446,67 @@ const ENVIRONMENT_COLUMNS = [
     render: (item) => timeNode(item.status.at, { never: "Never built" }), className: "small" },
 ];
 
+// Several environments at once, from the table's ticked rows. Builds start in the background,
+// one request each; a test waits for its answer, as the single Test does.
+const canBuild = () => Boolean(environments?.can_build && environments.podman);
+
+function environmentOutcome(text, skipped, refused) {
+  return bulkOutcome(text, "environment", [...skipped, [refused.length, `refused (${refused.join("; ")})`]]);
+}
+
+async function buildEnvironments(rows, skipped) {
+  const detail = element("div");
+  detail.append(nameList(rows.map((item) => item.name)), element("p", "small muted", "Each builds in the background; its State column shows how it goes."));
+  if (!await confirmAction(`Build ${plural(rows.length, "environment")}?`, detail, `Build ${plural(rows.length, "environment")}`, "Cancel", false)) return false;
+  const { done, refused } = await eachOne(rows, (item) => send("api/environments/build", { org: organization, env: item.slug }));
+  await refreshEnvironments();
+  setText(page.count, environmentOutcome(`Started building ${plural(done, "environment")}.`,
+    [[skipped, "already building, or not yours to build"]], refused));
+  return true;
+}
+
+async function testEnvironments(rows, skipped) {
+  const detail = element("div");
+  detail.append(nameList(rows.map((item) => item.name)), element("p", "small muted", "Each built image is run once: its Ansible, collections and pip's check for conflicts."));
+  if (!await confirmAction(`Test ${plural(rows.length, "environment")}?`, detail, `Test ${plural(rows.length, "environment")}`, "Cancel", false)) return false;
+  setText(page.count, `Testing ${plural(rows.length, "environment")}…`);
+  const conflicted = [];
+  const { done, refused } = await eachOne(rows, async (item) => {
+    const reply = await send("api/environments/test", { org: organization, env: item.slug });
+    const kept = new Set(item.keep_conflicts);
+    if (reply.ok && !reply.body.error && reply.body.conflicts.some((conflict) => !kept.has(conflict.package))) conflicted.push(item.name);
+    return reply.ok && reply.body.error ? { ok: false, body: reply.body } : reply;
+  });
+  await refreshEnvironments();
+  const clean = done - conflicted.length;
+  setText(page.count, environmentOutcome(`Tested ${plural(done, "environment")}: ${clean} clean${conflicted.length ? `, ${conflicted.length} with pip conflicts (${conflicted.join(", ")})` : ""}.`,
+    [[skipped, "not built yet, or not yours to test"]], refused));
+  return true;
+}
+
+async function cloneEnvironments(rows, skipped) {
+  const result = await cloneMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+                                                 noun: "environment", nouns: "environments" });
+  if (!result.made.length && !result.refused) return false;
+  await refreshEnvironments();
+  setText(page.count, environmentOutcome(result.made.length ? `Copied ${plural(result.made.length, "environment")}.` : "",
+    [[skipped, "built in, with no file of their own to copy, or not yours to copy"]], result.refused ? [result.refused] : []));
+  // One copy made: open it, so it can be edited.
+  if (result.made.length === 1) location.hash = `#environments/${encodeURIComponent(result.made[0].file.split("/").pop().replace(/\.ya?ml$/, ""))}`;
+  return result.made.length > 0;
+}
+
+async function deleteEnvironments(rows, skipped) {
+  const result = await removeMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
+    noun: "environment", nouns: "environments",
+    note: rows.some((item) => item.slug === "default") ? "The built-in default takes the place of the Default. " : "" });
+  if (!result.deleted && !result.refused) return false;
+  await refreshEnvironments();
+  setText(page.count, bulkOutcome(result.deleted ? `Deleted ${plural(result.deleted, "environment")}.` : result.refused, "environment",
+    [[skipped, "built in, or not yours to delete"]]));
+  return result.deleted > 0;
+}
+
 // Every environment in the table engine, opening one as its row in the side list does.
 function drawEnvironmentTable() {
   const rows = environments?.environments ?? null;
@@ -372,6 +514,13 @@ function drawEnvironmentTable() {
     environmentsTable = dataTable(page["environments-table"], rows, {
       id: "environments", columns: ENVIRONMENT_COLUMNS, sort: "name", noun: "environment", search: "Find environments",
       rowKey: (item) => item.slug, pick: (item) => { location.hash = `#environments/${encodeURIComponent(item.slug)}`; },
+      select: { actions: [
+        { text: "Build", title: "Build the ticked environments' images, in the background", allowed: (item) => canBuild() && item.status.state !== "building", run: buildEnvironments },
+        { text: "Test", title: "Run each ticked environment's built image and check it", allowed: (item) => canBuild() && item.ready, run: testEnvironments },
+        { text: "Clone", title: "Copy the ticked environments under new names", allowed: (item) => Boolean(environments?.can_edit && item.file), run: cloneEnvironments },
+        { text: "Delete", title: "Delete the ticked environments' files; one a project names stops it", danger: true,
+          allowed: (item) => Boolean(environments?.can_edit && !item.builtin), run: deleteEnvironments },
+      ] },
       filters: [{ key: "state", label: "State", all: "Every state", options: (found) => [...new Set(found.map(environmentWords))].sort().map((words) => [words, words]),
                   match: (item, value) => environmentWords(item) === value }],
       empty: "No environments yet. An environment is what a project's runs have installed: Ansible, collections and packages. Make one with New environment.",

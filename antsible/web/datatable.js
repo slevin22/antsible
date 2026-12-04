@@ -14,8 +14,21 @@
 //     noun:    "host",                        // the count says "3 of 41 hosts"
 //     down:    true,                          // the first sort is newest or largest first
 //     tools:   [buttons],                     // more buttons on the bar
+//     select:  { actions: [{ text, title, danger, allowed(row), run(rows, skipped) }],
+//                selectable(row), label(row), noun },
 //   A filter may start with a ``value``; kind "toggles" shows its options as buttons.
 //   })
+//
+// With ``select``, each row has a tick box first, and the header's box ticks or unticks every
+// row the search and filters leave. While anything is ticked a bar above the table says how
+// many, with the actions, Copy (the ticked rows' shown columns as text) and Clear selection;
+// Escape clears too. Ticks are kept by ``rowKey`` across new rows, and a row that goes drops
+// out. ``selectable(row)`` is true, or why the row cannot be ticked (its box is then off, with
+// that as its title). An action's ``allowed(row)`` says which ticked rows it may act on: it is
+// off while none may, and ``run`` gets those, with how many were left out. ``run`` returns
+// true when it acted, which clears the ticks; it is awaited, its button off meanwhile.
+// ``label(row)`` names a row for its box (the first column's value by default); ``noun`` and
+// ``nouns`` count them (the table's own by default).
 //
 // ``rows`` may be null while they are being fetched: the table then shows a marching ant, and
 // draws them when ``draw(rows)`` brings them. Each filter's choices follow the rows drawn, and
@@ -90,6 +103,64 @@ function select(label, options, value) {
 }
 
 
+// Ticking rows, kept apart from the page so it can be tested. ``ticked`` maps each row's key to
+// the row; ``canTick(row)`` is true for a row that may be ticked.
+
+// The ticks still meaning something in ``rows``: on the rows' new versions, without rows that
+// went or can no longer be ticked.
+export function keepTicked(ticked, rows, rowKey, canTick) {
+  const kept = new Map();
+  for (const row of rows) {
+    const key = rowKey(row);
+    if (ticked.has(key) && canTick(row)) kept.set(key, row);
+  }
+  return kept;
+}
+
+// The header's box over ``shown``: "all", "some" or "none" of the rows that may be ticked.
+export function tickState(ticked, shown, rowKey, canTick) {
+  const able = shown.filter(canTick);
+  const on   = able.filter((row) => ticked.has(rowKey(row))).length;
+  return !on ? "none" : on === able.length ? "all" : "some";
+}
+
+// The header's box clicked: every row shown ticked, or, when they all were, none of them.
+// Ticks on rows the search and filters hide stay as they are.
+export function tickShown(ticked, shown, rowKey, canTick) {
+  const next  = new Map(ticked);
+  const every = tickState(ticked, shown, rowKey, canTick) === "all";
+  for (const row of shown.filter(canTick)) {
+    if (every) next.delete(rowKey(row));
+    else next.set(rowKey(row), row);
+  }
+  return next;
+}
+
+// The ticked rows as text, a line each with tabs between the columns, under the columns' names.
+export function rowsAsText(rows, columns) {
+  return [columns.map((column) => column.label), ...rows.map((row) => columns.map((column) => plainText(column.value(row))))]
+    .map((cells) => cells.map((cell) => cell.replace(/[\t\n]+/g, " ")).join("\t")).join("\n");
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Not on a secure page: the older way, through a text box.
+    const box = element("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.append(box);
+    box.select();
+    const copied = document.execCommand("copy");
+    box.remove();
+    return copied;
+  }
+}
+
+
 // =============================================================================
 // Core logic
 // =============================================================================
@@ -107,7 +178,12 @@ export function dataTable(holder, given, options) {
   const count = element("p", "small muted table-count");
   count.setAttribute("role", "status");
   const scroll = element("div", "table-scroll");
-  holder.replaceChildren(bar, count, scroll);
+  const ticking = selection(options.select);
+  // The count, and in its place while rows are ticked, the bar acting on them: one line of a
+  // set height, so the table does not move as the first box is ticked.
+  const status = element("div", ticking ? "table-status with-ticks" : "table-status");
+  status.append(count, ...(ticking ? [ticking.bar] : []));
+  holder.replaceChildren(bar, status, scroll);
 
   // Every column there could be: the table's own, then those it offers (variables, say).
   const everyColumn = () => [...options.columns, ...(more ? more(rows) : [])];
@@ -291,6 +367,7 @@ export function dataTable(holder, given, options) {
     bar.hidden = !rows.length && !options.tools?.length;
     const table = element("table", "data-table");
     const head = element("tr");
+    if (ticking) head.append(ticking.headCell(found));
     for (const column of columns) {
       const cell = element("th", column.number ? "num" : "");
       const sort = element("button", "sort-button", column.label);
@@ -313,6 +390,7 @@ export function dataTable(holder, given, options) {
       const line = element("tr", options.rowClass?.(row) ?? "");
       const key = rowKey(row);
       line.dataset.key = key;
+      if (ticking) line.append(ticking.cell(row, key));
       line.append(...columns.map((column) => {
         const cell = element("td", [column.className, column.number ? "num" : ""].filter(Boolean).join(" "));
         const shown = column.render ? column.render(row) : plainText(column.value(row));
@@ -330,7 +408,7 @@ export function dataTable(holder, given, options) {
         line.tabIndex = 0;
         line.setAttribute("aria-selected", String(key === state.chosen));
         const choose = (event) => {
-          if (event.target.closest("button, a, input, select")) return;
+          if (event.target.closest("button, a, input, select, .table-tick-cell")) return;
           state.chosen = key;
           for (const other of body.querySelectorAll("tr")) other.setAttribute("aria-selected", String(other === line));
           pick(row);
@@ -355,7 +433,154 @@ export function dataTable(holder, given, options) {
       all.addEventListener("click", () => { state.all = true; draw(); });
       parts.push(all);
     }
+    // A tick box that had the focus keeps it, though the table was drawn again.
+    const focused = ticking?.focused(scroll);
     scroll.replaceChildren(...parts);
+    ticking?.refocus(scroll, focused);
+    ticking?.drawBar();
+  }
+
+  // The tick boxes, the header's box and the bar that acts on the ticked rows.
+  function selection(select) {
+    if (!select) return null;
+    const ticked  = { rows: new Map() };
+    const verdict = (row) => (select.selectable ? select.selectable(row) : true);
+    const canTick = (row) => verdict(row) === true;
+    const labelOf = select.label ?? ((row) => plainText(options.columns[0].value(row)));
+    const noun    = select.noun ?? options.noun ?? "row";
+    const nouns   = select.nouns ?? (select.noun ? undefined : options.nouns);
+    const picked  = element("div", "table-selection");
+    picked.hidden = true;
+    const said    = element("span", "table-selection-count");
+    // Read out as the count changes, though the bar itself appears and goes.
+    const live    = element("span", "unseen");
+    live.setAttribute("aria-live", "polite");
+    const button = (text, title, className, act) => {
+      const made = element("button", className, text);
+      made.type  = "button";
+      made.title = title;
+      made.addEventListener("click", act);
+      return made;
+    };
+    const acting = (select.actions ?? []).map((action) => {
+      const item = { action, busy: false };
+      item.made = button(action.text, action.title ?? "", action.danger ? "button-danger" : "button", async () => {
+        const all  = [...ticked.rows.values()];
+        const some = action.allowed ? all.filter(action.allowed) : all;
+        item.busy = true;
+        item.made.disabled = true;
+        try {
+          if (await action.run(some, all.length - some.length)) clearTicks();
+        } finally {
+          item.busy = false;
+          drawBar();
+        }
+      });
+      return item;
+    });
+    const copy = button("Copy", "Copy the ticked rows' shown columns as text, to paste into a spreadsheet or a message", "button", async () => {
+      const rows = filtered().filter((row) => ticked.rows.has(rowKey(row)));
+      const done = await copyText(rowsAsText(rows, shownColumns()));
+      setText(live, done ? `Copied ${plural(rows.length, noun, nouns)}.` : "They could not be copied.");
+    });
+    const clearing = button("Clear selection", "Untick every row (Escape)", "button", () => clearTicks());
+    picked.append(said, ...acting.map((item) => item.made), copy, clearing, live);
+    // Escape clears, from within the table or from nowhere in particular (the page itself), but
+    // not from a box being typed in, a menu or a dialog, which Escape closes instead.
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !ticked.rows.size || !picked.isConnected || document.querySelector("dialog[open]")) return;
+      if (event.target !== document.body && !holder.contains(event.target)) return;
+      if (event.target.closest(".columns-menu, input:not([type=checkbox]), select, textarea")) return;
+      clearTicks();
+    });
+
+    function clearTicks() {
+      ticked.rows = new Map();
+      drawTicks();
+    }
+
+    // Boxes and bar after a change of ticks, without drawing the table again.
+    function drawTicks() {
+      for (const box of scroll.querySelectorAll("input.table-tick[data-key]")) box.checked = ticked.rows.has(box.tickKey);
+      const head = scroll.querySelector("input.table-tick-all");
+      if (head) showHead(head, filtered());
+      drawBar();
+    }
+
+    function showHead(box, found) {
+      const state = tickState(ticked.rows, found, rowKey, canTick);
+      box.checked       = state === "all";
+      box.indeterminate = state === "some";
+      box.disabled      = !found.some(canTick);
+      box.title = state === "all" ? "Untick every row shown" : "Tick every row shown";
+    }
+
+    function drawBar() {
+      ticked.rows = keepTicked(ticked.rows, rows, rowKey, canTick);
+      const size   = ticked.rows.size;
+      const hidden = size - filtered().filter((row) => ticked.rows.has(rowKey(row))).length;
+      const text   = size ? `${size} selected${hidden ? ` (${hidden} hidden by the filters)` : ""}` : "";
+      picked.hidden = !size;
+      count.classList.toggle("unseen", Boolean(size));
+      setText(said, text);
+      setText(live, text || "Nothing selected.");
+      for (const { action, made, busy } of acting) {
+        const may = action.allowed ? [...ticked.rows.values()].filter(action.allowed).length : size;
+        made.disabled = busy || !may;
+        made.title = may < size && may ? `${action.title ?? action.text} (${may} of the ${size} ticked)` : (action.title ?? "");
+      }
+    }
+
+    return {
+      bar: picked, drawBar,
+      headCell(found) {
+        const cell = element("th", "table-tick-head");
+        const box  = element("input", "table-tick-all");
+        box.type   = "checkbox";
+        box.setAttribute("aria-label", "Tick every row shown");
+        showHead(box, found);
+        box.addEventListener("change", () => {
+          ticked.rows = tickShown(ticked.rows, filtered(), rowKey, canTick);
+          drawTicks();
+        });
+        cell.append(box);
+        return cell;
+      },
+      cell(row, key) {
+        const cell = element("td", "table-tick-cell");
+        const box  = element("input", "table-tick");
+        box.type   = "checkbox";
+        box.dataset.key = key;
+        box.tickKey = key;
+        const why  = verdict(row);
+        box.disabled = why !== true;
+        box.checked  = ticked.rows.has(key);
+        box.setAttribute("aria-label", `Tick ${labelOf(row)}`);
+        if (why !== true) box.title = typeof why === "string" ? why : "This one cannot be ticked";
+        box.addEventListener("change", () => {
+          if (box.checked) ticked.rows.set(key, row);
+          else ticked.rows.delete(key);
+          drawTicks();
+        });
+        // The cell around the box ticks it too, and never opens the row.
+        cell.addEventListener("click", (event) => {
+          if (event.target === cell && !box.disabled) box.click();
+        });
+        cell.append(box);
+        return cell;
+      },
+      focused(inside) {
+        const active = document.activeElement;
+        if (!active || !inside.contains(active) || !active.matches("input.table-tick, input.table-tick-all")) return null;
+        return active.classList.contains("table-tick-all") ? { all: true } : { key: active.tickKey };
+      },
+      refocus(inside, was) {
+        if (!was) return;
+        const box = [...inside.querySelectorAll("input.table-tick, input.table-tick-all")]
+          .find((item) => (was.all ? item.classList.contains("table-tick-all") : item.tickKey === was.key));
+        box?.focus();
+      },
+    };
   }
 
   draw();

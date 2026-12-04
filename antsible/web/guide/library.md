@@ -28,7 +28,10 @@ the Collections tab (for those who may change environments) lists the environmen
 have it yet, and adds it to the chosen one's `collections:` after showing the change. Every run
 in that environment then has it, whether or not its project ticks it. **In environments** shows
 where each collection is built in; a collection still in an environment or ticked by a project
-cannot be removed from the library.
+cannot be removed from the library: **Remove** then lists the projects and environments using
+it, each a link to its page. Tick collections in the table to **Install** (or reinstall) or
+**Remove** them together; the removal goes in one change to `library.yml`, and while any of them
+is still used, it lists what uses each and removes none.
 
 ## Signatures and exact versions
 
@@ -57,6 +60,10 @@ project chooses one under **Runs in** (the built-in **Default** otherwise).
   each conflict: who wants what, with **Pin** (a version that satisfies the others, when one
   exists), **Drop it**, **Move it…** (to another environment) or **Keep it** (noted in the file).
 - **Test** runs the built image: its Ansible, collections, packages, and pip's own check.
+
+Tick environments in the table to **Build**, **Test**, **Clone** or **Delete** several at once.
+Builds start in the background. The built-in Default cannot be cloned or deleted until it has a
+file of its own, and a project that still names an environment stops its deletion.
 
 ## Python packages
 

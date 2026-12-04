@@ -157,6 +157,7 @@ function drawActivity(entries) {
       { key: "detail", label: "Detail", value: (entry) => entry.detail ?? "", className: "small muted" },
     ],
     filters: [select("who", "Person"), select("action", "Action"), select("outcome", "Outcome")],
+    select: {},
     empty: "Nothing has happened here yet.", noMatch: "Nothing matches.",
   });
 }
