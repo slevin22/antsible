@@ -212,7 +212,7 @@ export function openTemplateForm(container, organization, template, projects, gr
         await readProject();
         draw();
       });
-      const file = folderName(input(draft.slug, "deploy-web"));
+      const file = folderName(input(draft.slug, "deploy_web"));
       file.addEventListener("input", () => { draft.slug = file.value.trim(); });
       folderFollows(name, file);
       const known = groups.get(draft.project) ?? [];

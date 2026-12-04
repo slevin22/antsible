@@ -296,7 +296,7 @@ export function openEnvironmentForm(detail, environment, context) {
   const fresh = !environment || environment.builtin;
   const draft = environment ? structuredClone({ ...environment, python: { ...environment.python } })
     : { name: "", description: "", ansible: RELEASES[0], base: context.view.environments[0]?.base ?? "", collections: [], python: {}, system: [], keep_conflicts: [] };
-  const slug  = folderName(input(environment?.builtin ? "default" : "", "web-tools"));
+  const slug  = folderName(input(environment?.builtin ? "default" : "", "web_tools"));
   slug.disabled = Boolean(environment?.builtin);
   const name  = input(draft.name, "Web tools");
   folderFollows(name, slug);

@@ -83,7 +83,7 @@ export function openCredentialTypeForm(container, organization, kind, folder, do
     about.addEventListener("input", () => { draft.description = about.value; });
     head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
     if (!kind) {
-      const slug = folderName(input(draft.slug, "example-cloud"));
+      const slug = folderName(input(draft.slug, "example_cloud"));
       slug.addEventListener("input", () => { draft.slug = slug.value.trim(); });
       folderFollows(name, slug);
       head.append(labelled("File name", slug, "Lowercase letters, digits, dashes and underscores; credentials name it as their kind", { required: true }));
