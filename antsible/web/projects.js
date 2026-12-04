@@ -298,7 +298,7 @@ async function refresh() {
   projects = await fetchJson(inOrganization("api/projects", organization));
   setText(page.count, `${plural(projects.length, "project")}`);
   page.projects.replaceChildren(...(projects.length ? projects.map(projectRow)
-    : [emptyState("No projects yet. Each lives in projects/<name>/project.yml.", "projects")]));
+    : [emptyState("No projects yet. A project says where playbooks come from: a Git repository or a folder on the server. Make one with New project.", "projects")]));
   if (!location.hash && projects.length) {
     history.replaceState(history.state, "", `#${encodeURIComponent(projects[0].slug)}`);
   }

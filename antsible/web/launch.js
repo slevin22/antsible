@@ -42,6 +42,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
 
 let organization = "";
 let templates    = [];
+let projects     = [];
 let survey       = null;
 let preset       = "";
 let selection    = null;
@@ -78,7 +79,9 @@ function runLabel(template) {
   return `Run ${template.name} on ${plural(count, "host")}`;
 }
 
-const projectsOf = () => [...new Map(templates.map((item) => [item.project, { slug: item.project, name: item.project_name }])).values()];
+// The organization's projects, for the template and workflow forms: every project, not only
+// those that have templates already, or a first template could not be made here.
+const projectsOf = () => projects.map((item) => ({ slug: item.slug, name: item.name }));
 
 
 // =============================================================================
@@ -96,7 +99,16 @@ function drawList() {
                                            && (!kind || (item.kind ?? "template") === kind));
   setText(page.count, `${found.length} of ${templates.length} to launch`);
   if (!templates.length) {
-    page.templates.replaceChildren(emptyState("No templates yet. Each lives in projects/<name>/templates/.", "templates/making-one"));
+    // A template runs a playbook from a project, so with no project the next step is to make one.
+    if (!projects.length) {
+      const note = element("p", "empty", "No templates yet. A template runs a playbook from a project, so ");
+      const link = element("a", "", "make a project first");
+      link.href  = `projects.html${inOrganization("", organization)}`;
+      note.append(link, ".");
+      page.templates.replaceChildren(note);
+    } else {
+      page.templates.replaceChildren(emptyState("No templates yet. Make one with New, Template.", "templates/making-one"));
+    }
     return;
   }
   page.templates.replaceChildren(...(found.length
@@ -467,10 +479,12 @@ async function start() {
     { organization, keyOf, values: valuesOf,
       current: () => { const template = chosen(); return template?.can_launch && !isWorkflow(template) ? template : null; },
       drawn: (template) => { page.run.textContent = runLabel(template); } });
-  const [found, workflows] = await Promise.all([
+  const [found, workflows, known] = await Promise.all([
     fetchJson(inOrganization("api/templates", organization)),
     fetchJson(inOrganization("api/workflows", organization)).catch(() => []),
+    fetchJson(inOrganization("api/projects", organization)).catch(() => []),
   ]);
+  projects  = known;
   templates = [...found.map((item) => ({ ...item, kind: "template" })), ...workflows];
   const [session, preferences] = await Promise.all([readSession(), fetchJson("api/preferences").catch(() => ({ options: {} }))]);
   canSubscribe  = session.method === "local";
