@@ -166,9 +166,11 @@ class Preparation:
         return self.artifacts.library_folder(launch.organization, launch.project.slug)
 
     def inventories(self, launch: Launch, private: Path, env: dict[str, str],
-                    ask: Ask | None = None) -> list[str] | None:
+                    ask: Ask | None = None, reading: bool = True) -> list[str] | None:
         """The paths of the template's named inventories, or None when it names a path. Ansible
-        filters inventories through ``ask``; left out, in the launch's own container."""
+        filters inventories through ``ask``; left out, in the launch's own container. Without
+        ``reading`` (a selection check, a survey question's options), no source is read: only
+        what was read before is used, and an inventory never read is refused."""
         if not launch.template.inventories:
             return None
         found = self.organization_of(launch.organization)
@@ -176,13 +178,17 @@ class Preparation:
             raise InventoryFailed("Named inventories cannot be read on this server.")
         # Runs use the hosts as last read: read first only what was never read, or what is
         # older than its inventory's cache timeout.
-        if self.ready_for_use is not None:
+        if reading and self.ready_for_use is not None:
             self.ready_for_use(found, launch.template.inventories,
                                f"a run of {launch.template.name}")
         if ask is None:
             ask = asker(self.sandbox(launch, private), private, INVENTORY_FILTER_S)
-        return self.inventory_paths.paths(found, launch.template.inventories, private, env,
-                                          use_saved=True, ask=ask)
+        paths = self.inventory_paths.paths(found, launch.template.inventories, private, env,
+                                           use_saved=True, saved_only=not reading, ask=ask)
+        if not paths:
+            raise InventoryFailed("Its inventories have not been read yet: read them on the "
+                                  "Inventory page, or run it, which reads them first.")
+        return paths
 
     # -- containers -----------------------------------------------------------
 

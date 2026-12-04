@@ -142,8 +142,9 @@ class Listings:
             for name in ("ANSIBLE_CALLBACK_PLUGINS", "ANSIBLE_CALLBACKS_ENABLED"):
                 env.pop(name)
             sandbox = prep.sandbox(launch, private)
+            # Never reads an inventory's sources (a cloud's API, say): only as last read.
             command = command_of(root, handoff, prep.inventories(
-                launch, private, env, asker(sandbox, root, seconds)))
+                launch, private, env, asker(sandbox, root, seconds), reading=False))
             if sandbox is not None:
                 command, env = wrap(command, env, root, sandbox), podman_environment(env)
             return run_bounded(command, cwd=root, env=env, capture_output=True,

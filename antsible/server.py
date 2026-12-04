@@ -126,6 +126,12 @@ LIMIT_WINDOW_S          = 10 * 60
 LAUNCH_ROUTES = ("/api/launch", "/api/runs/again", "/api/workflow/launch")
 VAULT_ROUTES  = ("/api/credentials/set", "/api/credentials/remove", "/api/webhooks/secret",
                  "/api/tokens/create")
+# Asking Ansible (or 1Password) without a run: a selection check, a survey question's options,
+# browsing 1Password. Each starts a process or uses up an outside service's allowance, so one
+# person may do it only so often.
+ASKS_PER_WINDOW = 40
+ASK_WINDOW_S    = 5 * 60
+ASK_ROUTES      = ("/api/launch/preview", "/api/survey/options", "/api/credentials/onepassword")
 TOO_OFTEN     = ("That is a lot in a few minutes. Wait a little, then try again; the limit keeps "
                  "one person from running or changing too much at once.")
 
@@ -787,8 +793,9 @@ class AntsibleServer(ThreadingHTTPServer):
         self.has_tls     = tls is not None
         launches, writes = (RateLimit(LAUNCHES_PER_WINDOW, LIMIT_WINDOW_S),
                             RateLimit(VAULT_WRITES_PER_WINDOW, LIMIT_WINDOW_S))
+        asks = RateLimit(ASKS_PER_WINDOW, ASK_WINDOW_S)
         self.limits = {**dict.fromkeys(LAUNCH_ROUTES, launches),
-                       **dict.fromkeys(VAULT_ROUTES, writes)}
+                       **dict.fromkeys(VAULT_ROUTES, writes), **dict.fromkeys(ASK_ROUTES, asks)}
         if tls is not None:
             # The handshake happens in each connection's own thread, so that a client that
             # stalls cannot hold up everyone else.

@@ -666,3 +666,20 @@ def test_a_read_run_hides_the_secrets_it_is_told_of(tmp_path: Path) -> None:
     run.note("plugin warned about s3cr3t-{{token}}")
     run.end(failed=False)
     assert "s3cr3t" not in (tmp_path / run.run_id / "events.jsonl").read_text()
+
+
+def test_a_selection_check_never_reads_an_inventory(tmp_path: Path) -> None:
+    import antsible.running.preparation as preparation
+    prep = preparation.Preparation.__new__(preparation.Preparation)
+    reads: list[Any] = []
+    prep.ready_for_use = lambda *args: reads.append(args)
+    prep.organization_of = lambda _slug: object()
+    asked: list[dict[str, Any]] = []
+    prep.inventory_paths = type("Paths", (), {"paths": lambda *_args, **options: (
+        asked.append(options), [])[1]})()
+    launch = type("Launch", (), {"organization": "web", "template": type(
+        "Template", (), {"inventories": ("several",), "name": "Deploy"})()})()
+    with pytest.raises(InventoryFailed, match="not been read yet"):
+        prep.inventories(launch, tmp_path, {}, ask=lambda *_: None,  # type: ignore[arg-type]
+                         reading=False)
+    assert reads == [] and asked[0]["saved_only"] and asked[0]["use_saved"]
