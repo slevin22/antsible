@@ -213,6 +213,7 @@ are for people in the pages, so they are not listed here: an API token is refuse
 | GET | `/api/artifacts` | `org` | Every project a person may see, with its artifacts and their versions. |
 | POST | `/api/artifacts/delete` | `name`, `org`, `project`, `version` | Remove one version. |
 | POST | `/api/artifacts/new-link` | `org`, `name`, `version` | Give a public artifact's version a new link; the old one stops working at once. |
+| POST | `/api/artifacts/make-public` | `org`, `project`, `name`, `version`, `public_name` (optional) | Copy a project's version into the public artifacts, which gives the copy a link; refused when that public name and version exist. Needs view on the project and upload on the whole organization. |
 | GET | `/api/groups` | `org` | Every group folder of the projects a person may see, empty ones too: each project's templates/ and workflows/ folders, by path. Links and split items' .d folders are not groups. |
 | GET | `/api/playbook` | `org`, `project`, `repository`, `path` | One playbook's text and plays, and the templates that run it. Only playbooks the project's scan found can be read, so no request can name another file. |
 | GET | `/api/playbook/tags` | `org`, `project`, `repository`, `path` | The tags a playbook offers, read from its files without an inventory (plays, blocks, roles in the repository, imported task files): `tags` and `complete`, false when something it pulls in could not be followed. |

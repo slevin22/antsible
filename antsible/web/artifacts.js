@@ -5,6 +5,7 @@
 // Imports
 // =============================================================================
 
+import { countText, removeWords }                           from "./artifacttext.js";
 import { drawBackdrops }                                     from "./backdrop.js";
 import { confirmAction }                                     from "./confirm.js";
 import { dataTable }                                         from "./datatable.js";
@@ -26,13 +27,16 @@ import { statusShape }                                       from "./shapes.js";
 
 const page = pageParts(["count", "projects", "project-name", "upload-open", "upload-form", "upload-name", "upload-version",
    "upload-file", "upload-note", "upload-progress", "upload-said", "upload-close", "artifacts",
-   "artifact-names"]);
+   "artifact-names",
+   "link-box", "link-label", "link-text", "link-said"]);
 
 let organization = "";
 let projects     = [];
 // The organization's public artifacts, tied to no project, drawn as one more entry of the list
 // (#public): each version has a link that downloads it without signing in.
 let shared       = null;
+let linkTimer    = 0;
+let linkHash     = "";
 
 
 // =============================================================================
@@ -45,21 +49,67 @@ const chosen = () => (location.hash === "#public" ? shared
 // A public version's link, as an address anyone can open.
 const linkOf = (row) => new URL(`shared/${row.link}`, location.href).href;
 
+// The link of the version last chosen, in a field that can be selected and pasted from, since
+// the clipboard is not always there; ``said`` is the brief note beside it ("Copied").
+function showLink(row, said = "", hash = location.hash) {
+  linkHash = hash;
+  page["link-box"].hidden = false;
+  setText(page["link-label"], `Link for ${versionName(row)}`);
+  page["link-text"].value = linkOf(row);
+  setText(page["link-said"], said);
+  clearTimeout(linkTimer);
+  if (said) linkTimer = setTimeout(() => setText(page["link-said"], ""), 3000);
+}
+
 function copyLinkButton(row) {
   const copy = element("button", "button small-button", "Copy link");
   copy.type  = "button";
   copy.title = `Copy the link that downloads ${row.name} ${row.version}, for anyone who has it`;
   copy.addEventListener("click", async () => {
+    let copied = false;
     try {
       await navigator.clipboard.writeText(linkOf(row));
-      setText(copy, "Copied");
-    } catch {
-      // No clipboard (an address that is not https, say): show it to copy by hand.
-      window.prompt("Copy this link:", linkOf(row));
-    }
+      copied = true;
+    } catch { /* No clipboard (an address that is not https, say): the field is there to copy by hand. */ }
+    showLink(row, copied ? "Copied" : "Select the link and copy it.");
+    if (!copied) { page["link-text"].focus(); page["link-text"].select(); }
+    setText(copy, copied ? "Copied" : "Copy link");
     setTimeout(() => setText(copy, "Copy link"), 1500);
   });
   return copy;
+}
+
+function publishButton(project, row) {
+  const publish = element("button", "button small-button", "Make public");
+  publish.type  = "button";
+  publish.title = `Put a copy of ${versionName(row)} among the public artifacts, which gives it a link`;
+  publish.addEventListener("click", () => makePublic(project, row));
+  return publish;
+}
+
+// Put a copy of a project's version among the public artifacts, under a name the person
+// chooses, which gives it a link; that link is shown to copy.
+async function makePublic(project, row) {
+  const name = element("input", "field mono");
+  name.value = row.name;
+  name.spellcheck = false;
+  name.setAttribute("aria-label", "Public name");
+  const label  = element("label", "form-field");
+  label.append(element("span", "name", "Public name"), name);
+  const detail = element("div");
+  detail.append(element("p", "small muted", `A copy of ${project.name}'s ${versionName(row)} goes among the public artifacts, with a link that downloads it without signing in. The original stays where it is.`), label);
+  if (!await confirmAction(`Make ${versionName(row)} public?`, detail, "Make public", "Cancel", false)) return;
+  const result = await send("api/artifacts/make-public", { org: organization, project: project.slug, name: row.name, version: row.version, public_name: name.value.trim() });
+  if (!result.ok) {
+    setText(page.count, result.body.error ?? "It could not be made public.");
+    return;
+  }
+  const made = result.body;
+  // Go to Public, where the new version is, with its link shown.
+  showLink(made, "", "#public");
+  location.hash = "#public";
+  await refresh();
+  setText(page.count, `${versionName(made)} is public; its link is below.`);
 }
 
 // Several versions at once: the ones ticked, named in a confirmation (cap at 20), and one
@@ -113,7 +163,7 @@ async function removeVersions(rows, skipped) {
   const isPublic = project === shared;
   const detail   = element("div");
   detail.append(versionList(rows), element("p", "small muted",
-    isPublic ? "Their links stop working. This cannot be undone." : "Runs that ask for these versions will fail. This cannot be undone."));
+    removeWords(rows, isPublic)));
   if (!await confirmAction(`Remove ${plural(rows.length, "version")}?`, detail, `Remove ${plural(rows.length, "version")}`, "Keep them")) return false;
   const { done, refused } = await eachVersion(rows, (row) => send("api/artifacts/delete", { org: organization, project: project.slug, name: row.name, version: row.version }));
   await reportAfter(bulkOutcome(`Removed ${plural(done, "version")}.`, "version", [[skipped, "not yours to remove"], [refused.length, `refused (${refused.join("; ")})`]]));
@@ -127,6 +177,7 @@ async function copyLinks(rows) {
     await navigator.clipboard.writeText(text);
     setText(page.count, `Copied ${plural(rows.length, "link")}.`);
   } catch {
+    // No clipboard: the last link is in the field; the rest are in a prompt to copy by hand.
     window.prompt("Copy these links:", text);
   }
   return true;
@@ -181,13 +232,13 @@ function usedByChip(project, row) {
 function drawProjects() {
   setText(page.count, `${plural(projects.length, "project")}`);
   const rows = shared ? [listRow({ href: "#public", name: "Public", mark: statusShape(shared.artifacts.length ? "ok" : null),
-                                   detail: shared.artifacts.length ? `${plural(shared.artifacts.length, "artifact")}, by link` : "None yet",
+                                   detail: shared.artifacts.length ? `${countText(shared.artifacts)}, by link` : "None yet",
                                    title: "Files for anyone with their link, tied to no project" })] : [];
   rows[0]?.setAttribute("aria-current", String(chosen() === shared));
   page.projects.replaceChildren(...rows, ...projects.map((project) => {
     const count = project.artifacts.length;
     const row = listRow({ href: `#${encodeURIComponent(project.slug)}`, name: project.name, mark: statusShape(count ? "ok" : null),
-                          detail: count ? `${plural(count, "artifact")}` : "None yet",
+                          detail: count ? countText(project.artifacts) : "None yet",
                           title: `${project.name}'s versioned files` });
     row.setAttribute("aria-current", String(project === chosen()));
     return row;
@@ -199,6 +250,7 @@ function drawProject() {
   const project = chosen();
   page["upload-open"].hidden = !project?.can_upload;
   page["upload-form"].hidden = true;
+  if (location.hash !== linkHash) page["link-box"].hidden = true;
   if (!project) {
     setText(page["project-name"], projects.length ? "Choose a project" : "No projects yet");
     page.artifacts.replaceChildren();
@@ -236,9 +288,9 @@ function drawProject() {
         return sum;
       } },
       { key: "at", label: "Kept", value: (row) => row.at, render: (row) => when(row.at), className: "small" },
-      { key: "by", label: "By", value: (row) => row.by, className: "small" },
-      { key: "note", label: "Note", value: (row) => row.note ?? "", className: "small muted" },
-      { key: "last_read", label: "Last accessed", value: (row) => row.last_read ?? "", searched: false,
+      { key: "by", label: "By", shown: false, value: (row) => row.by, className: "small" },
+      { key: "note", label: "Note", shown: false, value: (row) => row.note ?? "", className: "small muted" },
+      { key: "last_read", label: "Last accessed", shown: false, value: (row) => row.last_read ?? "", searched: false,
         render: (row) => (row.last_read ? when(row.last_read) : element("span", "muted", "Never")), className: "small" },
       ...(isPublic ? [] : [{ key: "used_by", label: "Used by", value: (row) => (row.used_by ?? []).map((user) => user.name),
                              sortValue: (row) => (row.used_by ?? []).length, render: (row) => usedByChip(project, row) }]),
@@ -260,21 +312,22 @@ function drawProject() {
       ],
     },
     // Copy link stays in view at the right, for every member; the rest for those who may change them.
-    actions: project.can_upload || isPublic ? (row) => {
+    actions: project.can_upload || isPublic || shared?.can_upload ? (row) => {
       const copy = isPublic && row.link ? [copyLinkButton(row)] : [];
+      if (!isPublic && !project.can_upload) return [publishButton(project, row)];
       if (!project.can_upload) return copy;
       const remove = element("button", "button small-button", "Remove");
       remove.type  = "button";
       remove.title = `Remove ${row.name} ${row.version}`;
       remove.addEventListener("click", async () => {
         const yes = await confirmAction(`Remove ${row.name} ${row.version}?`,
-          isPublic ? "Its link stops working. This cannot be undone." : "Runs that ask for this version will fail. This cannot be undone.",
+          isPublic ? "Its link stops working. This cannot be undone." : removeWords([row], false),
           "Remove", "Keep it");
         if (!yes) return;
         const result = await send("api/artifacts/delete", { org: organization, project: project.slug, name: row.name, version: row.version });
         if (result.ok) await refresh();
       });
-      if (!isPublic) return [remove];
+      if (!isPublic) return shared?.can_upload ? [publishButton(project, row), remove] : [remove];
       // A new link for a version whose link went somewhere it should not have.
       const relink = element("button", "button small-button", "New link");
       relink.type  = "button";
@@ -351,6 +404,7 @@ async function start() {
   page["upload-open"].addEventListener("click", () => { page["upload-form"].hidden = false; page["upload-name"].focus(); });
   page["upload-close"].addEventListener("click", () => { page["upload-form"].hidden = true; });
   page["upload-form"].addEventListener("submit", upload);
+  page["link-text"].addEventListener("focus", () => page["link-text"].select());
   addEventListener("hashchange", drawProject);
   await refresh();
 }

@@ -20,8 +20,11 @@
       <p id="count" class="small muted" role="status">Reading…</p>
       <div id="projects" class="home-list"></div>
       <p class="small muted">Files kept for a project's runs. A playbook reads one with
-        <code>lookup('antsible_artifact', 'name', version='1.0')</code>, or the newest without a version.
-        Files runs leave are on each run's page.</p>
+        <code>lookup('antsible_artifact', 'name', version='1.2.0')</code>, or the newest without a version.</p>
+      <p class="small muted">Files a run leaves are on its run page: the playbook writes them into the
+        folder in the environment variable <code>ANTSIBLE_ARTIFACTS</code>, such as
+        <code>dest: "{{ lookup('env', 'ANTSIBLE_ARTIFACTS') }}/report.txt"</code>.
+        <a class="help-link" href="guide.html#artifacts/files-runs-leave">Help</a></p>
     </section>
 
     <main id="artifact-panel" class="panel detail-panel" aria-label="Artifacts" data-backdrop="map">
@@ -44,6 +47,11 @@
           <button title="Close the form without uploading" id="upload-close" class="button" type="button">Cancel</button>
         </div>
       </form>
+      <div id="link-box" class="form-field" hidden>
+        <span id="link-label" class="name">Link</span>
+        <input id="link-text" class="field mono" readonly spellcheck="false" aria-labelledby="link-label">
+        <span id="link-said" class="help" role="status"></span>
+      </div>
       <div id="artifacts" class="artifact-list"></div>
     </main>
   </div>

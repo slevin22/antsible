@@ -313,3 +313,50 @@ def test_public_artifacts_download_by_their_link_alone(tmp_path: Path) -> None:
                                                           "name": "agent", "version": "2.0"})
     assert removed.status == 200
     assert routes.shared(fresh) is None
+
+
+def test_a_project_version_is_copied_to_the_public_artifacts(tmp_path: Path) -> None:
+    from typing import Any
+
+    from antsible.activity         import ActivityLog
+    from antsible.artifacts        import PUBLIC
+    from antsible.auth.identity    import Identity
+    from antsible.config.watcher   import ConfigWatcher
+    from antsible.routes.artifacts import ArtifactRoutes
+    from antsible.routes.orgs      import OrgRoutes
+
+    from test_config      import write
+    from test_routes_orgs import FakeAuth
+
+    root = tmp_path / "antsible.d"
+    write(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:ed, pam:viv, pam:pat]\ngrants:\n"
+          "  - { to: pam:ed, can: edit, on: all }\n  - { to: pam:viv, can: view, on: all }\n"
+          "  - { to: pam:pat, can: edit, on: 'project:Site' }\n")
+    write(root, "orgs/web/projects/site/project.yml", "name: Site\nrepository: { path: /srv }\n")
+    auth: Any = FakeAuth()
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "state"), auth)
+    store  = ArtifactStore(tmp_path / "state")
+    routes = ArtifactRoutes(orgs, store)
+    store.save("web", "site", "installer", "1.0", "setup.sh", io.BytesIO(b"echo\n"), 5, "ed")
+    body = {"org": "web", "project": "site", "name": "installer", "version": "1.0"}
+    # Public changes need upload on the whole organization: a project editor or viewer cannot.
+    assert routes.make_public(Identity("pam", "viv"), None, body).status == 404
+    assert routes.make_public(Identity("pam", "pat"), None, body).status == 404
+    assert routes.make_public(Identity("pam", "ed"), None, {**body, "name": "none"}).status == 404
+    made = routes.make_public(Identity("pam", "ed"), None, body)
+    assert made.status == 201 and made.body["link"]
+    assert made.body["sha256"] == hashlib.sha256(b"echo\n").hexdigest()
+    found = routes.shared(made.body["link"])
+    assert found is not None and found[0].read_bytes() == b"echo\n" and found[1] == "setup.sh"
+    assert store.file_of("web", "site", "installer", "1.0") is not None
+    # The same public name and version cannot be taken twice; another name can.
+    again = routes.make_public(Identity("pam", "ed"), None, body)
+    assert again.status == 422 and "already kept" in again.body["error"]
+    other = routes.make_public(Identity("pam", "ed"), None, {**body, "public_name": "agent"})
+    assert other.status == 201 and other.body["name"] == "agent"
+    assert routes.make_public(Identity("pam", "ed"), None,
+                              {**body, "public_name": "bad name"}).status == 422
+    assert [item["name"] for item in store.library("web", PUBLIC)] == ["agent", "installer"]
+    # Copies of public versions are not a thing: only a project's version is copied.
+    in_public = {**body, "project": PUBLIC}
+    assert routes.make_public(Identity("pam", "ed"), None, in_public).status == 404

@@ -6,7 +6,7 @@
 // Imports
 // =============================================================================
 
-import { element, setText, linkTo } from "./dom.js";
+import { element, setText, linkTo, helpLink } from "./dom.js";
 import { sizeText }          from "./format.js";
 import { inOrganization }    from "./orgs.js";
 import { send }              from "./session.js";
@@ -85,7 +85,16 @@ async function drawArtifacts(parts, organization, runId) {
   if (!parts) return;
   const response = await fetch(inOrganization(`api/runs/${encodeURIComponent(runId)}/artifacts`, organization));
   const found = response.ok ? await response.json() : { files: [], skipped: [] };
-  parts.section.hidden = !found.files.length && !found.skipped.length;
+  const none = !found.files.length && !found.skipped.length;
+  // A run Antsible started has the folder to leave files in; say so while there are none.
+  parts.section.hidden = none && !shown.launch;
+  if (none) {
+    const hint = element("p", "small muted",
+      "To keep files with a run, have the playbook write them into the folder in $ANTSIBLE_ARTIFACTS (lookup('env', 'ANTSIBLE_ARTIFACTS')). ");
+    hint.append(helpLink("artifacts/files-runs-leave", "How a playbook leaves files with a run, in the Guide"));
+    parts.body.replaceChildren(hint);
+    return;
+  }
   parts.body.replaceChildren(...found.files.map((file) => {
     const row  = element("div", "artifact-file");
     const link = element("a", "mono", file.name);

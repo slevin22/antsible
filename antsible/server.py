@@ -200,6 +200,7 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/artifacts/new-link"   : ("artifacts", ArtifactRoutes.new_link, "edit"),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync, "run"),
     "/api/inventory/source-file/check": ("inventories", InventoryRoutes.check_source_file,
+    "/api/artifacts/make-public": ("artifacts", ArtifactRoutes.make_public, "edit"),
                                          "edit"),
     "/api/inventory/source-file/save" : ("inventories", InventoryRoutes.save_source_file,
                                          "edit"),

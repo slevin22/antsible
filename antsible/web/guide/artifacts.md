@@ -17,6 +17,9 @@ a run keeps at most 200 files and 256 MiB.
   delegate_to: localhost
 ```
 
+A run that left no files says so on its page, with a reminder of this folder. From a playbook,
+`lookup('env', 'ANTSIBLE_ARTIFACTS')` gives its path.
+
 They are removed with the run.
 
 Files a run leaves are kept **exactly as written**: unlike the log, they are not searched for
@@ -66,6 +69,13 @@ Links work only from the local network: private addresses (10.0.0.0/8, 172.16.0.
 if it did not exist. Behind a reverse proxy, list the proxy in `trusted_proxies` (Server settings,
 HTTPS) so Antsible knows where each request really came from; a request a proxy relays without
 being listed is refused, since its origin cannot be told.
+
+A version a project already keeps can be made public with **Make public** on its row (when you
+may upload on the whole organization and see the project): a copy, with the same checksum, goes
+among the public artifacts under a name you choose (the same name by default) and the same
+version, and the page shows its link. The original stays in the project. It is refused when that
+public name and version already exist. **Copy link** shows the link in a field below the title
+as well, to select and copy by hand where the browser will not use the clipboard.
 
 Runs do not read public artifacts with `antsible_artifact`; that lookup reads the project's own.
 

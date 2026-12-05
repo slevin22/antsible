@@ -311,6 +311,7 @@ def about_one(route: str, person: str) -> dict[str, Any]:
         "/api/approvals/decide"    : {"run": "none", "step": "none", "approve": True},
         "/api/library/install"     : {"name": "community.general"},
         "/api/artifacts/delete"    : {"project": "site", "name": "none", "version": "1"},
+        "/api/artifacts/make-public": {"project": "site", "name": "none", "version": "1"},
         "/api/config/unlink"       : {"path": f"{TEMPLATES}/G-{person}/l-{person}.yml"},
     }.get(route, {})
 

@@ -422,6 +422,25 @@ class ArtifactStore:
 
     # -- public links ---------------------------------------------------------
 
+    def copy_public(self, organization: str, project: str, name: str, version: str,
+                    public_name: str, who: str, note: str = "") -> dict[str, Any]:
+        """Put a copy of a project's version among the organization's public artifacts, under
+        ``public_name`` (the same name when empty) and the same version, with a link. The copy
+        must have the checksum the original has, or it is not kept. Refused when that public
+        name and version are already kept."""
+        found = self.file_of(organization, project, name, version)
+        if found is None or project == PUBLIC:
+            raise ArtifactProblem("There is no such version.")
+        path, source = found
+        public_name = public_name or name
+        with path.open("rb") as handle:
+            meta = self.save(organization, PUBLIC, public_name, version, source["file"], handle,
+                             source["size"], who, note)
+        if meta["sha256"] != source["sha256"]:
+            self.delete(organization, PUBLIC, public_name, version)
+            raise ArtifactProblem(f"{name} {version} changed while it was copied; try again.")
+        return meta
+
     def new_link(self, organization: str, name: str, version: str) -> str | None:
         """Give a public version a new link; the old one stops working. None when there is no
         such version."""

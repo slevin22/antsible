@@ -178,6 +178,39 @@ class ArtifactRoutes:
                                   thing=found[1], detail=f"{name} {version}")
         return Reply({"deleted": f"{name} {version}"})
 
+    def make_public(self, person: Identity | None, _signed_in_for: float | None,
+                    body: dict[str, Any]) -> Reply:
+        """Copy a project's version into the public artifacts, which gives it a link. Needs to
+        see the project and to upload on the whole organization, as uploading a public file
+        does."""
+        slug, project_slug = body.get("org"), body.get("project")
+        name, version = body.get("name"), body.get("version")
+        public_name   = body.get("public_name") or name
+        if not all(isinstance(value, str) for value in (slug, project_slug, name, version,
+                                                         public_name)) or project_slug == PUBLIC:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        source = self._project(person, str(slug), str(project_slug), "project.view")
+        target = self._project(person, str(slug), PUBLIC, "artifact.upload")
+        if source is None or target is None \
+                or self.store.file_of(str(slug), str(project_slug), str(name),
+                                      str(version)) is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not self._uploads.acquire(blocking=False):
+            return problem("Other uploads are still arriving; try again in a moment.",
+                           HTTPStatus.SERVICE_UNAVAILABLE)
+        try:
+            meta = self.store.copy_public(str(slug), str(project_slug), str(name), str(version),
+                                          str(public_name), who(person),
+                                          f"Copied from {source[1]}")
+        except ArtifactProblem as error:
+            return problem(str(error), HTTPStatus.UNPROCESSABLE_ENTITY)
+        finally:
+            self._uploads.release()
+        self.orgs.activity.record(str(slug), who(person), "artifact.upload", thing="public",
+                                  detail=f"{meta['name']} {meta['version']} {meta['sha256']} "
+                                         f"(copied from {source[1]})")
+        return Reply(meta, HTTPStatus.CREATED)
+
     def new_link(self, person: Identity | None, _signed_in_for: float | None,
                  body: dict[str, Any]) -> Reply:
         """Give a public version a new link; the old one stops working."""
