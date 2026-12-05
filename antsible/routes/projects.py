@@ -169,18 +169,26 @@ class ProjectRoutes:
         if found is None or not found[1]:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
-        playbooks = self.files.playbooks(organization.slug, project)
+        playbooks = self.files.playbooks(organization.slug, project, unreadable=True)
         thing = Thing("project", project.name)
         return Reply({**self._view(organization, person, project),
                       "playbooks": [{"repository": book.repository, "path": book.path,
-                                     "plays": list(book.plays)} for book in playbooks],
+                                     "plays": list(book.plays)}
+                                    for book in playbooks if book.problem is None],
+                      # Files meant as playbooks that do not read: shown, never offered to run.
+                      "unreadable": [{"repository": book.repository, "path": book.path,
+                                      "line": book.problem[0], "message": book.problem[1]}
+                                     for book in playbooks if book.problem is not None],
                       # Files that look like inventories, offered where one is chosen.
                       "inventory_files": self.files.inventory_files(organization.slug, project),
                       "file"     : project.file,
                       "can_edit" : self.orgs.is_admin(person) or self.orgs.allows(
                                        organization, person, "config.edit", thing),
                       "templates": [{"slug": template.slug, "name": template.name,
-                                     "group": list(template.group)}
+                                     "group": list(template.group),
+                                     "problem": self.files.playbook_problem(
+                                         organization.slug, project, template.repository,
+                                         template.playbook)}
                                     for template in sorted(project.templates.values(),
                                                            key=lambda item: item.name.lower())],
                       "workflows": [{"slug": workflow.slug, "name": workflow.name,
@@ -196,7 +204,8 @@ class ProjectRoutes:
         if found is None or not found[1]:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
-        book = next((item for item in self.files.playbooks(organization.slug, project)
+        book = next((item for item in self.files.playbooks(organization.slug, project,
+                                                           unreadable=True)
                      if item.repository == repository and item.path == path), None)
         if book is None:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
@@ -216,6 +225,8 @@ class ProjectRoutes:
         why  = self._unwritable(organization, person, project, repository, root, file,
                                 len(data) > MAX_SHOWN_BYTES)
         return Reply({"repository": repository, "path": path, "plays": list(book.plays),
+                      "problems": [{"line": book.problem[0], "message": book.problem[1]}]
+                                  if book.problem else [],
                       "text": text, "cut": len(data) > MAX_SHOWN_BYTES, "templates": users,
                       "named": len(project.repositories) > 1,
                       "base": hashlib.sha256(text.encode("utf-8")).hexdigest(),
@@ -255,7 +266,7 @@ class ProjectRoutes:
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         organization, [project] = found
         if not any(book.repository == repository and book.path == path
-                   for book in self.files.playbooks(organization.slug, project)):
+                   for book in self.files.playbooks(organization.slug, project, unreadable=True)):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
         root = self.files.files_of(organization.slug, project, repository)
         file = root / path

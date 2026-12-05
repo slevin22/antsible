@@ -249,6 +249,13 @@ class Runner:
 
     def _start_and_wait(self, launch: Launch, record: LaunchRecord) -> None:
         prep    = self._prep
+        # A playbook that is missing or does not read would only end the run before it starts,
+        # with Ansible's reason unkept: say it instead.
+        unrunnable = prep.files.playbook_problem(launch.organization, launch.project,
+                                                 launch.template.repository,
+                                                 launch.template.playbook)
+        if unrunnable:
+            raise HandoffFailed(unrunnable)
         base    = prep.private_base(launch.organization)
         if (prep.credentials(launch) or launch.secrets) and not in_memory(base):
             raise HandoffFailed(NOT_IN_MEMORY)

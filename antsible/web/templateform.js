@@ -360,7 +360,15 @@ export function openTemplateForm(container, organization, template, projects, gr
       playbook.addEventListener("input", () => { draft.playbook = playbook.value.trim(); });
       playbook.addEventListener("change", () => nameFromPlaybook(draft.playbook));
     }
-    runs.append(labelled("Playbook", playbook, books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list", { required: true }));
+    // A playbook that does not read, or is not in the project's files, is said here, before it fails a run.
+    const broken = (project?.unreadable ?? []).find((book) => book.path === draft.playbook
+                                                     && (repositories.length < 2 || book.repository === draft.repository));
+    const gone   = !broken && draft.playbook && books.length && !books.some((book) => book.path === draft.playbook)
+                   ? `${draft.playbook} is not among the playbooks found in the project; check that it is in its files.` : "";
+    const warning = broken ? `Could not be read (line ${broken.line}): ${broken.message} A launch will not start until it is fixed; Edit playbook on the Launch page opens it.` : gone;
+    const field = labelled("Playbook", playbook, warning || (books.length ? "Playbooks found in the project" : "Its path in the repository; sync the project to choose from a list"), { required: true });
+    if (warning) field.querySelector(".help").style.color = "var(--failed)";
+    runs.append(field);
     const usesNamed = draft.inventories.length > 0 || (!draft.inventory && named.length > 0);
     let mode = usesNamed ? "named" : "path";
     const from = radios([["named", "Inventories from the Inventory page"], ["path", "A file in the repository or on the server"]], mode, (value) => {

@@ -259,6 +259,22 @@ function drawProjectsTable() {
   });
 }
 
+// The project's files that look like playbooks but could not be read, each opening to its problem.
+let unreadableList = null;
+function drawUnreadable(project, broken) {
+  unreadableList ??= element("div", "unreadable-playbooks");
+  if (unreadableList.parentNode !== page.playbooks.parentNode) page.playbooks.after(unreadableList);
+  unreadableList.hidden = !broken.length;
+  unreadableList.replaceChildren(...broken.map((book) => {
+    const row  = element("p", "small");
+    const link = element("a", "mono", book.path);
+    link.href  = playbookAddress(project.slug, book);
+    link.title = `Open ${book.path}`;
+    row.append(link, ` could not be read (line ${book.line}): ${book.message} It cannot be run until it is fixed.`);
+    return row;
+  }));
+}
+
 // A project's playbooks: the templates that run each one linked (none stands out), and Make a
 // template for those who may edit. Choosing a row opens the playbook.
 function drawPlaybooks(project, named, waiting) {
@@ -287,13 +303,17 @@ function drawPlaybooks(project, named, waiting) {
         return links;
       } },
   ];
-  const key = [project.slug, named, waiting, project.can_edit].join("|");
+  // Files meant as playbooks that do not read: said in the count, and listed under the table.
+  const broken = project.unreadable ?? [];
+  drawUnreadable(project, broken);
+  const key = [project.slug, named, waiting, project.can_edit, broken.length].join("|");
   if (playbooksTable?.key === key) {
     playbooksTable.table.draw(project.playbooks ?? []);
     return;
   }
   playbooksTable = { key, table: dataTable(page.playbooks, project.playbooks ?? [], {
-    id: named ? "playbooks-named" : "playbooks", columns, sort: "file", noun: "playbook", search: "Find playbooks",
+    id: named ? "playbooks-named" : "playbooks", columns, sort: "file", noun: "playbook" + (broken.length ? `, ${broken.length} that could not be read` : ""),
+    nouns: "playbooks" + (broken.length ? `, ${broken.length} that could not be read` : ""), search: "Find playbooks",
     rowKey: (book) => `${book.repository}/${book.path}`, pick: (book) => { location.hash = playbookAddress(project.slug, book); },
     actions: project.can_edit ? (book) => [makeLink(book)] : null,
     // Those who may edit can make templates from several playbooks at once, in Auto interpret.
@@ -326,7 +346,13 @@ function drawChildren(project) {
     rowKey: (item) => `${kind(item)}/${item.slug}`, pick: (item) => { location.href = launchAddress(project.slug, item, item.workflow); },
     columns: [
       { key: "name", label: "Name", fixed: true, value: (item) => item.name,
-        render: (item) => linkTo(item.name, launchAddress(project.slug, item, item.workflow), `Open ${item.name} on Launch`) },
+        render: (item) => {
+          const link = linkTo(item.name, launchAddress(project.slug, item, item.workflow), `Open ${item.name} on Launch`);
+          if (!item.problem) return link;
+          const wrap = element("span", "link-list");
+          wrap.append(link, element("span", "small", `⚠ ${item.problem}`));
+          return wrap;
+        } },
       { key: "kind", label: "Kind", value: kind },
       { key: "group", label: "Group", value: (item) => item.group.join(" / "), className: "small" },
     ],
@@ -458,7 +484,10 @@ async function showPlaybook(slug, book) {
   const facts = element("dl", "facts");
   const add = (term, value) => addFact(facts, term, value);
   if (found.named) add("Repository", found.repository);
-  add("Plays", found.plays.filter(Boolean).join(" · ") || "Unnamed play");
+  if (found.problems?.length) {
+    add("Problem", found.problems.map((item) => `Line ${item.line}: ${item.message}`).join(" "));
+    add("Plays", "None: it cannot be run until it is fixed");
+  } else add("Plays", found.plays.filter(Boolean).join(" · ") || "Unnamed play");
   const users = element("span", "link-list");
   for (const template of found.templates) {
     const link = element("a", "", template.name);
@@ -468,7 +497,7 @@ async function showPlaybook(slug, book) {
   add("Run by", found.templates.length ? users : "No template runs it yet");
   // A template that runs this playbook, its form filled in on the Launch page.
   const actions = element("div", "form-actions");
-  if (shownProject?.can_edit) {
+  if (shownProject?.can_edit && !found.problems?.length) {
     const make = element("a", "button", "Make a template");
     make.href  = inOrganization(`launch.html?${new URLSearchParams({
       make: "template", project: slug, repository: found.named ? book.repository : "", playbook: book.path,
@@ -480,7 +509,7 @@ async function showPlaybook(slug, book) {
   const lines = found.text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   code.append(...lines.map((text, index) => {
-    const row = element("div", "code-line");
+    const row = element("div", found.problems?.some((item) => item.line === index + 1) ? "code-line problem" : "code-line");
     const body = element("span", "code-text");
     body.append(...colourLines(text));
     row.append(element("span", "code-number", String(index + 1)), body);

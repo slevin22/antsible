@@ -298,3 +298,50 @@ def test_a_playbook_is_changed_only_in_a_folder_project_by_those_who_may(tmp_pat
     (folder / "notes.txt").write_text("x")
     assert routes.save_playbook(root_person, None, {**ask, "path": "notes.txt", "text": "y",
                                                     "base": ""}).status == 404
+
+
+# =============================================================================
+# Playbooks that do not read
+# =============================================================================
+
+BROKEN = "- name: Prepare\n  hosts: all\n  tasks:\n    - name: one\n      debug:\n  msg: a: b\n"
+
+
+def test_a_playbook_that_does_not_read_is_unreadable_not_launchable(tmp_path: Path) -> None:
+    folder = tmp_path / "site"
+    write(folder, "site.yml", PLAYBOOK)
+    write(folder, "prepare.yml", BROKEN)
+    # Broken YAML that is not a list (a vars file, an inventory) is not taken for a playbook.
+    write(folder, "vars.yml", "a: b: c\n")
+    write(folder, "hosts.yml", "- x: [\n")
+    found = routes(tmp_path, folder)
+    body  = found.project(SAM, "web-team", "local").body
+    assert [book["path"] for book in body["playbooks"]] == ["site.yml"]
+    assert [(book["path"], book["line"]) for book in body["unreadable"]] == [("prepare.yml", 6)]
+    assert "not valid YAML" in body["unreadable"][0]["message"]
+    files = ProjectFiles(tmp_path / "state")
+    assert all(book.problem is None for book in files._playbooks_in("main", folder, folder, 10)
+               if book.path == "site.yml")
+
+
+def test_an_unreadable_playbook_can_be_opened_to_be_fixed(tmp_path: Path) -> None:
+    folder = tmp_path / "site"
+    write(folder, "prepare.yml", BROKEN)
+    found = routes(tmp_path, folder)
+    shown = found.playbook(SAM, "web-team", "local", "main", "prepare.yml").body
+    assert shown["plays"] == [] and shown["problems"][0]["line"] == 6
+    assert "- name: Prepare" in shown["text"]
+
+
+def test_a_templates_playbook_that_does_not_read_or_is_gone_is_said(tmp_path: Path) -> None:
+    folder = tmp_path / "site"
+    write(folder, "site.yml", PLAYBOOK)
+    write(folder, "prepare.yml", BROKEN)
+    files   = ProjectFiles(tmp_path / "state")
+    found = routes(tmp_path, folder)
+    organization = found._found(SAM, "web-team", "project.view", "local")[0]
+    local = organization.projects["local"]
+    assert files.playbook_problem("web-team", local, "main", "site.yml") == ""
+    assert "line 6" in files.playbook_problem("web-team", local, "main", "prepare.yml")
+    gone = files.playbook_problem("web-team", local, "main", "gone.yml")
+    assert "not in the project's files" in gone

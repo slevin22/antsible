@@ -81,11 +81,14 @@ class SyncStatus:
 
 @dataclass(frozen=True)
 class Playbook:
-    """A playbook found in one of a project's repositories, with the names of its plays."""
+    """A playbook found in one of a project's repositories, with the names of its plays. One
+    that looks meant as a playbook but whose YAML does not read has no plays, and ``problem``
+    holds the line and the message."""
 
     repository: str
     path      : str
     plays     : tuple[str, ...]
+    problem   : tuple[int, str] | None = None
 
 
 # =============================================================================
@@ -123,25 +126,52 @@ def plays_of(text: str) -> tuple[str, ...] | None:
     return tuple(names)
 
 
-# Parsed plays by (path, change time, size): a playbook is read again only when it changed.
-_PLAYS: dict[tuple[str, int, int], tuple[str, ...] | None] = {}
+# Parsed plays by (path, change time, size): a playbook is read again only when it changed. A
+# file that is not a playbook has ``None``; one meant as a playbook but unreadable, its problem.
+_PLAYS: dict[tuple[str, int, int], tuple[tuple[str, ...] | None, tuple[int, str] | None]] = {}
 _PLAYS_LOCK = threading.Lock()
 MAX_CACHED_PLAYBOOKS = 4000
 
 
-def _plays_cached(path: Path) -> tuple[str, ...] | None:
+def _yaml_problem(text: str) -> tuple[int, str] | None:
+    """The line and message of YAML that does not read, worded as the editor words it."""
+    try:
+        for _ in yaml.compose_all(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+            pass
+    except yaml.YAMLError as wrong:
+        mark = getattr(wrong, "problem_mark", None)
+        return (mark.line + 1 if mark else 1,
+                f"This is not valid YAML: {getattr(wrong, 'problem', wrong)}.")
+    return None
+
+
+def _meant_as_playbook(path: Path, text: str) -> bool:
+    """Whether a file that does not read as YAML was probably meant as a playbook: not named
+    like an inventory, and a list (what a playbook is): a vars file or inventory is a mapping."""
+    if path.name.startswith(".") or path.stem in INVENTORY_NAMES:
+        return False
+    lines = (line.strip() for line in text.splitlines())
+    first = next((line for line in lines if line and line[0] != "#" and line != "---"), "")
+    return first.startswith("- ")
+
+
+def _plays_cached(path: Path) -> tuple[tuple[str, ...] | None, tuple[int, str] | None]:
     status = path.stat()
     key    = (str(path), status.st_mtime_ns, status.st_size)
     with _PLAYS_LOCK:
         if key in _PLAYS:
             return _PLAYS[key]
-    plays = plays_of(path.read_text(encoding="utf-8", errors="replace"))
+    text   = path.read_text(encoding="utf-8", errors="replace")
+    plays  = plays_of(text)
+    broken = None
+    if plays is None and (wrong := _yaml_problem(text)) and _meant_as_playbook(path, text):
+        broken = wrong
     with _PLAYS_LOCK:
         if len(_PLAYS) >= MAX_CACHED_PLAYBOOKS:
             for old in list(_PLAYS)[:len(_PLAYS) // 2]:
                 del _PLAYS[old]
-        _PLAYS[key] = plays
-    return plays
+        _PLAYS[key] = (plays, broken)
+    return plays, broken
 
 
 def _play_name(keys: dict[str, yaml.Node]) -> str:
@@ -299,8 +329,11 @@ class ProjectFiles:
         temporary.write_text(json.dumps(asdict(status)))
         os.replace(temporary, path)
 
-    def playbooks(self, organization: str, project: Project) -> list[Playbook]:
-        """The playbooks at the top of each repository and in its playbooks folder."""
+    def playbooks(self, organization: str, project: Project, unreadable: bool = False,
+                  ) -> list[Playbook]:
+        """The playbooks at the top of each repository and in its playbooks folder, those that
+        can be run. With ``unreadable``, also the files meant as playbooks whose YAML does not
+        read, each with its ``problem``."""
         found : list[Playbook] = []
         for name, root in self.roots(organization, project).items():
             # Where the repository's layout says, as well as where Antsible looks.
@@ -309,7 +342,25 @@ class ProjectFiles:
                 place = root / folder
                 if place.is_dir() and within(root, place):
                     found += self._playbooks_in(name, root, place, MAX_PLAYBOOKS - len(found))
-        return found
+        return found if unreadable else [book for book in found if book.problem is None]
+
+    def playbook_problem(self, organization: str, project: Project, repository: str, path: str,
+                         ) -> str:
+        """Why a template's playbook cannot run, or "": the file is not in the repository's
+        files, or its YAML does not read. Nothing is said while the files are not fetched."""
+        roots = self.roots(organization, project)
+        root  = roots.get(repository) or (next(iter(roots.values())) if len(roots) == 1 else None)
+        if root is None or not root.is_dir():
+            return ""
+        file = root / path
+        if not path or not within(root, file) or not file.is_file():
+            return f"The playbook {path} is not in the project's files."
+        if file.stat().st_size > MAX_PLAYBOOK:
+            return ""
+        broken = _plays_cached(file)[1]
+        if broken is None:
+            return ""
+        return f"The playbook {path} could not be read: line {broken[0]}. {broken[1]}"
 
     def inventory_files(self, organization: str, project: Project) -> list[dict[str, str]]:
         """Files in a project's repositories that look like inventories, to offer where an
@@ -332,9 +383,11 @@ class ProjectFiles:
                 continue
             if path.stat().st_size > MAX_PLAYBOOK:
                 continue
-            plays = _plays_cached(path)
+            plays, broken = _plays_cached(path)
             if plays is not None:
                 found.append(Playbook(repository, path.relative_to(root).as_posix(), plays))
+            elif broken is not None:
+                found.append(Playbook(repository, path.relative_to(root).as_posix(), (), broken))
         return found
 
 
