@@ -243,6 +243,18 @@ that receives decrypted secrets.
   `ansible_*_args`, `ansible_become_*`, `ansible_python_interpreter`, and similar) unless the
   template's file explicitly allows a named variable. Semaphore UI had remote code execution
   through exactly this (`ansible_ssh_common_args` with a ProxyCommand).
+- **Values handed on between workflow steps (2026-12-05).** What a step's playbook gives with
+  `set_stats` is read from the end of its own run's events (masked like the rest, at most the
+  last 1 MiB read) and handed on as extra variables to later steps, including those of a
+  workflow it runs. It reaches only a template that already lets variables be set at launch:
+  a playbook's output never changes what a template's author locked. Names must be plain
+  variable names, never `ansible_` or `antsible_` ones, a masked value is never handed on, and
+  the whole is held to the 32 KiB limit for launch variables; `Runner.launch` still refuses
+  connection variables, and every string goes to Ansible as `!unsafe`, so none is templated.
+- **Someone who may edit a template may give extra variables at launch (2026-12-05)**, even
+  where its file does not let others: they could open them in the file anyway. The server
+  checks `config.edit` on every launch (a token's own level and cap apply), and connection
+  variables stay refused.
 - **Arguments are lists.** `subprocess` is always called with a list, never `shell=True`. Values
   that come from config or people are placed after `--` where the command accepts it, and
   values starting with `-` are refused where they would be read as options.
@@ -318,7 +330,9 @@ own.
   container.
 - **Without Podman** runs are plain processes of the service user, as before: a playbook can read
   what that user can, the master key included. The server logs this when it starts, and the
-  Configurations page tells administrators.
+  Configurations page tells administrators. It can also write another run's events, and so the
+  `set_stats` values that run hands on to its workflow's later steps (in any organization):
+  another reason a shared server needs Podman.
 
 ---
 
@@ -363,7 +377,14 @@ own.
   config folder, refuses links, and writes through a temporary file and rename. (Milestone 3.)
 - **Editing config is powerful.** A grant can give anyone anything, and a template can run any
   playbook. Editing `org.yml` needs `admin`; editing a template, workflow or schedule needs
-  `edit` on it, and saving one needs `run` on everything it would start.
+  `edit` on it, and saving one needs `run` on everything it would start: each template a step
+  runs and, for a step that runs another workflow (2026-12-05), `run` on that workflow. A
+  workflow's steps run as whoever launched it, so this check when it is saved is what keeps a
+  workflow from reaching what its writer may not. Workflows that run workflows never loop, nest
+  at most five deep, and one launch may lead to at most 50 workflow runs.
+- **Resuming a workflow run (2026-12-05)** is for whoever started it or someone who may edit
+  the workflow. It keeps steps that went well and still do what they did, never an approval
+  (whoever resumes is asked again), and never its passwords, which were never kept.
 - **An invalid file never replaces a valid one** (**Done**): each organization keeps its last
   good config.
 - **`{{ }}` and workflow conditions** are worked out in Jinja's immutable sandbox, which is also

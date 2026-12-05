@@ -191,14 +191,14 @@ def test_only_running_launches_the_person_may_cancel_are_offered(routes: LaunchR
 
 
 def test_limits_cannot_read_files_or_look_like_options() -> None:
-    from antsible.routes.launch import _value_problem
+    from antsible.routes.launch import value_problem
 
-    assert "may not start" in (_value_problem("limit", "@/etc/hosts") or "")
-    assert "may not start" in (_value_problem("limit", "-x") or "")
-    assert _value_problem("limit", "web:&prod") is None
+    assert "may not start" in (value_problem("limit", "@/etc/hosts") or "")
+    assert "may not start" in (value_problem("limit", "-x") or "")
+    assert value_problem("limit", "web:&prod") is None
     # A NUL left a run queued for ever: it could never reach the command line.
-    assert _value_problem("limit", "web\u0000") is not None
-    assert _value_problem("limit", "web\tdb") is not None
+    assert value_problem("limit", "web\u0000") is not None
+    assert value_problem("limit", "web\tdb") is not None
 
 
 def test_every_ansible_variable_needs_allowing() -> None:
@@ -264,8 +264,8 @@ def test_inventories_and_credentials_may_be_chosen_at_launch(routes: LaunchRoute
     # at least.
     assert chosen_template(template, launch_values(template, None)) is template  # type: ignore[arg-type]
     assert "each once" in str(launch_values(template, {"credentials": ["deploy", "deploy"]}))
-    from antsible.routes.launch import _value_problem
-    assert "at least one" in str(_value_problem("inventories", []))
+    from antsible.routes.launch import value_problem
+    assert "at least one" in str(value_problem("inventories", []))
     # Each must be the organization's, and one the person may use (sam may run projects, and
     # was given nothing on inventories or credentials).
     assert "no inventory" in routes._chosen_problem(organization, SAM, template,

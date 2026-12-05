@@ -303,5 +303,8 @@ export function handedOnLines(step) {
   if (stats.length) lines.push(`Handed on: ${stats.map(([name, value]) => `${name} = ${shown(value)}`).join(", ")}`);
   const withheld = step?.stats_withheld ?? [];
   if (withheld.length) lines.push(`Not handed on: ${withheld.join(", ")}`);
+  // What earlier steps handed on that this one was not given (its template is locked, say).
+  const missed = step?.not_received ?? [];
+  if (missed.length) lines.push(`Not given ${missed.join(", ")}: ${step.not_received_why || "not taken"}`);
   return lines;
 }

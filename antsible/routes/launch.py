@@ -63,7 +63,7 @@ def _tags_problem(name: str, value: Any) -> str | None:
     return f"These are not tags: {', '.join(map(str, wrong))}." if wrong else None
 
 
-def _value_problem(name: str, value: Any) -> str | None:
+def value_problem(name: str, value: Any) -> str | None:
     """Why one changed launch value is not acceptable, or ``None`` when it is."""
     if name == "limit":
         # One line of printable text: a control character (a NUL, say) cannot go on a command
@@ -128,7 +128,7 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
             continue
         if name not in template.ask:
             return f"This template does not let “{name}” be changed at launch."
-        wrong = _value_problem(name, value)
+        wrong = value_problem(name, value)
         if wrong:
             return wrong
         values[name] = {**values["vars"], **value} if name == "vars" else value
@@ -171,7 +171,7 @@ def fill_values(values: dict[str, Any], template: Template, project: Project,
     if values["limit"].strip() and not filled["limit"].strip():
         return "The limit came out empty when filled in, so the run would reach every host."
     for name in ("limit", "tags", "skip_tags"):
-        wrong = _value_problem(name, filled[name])
+        wrong = value_problem(name, filled[name])
         if wrong:
             return f"Filled in, {wrong[0].lower()}{wrong[1:]}"
     return filled

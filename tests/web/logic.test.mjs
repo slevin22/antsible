@@ -253,4 +253,6 @@ test("handed-on variables are shown compactly, and nothing when there are none",
   assert.deepEqual(handedOnLines({ stats: { release: "1.0", count: 3, on: true, long: "x".repeat(80) }, stats_withheld: ["token"] }),
                    [`Handed on: release = 1.0, count = 3, on = true, long = ${"x".repeat(39)}…`, "Not handed on: token"]);
   assert.deepEqual(handedOnLines({ stats_withheld: ["a", "b"] }), ["Not handed on: a, b"]);
+  assert.deepEqual(handedOnLines({ not_received: ["release"], not_received_why: "Deploy does not let variables be set at launch" }),
+                   ["Not given release: Deploy does not let variables be set at launch"]);
 });

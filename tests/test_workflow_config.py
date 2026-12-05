@@ -178,3 +178,16 @@ def test_a_step_runs_another_workflow_never_in_a_loop(tmp_path: Path) -> None:
           "name: Outer\nsteps:\n  inner: { workflow: back }\n")
     looped = load_config(tmp_path / "antsible.d")
     assert any("run each other in a loop" in message for message in messages(looped))
+
+
+def test_one_launch_never_fans_out_into_too_many_workflow_runs(tmp_path: Path) -> None:
+    root = tmp_path / "antsible.d"
+    load(tmp_path, "name: Leaf\nsteps:\n  a: { sync: project }\n", "workflows/leaf.yml")
+    eight = "".join(f"  s{index}: {{ workflow: leaf }}\n" for index in range(8))
+    write(root, "orgs/web/projects/site/workflows/mid.yml", f"name: Mid\nsteps:\n{eight}")
+    middles = eight.replace("leaf", "mid")
+    write(root, "orgs/web/projects/site/workflows/top.yml", f"name: Top\nsteps:\n{middles}")
+    found = messages(load_config(root))
+    # Top starts 8 Mids, each 8 Leafs: 73 runs in all.
+    assert any("would start 73 workflow runs" in message for message in found)
+    assert not any("Mid" in message and "would start" in message for message in found)

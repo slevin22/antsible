@@ -11,7 +11,7 @@ from antsible.config.model     import (CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, Fi
                                        Project, Template, Workflow)
 from antsible.config.injection import template_problem
 from antsible.config.survey    import answer_problem
-from antsible.config.workflows import (MAX_NESTING, is_workflow_reference,
+from antsible.config.workflows import (MAX_NESTING, MAX_RUNS_FROM_ONE, is_workflow_reference,
                                        references_to_workflow)
 
 
@@ -209,7 +209,14 @@ def _nesting_problems(organization: Organization) -> list[FileProblem]:
                          if step.action == "workflow"
                          and (found := find_workflow(organization, project, step.target))]
     depth: dict[tuple[str, str], int] = {}
+    total: dict[tuple[str, str], int] = {}
     problems: list[FileProblem] = []
+
+    def runs_from(key: tuple[str, str]) -> int:
+        """This run and every one its steps start, all the way down (no loops by now)."""
+        if key not in total:
+            total[key] = 1 + sum(runs_from(other) for other in runs[key])
+        return total[key]
 
     def deepest(key: tuple[str, str], trail: list[tuple[str, str]]) -> int:
         if key in trail:
@@ -225,6 +232,10 @@ def _nesting_problems(organization: Organization) -> list[FileProblem]:
             if deepest(key, []) > MAX_NESTING:
                 problems.append(FileProblem(workflow.file, workflow.line,
                     f"Workflows run workflows more than {MAX_NESTING} deep from here."))
+            elif runs_from(key) > MAX_RUNS_FROM_ONE:
+                problems.append(FileProblem(workflow.file, workflow.line,
+                    f"One run of this workflow would start {runs_from(key)} workflow runs, "
+                    f"more than {MAX_RUNS_FROM_ONE}."))
         except ValueError as loop:
             problems.append(FileProblem(workflow.file, workflow.line,
                                         f"These workflows run each other in a loop: {loop}."))

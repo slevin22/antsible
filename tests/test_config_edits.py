@@ -388,3 +388,16 @@ def test_folders_are_removed_only_where_the_person_may_edit(edits: ConfigEdits) 
                                   {"remove_folders": [{"path": path}]})
         assert refused.status == HTTPStatus.NOT_FOUND, path
     assert (edits.root / "orgs/web/projects/site/project.yml").is_file()
+
+
+def test_a_workflow_step_runs_only_workflows_its_writer_may_run(edits: ConfigEdits) -> None:
+    save(edits, ROOT, "orgs/web/projects/secret/project.yml",
+         "name: Secret\nrepository: { path: /srv }\n")
+    save(edits, ROOT, "orgs/web/projects/secret/templates/prod.yml", TEMPLATE)
+    assert save(edits, ROOT, "orgs/web/projects/secret/workflows/rel.yml",
+                "name: Rel\nsteps:\n  a: { run: deploy }\n").status == HTTPStatus.OK
+    refused = save(edits, EDITOR, "orgs/web/projects/site/workflows/y.yml",
+                   "name: Y\nsteps:\n  a: { workflow: secret/rel }\n")
+    assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert any("may not run the workflow" in found["message"]
+               for found in refused.body["problems"])

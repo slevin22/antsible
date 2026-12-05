@@ -93,7 +93,8 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
                 continue
             old_steps   = earlier.workflows[workflow.slug].steps \
                 if earlier is not None and workflow.slug in earlier.workflows else ()
-            old_targets = {step.target for step in old_steps}
+            # What each step ran before, by kind: turning "run: x" into "workflow: x" is new.
+            old_targets = {(step.action, step.target) for step in old_steps}
             old_tokens  = {step.call.get("credential") for step in old_steps
                            if step.action == "webhook"}
             for step in workflow.steps:
@@ -104,7 +105,16 @@ def refusals(orgs: Any, person: Identity | None, before: Organization | None,
                         not allows("credential.use", Thing("credential", sent)):
                     found.append(_problem(workflow.file, f"You may not use the credential "
                                           f"“{sent}”, so a webhook you write may not send it."))
-                if step.action != "run" or step.target in old_targets:
+                if step.action not in ("run", "workflow") \
+                        or (step.action, step.target) in old_targets:
+                    continue
+                if step.action == "workflow":
+                    flow = find_workflow(after, project, step.target)
+                    if flow is not None and not allows("workflow.launch", Thing(
+                            "workflow", flow[1].name, project=flow[0].name)):
+                        found.append(_problem(workflow.file, f"You may not run the workflow "
+                                              f"“{flow[1].name}”, so a workflow you write may "
+                                              f"not either."))
                     continue
                 target = find_template(after, project, step.target)
                 if target is not None and not allows("template.launch", Thing(

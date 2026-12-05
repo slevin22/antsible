@@ -20,7 +20,7 @@ from antsible.inventories       import credentials_for
 from antsible.config.survey     import answers_problem, with_defaults
 from antsible.config.workflows  import MAX_NESTING, fill_workflow
 from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values, \
-                                                 question_view
+                                                 question_view, value_problem
 from antsible.routes.orgs     import NOT_FOUND
 from antsible.running         import Launch, LaunchRefused
 from antsible.workflow_engine import (ASKING, FAILED, INTERRUPTED, RUNNING, STOPPED,
@@ -189,6 +189,13 @@ class WorkflowRoutes:
                                   detail=detail)
         return Reply({"run": run_id}, HTTPStatus.ACCEPTED)
 
+    def _may_resume(self, organization: Organization, person: Identity | None,
+                    record: WorkflowRecord, project: Project, workflow: Workflow) -> bool:
+        """Who may resume a run: whoever started it, or someone who may edit the workflow
+        (launching it is needed too, and checked first)."""
+        return record.who == who(person) or self.orgs.is_admin(person) or self.orgs.allows(
+            organization, person, "config.edit", thing_of(project, workflow))
+
     def resume(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
         """Start an ended workflow run again from where it went wrong: the steps that went well
         are kept (with their runs, answers to approvals and values handed on), the rest run.
@@ -204,6 +211,9 @@ class WorkflowRoutes:
         if isinstance(found, Reply):
             return found
         _, project, workflow = found
+        if not self._may_resume(organization, person, record, project, workflow):
+            return problem("Only whoever started this run, or someone who may edit the "
+                           "workflow, may resume it.", HTTPStatus.FORBIDDEN)
         if not resumable(record, workflow):
             return problem("Only a run that has ended with a step that failed or was cancelled "
                            "can be resumed.", HTTPStatus.CONFLICT)
@@ -226,7 +236,8 @@ class WorkflowRoutes:
                      handed: dict[str, Any]) -> str:
         """Start one step's run, as the person who launched the workflow. What earlier steps
         handed on (set_stats) is laid over the template's variables and under the step's own,
-        whether or not the template lets variables be changed at launch."""
+        only for a template that lets variables be set at launch: a playbook's output never
+        changes a template whose author did not open it to changes."""
         organization = self.orgs.watcher.config.organizations.get(record.organization)
         project      = organization.projects.get(record.project) if organization else None
         found        = find_template(organization, project, step.target) \
@@ -245,8 +256,17 @@ class WorkflowRoutes:
         if isinstance(values, str):
             raise LaunchRefused(values)
         if handed:
-            own = (asked or {}).get("vars") or {}
-            values["vars"] = {**template.vars, **handed, **(own if isinstance(own, dict) else {})}
+            state = record.steps[step.name]
+            wrong = value_problem("vars", handed)
+            if "vars" not in template.ask:
+                state.not_received = sorted(handed)
+                state.not_received_why = f"{template.name} does not let variables be set at launch"
+            elif wrong:
+                state.not_received, state.not_received_why = sorted(handed), wrong.rstrip(".")
+            else:
+                own = (asked or {}).get("vars") or {}
+                values["vars"] = {**template.vars, **handed,
+                                  **(own if isinstance(own, dict) else {})}
         split = self.launches.check_answers(organization, target_project, template,
                                            fill_workflow(given_answers, answers))
         if isinstance(split, str):
@@ -332,7 +352,9 @@ class WorkflowRoutes:
                       "definition": workflow_view(project, workflow, False),
                       "can_answer": answers,
                       "can_resume": resumable(record, workflow) and self.orgs.allows(
-                                        organization, person, "workflow.launch", thing),
+                                        organization, person, "workflow.launch", thing)
+                                    and self._may_resume(organization, person, record, project,
+                                                         workflow),
                       # The password questions resuming asks again.
                       "asks_again": [name for name in record.secret_names
                                      if workflow.question(name) is not None],

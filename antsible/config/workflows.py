@@ -35,6 +35,10 @@ OUTCOMES    = ("succeeded", "failed", "finished")
 ACTIONS     = ("run", "workflow", "sync", "switch", "approve", "email", "webhook")
 # How deep workflows may run workflows: a workflow, one it runs, one that runs, and so on.
 MAX_NESTING = 5
+# How many workflow runs one launch may lead to, counting every step that runs a workflow, all
+# the way down: a workflow of many such steps, each of many more, would otherwise start
+# thousands at once.
+MAX_RUNS_FROM_ONE = 50
 # What an approval that nobody answers in time does.
 WHEN_LATE   = ("deny", "wait")
 DEFAULT_CASE = "default"

@@ -73,9 +73,10 @@ it is **Run a workflow**.
 
 What a step's playbook gives with `ansible.builtin.set_stats` (for the whole run, the default
 `per_host: false`) is handed on to every run step after it, however far down, as extra
-variables. They are laid over the template's own variables and under the step's, and they reach
-the step even when its template lets nothing be changed at launch. When two earlier steps give
-the same name, the one that ended last wins.
+variables. They are laid over the template's own variables and under the step's. They reach
+only a template that lets variables be set at launch (its **Defaults** step): a playbook's
+output never changes a template whose author did not open it, and the step's row says what it
+was not given and why. When two earlier steps give the same name, the one that ended last wins.
 
 ```yaml
 - ansible.builtin.set_stats:
@@ -116,10 +117,12 @@ held back because they looked secret or were not allowed ("Not handed on").
 
 A run that failed, was cancelled or was interrupted, or one where a step failed even though a
 later step handled it, has **Resume**. It starts a new run of the same workflow with the same
-answers and preset, and keeps the steps that went well: their runs, the answers given to their
-approvals and the values they handed on. The rest run again. A step is kept only when every
-step it waits for is kept too and it would still start after them, so a rescue step that ran
-because another failed is not kept: it runs again only if that step fails again. The run's
+answers and preset, and keeps the steps that went well: their runs and the values they handed
+on. The rest run again. A step is kept only when it still does what it did then, every step it
+waits for is kept too and it would still start after them, so a rescue step that ran because
+another failed is not kept: it runs again only if that step fails again. An approval is never
+kept: it is asked again, so nobody passes it on an answer given to someone else's run. Only
+whoever started the run, or someone who may edit the workflow, may resume it. The run's
 passwords were never kept, so Resume asks for them. The new run says which run it resumed.
 
 ## Approvals

@@ -31,7 +31,7 @@ from typing          import Any
 from antsible.conditions       import ConditionFailed, evaluate, is_true
 from antsible.config.model     import Project, Step, Workflow
 from antsible.config.workflows import DEFAULT_CASE
-from antsible.events           import EventReader
+from antsible.events           import EVENTS_FILE
 from antsible.redaction        import MASK
 from antsible.projects         import ProjectFiles
 from antsible.running          import CANCELLED, FINISHED, LaunchRefused, Runner
@@ -63,9 +63,12 @@ INTERRUPTED = "interrupted"
 
 # What set_stats may hand on: plain variable names, never Ansible's own (ansible_ssh_*, say, would
 # change how the next step connects) nor Antsible's; at most this much, as JSON, per step.
-HANDED_NAME   = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,80}$")
+HANDED_NAME   = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 NOT_HANDED    = ("ansible_", "antsible_")
 MAX_HANDED    = 64 * 1024
+# How much of the end of a run's events file is read for its stats: the stats line is near the
+# end, and itself masked and cut short (a long text keeps at most MAX_TEXT characters).
+STATS_TAIL    = 1024 * 1024
 # How the run's log marks a value it cut short or masked.
 CUT_SHORT     = "more characters not kept]"
 
@@ -93,6 +96,12 @@ class StepState:
     # what was not (a masked value, a name that is not allowed, too much).
     stats         : dict[str, Any] = field(default_factory=dict)
     stats_withheld: list[str]      = field(default_factory=list)
+    # What the steps before it handed on that it was not given, and why (its template does not
+    # let variables be set at launch, say).
+    not_received    : list[str] = field(default_factory=list)
+    not_received_why: str       = ""
+    # What it did when it ran ("run:deploy"), so a resumed run keeps it only if it is unchanged.
+    does            : str       = ""
 
 
 @dataclass
@@ -157,8 +166,21 @@ def handed_on(run_dir: Path) -> tuple[dict[str, Any], list[str]]:
     """What a run's playbook gave with set_stats, as its log kept it: the values to hand on, and
     the names of those that are not handed on."""
     custom: Any = {}
-    for event in EventReader(run_dir).read_new():
-        if event.get("type") == "stats":
+    # The stats line is the run's last but one: only the file's end is read, so a run that
+    # wrote a huge log never makes the server read it all.
+    descriptor = os.open(run_dir / EVENTS_FILE, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, "rb") as handle:
+        size = os.fstat(handle.fileno()).st_size
+        handle.seek(max(0, size - STATS_TAIL))
+        tail = handle.read(STATS_TAIL)
+    for line in tail.splitlines():
+        if b'"type":"stats"' not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # A line cut at the start of the tail, or not an event.
+        if isinstance(event, dict) and event.get("type") == "stats":
             custom = event.get("custom") or {}
     if not isinstance(custom, dict):
         return {}, []
@@ -177,6 +199,11 @@ def handed_on(run_dir: Path) -> tuple[dict[str, Any], list[str]]:
     return kept, withheld
 
 
+def does_of(step: Step) -> str:
+    """What a step does, as a resumed run compares it: its kind and what it runs."""
+    return f"{step.action}:{step.target}"
+
+
 def upstream(workflow: Workflow, name: str) -> set[str]:
     """The steps a step waits for, and those they wait for, and so on."""
     after = {step.name: step.after for step in workflow.steps}
@@ -191,9 +218,11 @@ def upstream(workflow: Workflow, name: str) -> set[str]:
 
 
 def carried_over(workflow: Workflow, old: WorkflowRecord) -> dict[str, StepState]:
-    """The steps of an ended run that a resumed run keeps: each that succeeded, when every step
-    it waits for is kept too and it would still start after them. A step that ran because
-    another failed (a rescue) is not kept, so it runs again only if that step fails again."""
+    """The steps of an ended run that a resumed run keeps: each that succeeded, still does what
+    it did then, and whose every step it waits for is kept too and it would still start after
+    them. A step that ran because another failed (a rescue) is not kept, so it runs again only
+    if that step fails again. An approval is never kept: whoever resumes is asked again, so no
+    one passes a gate on an answer given to someone else's run."""
     by_name = {step.name: step for step in workflow.steps}
     kept: dict[str, StepState] = {}
     left: set[str] = set()
@@ -202,7 +231,8 @@ def carried_over(workflow: Workflow, old: WorkflowRecord) -> dict[str, StepState
         progress = False
         for step in list(pending):
             if any(name in left for name in step.after) or step.name not in old.steps \
-                    or old.steps[step.name].state != SUCCEEDED \
+                    or old.steps[step.name].state != SUCCEEDED or step.action == "approve" \
+                    or old.steps[step.name].does != does_of(step) \
                     or any(name not in by_name for name in step.after):
                 left.add(step.name)
             elif all(name in kept for name in step.after):
@@ -422,6 +452,7 @@ class WorkflowEngine:
                answers: dict[str, Any]) -> None:
         state = record.steps[step.name]
         state.started = _now()
+        state.does    = does_of(step)
         # Conditions and switches never read the workflow's passwords: a switch with a case
         # per letter, or an error naming a value, would spell one out on the page.
         context = {"workflow": {name: value for name, value in answers.items()

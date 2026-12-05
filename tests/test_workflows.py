@@ -24,7 +24,8 @@ from antsible.projects         import ProjectFiles
 from antsible.running          import Runner
 from antsible.survey_options   import SurveyOptions
 from antsible.vault.store      import Vault
-from antsible.workflow_engine  import readiness
+from antsible.workflow_engine  import (StepState, WorkflowRecord, carried_over, does_of,
+                                       readiness)
 from antsible.routes.workflows import WorkflowRoutes
 
 from test_config     import write
@@ -109,8 +110,11 @@ survey:
 
 ORG = """\
 name: Web
-members: [pam:sam, pam:viewer, pam:editor]
+members: [pam:sam, pam:viewer, pam:editor, pam:runner]
 grants:
+  - to: pam:runner
+    can: run
+    on: projects
   - to: pam:sam
     can: run
     on: projects
@@ -217,11 +221,14 @@ steps:
   give:
     run: give
   takes:
-    run: strict
+    run: step
     after: give
   later:
-    run: strict
+    run: step
     after: takes
+  locked:
+    run: strict
+    after: give
   own:
     run: step
     after: give
@@ -260,7 +267,7 @@ steps:
 name: Kid
 steps:
   takes:
-    run: strict
+    run: step
 """,
     "slow": """\
 name: Slow
@@ -377,8 +384,13 @@ def test_set_stats_is_handed_on_to_the_steps_after(routes: WorkflowRoutes,
     assert sorted(give["stats_withheld"]) == ["ansible_become", "db_password"]
     def said(step: str) -> str:
         return (tmp_path / "runs" / body["steps"][step]["run"] / "events.jsonl").read_text()
-    # Even to a template that lets nothing be changed at launch, and on past the next step.
+    # To a template that lets variables be set at launch, and on past the next step.
     assert "release 2.5" in said("takes") and "release 2.5" in said("later")
+    # Never to one that does not: a playbook's output does not change what its author locked.
+    assert "release none" in said("locked")
+    locked = body["steps"]["locked"]
+    assert locked["not_received"] == ["hosts_done", "release"]
+    assert "does not let variables be set" in locked["not_received_why"]
     # A step's own variables win.
     assert "release mine" in said("own")
 
@@ -397,6 +409,10 @@ def test_a_failed_run_resumes_from_where_it_went_wrong(routes: WorkflowRoutes,
     assert routes.resume(VIEWER, None, {**body, "answers": {"pw": "x" * 12}}).status == \
         HTTPStatus.NOT_FOUND
     (tmp_path / "marker").unlink()
+    # Someone else may resume it only if they may edit the workflow.
+    runner = Identity("pam", "runner")
+    assert routes.resume(runner, None, {**body, "answers": {"pw": "a long secret 1"}}).status \
+        == HTTPStatus.FORBIDDEN
     reply = routes.resume(SAM, None, {**body, "answers": {"pw": "a long secret 1"}})
     assert reply.status == HTTPStatus.ACCEPTED, reply.body
     new = ended(routes, str(reply.body["run"]))
@@ -423,6 +439,23 @@ def test_a_step_runs_another_workflow(routes: WorkflowRoutes, tmp_path: Path) ->
     takes = child["steps"]["takes"]["run"]
     assert "release 2.5" in (tmp_path / "runs" / takes / "events.jsonl").read_text()
     assert body["steps"]["tail"]["state"] == "succeeded"
+
+
+def test_resuming_never_keeps_an_approval_or_a_step_that_changed(routes: WorkflowRoutes) -> None:
+    workflow = routes.orgs.watcher.config.organizations["web"].projects["site"].workflows["gated"]
+    ask, ship = workflow.steps
+    old = WorkflowRecord("wf-old", "web", "site", "gated", "pam:sam", {}, [], "", "failed", "",
+                         {"ask": StepState("succeeded", does=does_of(ask)),
+                          "ship": StepState("failed", does=does_of(ship))})
+    assert carried_over(workflow, old) == {}
+    release = routes.orgs.watcher.config.organizations["web"].projects["site"].workflows["release"]
+    first = release.steps[0]
+    same = WorkflowRecord("wf-old", "web", "site", "release", "pam:sam", {}, [], "", "failed",
+                          "", {"first": StepState("succeeded", does=does_of(first))})
+    assert list(carried_over(release, same)) == ["first"]
+    changed = WorkflowRecord("wf-old", "web", "site", "release", "pam:sam", {}, [], "", "failed",
+                             "", {"first": StepState("succeeded", does="run:something-else")})
+    assert carried_over(release, changed) == {}
 
 
 def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:
