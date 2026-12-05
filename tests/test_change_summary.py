@@ -25,3 +25,25 @@ def test_values_under_secret_looking_names_are_never_repeated() -> None:
     assert "Changes vars.port from 1 to 2" in lines
     assert not any(secret in line for line in lines
                    for secret in ("old-one-123", "new-one-456", "abc-789"))
+
+
+def test_a_list_of_grants_says_which_grant() -> None:
+    one = "grants:\n  - { to: everyone, can: view, on: all }\n"
+    two = one + "  - { to: 'local:tester', can: view, on: all }\n"
+    assert describe(one, two) == ["Adds a grant: local:tester can view on all"]
+    assert describe(two, one) == ["Removes a grant: local:tester can view on all"]
+    more = one + "  - { to: 'local:tester', can: run, on: [projects, templates] }\n"
+    assert describe(two, more) == ["Changes a grant: from local:tester can view on all "
+                                   "to local:tester can run on projects, templates"]
+    swapped = "grants:\n" + two.split("\n", 1)[1] + one.split("\n", 1)[1]
+    assert describe(two, swapped) == ["Reorders grants"]
+
+
+def test_other_lists_of_mappings_and_counts() -> None:
+    hook = "hooks:\n  - { name: a, url: 'https://x', api_token: s3cret }\n"
+    added = describe("hooks: []\n", hook)
+    assert added == ["Adds an item: name=a, url=https://x, api_token (hidden)"]
+    nested = describe("list: [1]\n", "list:\n  - [1]\n")
+    assert nested == ["Changes list from 1 to (1 item)"]
+    assert describe("list: [[1]]\n", "list: [[1], [2]]\n") == [
+        "Changes list from (1 item) to (2 items)"]

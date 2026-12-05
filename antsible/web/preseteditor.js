@@ -40,6 +40,13 @@ export function presetYaml(preset) {
   return { label: preset.label, ...(preset.values ?? {}), answers: Object.keys(answers).length ? answers : undefined };
 }
 
+// A yes or no answer from its select's key ("", "true", "false"): the answer is a real boolean,
+// and "" (use the default) removes it.
+export function setYesNo(answers, name, key) {
+  if (key === "true" || key === "false") answers[name] = key === "true";
+  else delete answers[name];
+}
+
 // Why the presets could not be saved, or "".
 export function presetsProblem(presets) {
   const seen = new Set();
@@ -137,6 +144,16 @@ export function drawPresetEditor(container, presets, questions, ask = []) {
         const field = question.label || question.name;
         const set = (value) => { if (value === null) delete preset.answers[question.name]; else preset.answers[question.name] = value; };
         answer = (question.type === "decimal" ? decimalBox : wholeBox)(preset, question.name, field, given, set, "Its default");
+      } else if (question.type === "yes or no") {
+        answer = element("select", "field");
+        answer.setAttribute("aria-label", question.label || question.name);
+        for (const [key, text] of [["", "Use the default"], ["true", "Yes"], ["false", "No"]]) {
+          const option = element("option", "", text);
+          option.value = key;
+          answer.append(option);
+        }
+        answer.value = typeof given === "boolean" ? String(given) : "";
+        answer.addEventListener("change", () => setYesNo(preset.answers, question.name, answer.value));
       } else {
         answer = input(given ?? "", "Its default");
         answer.addEventListener("input", () => {

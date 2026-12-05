@@ -75,7 +75,9 @@ Some values are never handed on, and the step's row names them under "Not handed
 **New…, Workflow** and **Edit workflow** open the builder: steps drawn as a graph, with their
 settings beside it. Drag from a step's port to another to connect them; select a connection
 and press Delete to remove it. Drag steps to place them (positions are saved), add notes, and
-use **Tidy up** to lay the graph out again. The survey and presets are in folds below.
+use **Tidy up** to lay the graph out again. **Add a step** adds one that waits for the chosen
+step; **Add a step before** adds one above it that takes over what the chosen step waited for,
+and the chosen step then waits for it. The survey and presets are in folds below.
 
 Removing a step that others wait for asks first, naming each of them and what it will lose
 (a step that waited only for the removed one starts at once). The dialog can instead make them

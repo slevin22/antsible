@@ -6,7 +6,7 @@ import test   from "node:test";
 
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { documentElement: {}, getElementById: () => null, addEventListener() {} };
-const { caseFits, dependentsOf, stepTagFits, unusedQuestions, withoutStep, workflowYaml } = await import("../../antsible/web/builder.js");
+const { caseFits, dependentsOf, stepTagFits, unusedQuestions, withStepBefore, withoutStep, workflowYaml } = await import("../../antsible/web/builder.js");
 
 const step = (name, action, extra = {}) => ({ name, action, target: "", after: {}, join: "all", when: "",
                                                cases: [], values: {}, answers: {}, ...extra });
@@ -56,6 +56,22 @@ test("removing a step names its dependents and can pass on what it waited for", 
   assert.deepEqual(passed.find((item) => item.name === "cleanup").after, { pull: "succeeded" });
   // A step's own wait for the same step is kept, not replaced.
   assert.deepEqual(passed.find((item) => item.name === "tell").after, { pull: "finished" });
+});
+
+test("a step added before another takes over what it waited for", () => {
+  const steps = [step("pull", "sync"), step("db", "run", { after: { pull: "succeeded", seed: "failed" }, join: "any" }),
+                 step("tell", "run", { after: { db: "succeeded" } })];
+  const out = withStepBefore(steps, "db", step("step-4", "run"));
+  assert.deepEqual(out.map((item) => item.name), ["pull", "step-4", "db", "tell"]);
+  const added = out.find((item) => item.name === "step-4");
+  assert.deepEqual(added.after, { pull: "succeeded", seed: "failed" });
+  assert.equal(added.join, "any");
+  const db = out.find((item) => item.name === "db");
+  assert.deepEqual(db.after, { "step-4": "succeeded" });
+  assert.equal(db.join, "all");
+  // What waited for the chosen step still does; a first step gives its new one nothing to wait for.
+  assert.deepEqual(out.find((item) => item.name === "tell").after, { db: "succeeded" });
+  assert.deepEqual(withStepBefore([step("a", "run")], "a", step("b", "run")).map((item) => item.after), [{}, { b: "succeeded" }]);
 });
 
 test("a survey question no step reads is unused", () => {

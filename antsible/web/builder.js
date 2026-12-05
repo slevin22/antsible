@@ -71,6 +71,19 @@ export function withoutStep(steps, name, passOn = false) {
   return rest;
 }
 
+// ``steps`` with ``added`` put in front of step ``name``: it takes over what that step waited for
+// (its ``after`` and ``join``), and that step then waits only for it, to succeed. Steps that wait
+// on ``name`` are left as they are.
+export function withStepBefore(steps, name, added) {
+  const target = steps.find((item) => item.name === name);
+  if (!target) return [...steps, added];
+  added.after  = { ...target.after };
+  added.join   = target.join;
+  target.after = { [added.name]: "succeeded" };
+  target.join  = "all";
+  return [...steps.slice(0, steps.indexOf(target)), added, ...steps.slice(steps.indexOf(target))];
+}
+
 // The survey questions no step reads, as ``workflow.name``: they ask something that goes nowhere.
 export function unusedQuestions(survey, steps) {
   const text = JSON.stringify(steps.map(({ name, after, ...rest }) => rest));
@@ -179,6 +192,8 @@ export function openBuilder(container, organization, workflow, templates, projec
   const note  = element("p", "small failed");
   note.hidden = true;
   const add   = element("button", "button", "Add a step");
+  const addBefore = element("button", "button", "Add a step before");
+  addBefore.title = "A new step the chosen one waits for, taking over what it waited for";
   const addNote = element("button", "button", "Add a note");
   const tidy  = element("button", "button", "Tidy up");
   tidy.title  = "Forget where steps were dragged, and lay them out again";
@@ -187,7 +202,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   const code  = element("button", "button", "Edit as text");
   const quit  = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
-  actions.append(add, addNote, tidy, save, look, code, quit);
+  actions.append(add, addBefore, addNote, tidy, save, look, code, quit);
   if (!workflow) code.textContent = "Start from an example";
   const body = element("div", "builder-body");
   body.append(graph, form);
@@ -292,6 +307,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   // ``keepForm``: the step's form stays as it is, for a change made while typing in it.
   function drawSteps(keepForm = false) {
     hintSurvey();
+    addBefore.disabled = !draft.steps.some((item) => item.name === chosen);
     if (!draft.steps.length && !draft.notes.length) {
       graph.replaceChildren(emptyState("No steps yet. Add a step to start; each new step waits for the one chosen before it.", "workflows/steps", "empty builder-empty"));
       drawForm();
@@ -694,14 +710,28 @@ export function openBuilder(container, organization, workflow, templates, projec
     form.replaceChildren(...parts);
   }
 
-  add.addEventListener("click", () => {
+  const newStep = () => {
     let number = draft.steps.length + 1;
     while (draft.steps.some((item) => item.name === `step-${number}`)) number += 1;
-    const last = draft.steps.find((item) => item.name === chosen);
-    draft.steps.push({ name: `step-${number}`, action: "run", target: targets()[0]?.[0] ?? "",
-                       after: last ? { [last.name]: firstOutcome(last) } : {}, join: "all", when: "",
-                       cases: [], values: {}, answers: {} });
-    chosen = `step-${number}`;
+    return { name: `step-${number}`, action: "run", target: targets()[0]?.[0] ?? "", after: {}, join: "all", when: "",
+             cases: [], values: {}, answers: {} };
+  };
+  add.addEventListener("click", () => {
+    const last  = draft.steps.find((item) => item.name === chosen);
+    const fresh = newStep();
+    if (last) fresh.after[last.name] = firstOutcome(last);
+    draft.steps.push(fresh);
+    chosen = fresh.name;
+    drawSteps();
+  });
+  // The new step goes above the chosen one (where that was dragged to, one row up).
+  addBefore.addEventListener("click", () => {
+    const fresh  = newStep();
+    const before = chosen;
+    const at     = draft.layout[before];
+    draft.steps  = withStepBefore(draft.steps, before, fresh);
+    if (at) draft.layout[fresh.name] = [at[0], Math.max(12, at[1] - 100)];
+    chosen = fresh.name;
     drawSteps();
   });
   quit.addEventListener("click", () => done(false));

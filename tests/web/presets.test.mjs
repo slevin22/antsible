@@ -33,3 +33,18 @@ test("answers that are not names are refused", () => {
   assert.throws(() => activeDirectory({ domain: "a.b,DC=evil",    controller: "dc1", account: "" }));
   assert.throws(() => activeDirectory({ domain: "example.com",    controller: "",    account: "" }));
 });
+
+test("a yes or no preset answer is a real boolean, and the default removes it", async () => {
+  globalThis.MutationObserver = class { observe() {} };
+  globalThis.document = { documentElement: {}, getElementById: () => null, addEventListener() {} };
+  const { presetYaml, setYesNo } = await import("../../antsible/web/preseteditor.js");
+  const answers = {};
+  setYesNo(answers, "go", "true");
+  assert.deepEqual(answers, { go: true });
+  setYesNo(answers, "go", "false");
+  assert.deepEqual(answers, { go: false });
+  // false is an answer, and survives into the file.
+  assert.deepEqual(presetYaml({ label: "Dry", answers }).answers, { go: false });
+  setYesNo(answers, "go", "");
+  assert.deepEqual(answers, {});
+});
