@@ -19,9 +19,10 @@ import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, mat
 import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { openEditor }                                        from "./editor.js";
-import { editReadme }                                         from "./readme.js";
-import { readmePanel }                                        from "./launchreadme.js";
+import { editReadme, readmeBlock }                           from "./readme.js";
+import { openRoleFile, rolesBlock }                          from "./roles.js";
 import { backBar }                                           from "./forms.js";
+import { confirmAction }                                     from "./confirm.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
 import { chosenOrganization, inOrganization, readOrganizations, readWritable } from "./orgs.js";
@@ -43,7 +44,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
    "views", "tree-hint", "templates-table", "back-to-table",
-   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "edit-playbook", "readme-panel", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "edit-playbook", "template-readme", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 // The list panel's two views: the tree, or a table in the main panel (kept in this browser).
 const VIEW_STORAGE = "antsible-launch-view";
@@ -360,7 +361,7 @@ function drawTemplate() {
     setText(page["template-project"], view === "table" ? "Choose one to run it." : "");
     setText(page["template-about"], "");
     page["template-facts"].replaceChildren();
-    readme.hide();
+    page["template-readme"].hidden = true;
     readmeFor = "";
     page["workflow-graph"].hidden = true;
     return;
@@ -416,11 +417,11 @@ function drawTemplate() {
 function closeBuilder() {
   page.builder.hidden = true;
   page.builder.replaceChildren();
-  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.remove("away");
+  for (const id of ["template-about", "template-facts", "template-readme", "launch-form", "templates-table"]) page[id].classList.remove("away");
 }
 
 function openAway(title) {
-  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.add("away");
+  for (const id of ["template-about", "template-facts", "template-readme", "launch-form", "templates-table"]) page[id].classList.add("away");
   page["back-to-table"].hidden = true;
   page["workflow-graph"].hidden = true;
   page.builder.hidden = false;
@@ -468,26 +469,29 @@ function editTemplate(template, options = {}) {
 
 // The playbook a template runs, in the editor, where it can be written here: a project whose
 // files are a folder on this server. Otherwise, why not, with the way to its project.
-// The playbook's readme in its panel beside the template. Only the latest template drawn gets
-// its readme, however the answers arrive.
+// The playbook's readme under the template's facts, short until opened. Only the latest template
+// drawn gets its readme, however the answers arrive.
 let readmeFor = "";
-const readme = readmePanel(page["readme-panel"]);
 async function drawReadme(template) {
+  const holder = page["template-readme"];
   const key = isWorkflow(template) ? "" : `${template.project}/${template.slug}`;
   readmeFor = key;
-  readme.hide();
+  holder.hidden = true;
+  holder.replaceChildren();
   if (!key) return;
   const ask   = { project: template.project, repository: template.repository, path: template.playbook };
   const found = await fetchJson(inOrganization(`api/playbook?${new URLSearchParams(ask)}`, organization));
   if (readmeFor !== key) return;
-  readme.show(found?.readme, () => {
-    readme.hide();
+  const block = readmeBlock(found.readme, () => {
     openAway(`Readme of ${template.playbook}`);
     editReadme(page.builder, organization, ask, found.readme, (saved) => {
       drawTemplate();
       if (saved) say(page.refilled, `Saved ${found.readme.path}.`);
     });
   });
+  if (!block) return;
+  holder.replaceChildren(block);
+  holder.hidden = false;
 }
 
 async function editPlaybook(template) {
@@ -503,16 +507,30 @@ async function editPlaybook(template) {
   } catch (error) {
     found = { writable: false, why: error.message };
   }
+  // The roles it loads, under the editor: opening one of their files leaves the playbook's
+  // editor (asking first when its text was changed), and coming back reopens it.
+  let changed = false;
+  const roles = rolesBlock(found.roles, async (file) => {
+    if (changed && !await confirmAction(`Leave ${template.playbook}?`, "Its changes are not saved.",
+                                        "Leave it", "Stay", false)) return;
+    openAway(`Role file ${file}`);
+    openRoleFile(page.builder, organization, ask, file, (saved) => {
+      editPlaybook(template);
+      if (saved) say(page.refilled, `Saved ${file}.`);
+    });
+  });
   if (found.writable) {
     openEditor(page.builder, organization, { path: template.playbook, text: found.text, base: found.base }, done, null, null, {
       endpoints: { check: "api/playbook/check", save: "api/playbook/save", extra: ask },
+      within: { text: (text) => { changed = text !== found.text; } },
     });
+    if (roles) page.builder.append(roles);
     return;
   }
   const project = element("a", "", `Open ${template.project_name}`);
   project.href  = `projects.html${inOrganization("", organization)}#${encodeURIComponent(template.project)}`;
   page.builder.replaceChildren(backBar(() => done(false)), element("p", "small", found.why || "This playbook cannot be changed here."),
-                               element("p", "small", project));
+                               element("p", "small", project), ...(roles ? [roles] : []));
 }
 
 // What the launch form holds now, as a new preset: the launch values that differ from the

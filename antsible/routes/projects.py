@@ -17,14 +17,15 @@ from typing  import Any
 from antsible.access        import Thing
 from antsible.activity      import who
 from antsible.auth.identity import Identity
-from antsible.tags            import playbook_tags
+from antsible.tags            import playbook_roles, playbook_tags
 from antsible.routes.auth   import Reply, problem
 from antsible.config.model  import Organization, Project
 from antsible.layouts       import adapt_commands, scan
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 from antsible.projects      import NO_FOLDER, ProjectFiles, plays_of, status_view, within
-from antsible.repo_files    import (MAX_README_BYTES, create_text, file_problem, readme_paths,
-                                    readme_problem, replace_text, text_problems)
+from antsible.repo_files    import (MAX_README_BYTES, MAX_ROLE_FILE_BYTES, create_text,
+                                    file_problem, readme_paths, readme_problem, replace_text,
+                                    role_files, text_problems)
 
 
 # =============================================================================
@@ -233,7 +234,116 @@ class ProjectRoutes:
                       "base": hashlib.sha256(text.encode("utf-8")).hexdigest(),
                       "writable": not why, "why": why,
                       "readme": self._readme(organization, person, project, repository, root,
-                                             path)})
+                                             path),
+                      "roles": self._roles(organization, project, repository, root, path)})
+
+    # -- the roles a playbook loads -------------------------------------------
+
+    def _roles(self, organization: Organization, project: Project, repository: str,
+               root: Path, playbook: str) -> list[dict[str, Any]]:
+        """The roles a playbook loads, in order: each with its folder and files in the
+        repository (or none, for one that is not in it), and how many of the project's playbooks
+        load it, since a change to it changes them all."""
+        loaded = playbook_roles(root, playbook)
+        users: dict[str, int] = {}
+        for book in self.files.playbooks(organization.slug, project):
+            if book.repository == repository:
+                for name, folder in playbook_roles(root, book.path).items():
+                    if folder is not None:
+                        users[name] = users.get(name, 0) + 1
+        return [{"name": name,
+                 "path": str(folder.relative_to(root.resolve())) if folder is not None else None,
+                 "files": role_files(root.resolve(), folder) if folder is not None else [],
+                 "used_by": users.get(name, 0)}
+                for name, folder in loaded.items()]
+
+    def _role_file(self, person: Identity | None, body: dict[str, Any], writing: bool,
+                   ) -> tuple[Organization, Project, Path, Path] | Reply:
+        """The organization, project, repository folder and file a request names in one of the
+        roles a playbook loads; only a file that role's listing gives, so no request can name
+        another. ``writing`` needs the right to change the project and a folder project."""
+        found = self._playbook_file_found(person, body)
+        if isinstance(found, Reply):
+            return found
+        organization, project, root, playbook = found
+        wanted = body.get("file")
+        if not isinstance(wanted, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        listed = {item["path"]: item["editable"]
+                  for folder in playbook_roles(root, playbook).values() if folder is not None
+                  for item in role_files(root.resolve(), folder)}
+        if wanted not in listed:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        file = root.resolve() / wanted
+        if writing:
+            why = self._unwritable(organization, person, project, str(body.get("repository")),
+                                   root, file) or ("" if listed[wanted] else
+                                                   "This file is not text Antsible edits.")
+            if why:
+                return problem(why.replace("playbooks", "roles"), HTTPStatus.CONFLICT)
+        return organization, project, root, file
+
+    def role_file(self, person: Identity | None, slug: str, project_slug: str, repository: str,
+                  path: str, file: str) -> Reply:
+        """One file of a role a playbook loads, with whether this person may change it."""
+        found = self._role_file(person, {"org": slug, "project": project_slug,
+                                         "repository": repository, "path": path, "file": file},
+                                writing=False)
+        if isinstance(found, Reply):
+            return found
+        organization, project, root, target = found
+        try:
+            with target.open("rb") as handle:
+                data = handle.read(MAX_ROLE_FILE_BYTES + 1)
+        except OSError:
+            return problem("This file can no longer be read.", HTTPStatus.NOT_FOUND)
+        text = data[:MAX_ROLE_FILE_BYTES].decode("utf-8", "replace")
+        why  = self._unwritable(organization, person, project, repository, root, target,
+                                len(data) > MAX_ROLE_FILE_BYTES or b"\0" in data[:8192])
+        return Reply({"file": file, "text": text,
+                      "base": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                      "writable": not why, "why": why.replace("playbooks", "roles")})
+
+    def check_role_file(self, person: Identity | None, _signed_in_for: float | None,
+                        body: dict[str, Any]) -> Reply:
+        """Problems a role file's new text would have: YAML that does not read, for YAML."""
+        text  = body.get("text")
+        found = self._role_file(person, body, writing=True)
+        if isinstance(found, Reply):
+            return found
+        if not isinstance(text, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        return Reply({"problems": text_problems(found[3], text), "summary": []})
+
+    def save_role_file(self, person: Identity | None, _signed_in_for: float | None,
+                       body: dict[str, Any]) -> Reply:
+        """Write a file of a role a playbook loads, where the project's files are a folder on the
+        server, if it has not changed since it was read; never left runnable."""
+        text, base = body.get("text"), body.get("base")
+        found = self._role_file(person, body, writing=True)
+        if isinstance(found, Reply):
+            return found
+        if not isinstance(text, str) or not isinstance(base, str):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        organization, project, _root, file = found
+        if len(text.encode("utf-8")) > MAX_ROLE_FILE_BYTES:
+            return problem("The file is too large.", HTTPStatus.CONFLICT)
+        problems = text_problems(file, text)
+        if problems:
+            return Reply({"error": "The file has problems; it was not saved.",
+                          "problems": problems}, HTTPStatus.UNPROCESSABLE_ENTITY)
+        now = file.read_text(encoding="utf-8", errors="replace")
+        if hashlib.sha256(now.encode("utf-8")).hexdigest() != base:
+            return problem("The file changed since it was opened; open it again.",
+                           HTTPStatus.CONFLICT)
+        try:
+            replace_text(file, text)
+        except OSError as error:
+            return problem(f"The file could not be written: {error.strerror}.",
+                           HTTPStatus.CONFLICT)
+        self.orgs.activity.record(organization.slug, who(person), "project.file.edit",
+                                  thing=f"project:{project.name}", detail=str(body.get("file")))
+        return Reply({"saved": True})
 
     # -- a playbook's readme --------------------------------------------------
 

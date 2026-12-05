@@ -150,6 +150,15 @@ folder on the server; a project from Git keeps a copy that the next sync replace
 says to change the playbook in its repository instead. Saving needs permission to edit the
 project, and is refused if the file changed since it was opened.
 
+Under the editor, **Roles it loads** lists the roles the playbook pulls in (from `roles:`,
+`include_role`, `import_role`, and the roles those depend on), each with how many of the project's
+playbooks use it, so a change to a shared role is not a surprise. Open a role to see its files,
+and a file to change it in the same editor, with the same check that it has not changed since it
+was opened; a project from Git shows it read only. A role from a collection, or one named by a
+variable, is listed as *not in this project*. Only a role's own text files are offered (at most
+256 KiB each, never through a link out of the repository), and a saved file is never left
+runnable. The playbook's page in Projects lists them too.
+
 **Save as preset** on the Launch page turns what the form holds now into a preset (never
 passwords). Presets live in the template's file, or one per file in `presets.d/`.
 

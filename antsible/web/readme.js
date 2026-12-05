@@ -35,11 +35,6 @@ export function readmeLink(address) {
 // Core logic
 // =============================================================================
 
-// The readme's Markdown as nodes, in the Guide's renderer (links to the web or within the page).
-export function readmeContent(text) {
-  return renderMarkdown(text, { link: readmeLink });
-}
-
 // The readme ``found`` (api/playbook's ``readme``) as a block, or null when there is none and it
 // cannot be written. ``edit()`` opens the editor.
 export function readmeBlock(found, edit) {

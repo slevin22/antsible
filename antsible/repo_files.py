@@ -114,3 +114,42 @@ def create_text(path: Path, text: str) -> None:
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         stream.write(text)
 
+
+
+# =============================================================================
+# A role's files
+# =============================================================================
+
+MAX_ROLE_FILES = 300
+MAX_ROLE_FILE_BYTES = 256 * 1024
+
+
+def role_files(root: Path, folder: Path) -> list[dict[str, Any]]:
+    """The files of a role's folder, relative to the repository's ``root``, sorted: each with
+    whether it can be edited here (plain text, not too large). Links are never followed and
+    hidden files are left out, so only these can be read or written."""
+    found: list[dict[str, Any]] = []
+    if folder.is_symlink() or not folder.is_dir() or link_in(root, folder) is not None:
+        return found
+    for current, folders, files in os.walk(folder, followlinks=False):
+        folders[:] = sorted(name for name in folders if not name.startswith(".")
+                            and not (Path(current) / name).is_symlink())
+        for name in sorted(files):
+            path = Path(current) / name
+            if name.startswith(".") or path.is_symlink() or not path.is_file():
+                continue
+            if len(found) >= MAX_ROLE_FILES:
+                return found
+            found.append({"path": str(path.relative_to(root)), "editable": _is_text(path)})
+    return found
+
+
+def _is_text(path: Path) -> bool:
+    """Whether a file is text Antsible edits: under the size limit, with no NUL byte."""
+    try:
+        if path.stat().st_size > MAX_ROLE_FILE_BYTES:
+            return False
+        with path.open("rb") as handle:
+            return b"\0" not in handle.read(8192)
+    except OSError:
+        return False

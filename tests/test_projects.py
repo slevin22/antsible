@@ -400,3 +400,68 @@ def test_a_playbooks_readme_is_shown_made_and_changed_only_safely(tmp_path: Path
     # A playbook the scan did not find has no readme to change.
     assert routes.save_readme(admin, None, {**ask, "path": "../x.yml", "text": "z",
                                             "base": ""}).status == 404
+
+
+def test_the_roles_a_playbook_loads_are_listed_and_changed_only_safely(tmp_path: Path) -> None:
+    from antsible.activity        import ActivityLog
+    from antsible.auth.identity   import Identity
+    from antsible.config.watcher  import ConfigWatcher
+    from antsible.routes.orgs     import OrgRoutes
+    from antsible.routes.projects import ProjectRoutes
+    from test_config      import write as write_file
+    from test_routes_orgs import FakeAuth
+    folder = tmp_path / "site"
+    for name, text in {"site.yml": "- hosts: all\n  roles: [web, community.general.thing]\n",
+                       "other.yml": "- hosts: db\n  tasks:\n    - include_role: { name: web }\n",
+                       "roles/web/tasks/main.yml": "- debug: { msg: hi }\n",
+                       "roles/web/templates/site.conf.j2": "listen {{ port }}\n",
+                       "roles/web/meta/main.yml": "dependencies: [common]\n",
+                       "roles/common/tasks/main.yml": "- ping:\n"}.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+    (folder / "roles/web/files").mkdir()
+    (folder / "roles/web/files/tool.bin").write_bytes(b"\x7fELF\0\0")
+    (folder / "roles/web/tasks/main.yml").chmod(0o755)
+    (tmp_path / "secret").write_text("secret")
+    (folder / "roles/web/files/secret").symlink_to(tmp_path / "secret")
+    root = tmp_path / "antsible.d"
+    write_file(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:root, pam:sam]\ngrants:\n"
+                                         "  - { to: pam:root, can: admin, on: all }\n"
+                                         "  - { to: pam:sam, can: run, on: all }\n")
+    write_file(root, "orgs/web/projects/site/project.yml",
+               f"name: Site\nrepository: {{ path: {folder} }}\n")
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "activity"), FakeAuth())
+    routes = ProjectRoutes(orgs, ProjectFiles(tmp_path / "state"))
+    admin, sam = Identity("pam", "root"), Identity("pam", "sam")
+    roles = routes.playbook(admin, "web", "site", "main", "site.yml").body["roles"]
+    assert [(role["name"], role["path"], role["used_by"]) for role in roles] == [
+        ("web", "roles/web", 2), ("common", "roles/common", 2),
+        ("community.general.thing", None, 0)]
+    web = {item["path"]: item["editable"] for item in roles[0]["files"]}
+    assert web == {"roles/web/files/tool.bin": False, "roles/web/meta/main.yml": True,
+                   "roles/web/tasks/main.yml": True,
+                   "roles/web/templates/site.conf.j2": True}
+    ask = {"org": "web", "project": "site", "repository": "main", "path": "site.yml",
+           "file": "roles/web/tasks/main.yml"}
+    shown = routes.role_file(admin, "web", "site", "main", "site.yml", ask["file"]).body
+    assert shown["text"] == "- debug: { msg: hi }\n" and shown["writable"]
+    as_sam = routes.role_file(sam, "web", "site", "main", "site.yml", ask["file"]).body
+    assert not as_sam["writable"]
+    assert routes.save_role_file(sam, None, {**ask, "text": "x", "base": shown["base"]}).status \
+        == 409
+    bad = routes.check_role_file(admin, None, {**ask, "text": "- [unclosed\n"}).body
+    assert "not valid YAML" in bad["problems"][0]["message"]
+    saved = routes.save_role_file(admin, None, {**ask, "text": "- ping:\n", "base": shown["base"]})
+    assert saved.body == {"saved": True}
+    assert (folder / ask["file"]).read_text() == "- ping:\n"
+    assert (folder / ask["file"]).stat().st_mode & 0o111 == 0
+    stale = routes.save_role_file(admin, None, {**ask, "text": "- x:\n", "base": shown["base"]})
+    assert stale.status == 409 and "changed since" in stale.body["error"]
+    binary = routes.save_role_file(admin, None, {**ask, "file": "roles/web/files/tool.bin",
+                                                 "text": "x", "base": ""})
+    assert binary.status == 409
+    # Only a file a loaded role's listing gives: never one elsewhere, nor through a link.
+    for wanted in ("roles/web/files/secret", "../secret", "site.yml", "roles/other/x.yml"):
+        assert routes.role_file(admin, "web", "site", "main", "site.yml", wanted).status == 404
+        assert routes.save_role_file(admin, None, {**ask, "file": wanted, "text": "x",
+                                                   "base": ""}).status == 404

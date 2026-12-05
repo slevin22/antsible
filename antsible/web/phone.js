@@ -118,11 +118,10 @@ export function startPhoneTabs() {
   // A table row chosen (the table engine says so): its item opens in the next panel.
   frame.addEventListener("item-chosen", (event) => { if (current?.contains(event.target)) next(); });
   // A panel shown or hidden, or the panels reordered: redraw the tabs, and bring a panel that
-  // has just appeared to the front (unless it says it is only for reference beside the others:
-  // data-phone-quiet, like the readme beside a template).
+  // has just appeared to the front.
   for (const panel of frame.querySelectorAll(":scope > .panel")) {
     new MutationObserver((changes) => {
-      if (changes.some((change) => change.attributeName === "hidden" && !panel.hidden) && !panel.hasAttribute("data-phone-quiet")) show(panel);
+      if (changes.some((change) => change.attributeName === "hidden" && !panel.hidden)) show(panel);
       else if (changes.some((change) => change.attributeName === "hidden") || tabs.childElementCount) draw();
     }).observe(panel, { attributes: true, attributeFilter: ["hidden", "style"] });
   }

@@ -1126,28 +1126,14 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .playbook-readme-body > :first-child { margin-top: 0; }
 .playbook-readme-more { justify-self: start; }
 
-/* The Launch page's readme panel, beside the template so it can be read while the survey is
-   filled in; Fullscreen lets it fill the window. */
-.readme-panel        { width: var(--side-chosen, 26rem); overflow: auto; }
-.readme-panel > .panel-head { flex-wrap: wrap; gap: 4px 8px; }
-.readme-where        { margin: 0; overflow-wrap: anywhere; }
-.readme-body         { font-size: 0.9375rem; overflow-wrap: anywhere; min-width: 0; }
-.readme-body > :first-child { margin-top: 0; }
-.readme-body h1      { font-size: 1.25rem; margin: 4px 0 8px; }
-.readme-body h2      { font-size: 1.0625rem; margin: 14px 0 6px; }
-.readme-body h3, .readme-body h4 { font-size: 1rem; margin: 10px 0 4px; }
-.readme-body pre     { overflow-x: auto; }
-.readme-body :not(pre) > code { overflow-wrap: anywhere; }
-.readme-body table   { display: block; overflow-x: auto; max-width: 100%; }
-.readme-body img     { max-width: 100%; height: auto; }
-.readme-panel.readme-wide { position: fixed; inset: 12px; z-index: 40; width: auto; height: auto;
-                       max-width: none; margin: 0; box-shadow: 0 8px 32px rgb(0 0 0 / 0.25); }
-.readme-panel.readme-wide .readme-body { max-width: 52rem; width: 100%; margin-inline: auto; font-size: 1rem; }
-.readme-panel.readme-wide > .panel-tools { display: none; }
-@media (min-width: 56.2em) and (max-width: 75em) {
-  .readme-panel, .launch-page #templates-panel { width: var(--side-chosen, 16rem); }
-}
-@media (max-width: 56.19em) { .readme-panel { width: auto; overflow: visible; } }
+/* The roles a playbook loads: one fold each, its files a short list. */
+.playbook-roles      { display: grid; gap: 4px; margin: 12px 0; }
+.playbook-roles .section-title { margin: 0 0 4px; }
+.playbook-role       { border: 1px solid var(--line); border-radius: calc(8px * var(--smooth)); padding: 6px 10px; }
+.playbook-role-head  { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; cursor: pointer; }
+.playbook-role.outside .playbook-role-head { cursor: default; list-style: none; }
+.playbook-role-files { margin: 6px 0 2px; padding-left: 18px; display: grid; gap: 2px; font-size: 0.875rem; }
+.playbook-role-text  { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* A readme's headings sit under the page's own, so they are kept small. */
 .playbook-readme-body h1 { font-size: 1.125rem; margin: 4px 0; }

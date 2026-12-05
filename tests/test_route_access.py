@@ -67,6 +67,8 @@ QUERIES = {
     "/api/config/version" : {"path": "orgs/web/org.yml", "commit": "0000000"},
     "/api/playbook"       : {"project": "site", "repository": "main", "path": "site.yml"},
     "/api/playbook/tags"  : {"project": "site", "repository": "main", "path": "site.yml"},
+    "/api/playbook/role-file": {"project": "site", "repository": "main", "path": "site.yml",
+                                "file": "roles/web/tasks/main.yml"},
     "/api/project"        : {"slug": "site"},
     "/api/project/layout" : {"slug": "site"},
     "/api/inventory"      : {"slug": "web"},
@@ -160,7 +162,8 @@ def quick_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def address(tmp_path: Path) -> Iterator[str]:
     site = tmp_path / "site"
-    write(site, "site.yml", "- hosts: all\n  tasks: []\n")
+    write(site, "site.yml", "- hosts: all\n  roles: [web]\n")
+    write(site, "roles/web/tasks/main.yml", "- ping:\n")
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", ORG)
     write(root, "orgs/web/projects/site/project.yml",

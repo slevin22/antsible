@@ -25,6 +25,7 @@ import { plural, timeNode }                                  from "./format.js";
 import { popup }                                             from "./popup.js";
 import { openAutoInterpret }                                 from "./autointerpret.js";
 import { editReadme, readmeBlock }                           from "./readme.js";
+import { openRoleFile, rolesBlock }                          from "./roles.js";
 
 
 // =============================================================================
@@ -526,7 +527,17 @@ async function showPlaybook(slug, book) {
                  if (saved) showPlaybook(slug, book).catch(() => {});
                });
   });
-  view.replaceChildren(back, element("h3", "mono", found.path), facts, actions, ...(readme ? [readme] : []), code);
+  // The roles it loads, each file opened in the pop-up: changed there, or read where it cannot be.
+  const ask   = { project: slug, repository: book.repository, path: book.path };
+  const roles = rolesBlock(found.roles, (file) => {
+    openBox(`Role file ${file}`);
+    openRoleFile(page["project-form"], organization, ask, file, (saved) => {
+      closeForm();
+      if (saved) showPlaybook(slug, book).catch(() => {});
+    });
+  });
+  view.replaceChildren(back, element("h3", "mono", found.path), facts, actions, ...(readme ? [readme] : []), code,
+                       ...(roles ? [roles] : []));
 }
 
 async function showChosen() {

@@ -28,6 +28,9 @@ TASK_LISTS     = ("tasks", "pre_tasks", "post_tasks", "handlers", "block", "resc
 INCLUDES       = ("import_tasks", "include_tasks", "ansible.builtin.import_tasks",
                   "ansible.builtin.include_tasks")
 SUFFIXES       = (".yml", ".yaml")
+# Tasks that load a role by name.
+ROLE_TASKS     = ("include_role", "import_role", "ansible.builtin.include_role",
+                  "ansible.builtin.import_role")
 
 
 # =============================================================================
@@ -72,6 +75,9 @@ class _Collector:
         self.patterns : list[Any] = []
         self.complete = True
         self.files    = 0
+        # Each role met, in order: its name and its folder in the repository, or None for one
+        # that is not there (from a collection, or named from a variable).
+        self.roles    : dict[str, Path | None] = {}
 
     def unsure(self, value: Any) -> bool:
         """A name that is built from a variable cannot be followed."""
@@ -105,21 +111,45 @@ class _Collector:
                     target = item[key]
                     self.tasks_file(base, target.get("file") if isinstance(target, dict)
                                     else target, depth)
+            for key in ROLE_TASKS:
+                if isinstance(item.get(key), dict):
+                    self.role(item[key], depth + 1)
 
     def role(self, entry: Any, depth: int) -> None:
         name = entry.get("role") or entry.get("name") if isinstance(entry, dict) else entry
         if isinstance(entry, dict):
             self.tags.update(_listed(entry.get("tags")))
+        if name is None or depth > MAX_DEPTH:
+            return
         if self.unsure(name) or ("." in str(name) and "/" not in str(name)):
             # A role from a collection (a dotted name) is not in the repository.
+            self.roles.setdefault(str(name), None)
             self.complete = False
             return
-        folder = self.root / "roles" / str(name) / "tasks"
+        if str(name) in self.roles:
+            return
+        home = (self.root / "roles" / str(name)).resolve()
+        if not within(self.root, home) or not home.is_dir():
+            self.roles[str(name)] = None
+            self.complete = False
+            return
+        self.roles[str(name)] = home
+        folder = home / "tasks"
         for candidate in ("main.yml", "main.yaml"):
             if (folder / candidate).is_file():
                 self.tasks_file(folder, candidate, depth)
-                return
-        self.complete = False
+                break
+        else:
+            self.complete = False
+        # The roles it depends on (meta/main.yml) load with it.
+        for candidate in ("main.yml", "main.yaml"):
+            meta = home / "meta" / candidate
+            if meta.is_file():
+                found = _read(meta)
+                for dependency in (found.get("dependencies") or []) if isinstance(found, dict) \
+                        else []:
+                    self.role(dependency, depth + 1)
+                break
 
     def play(self, play: Any, base: Path) -> None:
         if not isinstance(play, dict):
@@ -157,6 +187,15 @@ def playbook_parts(root: Path, path: str) -> tuple[list[Any], list[str], bool]:
     return collector.patterns, sorted(collector.tags), collector.complete
 
 
+def playbook_roles(root: Path, path: str) -> dict[str, Path | None]:
+    """The roles a playbook loads (its plays' roles, include_role and import_role, and their
+    dependencies), in order: each name with its folder under ``root``'s roles/, or None for one
+    that is not in the repository."""
+    collector = _Collector(root.resolve())
+    collector.playbook(root.resolve(), path)
+    return collector.roles
+
+
 def playbook_tags(root: Path, path: str) -> dict[str, Any]:
     """The tags of the playbook at ``path`` under ``root``, sorted, and whether every file it
     pulls in could be followed."""
@@ -164,4 +203,4 @@ def playbook_tags(root: Path, path: str) -> dict[str, Any]:
     return {"tags": tags, "complete": complete}
 
 
-__all__ = ["playbook_parts", "playbook_tags"]
+__all__ = ["playbook_parts", "playbook_roles", "playbook_tags"]
