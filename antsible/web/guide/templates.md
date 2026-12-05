@@ -139,8 +139,12 @@ and it cannot build anything huge: at most 10,000 characters of text or 1,000 it
 
 ## The playbook's readme
 
-A template's page on Launch shows its playbook's readme under its facts, when it has one (see
-[Projects, Readmes](projects.md#readmes)), with **Edit readme** where it may be changed.
+On Launch, a template's playbook readme opens in a panel to the right of the template, so it
+can be read while the form is filled in (see [Projects, Readmes](projects.md#readmes)).
+**Edit readme** changes it where it may be changed, and **Fullscreen** fills the window (Escape
+goes back). Its fold button folds it to a strip, as on any panel. When the window is too narrow
+for the template's form, the readme folds to a strip by itself, and the strip opens it as a
+pop-up over the page (**Close**, Escape or a click outside puts it back). On a phone it is a tab.
 
 ## Editing the playbook
 

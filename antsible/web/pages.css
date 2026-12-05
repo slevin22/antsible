@@ -1152,6 +1152,25 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 @media (min-width: 56.2em) and (max-width: 75em) {
   .readme-panel, .launch-page:not(.launch-table-view) #templates-panel { width: var(--side-chosen, 16rem); }
 }
+/* Folded with its fold button, it is a strip in the table view's grid too (the grid sizes the
+   column by the panel's width, which the engine's flex basis does not reach). */
+.readme-panel.panel-collapsed { width: 40px; }
+/* Short of room, the centre panel comes first: the readme folds to a strip (the engine's fold
+   stays as it was), and its button opens it as a pop-up over the page. */
+.readme-open         { display: none; }
+.readme-panel.readme-tight:not(.readme-pop):not(.readme-wide) { flex: 0 0 40px !important; width: 40px !important;
+                       padding: 0; overflow: hidden; }
+.readme-panel.readme-tight:not(.readme-pop):not(.readme-wide) > :not(.readme-open) { display: none !important; }
+.readme-panel.readme-tight:not(.readme-pop):not(.readme-wide) > .readme-open {
+                       display: block; width: 100%; height: 100%; padding: 14px 0; border: 0; background: none;
+                       color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+                       writing-mode: vertical-rl; text-align: start; }
+.readme-open:hover   { background: var(--hover, rgb(0 0 0 / 0.04)); }
+.readme-open:focus-visible { outline: 2px solid var(--live); outline-offset: -4px; }
+.readme-panel.readme-pop:not(.readme-wide) { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 40;
+                       width: min(30rem, calc(100vw - 24px)); height: auto; margin: 0;
+                       box-shadow: 0 8px 32px rgb(0 0 0 / 0.25); }
+.readme-panel.readme-pop > .panel-tools { display: none; }
 @media (max-width: 56.19em) { .readme-panel { width: auto; overflow: visible; } }
 
 /* The roles a playbook loads: one fold each, its files a short list. */
