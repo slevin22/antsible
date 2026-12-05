@@ -53,6 +53,7 @@ let templateTable = null;
 // Each template's latest run (project/slug to run), from the runs list; null until asked for.
 let lastRuns     = null;
 let projects     = [];
+let credentialNames = [];
 let survey       = null;
 let preset       = "";
 let selection    = null;
@@ -616,7 +617,7 @@ async function start() {
   templateTable = buildTemplateTable(page["templates-table"], null, {
     pick: (item) => { location.hash = keyOf(item); },
     lastRun: (item) => (lastRuns?.loaded ? lastRuns.get(`${item.project}/${item.slug}`) ?? null : undefined),
-    bulk: { organization, groups: () => groupsByProject(templates, madeGroups), report: showProblem, reload: readAgain },
+    bulk: { organization, groups: () => groupsByProject(templates, madeGroups), credentials: () => credentialNames, report: showProblem, reload: readAgain },
   });
   page["templates-table"].hidden = view !== "table" || Boolean(location.hash);
   selection = selectionCheck(
@@ -636,7 +637,8 @@ async function start() {
   // What a template that asks for inventories or credentials offers at launch: those this
   // person may see; the server refuses any they may not use.
   setChoices("inventories", inventories.inventories.map((item) => [item.slug, item.name]));
-  setChoices("credentials", (credentials.credentials ?? []).map((item) => [item.name, item.name]));
+  credentialNames = (credentials.credentials ?? []).map((item) => item.name);
+  setChoices("credentials", credentialNames.map((name) => [name, name]));
   // Only the projects this person may add to: New… offers nothing where saving would be refused.
   projects  = known.filter((project) => writable.projects.includes(project.slug));
   for (const id of ["new-template", "new-workflow", "new-group"]) page[id].hidden = !projects.length;

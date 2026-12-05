@@ -19,6 +19,8 @@ import re
 import shutil
 import tempfile
 
+import yaml
+
 from http    import HTTPStatus
 from pathlib import Path
 from typing  import Any
@@ -30,7 +32,9 @@ from antsible.routes.auth        import Reply, problem
 from antsible.change_summary     import describe
 from antsible.config.modes       import make_config_folder
 from antsible.config.loader      import load_config
-from antsible.config.model       import Config, Organization
+from antsible.config.key_edit    import with_list
+from antsible.config.model       import Config, Organization, Template
+from antsible.config.references  import find_template
 from antsible.config.yaml_lines  import MAX_FILE_BYTES
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 from antsible.probes             import PAUSED, REFUSED, ProbeGuard, matches_secret
@@ -659,6 +663,92 @@ class ConfigEdits:
                      paths=[body["path"]], identity=person)
         self.orgs.watcher.check()
         return Reply({"saved": body["path"], "base": fingerprint(body["text"])})
+
+
+    # -- one credential, many templates -----------------------------------------
+
+    def credential_change(self, person: Identity | None, _age: float | None,
+                          body: dict[str, Any]) -> Reply:
+        """The new text of each ticked template's file with a credential added to (or taken
+        from) its credentials, and of the templates each ticked workflow's steps run: for the
+        multi-file review to show and save. Nothing is written here. Only the credentials key
+        changes; every other line stays as it was."""
+        organization = self.orgs.member_of(person, body.get("org", ""))
+        items, name, adding = body.get("items"), body.get("credential"), body.get("add", True)
+        # Someone who may edit no project's files is told nothing more.
+        if organization is None or not any(self._may_edit(person, organization.slug,
+                                                          f"projects/{slug}/")
+                                           for slug in organization.projects):
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        if not isinstance(items, list) or not items or len(items) > MAX_FILES_AT_ONCE \
+                or not isinstance(adding, bool):
+            return problem("Tick up to 200 templates or workflows.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        if not isinstance(name, str) or name not in organization.credentials:
+            return problem("Choose one of the organization's credentials.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        if adding and not self.orgs.is_admin(person) and not self.orgs.allows(
+                organization, person, "credential.use", Thing("credential", name)):
+            return problem(f"You may not use the credential “{name}”, so you may not give it "
+                           f"to a template.", HTTPStatus.FORBIDDEN)
+        # Each template once, with the workflows that brought it in.
+        chosen: dict[str, tuple[str, Template, list[str]]] = {}
+        ticked: set[str] = set()
+        missing: list[str] = []
+        for item in items:
+            if not isinstance(item, dict):
+                return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+            project = organization.projects.get(str(item.get("project", "")))
+            slug    = str(item.get("slug", ""))
+            if project is None:
+                missing.append(slug)
+                continue
+            if item.get("kind") == "workflow":
+                workflow = project.workflows.get(slug)
+                if workflow is None:
+                    missing.append(slug)
+                    continue
+                for step in workflow.steps:
+                    found = find_template(organization, project, step.target) \
+                        if step.action == "run" else None
+                    if found is not None:
+                        entry = chosen.setdefault(found[1].file, (found[0].name, found[1], []))
+                        if workflow.name not in entry[2]:
+                            entry[2].append(workflow.name)
+            elif (template := project.templates.get(slug)) is not None:
+                chosen.setdefault(template.file, (project.name, template, []))
+                ticked.add(template.file)
+            else:
+                missing.append(slug)
+        files, changed, unchanged, refused = [], [], [], []
+        for path, (project_name, template, via) in chosen.items():
+            place = _split(path)
+            if place is None or not self._may_edit(person, *place):
+                refused.append({"name": template.name, "error": "not yours to change"})
+                continue
+            has = name in template.credentials
+            if has == adding:
+                unchanged.append(template.name)
+                continue
+            wanted = [*template.credentials, name] if adding \
+                else [item for item in template.credentials if item != name]
+            file = self.root / path
+            if link_in(self.root, file) is not None:
+                refused.append({"name": template.name, "error": "its file is shared through a "
+                                                                "link; edit it where it lives"})
+                continue
+            try:
+                text = with_list(file.read_text(encoding="utf-8"), "credentials", wanted,
+                                 after=("inventories", "inventory", "playbook"))
+            except (OSError, ValueError, yaml.YAMLError) as wrong:
+                refused.append({"name": template.name, "error": str(wrong)[:200]})
+                continue
+            files.append({"path": path, "text": text})
+            # "Through a workflow" only for a template that was not ticked itself.
+            changed.append({"name": template.name, "project_name": project_name,
+                            "via": [] if path in ticked else via})
+        return Reply({"files": files, "changed": changed, "unchanged": unchanged,
+                      "refused": refused, "missing": missing})
 
 
 def _workflow_steps(organization: Organization | None, path: str) -> dict[str, Any] | None:

@@ -11,6 +11,8 @@ import { dataTable }                from "./datatable.js";
 import { cloneMany }                from "./clone.js";
 import { confirmAction }            from "./confirm.js";
 import { element, linkTo }          from "./dom.js";
+import { colourLines, lineDiff }    from "./editor.js";
+import { readFile }                 from "./filereview.js";
 import { plural, timeNode }         from "./format.js";
 import { outcomeOf }                from "./homeview.js";
 import { listRow }                  from "./listrow.js";
@@ -174,9 +176,26 @@ function itemList(rows) {
   return list;
 }
 
+// A template the credential change would alter, as a line: "Deploy web · Demo", and the
+// workflow it came through, when it was not ticked itself.
+export function changeLine({ name, project_name, via = [] }) {
+  return `${name} · ${project_name}${via.length ? ` · through ${via.join(", ")}` : ""}`;
+}
+
+// What the server left out, as [count, why] pairs for ``bulkOutcome``: ``skipped`` are the
+// ticked rows the person may not change, ``add`` is true when adding.
+export function leftOut(reply, skipped = 0, add = true) {
+  const refused = (reply.refused ?? []).map((item) => `${item.name}: ${item.error}`);
+  return [[skipped, "not yours to change"],
+          [(reply.unchanged ?? []).length, add ? "already had it" : "did not have it"],
+          [refused.length, `refused (${refused.join("; ")})`],
+          [(reply.missing ?? []).length, "not found"]];
+}
+
 // The bulk actions of the table. ``bulk`` is the page's: { organization, groups() (each
-// project's groups, as groupsByProject gives them), report(text) (the status line), reload()
-// (read them again from the server and draw; awaited) }. Each acts on the ticked rows the person may change.
+// project's groups, as groupsByProject gives them), credentials() (the organization's credential
+// names), report(text) (the status line), reload() (read them again from the server and draw;
+// awaited) }. Each acts on the ticked rows the person may change.
 function bulkActions(bulk) {
   const { organization, report, reload } = bulk;
   const may = (item) => item.can_edit !== false;
@@ -261,6 +280,81 @@ function bulkActions(bulk) {
     return true;
   }
 
+  // The changed lines of each file the server would write, folded under its template's path.
+  function changes(files, rows) {
+    const list = element("div", "split-review");
+    for (const file of files) {
+      const block   = element("section", "split-file");
+      const current = rows.get(file.path) ?? "";
+      const head    = element("h3", "", file.path.replace(/^orgs\/[^/]+\/projects\//, ""));
+      head.title = file.path;
+      block.append(head, ...lineDiff(current, file.text).filter((line) => line.kind !== "same" && line.text !== "").map((line) => {
+        const row = element("div", `diff-line ${line.kind}`, line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "");
+        row.append(...(line.kind === "note" ? [line.text] : colourLines(line.text)));
+        return row;
+      }));
+      list.append(block);
+    }
+    return list;
+  }
+
+  async function credential(rows, skipped) {
+    const names = bulk.credentials();
+    if (!names.length) {
+      report("This organization has no credentials yet; make one on the Credentials page first.");
+      return false;
+    }
+    const choice = element("select", "field");
+    choice.append(...names.map((name) => Object.assign(element("option", "", name), { value: name })));
+    const way = element("select", "field");
+    way.append(Object.assign(element("option", "", "Add it"), { value: "add" }), Object.assign(element("option", "", "Take it away"), { value: "remove" }));
+    const pickCredential = element("label", "form-field");
+    pickCredential.append(element("span", "name", "Credential"), choice);
+    const pickWay = element("label", "form-field");
+    pickWay.append(element("span", "name", "Do"), way);
+    const detail = element("div");
+    detail.append(itemList(rows), pickCredential, pickWay,
+                  element("p", "small muted", "A workflow has none of its own: the change goes to the templates its steps run. You see each change before it is saved."));
+    if (!await confirmAction(`Change the credentials of ${plural(rows.length, "thing")}?`, detail, "Continue", "Cancel", false)) return false;
+    const add   = way.value === "add";
+    const named = choice.value;
+    const reply = await send("api/config/credential", { org: organization, credential: named, add,
+                                                         items: rows.map((item) => ({ kind: item.kind, project: item.project, slug: item.slug })) });
+    if (!reply.ok) {
+      report(reply.body.error ?? `The server said ${reply.status}.`);
+      return false;
+    }
+    const { files = [], changed = [] } = reply.body;
+    if (!files.length) {
+      report(bulkOutcome("", "template", leftOut(reply.body, skipped, add)));
+      return false;
+    }
+    const read    = new Map();
+    const current = new Map();
+    for (const file of files) {
+      const found = await readFile(organization, file.path);
+      read.set(file.path, found?.base ?? "");
+      current.set(file.path, found?.text ?? "");
+    }
+    const list = element("ul", "small removal-list");
+    list.append(...changed.map((item) => element("li", "", changeLine(item))));
+    const left = bulkOutcome("", "template", leftOut(reply.body, skipped, add));
+    const sure = element("div");
+    sure.append(list, changes(files, current), ...(left.startsWith("Left out") ? [element("p", "small muted", left)] : []));
+    const verb = add ? `Add ${named} to` : `Take ${named} from`;
+    if (!await confirmAction(`${verb} ${plural(files.length, "template")}?`, sure, add ? "Add" : "Take away", "Cancel", false)) return false;
+    const saved = await send("api/config/save-many", { org: organization,
+                                                       files: files.map((file) => ({ path: file.path, text: file.text, base: read.get(file.path) })) });
+    if (!saved.ok) {
+      const first = saved.body.problems?.[0]?.message;
+      report([saved.body.error ?? `The server said ${saved.status}.`, first].filter(Boolean).join(" "));
+      return false;
+    }
+    await reload();
+    report(bulkOutcome(`${add ? `Added ${named} to` : `Took ${named} from`} ${plural(files.length, "template")}.`, "template", leftOut(reply.body, skipped, add)));
+    return true;
+  }
+
   async function remove(rows, skipped) {
     const { deleted, refused } = await removeMany(organization, { items: rows.map((item) => ({ name: item.name, file: item.file })),
                                                                   noun: "template or workflow", nouns: "templates and workflows" });
@@ -276,6 +370,7 @@ function bulkActions(bulk) {
         && !(item.ask ?? []).length && !(item.survey ?? []).length, run },
     { text: "Clone", title: "Make a copy of each ticked template or workflow", allowed: may, run: clone },
     { text: "Move to group…", title: "Move the ticked templates and workflows, all of one project, into a group", allowed: may, run: move },
+    { text: "Credential…", title: "Add a credential to the ticked templates, or take one away; a workflow's are the templates its steps run", allowed: may, run: credential },
     { text: "Delete", title: "Delete the ticked templates and workflows; shows what would go first", danger: true, allowed: may, run: remove },
   ];
 }

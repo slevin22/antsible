@@ -98,7 +98,10 @@ the hosts, when a check was run with those values.
 
 In the table view, tick rows to act on several at once: **Run** (templates that ask for nothing
 and have no survey, each with its own values), **Clone**, **Move to group…** (things of one
-project) and **Delete**. Each asks once, and anything you may not change is left out and said so.
+project), **Credential…** (add a credential to the ticked templates or take one away; a
+workflow has none of its own, so it changes the templates its steps run) and **Delete**. Each
+asks once, and anything you may not change is left out and said so. Credential… shows each
+change before saving it.
 
 > Answers typed at launch are never treated as templates, by Antsible or Ansible: `{{ ... }}` in
 > an answer stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at
