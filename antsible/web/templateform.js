@@ -112,6 +112,8 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
     inventory: template.inventories?.length ? undefined : template.inventory,
     inventories: template.inventories?.length ? template.inventories : undefined,
     limit: defaults.limit || undefined,
+    // Written only when on: every run then needs a limit.
+    require_limit: template.require_limit ? true : undefined,
     tags: defaults.tags.length ? defaults.tags : undefined,
     skip_tags: defaults.skip_tags.length ? defaults.skip_tags : undefined,
     // Written only when set: left out, the server's template default (or Antsible's) applies.
@@ -149,7 +151,7 @@ export function templateYaml(template, pieces = { survey: new Set(), presets: ne
 export function openTemplateForm(container, organization, template, projects, groups, done, { start = 0, extra = null, fill = null } = {}) {
   const draft = structuredClone(template ?? {
     project: projects[0]?.slug ?? "", slug: "", name: "", description: "", group: [],
-    playbook: "", repository: "", inventory: "", inventories: [], forks: null, become: null, strategy: null, time_limit: null,
+    playbook: "", repository: "", inventory: "", inventories: [], forks: null, become: null, strategy: null, time_limit: null, require_limit: false,
     credentials: [], ask: [], allow_vars: [], survey: [], presets: [], file: "",
     defaults: { limit: "", tags: [], skip_tags: [], check: null, diff: null, verbosity: null, vars: {} },
     ...fill,
@@ -213,9 +215,15 @@ export function openTemplateForm(container, organization, template, projects, gr
   // What each step holds, to tell which steps changed since the form opened.
   const parts = () => [
     [draft.name, draft.description, draft.project, draft.slug, draft.group, draft.playbook, draft.repository, draft.inventory, draft.inventories],
-    [draft.defaults, draft.forks, draft.strategy, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
+    [draft.defaults, draft.require_limit, draft.forks, draft.strategy, draft.time_limit, draft.become, draft.notify, draft.webhook, draft.ask, draft.allow_vars],
     [draft.credentials], [draft.survey], [draft.presets]].map((part) => JSON.stringify(part));
   const opened = parts();
+
+  // A template that needs a limit must give one, or ask for it at launch (the server says the same).
+  function limitProblem() {
+    return draft.require_limit && !draft.defaults.limit.trim() && !draft.ask.includes("limit")
+      ? "A limit is required, so give one here or tick “Add to survey” beside it to ask at launch." : "";
+  }
 
   // Each step's problem, if it has one.
   function problems() {
@@ -223,7 +231,7 @@ export function openTemplateForm(container, organization, template, projects, gr
     if (!draft.name.trim()) found[0] = "Give the template a name.";
     else if (!template && !SLUG.test(draft.slug)) found[0] = "Give the template a file name.";
     else if (!draft.playbook) found[0] = "Choose the playbook it runs.";
-    found[1] = numberProblem(typed) || null;
+    found[1] = numberProblem(typed) || limitProblem() || null;
     found[3] = surveyProblem(draft.survey) || null;
     found[4] = presetsProblem(draft.presets) || null;
     return found;
@@ -475,7 +483,17 @@ export function openTemplateForm(container, organization, template, projects, gr
       field.querySelector(".name").append(askTick(name));
       return field;
     };
-    grid.append(withAsk(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), "limit"),
+    // Next to the limit: a launch with none is refused, so nothing runs on every host by slip.
+    const limitField = withAsk(labelled("Limit", limit, "May hold {{ survey.name }}, {{ now.date }}…; filled in at launch"), "limit");
+    const need = element("label", "small require-limit");
+    const needBox = element("input");
+    needBox.type = "checkbox";
+    needBox.checked = Boolean(draft.require_limit);
+    needBox.addEventListener("change", () => { draft.require_limit = needBox.checked; });
+    need.title = "Refuse a launch with an empty limit, so nothing runs on every host by slip";
+    need.append(needBox, " Require");
+    limitField.querySelector(".name").append(need);
+    grid.append(limitField,
                 withAsk(labelled("Tags", tags, "Type a tag and press Enter"), "tags"),
                 withAsk(labelled("Skipped tags", skip, "Type a tag and press Enter"), "skip_tags"),
                 labelled("Forks", forks, `Hosts worked on at once. Empty: ${defaultWords("forks", fallbacks)}`),

@@ -804,6 +804,7 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .ask-toggle          { margin-left: 8px; padding: 0 6px; border: 1px dashed var(--line); border-radius: 999px;
                        color: var(--muted); font-size: 0.75rem; font-weight: 500; vertical-align: 1px; }
 .ask-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--live); color: var(--text); }
+.require-limit       { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; font-weight: 400; cursor: pointer; }
 .section-head        { display: flex; gap: 16px; align-items: baseline; }
 .launch-asks         { display: grid; gap: 6px; }
 .launch-ask          { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border: 1px solid var(--edge);

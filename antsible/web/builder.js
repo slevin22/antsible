@@ -134,6 +134,8 @@ function stepYaml(step) {
 function headYaml(workflow, pieces) {
   return `${toYaml({
     name: workflow.name, description: workflow.description,
+    // Written only when on: every step that runs a template then needs a limit.
+    require_limit: workflow.require_limit ? true : undefined,
     survey: Object.fromEntries(workflow.survey.filter((question) => !pieces.survey.has(question.name))
       .map((question) => [question.name, questionYaml(question)])),
     presets: Object.fromEntries(workflow.presets.filter((preset) => !pieces.presets.has(preset.slug))
@@ -157,6 +159,8 @@ function firstOutcome(from) {
 export function workflowYaml(workflow) {
   return `${toYaml({
     name: workflow.name, description: workflow.description,
+    // Written only when on: every step that runs a template then needs a limit.
+    require_limit: workflow.require_limit ? true : undefined,
     survey: Object.fromEntries(workflow.survey.map((question) => [question.name, questionYaml(question)])),
     presets: Object.fromEntries(workflow.presets.map((preset) => [preset.slug, presetYaml(preset)])),
     steps: Object.fromEntries(workflow.steps.map((step) => [step.name, stepYaml(step)])),
@@ -180,7 +184,7 @@ export function openBuilder(container, organization, workflow, templates, projec
                                          projects, done);
   const draft = structuredClone(workflow ?? {
     kind: "workflow", project: projects[0]?.slug ?? "", slug: "", name: "", description: "",
-    group: [], survey: [], presets: [], steps: [], file: "",
+    group: [], survey: [], presets: [], steps: [], file: "", require_limit: false,
   });
   draft.layout ??= {};
   draft.notes  ??= [];
@@ -276,7 +280,16 @@ export function openBuilder(container, organization, workflow, templates, projec
     about.addEventListener("input", () => { draft.description = about.value; });
     const group = input(draft.group.join(" / "), "Deploys / Web");
     group.addEventListener("input", () => { draft.group = group.value.split("/").map((part) => part.trim()).filter(Boolean); });
-    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about));
+    // Every step that runs a template needs a limit: a step with none is stopped, so nothing runs
+    // on every host by slip.
+    const need = element("label", "small require-limit");
+    const needBox = element("input");
+    needBox.type = "checkbox";
+    needBox.checked = Boolean(draft.require_limit);
+    needBox.addEventListener("change", () => { draft.require_limit = needBox.checked; });
+    need.title = "Stop a step that would run with an empty limit (its own, or its template's)";
+    need.append(needBox, " Require a limit on every step");
+    head.replaceChildren(labelled("Name", name, "", { required: true }), labelled("Description", about), need);
     if (!workflow) {
       const project = choice(projects.map((item) => [item.slug, item.name]), draft.project);
       project.addEventListener("change", () => { draft.project = project.value; });
@@ -834,7 +847,7 @@ export function openBuilder(container, organization, workflow, templates, projec
     const pieces = { survey: new Set(asked.keys()), presets: new Set(kept.keys()) };
     const whole  = finished();
     // The workflow's own file is rewritten only when something in it changed.
-    const own = (item) => JSON.stringify([item.name, item.description, item.layout ?? {}, item.notes ?? [],
+    const own = (item) => JSON.stringify([item.name, item.description, Boolean(item.require_limit), item.layout ?? {}, item.notes ?? [],
       item.survey.filter((question) => !asked.has(question.name)).map(questionYaml),
       item.presets.filter((preset) => !kept.has(preset.slug)).map(presetYaml)]);
     const wanted = new Map(own(whole) === own(workflow) ? [] : [[draft.file, headYaml(whole, pieces)]]);

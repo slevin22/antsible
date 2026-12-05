@@ -32,6 +32,13 @@ export function setChoices(name, pairs) {
   CHOICES[name] = pairs;
 }
 
+// Whether the template needs a limit (require_limit): its field then says so and may not be
+// left empty. Set by the page for the template it shows.
+let limitRequired = false;
+export function setLimitRequired(on) {
+  limitRequired = Boolean(on);
+}
+
 
 // =============================================================================
 // Helpers
@@ -151,7 +158,13 @@ export function field(name, value) {
   }
   input.name = name;
   input.spellcheck = false;
-  label.append(element("span", "name", about.label), input, element("span", "help", about.help));
+  const required = name === "limit" && limitRequired;
+  if (required) {
+    input.required = true;
+    input.setAttribute("aria-required", "true");
+  }
+  label.append(element("span", "name", required ? `${about.label} (required)` : about.label), input,
+               element("span", "help", required ? "Hosts or groups, separated by commas. This template does not run without one." : about.help));
   return label;
 }
 

@@ -16,7 +16,7 @@ import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch, unusedText }                         from "./launchconfirm.js";
 import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
-import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
+import { FIELDS, askedValues, field, readValues, replaceField, setChoices, setLimitRequired, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { openEditor }                                        from "./editor.js";
 import { editReadme }                                         from "./readme.js";
@@ -302,6 +302,7 @@ function drawFacts(template) {
   // A value the template takes from the server's template defaults says so.
   const from = (name) => (template.from_server?.includes(name) ? " (server default)" : "");
   fact(facts, "Forks", `${template.forks}${from("forks")}`);
+  if (template.require_limit) fact(facts, "Limit", "Required: it does not run without one");
   if (template.become) fact(facts, "Become", `On${from("become")}`);
   if (template.strategy) fact(facts, "Strategy", `${{ linear: "Linear: each task on every host, then the next", free: "Free: each host at its own pace", host_pinned: "Host pinned: each host at its own pace" }[template.strategy] ?? template.strategy}${from("strategy")}`);
   webhookFact(facts, organization, template, false);
@@ -391,6 +392,7 @@ function drawTemplate() {
   }
   drawFacts(template);
   drawReadme(template).catch(() => {});
+  setLimitRequired(template.require_limit);
   page["launch-fields"].replaceChildren(...launchAsks(template).map((name) => field(name, template.defaults[name])));
   if (!template.ask.includes("vars") && template.can_edit) {
     page["launch-fields"].append(element("p", "small muted", "Extra variables are offered to you because you may edit this template; others launching it cannot set them."));
@@ -639,6 +641,12 @@ async function launch(event) {
     values = valuesOf(template);
   } catch (error) {
     launchProblem(error.message);
+    return;
+  }
+  // A template that needs a limit says so here, before the confirmation (the server says it too).
+  if (template.require_limit && !String(values.limit ?? template.defaults?.limit ?? "").trim()) {
+    launchProblem(`${template.name} needs a limit: say which hosts or groups to run on.`);
+    page["launch-fields"].querySelector('[name="limit"]')?.focus();
     return;
   }
   // The confirmation names the hosts only when a check was run with these values.
