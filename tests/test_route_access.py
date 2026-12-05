@@ -126,7 +126,7 @@ def body_for(route: str, person: str) -> dict[str, Any] | None:
         "/api/config/check-many"  : {"files": [{"path": f"{TEMPLATES}/hello.yml", "text": HELLO}]},
         "/api/config/save-many"   : {"files": [{"path": f"{TEMPLATES}/hello.yml", "text": HELLO,
                                                 "base": ""}]},
-        "/api/config/credential"  : {"credential": "deploy", "add": False,
+        "/api/config/bulk"        : {"key": "credentials", "action": "remove", "value": "deploy",
                                      "items": [{"kind": "template", "project": "site",
                                                 "slug": "hello"}]},
         "/api/preferences/panels" : {"panels": {}},

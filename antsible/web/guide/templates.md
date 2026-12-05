@@ -99,10 +99,12 @@ the hosts, when a check was run with those values.
 
 In the table view, tick rows to act on several at once: **Run** (templates that ask for nothing
 and have no survey, each with its own values), **Clone**, **Move to group…** (things of one
-project), **Credential…** (add a credential to the ticked templates or take one away; a
-workflow has none of its own, so it changes the templates its steps run) and **Delete**. Each
-asks once, and anything you may not change is left out and said so. Credential… shows each
-change before saving it.
+project), **Change a setting…** (give the ticked templates a credential, inventory, tag, skipped
+tag or launch question, or take one away; or set or clear their forks, verbosity, check, diff,
+become, time limit, strategy or inventory file; a workflow has none of its own, so it changes
+the templates its steps run) and **Delete**. Each asks once, and anything you may not change is left
+out and said so. Change a setting… shows each change before saving it, and touches only that
+setting in each file.
 
 > Answers typed at launch are never treated as templates, by Antsible or Ansible: `{{ ... }}` in
 > an answer stays text. And no `ansible_` variable (which can change how Ansible connects) may be set at

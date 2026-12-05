@@ -23,7 +23,7 @@ import yaml
 
 from http    import HTTPStatus
 from pathlib import Path
-from typing  import Any
+from typing  import Any, cast
 
 from antsible.access             import WHOLE_ORGANIZATION, Thing
 from antsible.activity           import who
@@ -32,9 +32,11 @@ from antsible.routes.auth        import Reply, problem
 from antsible.change_summary     import describe
 from antsible.config.modes       import make_config_folder
 from antsible.config.loader      import load_config
-from antsible.config.key_edit    import with_list
+from antsible.config.key_edit    import with_list, with_scalar
 from antsible.config.model       import Config, Organization, Template
 from antsible.config.references  import find_template
+from antsible.config.schema      import ListOf
+from antsible.config.survey      import TEMPLATE_FILE
 from antsible.config.yaml_lines  import MAX_FILE_BYTES
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 from antsible.probes             import PAUSED, REFUSED, ProbeGuard, matches_secret
@@ -67,6 +69,12 @@ TOKENS_AND_GRANTS = "API tokens cannot change who may do what."
 HISTORY_VERBS = {"config.save": "Saved", "config.move": "Moved", "config.link": "Linked",
                  "config.unlink": "Unlinked", "config.group": "Group"}
 MAX_FILES_AT_ONCE = 200
+# What a bulk change may do to a template: add or take away an item of a list, or set or clear a
+# single value. A key that is new goes after the nearest key before it in TEMPLATE_ORDER.
+BULK_LISTS     = ("credentials", "inventories", "tags", "skip_tags", "ask")
+BULK_SCALARS   = ("forks", "verbosity", "check", "diff", "become", "time_limit", "strategy",
+                  "inventory")
+TEMPLATE_ORDER = tuple(TEMPLATE_FILE.fields)
 # Templates and workflows live in group folders under these; a move stays inside one of them.
 GROUPED = re.compile(r"^orgs/([a-z0-9][a-z0-9_-]{0,62})/projects/([a-z0-9][a-z0-9_-]{0,62})/"
                      r"(templates|workflows)((?:/[A-Za-z0-9_@+ -][A-Za-z0-9_.@+ -]{0,59}){0,7})$")
@@ -665,32 +673,28 @@ class ConfigEdits:
         return Reply({"saved": body["path"], "base": fingerprint(body["text"])})
 
 
-    # -- one credential, many templates -----------------------------------------
+    # -- one setting, many templates --------------------------------------------
 
-    def credential_change(self, person: Identity | None, _age: float | None,
-                          body: dict[str, Any]) -> Reply:
-        """The new text of each ticked template's file with a credential added to (or taken
-        from) its credentials, and of the templates each ticked workflow's steps run: for the
-        multi-file review to show and save. Nothing is written here. Only the credentials key
-        changes; every other line stays as it was."""
+    def bulk_change(self, person: Identity | None, _age: float | None,
+                    body: dict[str, Any]) -> Reply:
+        """The new text of each ticked template's file with one setting changed (an item of a
+        list added or taken away, or a single value set or cleared), and of the templates each
+        ticked workflow's steps run: for the multi-file review to show and save. Nothing is
+        written here. Only that key changes; every other line stays as it was."""
         organization = self.orgs.member_of(person, body.get("org", ""))
-        items, name, adding = body.get("items"), body.get("credential"), body.get("add", True)
+        items        = body.get("items")
         # Someone who may edit no project's files is told nothing more.
         if organization is None or not any(self._may_edit(person, organization.slug,
                                                           f"projects/{slug}/")
                                            for slug in organization.projects):
             return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
-        if not isinstance(items, list) or not items or len(items) > MAX_FILES_AT_ONCE \
-                or not isinstance(adding, bool):
+        if not isinstance(items, list) or not items or len(items) > MAX_FILES_AT_ONCE:
             return problem("Tick up to 200 templates or workflows.",
                            HTTPStatus.UNPROCESSABLE_ENTITY)
-        if not isinstance(name, str) or name not in organization.credentials:
-            return problem("Choose one of the organization's credentials.",
-                           HTTPStatus.UNPROCESSABLE_ENTITY)
-        if adding and not self.orgs.is_admin(person) and not self.orgs.allows(
-                organization, person, "credential.use", Thing("credential", name)):
-            return problem(f"You may not use the credential “{name}”, so you may not give it "
-                           f"to a template.", HTTPStatus.FORBIDDEN)
+        asked = self._bulk_setting(organization, person, body)
+        if isinstance(asked, Reply):
+            return asked
+        key, action, value = asked
         # Each template once, with the workflows that brought it in.
         chosen: dict[str, tuple[str, Template, list[str]]] = {}
         ticked: set[str] = set()
@@ -726,22 +730,19 @@ class ConfigEdits:
             if place is None or not self._may_edit(person, *place):
                 refused.append({"name": template.name, "error": "not yours to change"})
                 continue
-            has = name in template.credentials
-            if has == adding:
-                unchanged.append(template.name)
-                continue
-            wanted = [*template.credentials, name] if adding \
-                else [item for item in template.credentials if item != name]
             file = self.root / path
             if link_in(self.root, file) is not None:
                 refused.append({"name": template.name, "error": "its file is shared through a "
                                                                 "link; edit it where it lives"})
                 continue
             try:
-                text = with_list(file.read_text(encoding="utf-8"), "credentials", wanted,
-                                 after=("inventories", "inventory", "playbook"))
+                before = file.read_text(encoding="utf-8")
+                text   = _bulk_text(before, key, action, value)
             except (OSError, ValueError, yaml.YAMLError) as wrong:
                 refused.append({"name": template.name, "error": str(wrong)[:200]})
+                continue
+            if text == before:
+                unchanged.append(template.name)
                 continue
             files.append({"path": path, "text": text})
             # "Through a workflow" only for a template that was not ticked itself.
@@ -749,6 +750,74 @@ class ConfigEdits:
                             "via": [] if path in ticked else via})
         return Reply({"files": files, "changed": changed, "unchanged": unchanged,
                       "refused": refused, "missing": missing})
+
+    def _bulk_setting(self, organization: Organization, person: Identity | None,
+                      body: dict[str, Any]) -> Reply | tuple[str, str, Any]:
+        """The key, action and value of a bulk change when they are ones a person may make, by the
+        rules a template file is checked by, else the reply that says why not."""
+        key, action, value = str(body.get("key")), str(body.get("action")), body.get("value")
+        lists = key in BULK_LISTS
+        if not lists and key not in BULK_SCALARS:
+            return problem("Choose a setting: " + ", ".join((*BULK_LISTS, *BULK_SCALARS)) + ".",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        if action not in (("add", "remove") if lists else ("set", "clear")):
+            return problem("Choose to " + ("add or take away an item." if lists
+                                           else "set the value or clear it."),
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        if action == "clear":
+            return key, action, None
+        spec   = TEMPLATE_FILE.fields[key]
+        wrong  = (cast(ListOf, spec).item if lists else spec).check(value, ())
+        if wrong or (lists and not isinstance(value, str)):
+            return problem(wrong[0].message if wrong else "Give one item.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        admin  = self.orgs.is_admin(person)
+        if key == "credentials":
+            if value not in organization.credentials:
+                return problem("Choose one of the organization's credentials.",
+                               HTTPStatus.UNPROCESSABLE_ENTITY)
+            if action == "add" and not admin and not self.orgs.allows(
+                    organization, person, "credential.use", Thing("credential", value)):
+                return problem(f"You may not use the credential “{value}”, so you may not give "
+                               f"it to a template.", HTTPStatus.FORBIDDEN)
+        elif key == "inventories":
+            inventory = organization.inventories.get(str(value))
+            if inventory is None:
+                return problem("Choose one of the organization's inventories.",
+                               HTTPStatus.UNPROCESSABLE_ENTITY)
+            if action == "add" and not admin and not self.orgs.allows(
+                    organization, person, "inventory.use", Thing("inventory", inventory.name)):
+                return problem(f"You may not use the inventory “{inventory.name}”.",
+                               HTTPStatus.FORBIDDEN)
+        elif key == "inventory" and str(value).startswith("/") and not admin:
+            return problem("Only an instance administrator may name an inventory by a path on "
+                           "the server.", HTTPStatus.FORBIDDEN)
+        return key, action, value
+
+
+def _bulk_text(text: str, key: str, action: str, value: Any) -> str:
+    """One file's text with a bulk change made, or as it was when the file already is so.
+    Raises ``ValueError`` for a change the file cannot take."""
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise ValueError("The file is not a mapping.")
+    after = tuple(reversed(TEMPLATE_ORDER[:TEMPLATE_ORDER.index(key)]))
+    # A template names its inventories one way, never both (the loader would ask at launch).
+    other = {"inventory": "inventories", "inventories": "inventory"}.get(key)
+    if action in ("add", "set") and other and data.get(other):
+        raise ValueError(f"it already names its inventory by “{other}”; clear that first")
+    if key in BULK_LISTS:
+        held = data.get(key)
+        held = [] if held is None else [str(item) for item in (held if isinstance(held, list)
+                                                               else [held])]
+        if (value in held) == (action == "add"):
+            return text
+        wanted = [*held, value] if action == "add" else [item for item in held if item != value]
+        return with_list(text, key, wanted, after)
+    if (key in data and data[key] == value and type(data[key]) is type(value)) \
+            or (action == "clear" and key not in data):
+        return text
+    return with_scalar(text, key, value, after)
 
 
 def _workflow_steps(organization: Organization | None, path: str) -> dict[str, Any] | None:

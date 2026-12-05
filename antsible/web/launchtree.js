@@ -17,7 +17,8 @@ import { plural, timeNode }         from "./format.js";
 import { outcomeOf }                from "./homeview.js";
 import { listRow }                  from "./listrow.js";
 import { bulkOutcome, removeMany }  from "./removal.js";
-import { send }                     from "./session.js";
+import { inOrganization }            from "./orgs.js";
+import { fetchJson, send }          from "./session.js";
 import { statusShape, workflowShape } from "./shapes.js";
 import { drawTree, treeOf }         from "./tree.js";
 
@@ -27,6 +28,31 @@ import { drawTree, treeOf }         from "./tree.js";
 // =============================================================================
 
 const CLOSED_STORAGE = "antsible-launch-closed";
+
+// The settings a bulk change may make, as the server takes them. ``kind``: a ``list`` has items
+// added and taken away (``pick`` names where a choice of them comes from; none: typed), the
+// rest are set to one value or cleared (back to the default): a ``count`` is a whole number from
+// ``min`` to ``max`` (``none`` also allows the word), a ``flag`` is yes or no, a ``choice`` is
+// one of ``options``, ``text`` is typed. ``label`` is how a sentence names it.
+export const SETTINGS = [
+  { key: "credentials", name: "Credentials", label: "credentials", kind: "list", pick: "credentials" },
+  { key: "inventories", name: "Inventories", label: "inventories", kind: "list", pick: "inventories" },
+  { key: "tags", name: "Tags", label: "tags", kind: "list" },
+  { key: "skip_tags", name: "Skipped tags", label: "skipped tags", kind: "list" },
+  { key: "ask", name: "Asked at launch", label: "launch questions", kind: "list", pick: "ask" },
+  { key: "forks", name: "Forks", label: "forks", kind: "count", min: 1, max: 500 },
+  { key: "verbosity", name: "Verbosity", label: "verbosity", kind: "count", min: 0, max: 4 },
+  { key: "time_limit", name: "Time limit (minutes)", label: "time limit", kind: "count", min: 1, max: 10080, none: true },
+  { key: "check", name: "Check mode", label: "check mode", kind: "flag" },
+  { key: "diff", name: "Diff", label: "diff", kind: "flag" },
+  { key: "become", name: "Become (sudo)", label: "become", kind: "flag" },
+  { key: "strategy", name: "Strategy", label: "strategy", kind: "choice", options: ["linear", "free", "host_pinned"] },
+  { key: "inventory", name: "Inventory file", label: "inventory file", kind: "text" },
+];
+
+// What a template may ask at launch (ASKABLE in the server's config kinds).
+const ASKABLE = [["limit", "Limit"], ["tags", "Tags"], ["skip_tags", "Skipped tags"], ["check", "Check mode"], ["diff", "Diff"],
+                 ["verbosity", "Verbosity"], ["vars", "Extra variables"], ["inventories", "Inventories"], ["credentials", "Credentials"]];
 
 
 // =============================================================================
@@ -176,18 +202,57 @@ function itemList(rows) {
   return list;
 }
 
-// A template the credential change would alter, as a line: "Deploy web · Demo", and the
+// A template the setting change would alter, as a line: "Deploy web · Demo", and the
 // workflow it came through, when it was not ticked itself.
 export function changeLine({ name, project_name, via = [] }) {
   return `${name} · ${project_name}${via.length ? ` · through ${via.join(", ")}` : ""}`;
 }
 
+// The way a setting may be changed: lists have items added or taken away, the rest set or cleared.
+export function waysOf(setting) {
+  return setting.kind === "list" ? [["add", "Add"], ["remove", "Take away"]] : [["set", "Set to"], ["clear", "Clear (use the default)"]];
+}
+
+// What the person chose as the server's request: { key, action, value } (no value to clear), or
+// { error } saying what to fix. ``raw`` is the field's text; a flag is "yes" or "no".
+export function settingRequest(setting, action, raw = "") {
+  const { key, kind } = setting;
+  if (action === "clear") return { key, action };
+  const text = String(raw).trim();
+  if (kind === "flag") return { key, action, value: text === "yes" };
+  if (kind === "count") {
+    if (setting.none && text.toLowerCase() === "none") return { key, action, value: "none" };
+    const number = Number(text);
+    if (!/^\d+$/.test(text) || number < setting.min || number > setting.max) {
+      return { error: `${setting.name} is a whole number from ${setting.min} to ${setting.max}${setting.none ? ", or none" : ""}.` };
+    }
+    return { key, action, value: number };
+  }
+  return text ? { key, action, value: text } : { error: `Give a value for ${setting.label}.` };
+}
+
+// A request in words, before it is made (``now``) and when it is done (``done``):
+// "Add web to tags" / "Added web to tags".
+export function changeWords(setting, { action, value }) {
+  const shown = value === true ? "yes" : value === false ? "no" : value;
+  const { label } = setting;
+  return {
+    add:    { now: `Add ${shown} to ${label}`, done: `Added ${shown} to ${label}` },
+    remove: { now: `Take ${shown} from ${label}`, done: `Took ${shown} from ${label}` },
+    set:    { now: `Set ${label} to ${shown}`, done: `Set ${label} to ${shown}` },
+    clear:  { now: `Clear ${label}`, done: `Cleared ${label}` },
+  }[action];
+}
+
+// What a template that is left as it was says for itself, by what was asked of it.
+const SAME = { add: "already had it", remove: "did not have it", set: "already that", clear: "had none" };
+
 // What the server left out, as [count, why] pairs for ``bulkOutcome``: ``skipped`` are the
-// ticked rows the person may not change, ``add`` is true when adding.
-export function leftOut(reply, skipped = 0, add = true) {
+// ticked rows the person may not change, ``action`` is what was asked (add, remove, set, clear).
+export function leftOut(reply, skipped = 0, action = "add") {
   const refused = (reply.refused ?? []).map((item) => `${item.name}: ${item.error}`);
   return [[skipped, "not yours to change"],
-          [(reply.unchanged ?? []).length, add ? "already had it" : "did not have it"],
+          [(reply.unchanged ?? []).length, SAME[action]],
           [refused.length, `refused (${refused.join("; ")})`],
           [(reply.missing ?? []).length, "not found"]];
 }
@@ -298,35 +363,66 @@ function bulkActions(bulk) {
     return list;
   }
 
-  async function credential(rows, skipped) {
-    const names = bulk.credentials();
-    if (!names.length) {
-      report("This organization has no credentials yet; make one on the Credentials page first.");
+  // The field a setting is given a value in, and its way of reading: a select for settings with
+  // a few choices, a box to type in for the rest.
+  function valueField(setting, choices) {
+    if (setting.kind === "flag" || setting.kind === "choice" || (setting.kind === "list" && setting.pick)) {
+      const options = setting.kind === "flag" ? [["yes", "Yes"], ["no", "No"]]
+        : setting.kind === "choice" ? setting.options.map((name) => [name, name]) : choices[setting.pick];
+      const field = element("select", "field");
+      field.append(...(options.length ? options : [["", "(none to choose from)"]]).map(([value, text]) => Object.assign(element("option", "", text), { value })));
+      return field;
+    }
+    const field = element("input", "field");
+    field.autocomplete = "off";
+    field.spellcheck   = false;
+    field.placeholder  = setting.kind === "count" ? `${setting.min} to ${setting.max}${setting.none ? ", or none" : ""}` : "";
+    return field;
+  }
+
+  async function change(rows, skipped) {
+    const inventories = await fetchJson(inOrganization("api/inventories", organization)).catch(() => ({ inventories: [] }));
+    const choices = { credentials: bulk.credentials().map((name) => [name, name]), ask: ASKABLE,
+                      inventories: (inventories.inventories ?? []).map((item) => [item.slug, item.name]) };
+    const setting = element("select", "field");
+    setting.append(...SETTINGS.map((item) => Object.assign(element("option", "", item.name), { value: item.key })));
+    const way = element("select", "field");
+    const place = element("label", "form-field");
+    const chosen = () => SETTINGS.find((item) => item.key === setting.value);
+    let field;
+    const redraw = () => {
+      way.replaceChildren(...waysOf(chosen()).map(([value, text]) => Object.assign(element("option", "", text), { value })));
+      field = valueField(chosen(), choices);
+      place.replaceChildren(element("span", "name", "Value"), field);
+    };
+    const showField = () => { place.hidden = way.value === "clear"; };
+    setting.addEventListener("change", () => { redraw(); showField(); });
+    way.addEventListener("change", showField);
+    redraw();
+    const labelled = (text, control) => {
+      const label = element("label", "form-field");
+      label.append(element("span", "name", text), control);
+      return label;
+    };
+    const detail = element("div");
+    detail.append(itemList(rows), labelled("Setting", setting), labelled("Do", way), place,
+                  element("p", "small muted", "A workflow has none of its own: the change goes to the templates its steps run. You see each change before it is saved."));
+    if (!await confirmAction(`Change a setting of ${plural(rows.length, "thing")}?`, detail, "Continue", "Cancel", false)) return false;
+    const asked = settingRequest(chosen(), way.value, field.value);
+    if (asked.error) {
+      report(asked.error);
       return false;
     }
-    const choice = element("select", "field");
-    choice.append(...names.map((name) => Object.assign(element("option", "", name), { value: name })));
-    const way = element("select", "field");
-    way.append(Object.assign(element("option", "", "Add it"), { value: "add" }), Object.assign(element("option", "", "Take it away"), { value: "remove" }));
-    const pickCredential = element("label", "form-field");
-    pickCredential.append(element("span", "name", "Credential"), choice);
-    const pickWay = element("label", "form-field");
-    pickWay.append(element("span", "name", "Do"), way);
-    const detail = element("div");
-    detail.append(itemList(rows), pickCredential, pickWay,
-                  element("p", "small muted", "A workflow has none of its own: the change goes to the templates its steps run. You see each change before it is saved."));
-    if (!await confirmAction(`Change the credentials of ${plural(rows.length, "thing")}?`, detail, "Continue", "Cancel", false)) return false;
-    const add   = way.value === "add";
-    const named = choice.value;
-    const reply = await send("api/config/credential", { org: organization, credential: named, add,
-                                                         items: rows.map((item) => ({ kind: item.kind, project: item.project, slug: item.slug })) });
+    const words = changeWords(chosen(), asked);
+    const reply = await send("api/config/bulk", { org: organization, ...asked,
+                                                   items: rows.map((item) => ({ kind: item.kind, project: item.project, slug: item.slug })) });
     if (!reply.ok) {
       report(reply.body.error ?? `The server said ${reply.status}.`);
       return false;
     }
     const { files = [], changed = [] } = reply.body;
     if (!files.length) {
-      report(bulkOutcome("", "template", leftOut(reply.body, skipped, add)));
+      report(bulkOutcome("", "template", leftOut(reply.body, skipped, asked.action)));
       return false;
     }
     const read    = new Map();
@@ -338,11 +434,10 @@ function bulkActions(bulk) {
     }
     const list = element("ul", "small removal-list");
     list.append(...changed.map((item) => element("li", "", changeLine(item))));
-    const left = bulkOutcome("", "template", leftOut(reply.body, skipped, add));
+    const left = bulkOutcome("", "template", leftOut(reply.body, skipped, asked.action));
     const sure = element("div");
     sure.append(list, changes(files, current), ...(left.startsWith("Left out") ? [element("p", "small muted", left)] : []));
-    const verb = add ? `Add ${named} to` : `Take ${named} from`;
-    if (!await confirmAction(`${verb} ${plural(files.length, "template")}?`, sure, add ? "Add" : "Take away", "Cancel", false)) return false;
+    if (!await confirmAction(`${words.now} of ${plural(files.length, "template")}?`, sure, "Change", "Cancel", false)) return false;
     const saved = await send("api/config/save-many", { org: organization,
                                                        files: files.map((file) => ({ path: file.path, text: file.text, base: read.get(file.path) })) });
     if (!saved.ok) {
@@ -351,7 +446,7 @@ function bulkActions(bulk) {
       return false;
     }
     await reload();
-    report(bulkOutcome(`${add ? `Added ${named} to` : `Took ${named} from`} ${plural(files.length, "template")}.`, "template", leftOut(reply.body, skipped, add)));
+    report(bulkOutcome(`${words.done} of ${plural(files.length, "template")}.`, "template", leftOut(reply.body, skipped, asked.action)));
     return true;
   }
 
@@ -370,7 +465,7 @@ function bulkActions(bulk) {
         && !(item.ask ?? []).length && !(item.survey ?? []).length, run },
     { text: "Clone", title: "Make a copy of each ticked template or workflow", allowed: may, run: clone },
     { text: "Move to group…", title: "Move the ticked templates and workflows, all of one project, into a group", allowed: may, run: move },
-    { text: "Credential…", title: "Add a credential to the ticked templates, or take one away; a workflow's are the templates its steps run", allowed: may, run: credential },
+    { text: "Change a setting…", title: "Change one setting of the ticked templates: add or take away a credential, inventory or tag, or set forks, verbosity and the like; a workflow's are the templates its steps run", allowed: may, run: change },
     { text: "Delete", title: "Delete the ticked templates and workflows; shows what would go first", danger: true, allowed: may, run: remove },
   ];
 }

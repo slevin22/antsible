@@ -22,7 +22,7 @@ for (const phrase of RETIRED) {
 
 // A label ends in "…" only when the button opens a choice of several (New…, Columns…): anywhere
 // else it suggests more options that are not there.
-const CHOOSERS = new Set(["New…", "Columns…", "Link…", "Change link…", "Move it…", "Move to group…", "Add to environment…", "Add to group…", "Credential…"]);
+const CHOOSERS = new Set(["New…", "Columns…", "Link…", "Change link…", "Move it…", "Move to group…", "Add to environment…", "Add to group…", "Change a setting…"]);
 const LABELS = [/<button[^>]*>([^<]*…)<\/button>/g, /rowButton\(\s*"([^"]*…)"/g, /element\(\s*"button"\s*,\s*"[^"]*"\s*,\s*"([^"]*…)"/g,
                 /button\(\s*"([^"]*…)"/g, /\btext:\s*"([^"]*…)"/g];
 

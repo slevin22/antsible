@@ -1,8 +1,9 @@
-"""Changing one top-level list in a config file's text, leaving every other line as it was.
+"""Changing one top-level key (a list or a single value) in a config file's text, leaving every
+other line as it was.
 
 A form rewrites a whole file from what it shows; a change made to many files at once (a
-credential given to every ticked template, say) touches only its own key, so comments, order
-and layout elsewhere in each file are kept.
+credential given to every ticked template, say, or a new number of forks) touches only its own
+key, so comments, order and layout elsewhere in each file are kept.
 """
 
 # =============================================================================
@@ -20,7 +21,7 @@ import yaml
 # =============================================================================
 
 # A value written as it is; anything else is quoted.
-PLAIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$")
+PLAIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@+/-]*$")
 
 
 # =============================================================================
@@ -28,9 +29,15 @@ PLAIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$")
 # =============================================================================
 
 def _shown(value: str) -> str:
-    return value if PLAIN.match(value) and value.lower() not in ("true", "false", "null", "yes",
-                                                                 "no", "on", "off", "~") \
-        else json.dumps(value)
+    """Text as YAML writes it plainly when that reads back as the same text (not as true, null,
+    a number…), else in quotes."""
+    return value if PLAIN.match(value) and yaml.safe_load(value) == value else json.dumps(value)
+
+
+def _scalar(value: bool | int | str) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value) if isinstance(value, int) else _shown(value)
 
 
 def _block(key: str, values: list[str]) -> list[str]:
@@ -47,10 +54,9 @@ def _span(node: yaml.Node, value: yaml.Node) -> tuple[int, int]:
 # Core logic
 # =============================================================================
 
-def with_list(text: str, key: str, values: list[str], after: tuple[str, ...] = ()) -> str:
-    """``text`` with its top-level ``key`` set to ``values`` (left out when empty). A key that is
-    not there yet goes after the first of ``after`` the file has, else at the end. Raises
-    ``ValueError`` for a file that is not a mapping, or whose key is not on lines of its own."""
+def _put(text: str, key: str, wanted: list[str], after: tuple[str, ...]) -> str:
+    """``text`` with the lines ``key`` takes (none: the key is taken out) put where the key is, or
+    where a new one goes."""
     root = yaml.compose(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     if not isinstance(root, yaml.MappingNode):
         raise ValueError("The file is not a mapping.")
@@ -59,7 +65,6 @@ def with_list(text: str, key: str, values: list[str], after: tuple[str, ...] = (
         lines[-1] += "\n"
     spans  = {name.value: _span(name, value) for name, value in root.value
               if isinstance(name, yaml.ScalarNode)}
-    wanted = _block(key, values) if values else []
     if key in spans:
         start, end = spans[key]
         # A block list ends where the next key starts: comments and blank lines before that
@@ -71,9 +76,23 @@ def with_list(text: str, key: str, values: list[str], after: tuple[str, ...] = (
                                   for other, (s, e) in spans.items()):
             raise ValueError(f"“{key}” shares its lines with other keys.")
         return "".join(lines[:start] + wanted + lines[end:])
-    if not values:
+    if not wanted:
         return text
     if root.flow_style:
         raise ValueError("The file is written on one line.")
     place = next((spans[name][1] for name in after if name in spans), len(lines))
     return "".join(lines[:place] + wanted + lines[place:])
+
+
+def with_list(text: str, key: str, values: list[str], after: tuple[str, ...] = ()) -> str:
+    """``text`` with its top-level ``key`` set to ``values`` (left out when empty). A key that is
+    not there yet goes after the first of ``after`` the file has, else at the end. Raises
+    ``ValueError`` for a file that is not a mapping, or whose key is not on lines of its own."""
+    return _put(text, key, _block(key, values) if values else [], after)
+
+
+def with_scalar(text: str, key: str, value: bool | int | str | None,
+                after: tuple[str, ...] = ()) -> str:
+    """``text`` with its top-level ``key`` set to one value (a flag as true or false, text quoted
+    when it needs it), or left out for ``None``. Placed and refused as ``with_list`` does."""
+    return _put(text, key, [] if value is None else [f"{key}: {_scalar(value)}\n"], after)

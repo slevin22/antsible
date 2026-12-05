@@ -179,7 +179,7 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/config/group/remove"  : ("config_edits", ConfigEdits.remove_group, "edit"),
     "/api/config/check-many"    : ("config_edits", ConfigEdits.check_many, "edit"),
     "/api/config/save-many"     : ("config_edits", ConfigEdits.save_many, "edit"),
-    "/api/config/credential"    : ("config_edits", ConfigEdits.credential_change, "edit"),
+    "/api/config/bulk"          : ("config_edits", ConfigEdits.bulk_change, "edit"),
     "/api/preferences/panels"   : ("preferences", Preferences.set_panels, "person"),
     "/api/preferences/accent"   : ("preferences", Preferences.set_accent, "person"),
     "/api/preferences/options"  : ("preferences", Preferences.set_options, "person"),
