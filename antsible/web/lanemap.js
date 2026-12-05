@@ -16,7 +16,9 @@ import { cellsOfTask, hostMatches, passesFilters, serverNow, showsTask, state }
 // =============================================================================
 
 // sideWidth: the map at the side (its widest); logMin: what the log needs beside it.
-const SIZES    = { slimHosts: 5, nameWidth: 328, boxWidth: 11, gapWidth: 6, sideWidth: 400, logMin: 560 };
+// sideName: the task names and padding beside the boxes when the map is at the side.
+const SIZES    = { slimHosts: 5, nameWidth: 328, boxWidth: 11, gapWidth: 6, sideWidth: 400, logMin: 560,
+                   sideName: 340 };
 const TEN      = 10;
 const PROBLEMS = new Set(["failed", "unreachable"]);
 const ACTIVE   = new Set(["running", "failed", "unreachable", "interrupted"]);

@@ -3,7 +3,7 @@
    ============================================================================= */
 
 #layout { --summary-width: var(--summary-chosen, 18.75rem);
-          --map-width: var(--map-chosen, clamp(18rem, 27vw, 25rem));
+          --map-width: var(--map-chosen, max(clamp(18rem, 27vw, 25rem), var(--map-fit, 0px)));
           position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--gap);
           grid-template: "summary log map" minmax(0, 1fr) "summary log time" auto
                          / var(--summary-width) minmax(0, 1fr) var(--map-width); }
@@ -408,6 +408,9 @@ body[data-full] .log-line { font-size: .8125rem; }
 .lane-cell.is-picked .lane-box { outline: 2px solid var(--text); outline-offset: 1px; }
 
 [data-map="wide"] .lane-name { flex: 0 0 11rem; }
+/* At the side the boxes keep their width; a map wider than its column scrolls sideways. */
+[data-place="side"][data-map="wide"] .lane-name { flex: 0 0 10rem; }
+[data-place="side"][data-map="wide"] #lanes { overflow-x: auto; }
 [data-map="wide"] .lane-head { display: none; }
 [data-map="wide"] .lane-cell { width: 11px; }
 [data-map="wide"] .lane-cell.tenth { margin-left: 6px; }

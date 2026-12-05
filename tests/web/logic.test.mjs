@@ -230,11 +230,16 @@ test("ants go to running hosts in inventory order, lined up per task, up to a li
 test("the map stays at the side while the log has room, and where it is put when chosen", () => {
   const sizes = { slimHosts: 5, nameWidth: 180, boxWidth: 11, gapWidth: 6, sideWidth: 400, logMin: 560 };
   assert.deepEqual(mapLayout(3,  500,  "auto", sizes), { place: "side", kind: "slim" });
-  assert.deepEqual(mapLayout(8,  1400, "auto", sizes), { place: "side", kind: "bars" });
+  // A box per host at the side too, the map as wide as its boxes need (at least sideWidth).
+  assert.deepEqual(mapLayout(8,  1400, "auto", sizes), { place: "side", kind: "wide", width: 400 });
+  assert.deepEqual(mapLayout(60, 1500, "auto", sizes), { place: "side", kind: "wide", width: 876 });
+  assert.deepEqual(mapLayout(60, 1400, "auto", sizes), { place: "top", kind: "wide" });
   assert.deepEqual(mapLayout(8,  800,  "auto", sizes), { place: "top", kind: "wide" });
   assert.deepEqual(mapLayout(8,  1400, "top",  sizes), { place: "top", kind: "wide" });
   assert.deepEqual(mapLayout(3,  1400, "top",  sizes), { place: "top", kind: "wide" });
-  assert.deepEqual(mapLayout(80, 800,  "side", sizes), { place: "side", kind: "bars" });
+  assert.deepEqual(mapLayout(80, 800,  "side", sizes), { place: "side", kind: "wide", width: 1108 });
+  // On top, bars only when even the whole width cannot hold a box per host.
+  assert.deepEqual(mapLayout(200, 1000, "top", sizes), { place: "top", kind: "bars" });
 });
 
 test("a workflow's done count includes every way a step can end", () => {

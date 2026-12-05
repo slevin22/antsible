@@ -246,9 +246,12 @@ function wireMapPlace() {
 
 function renderMapPane() {
   if (fullPage) return;
-  const { place, kind } = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH, mapChoice);
+  const { place, kind, width } = chooseMap(page.layout.clientWidth - SUMMARY_WIDTH, mapChoice);
   document.body.dataset.place = place;
   document.body.dataset.map = kind;
+  // At the side, the map widens to hold a box per host (unless its width was dragged).
+  if (width) page.layout.style.setProperty("--map-fit", `${width}px`);
+  else page.layout.style.removeProperty("--map-fit");
   // Following keeps the map at its newest task too, as it keeps the log at its end.
   redraw(page.lanes, () => renderMap(page.lanes, kind), isFollowing());
 }

@@ -147,12 +147,17 @@ export function mapKind(hostCount, wideWidth, { slimHosts, nameWidth, boxWidth, 
 
 // Where the task map goes and how it is drawn. ``choice`` is the person's: "top" or "side" keep
 // it there; "auto" puts it at the side while the log keeps room beside it (``room`` is the width
-// beside the summary), and always for a few hosts. At the side it is a column per host for a few
-// hosts, or else a bar per task; on top, a box per host while they fit, or else bars.
+// beside the summary), and always for a few hosts. Either way it is a box per host for each task
+// (a column per host for a few hosts), as on top; only on top, when even the whole width cannot
+// hold a box per host, a bar per task. At the side with more than a few hosts, ``width`` is how
+// wide the map needs to be for its boxes (sideName holds the task names there).
 export function mapLayout(hostCount, room, choice, sizes) {
-  const sideFits = hostCount <= sizes.slimHosts || room - sizes.sideWidth >= sizes.logMin;
-  const place = choice === "top" || choice === "side" ? choice : sideFits ? "side" : "top";
-  if (place === "side") return { place, kind: hostCount <= sizes.slimHosts ? "slim" : "bars" };
+  const slim   = hostCount <= sizes.slimHosts;
+  const boxes  = hostCount * sizes.boxWidth + Math.floor(hostCount / TEN) * sizes.gapWidth;
+  const width  = Math.max(sizes.sideWidth, (sizes.sideName ?? sizes.nameWidth) + boxes);
+  const sideFits = slim || room - width >= sizes.logMin;
+  const place  = choice === "top" || choice === "side" ? choice : sideFits ? "side" : "top";
+  if (place === "side") return slim ? { place, kind: "slim" } : { place, kind: "wide", width };
   const kind = mapKind(hostCount, room, sizes);
   return { place, kind: kind === "slim" ? "wide" : kind };
 }
