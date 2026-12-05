@@ -1103,6 +1103,11 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
   .launch-table-view #templates-panel .form-actions { margin: 0; }
   .launch-table-view #templates-panel .group-form { flex-basis: 100%; }
   .launch-table-view #launch-panel { grid-column: 2; min-height: 0; }
+  /* The readme panel, when shown, stands to the right under the strip, as it does beside the
+     template in the tree view; the strip spans over both. */
+  .launch-table-view #templates-panel { grid-column: 2 / -1; }
+  .launch-table-view .frame:has(> #readme-panel:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .launch-table-view #readme-panel { grid-column: 3; grid-row: 2; min-height: 0; }
   .launch-table-view .frame > .resize-handle { display: none; }
   /* Its drawing behind, made for a tall panel, has no room in a strip. */
   .launch-table-view #templates-panel > .backdrop { display: none; }
@@ -1145,7 +1150,7 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 .readme-panel.readme-wide .readme-body { max-width: 52rem; width: 100%; margin-inline: auto; font-size: 1rem; }
 .readme-panel.readme-wide > .panel-tools { display: none; }
 @media (min-width: 56.2em) and (max-width: 75em) {
-  .readme-panel, .launch-page #templates-panel { width: var(--side-chosen, 16rem); }
+  .readme-panel, .launch-page:not(.launch-table-view) #templates-panel { width: var(--side-chosen, 16rem); }
 }
 @media (max-width: 56.19em) { .readme-panel { width: auto; overflow: visible; } }
 
