@@ -25,9 +25,11 @@ let lists = 0;
 // ``options`` are the names that may be chosen; ``chosen`` those chosen now (one not among
 // the options keeps its chip, marked with ``unknown``). ``change(list)`` follows each change.
 // With ``free``, what is typed may be added too (an address, a group): Enter or a comma adds
-// it, when ``free(text)`` says it is acceptable (true), or shows why not (a string).
+// it, when ``free(text)`` says it is acceptable (true), or shows why not (a string). With
+// ``resolve(text)``, a typed name stands for the value it returns (pat for local:pat), which
+// is what is offered first and added. With ``single``, choosing replaces what was chosen.
 export function pickMany({ options, chosen, change, placeholder = "Search…", label = "Search", unknown = "",
-                           none = "Nothing to choose from.", free = null, labels = {} }) {
+                           none = "Nothing to choose from.", free = null, labels = {}, resolve = null, single = false }) {
   // ``labels`` shows a value by its name (an inventory's folder name by its name, say).
   const labelOf = (value) => labels[value] ?? value;
   const picked = [...chosen];
@@ -61,6 +63,7 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
   }
 
   function add(name) {
+    if (single) picked.length = 0;
     if (!picked.includes(name)) picked.push(name);
     box.value = "";
     changed();
@@ -90,8 +93,10 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
     note = "";
     found  = options.filter((name) => !picked.includes(name) && test(`${name} ${labelOf(name)}`)).slice(0, MAX_SHOWN);
     // What is typed, as an entry of its own, first.
-    const typed = box.value.trim();
-    if (free && typed && !picked.includes(typed) && !found.includes(typed)) {
+    const typed = resolve ? resolve(box.value.trim()) : box.value.trim();
+    if (resolve && typed !== box.value.trim() && options.includes(typed) && !picked.includes(typed)) {
+      found = [typed, ...found.filter((name) => name !== typed)];
+    } else if (free && typed && !picked.includes(typed) && !found.includes(typed)) {
       const fits = free(typed);
       if (fits === true) found.unshift(typed);
       else if (typeof fits === "string") note = fits;
@@ -118,8 +123,9 @@ export function pickMany({ options, chosen, change, placeholder = "Search…", l
   box.addEventListener("blur", () => {
     show(false);
     // A typed entry is kept when the box is left, as a comma would.
-    const typed = box.value.trim();
+    const typed = resolve ? resolve(box.value.trim()) : box.value.trim();
     if (free && typed && !picked.includes(typed) && free(typed) === true) {
+      if (single) picked.length = 0;
       picked.push(typed);
       box.value = "";
       changed();

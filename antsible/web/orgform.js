@@ -9,7 +9,7 @@
 import { element, fillOptions } from "./dom.js";
 import { input, labelled, backBar } from "./forms.js";
 import { pickMany }       from "./pickmany.js";
-import { fitsPrincipal }  from "./principals.js";
+import { fitsPrincipal, resolvePrincipal, suggestionsOf } from "./principals.js";
 import { openEditor }     from "./editor.js";
 import { inOrganization } from "./orgs.js";
 import { toYaml }         from "./yamlout.js";
@@ -55,10 +55,6 @@ export function openOrgForm(container, organization, people, targets, done) {
     teams: Object.entries(people.teams).map(([name, members]) => ({ name, members: [...members] })),
     grants: people.grants.map((grant) => ({ to: grant.to, can: grant.can, on: [...grant.on] })),
   };
-  const lists = element("div");
-  const principals = element("datalist");
-  principals.id = "org-principals";
-  lists.append(principals);
 
   const name = input(draft.name, "Web team");
   name.addEventListener("input", () => { draft.name = name.value; });
@@ -96,32 +92,45 @@ export function openOrgForm(container, organization, people, targets, done) {
   const quit = element("button", "button", "Cancel");
   const actions = element("div", "form-actions");
   actions.append(save, look, text, quit);
-  container.replaceChildren(backBar(() => done(false), "Leave without saving", "‹ People"), lists, head,
+  container.replaceChildren(backBar(() => done(false), "Leave without saving", "‹ People"), head,
     labelled("Members", members, "Search the local accounts, or type a person or group: oidc:sam, oidc:@ops, ldap:@admins, pam:sam"),
     element("h3", "section-title", "Teams"), teams, addTeam,
     element("h3", "section-title", "Grants"), grants, addGrant, actions);
 
+  // Who may be suggested: the people the server knows, the accounts, members and teams here.
+  function suggest(wide = false) {
+    const found = suggestionsOf({
+      known: people.known ?? [],
+      extra: [...accounts, ...draft.members, ...draft.teams.flatMap((team) => team.members)],
+      teams: draft.teams.filter((team) => team.name).map((team) => team.name),
+    });
+    for (const [id, text] of Object.entries(labels)) if (found.options.includes(id) && !found.labels[id]) found.labels[id] = text;
+    if (wide) found.options.push("everyone");
+    return found;
+  }
+
   function drawMembers() {
+    const found = suggest();
     members.replaceChildren(pickMany({
-      options: [...accounts, "everyone", "local:*"], chosen: draft.members, labels, free: memberFits,
+      options: [...found.options.filter((id) => !id.startsWith("team:")), "everyone", "local:*"], chosen: draft.members,
+      labels: { ...found.labels, ...WIDE }, free: memberFits, resolve: (text) => resolvePrincipal(text, found),
       change: (list) => { draft.members = list; drawPrincipals(); drawTeams(); },
       label: "Add a member", placeholder: "Search accounts, or type ldap:@ops", none: "Type a person or group",
     }));
   }
 
-  function drawPrincipals() {
-    const known = [...draft.members, ...accounts, ...draft.teams.filter((team) => team.name).map((team) => `team:${team.name}`), "everyone"];
-    fillOptions(principals, [...new Set(known)].map((value) => [value, labels[value] ?? value]));
-  }
+  // The grants' Who pickers follow the members and teams as they change.
+  const drawPrincipals = () => drawGrants();
 
   function drawTeams() {
     teams.replaceChildren(...draft.teams.map((team, index) => {
       const row  = element("div", "repo-row team-row");
       const name = input(team.name, "web-ops");
       name.addEventListener("input", () => { team.name = name.value.trim(); drawPrincipals(); });
+      const found = suggest();
       const who = pickMany({
-        options: [...new Set([...draft.members, ...accounts])].filter((rule) => !rule.includes("*") && rule !== "everyone"),
-        chosen: team.members, labels,
+        options: found.options.filter((id) => !id.startsWith("team:")),
+        chosen: team.members, labels: found.labels, resolve: (text) => resolvePrincipal(text, found),
         change: (list) => { team.members = list; }, free: fitsPrincipal, label: "Add a member",
         placeholder: "Search members, or type pam:pat", none: "Type a person or group",
       });
@@ -136,8 +145,13 @@ export function openOrgForm(container, organization, people, targets, done) {
   function drawGrants() {
     grants.replaceChildren(...draft.grants.map((grant, index) => {
       const row = element("div", "repo-row grant-row");
-      const to  = input(grant.to, "local:pat, oidc:sam, team:web-ops or oidc:@ops", { list: principals.id });
-      to.addEventListener("input", () => { grant.to = to.value.trim(); });
+      const found = suggest(true);
+      const to = pickMany({
+        options: found.options, labels: { ...found.labels, everyone: WIDE.everyone }, chosen: grant.to ? [grant.to] : [], single: true,
+        change: (list) => { grant.to = list[0] ?? ""; }, label: "Who the grant is to", free: (text) => text === "everyone" || fitsPrincipal(text),
+        resolve: (text) => resolvePrincipal(text, found), placeholder: "Search people and teams, or type oidc:sam",
+        none: "Type a person, group or team",
+      });
       const level = element("select", "field");
       fillOptions(level, LEVELS);
       level.value = grant.can;
@@ -149,7 +163,7 @@ export function openOrgForm(container, organization, people, targets, done) {
       const remove = element("button", "button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { draft.grants.splice(index, 1); drawGrants(); });
-      row.append(labelled("Who", to, "", { required: true }), labelled("Can", level, "Each level includes those before"),
+      row.append(labelled("Who", to, "A person, group or team: pick one, or type oidc:sam", { required: true }), labelled("Can", level, "Each level includes those before"),
                  labelled("On", on, "all, projects, project:Name, credential:name…", { required: true }), remove);
       return row;
     }));

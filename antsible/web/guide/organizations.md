@@ -57,7 +57,11 @@ Things are `all`, a kind (`projects`, `templates`, `workflows`, `schedules`, `cr
 
 People shows members and teams, and a grid of who holds which level on the organization and on
 each project. Choose a cell to see *why*: every grant that gives it, with the file and line.
-**Edit people and access** changes `org.yml` through a form, or as text.
+**Edit people and access** changes `org.yml` through a form, or as text. Wherever the form (or
+an approver or recipient field) asks for a person, it suggests the people Antsible knows: the
+local accounts the members admit (even when the members are `local:*`), people named in the
+organization's rules, and you. Type a name such as `pat` and, if it matches one account, that
+account is chosen; anything else valid (`oidc:sam`, `ldap:@ops`) can still be typed in full.
 
 ## What an editor may not do
 

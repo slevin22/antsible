@@ -11,10 +11,10 @@ for each project, and in each cell the level held and the grants that give it.
 from http   import HTTPStatus
 from typing import Any
 
-from antsible.access        import WHOLE_ORGANIZATION, Thing, explain
-from antsible.auth.identity import Identity
+from antsible.access        import WHOLE_ORGANIZATION, Thing, explain, is_member
+from antsible.auth.identity import RULE, Identity
 from antsible.routes.auth   import Reply, problem
-from antsible.config.model  import Grant
+from antsible.config.model  import Grant, Organization
 from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 
 
@@ -25,6 +25,42 @@ from antsible.routes.orgs   import NOT_FOUND, OrgRoutes
 def _grant_view(grant: Grant) -> dict[str, Any]:
     return {"to": grant.to, "can": grant.level, "on": list(grant.targets),
             "file": grant.file, "line": grant.line}
+
+
+def _label(identity: str, names: dict[str, str]) -> str:
+    """How a suggested identity reads: "Pat (local account)", "sam (pam)", "ldap:@ops"."""
+    method, _, name = identity.partition(":")
+    if method == "local":
+        return f"{names.get(name) or name} (local account)"
+    return identity if name.startswith("@") else f"{name} ({method})"
+
+
+def _known_of(organization: Organization, person: Identity | None,
+              accounts: Any) -> list[dict[str, str]]:
+    """The identities worth suggesting when someone names a person: the enabled local accounts
+    the organization admits (by its member rules, wildcards included, as access does), the
+    people its members, teams and grants name outright, and the person asking. Never anything
+    but the id and a name to show."""
+    names: dict[str, str] = {}
+    found: list[str]      = []
+    me = ([f"{person.method}:{person.username}"]
+          if person is not None and person.scope is None else [])
+    for account in accounts.accounts() if accounts is not None else ():
+        if not account.disabled and is_member(organization, Identity("local", account.username)):
+            found.append(f"local:{account.username}")
+            names[account.username] = account.name
+    named = [*organization.members, *(rule for rules in organization.teams.values()
+                                      for rule in rules),
+             *(grant.to for grant in organization.grants)]
+    found = [*me, *found, *named]
+    found = [rule for rule in found
+             if (match := RULE.match(rule)) is not None and match["name"] != "*"]
+    if accounts is not None:
+        for rule in found:
+            method, _, name = rule.partition(":")
+            if method == "local" and name not in names and (account := accounts.get(name)):
+                names[name] = account.name
+    return [{"id": rule, "label": _label(rule, names)} for rule in dict.fromkeys(found)]
 
 
 # =============================================================================
@@ -70,6 +106,7 @@ class PeopleRoutes:
                         *(f"project:{project.name}" for project in projects),
                         *(f"credential:{name}" for name in organization.credentials)],
             "members": list(organization.members),
+            "known": _known_of(organization, person, getattr(self.orgs.auth, "accounts", None)),
             # Who looks after the whole instance (they hold every right here), for the page
             # to show beside the grants.
             "instance_admins": list(self.orgs.auth.settings["access"].get("admins", [])),
