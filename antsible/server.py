@@ -478,8 +478,13 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.server.auth
         if (path in CHANGES or path == UPLOAD_PATH) and not (auth.may_view(who)
                                                              and auth.session_valid(who)):
-            # A temporary password not yet changed, or access the rules no longer give.
-            self._send_reply(Reply({"error": "Sign in again.", "sign_in_again": True},
+            # A temporary password not yet changed, or access the rules no longer give. Said
+            # plainly: the page shows it where the change was asked, and in a dialog.
+            why = ("Change your temporary password first: nothing can be changed until it is."
+                   if auth.needs_new_password(who) else
+                   "Your sign-in no longer lets you change anything here (signed out, or the "
+                   "access rules changed). Sign in again, then try again.")
+            self._send_reply(Reply({"error": why, "sign_in_again": True},
                                    HTTPStatus.UNAUTHORIZED))
             return
         if path == UPLOAD_PATH:

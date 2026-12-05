@@ -523,6 +523,11 @@ async function makeGroup(event) {
   page["group-form"].hidden = true;
   await readGroups();
   drawList();
+  // Said once the list is drawn (drawing sets the count): an empty group shows only in the
+  // tree, so the table would otherwise look as if nothing happened.
+  const where = page["group-project"].selectedOptions[0]?.textContent ?? project;
+  setText(page.count, `Made the group “${groups.join(" / ")}” in ${where}.${view === "table"
+    ? " Empty groups show in the Tree view; tick rows here and use Move to group… to put things in it." : ""}`);
 }
 
 // Remove an empty group's folder, in templates and workflows alike.

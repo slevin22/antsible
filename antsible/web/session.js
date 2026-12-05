@@ -30,7 +30,49 @@ export async function send(path, body) {
     reply = response.ok ? {} : { error: `The server said ${response.status}.` };
   }
   if (!response.ok && typeof reply?.error !== "string") reply = { ...reply, error: `The server said ${response.status}.` };
+  if (response.status === 401 && reply.sign_in_again) signInAgain(reply.error);
   return { ok: response.ok, status: response.status, body: reply };
+}
+
+// A change refused because this sign-in may no longer change anything (a temporary password to
+// change, signed out, or access the rules took away): said once in a dialog, so it is never only
+// a word beside the page's title while nothing seems to happen. Signing in opens a new tab, so
+// what is being changed here stays.
+let toldSignIn = false;
+function signInAgain(why) {
+  if (toldSignIn || typeof document === "undefined" || !document.body) return;
+  toldSignIn = true;
+  const dialog = document.createElement("dialog");
+  dialog.className = "confirm-dialog";
+  const words  = document.createElement("div");
+  words.className = "confirm-words";
+  const head   = document.createElement("h2");
+  head.textContent = "Nothing was changed";
+  const text   = document.createElement("p");
+  text.textContent = why;
+  words.append(head, text);
+  const actions = document.createElement("div");
+  actions.className = "form-actions";
+  const go    = document.createElement("a");
+  go.className = "button button-primary";
+  // A temporary password leads to changing it; anything else, to signing in.
+  const change = why.startsWith("Change your temporary password");
+  go.textContent = change ? "Change the password" : "Sign in again";
+  go.href    = change ? "login.html?change" : "login.html";
+  go.target  = "_blank";
+  go.rel     = "noopener";
+  go.title   = "Opens in a new tab, so your changes here stay. Then try again here.";
+  const close = document.createElement("button");
+  close.className = "button";
+  close.type = "button";
+  close.textContent = "Close";
+  close.addEventListener("click", () => dialog.close());
+  go.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { dialog.remove(); toldSignIn = false; });
+  actions.append(go, close);
+  dialog.append(words, actions);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // This page as signing in returns to it: its name, query and fragment (the tab or item shown).
