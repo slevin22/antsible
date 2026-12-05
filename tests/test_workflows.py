@@ -52,6 +52,34 @@ PLAYBOOK = """\
         msg: "release {{ release | default('none') }}"
 """
 
+# Gives values for the steps after it, one of them a secret and one Ansible's own.
+GIVES = """\
+- name: Give
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Hand on
+      ansible.builtin.set_stats:
+        data:
+          release: "2.5"
+          hosts_done: [a, b]
+          db_password: hunter2hunter2
+          ansible_become: true
+"""
+
+# A template that lets nothing be changed at launch.
+STRICT = """\
+name: Strict
+playbook: site.yml
+inventory: inventory.ini
+"""
+
+GIVER = """\
+name: Give
+playbook: give.yml
+inventory: inventory.ini
+"""
+
 INVENTORY = "localhost ansible_connection=local ansible_python_interpreter=/usr/local/bin/python3\n"
 
 TEMPLATE = """\
@@ -167,6 +195,22 @@ steps:
     run: step
     when: "{{ [1] | map(workflow.pw) | list }}"
 """,
+    "hands": """\
+name: Hands
+steps:
+  give:
+    run: give
+  takes:
+    run: strict
+    after: give
+  later:
+    run: strict
+    after: takes
+  own:
+    run: step
+    after: give
+    vars: { release: mine }
+""",
     "slow": """\
 name: Slow
 steps:
@@ -192,12 +236,15 @@ EDITOR = Identity("pam", "editor")
 def routes(tmp_path: Path) -> WorkflowRoutes:
     site = tmp_path / "site"
     write(site, "site.yml", PLAYBOOK)
+    write(site, "give.yml", GIVES)
     write(site, "inventory.ini", INVENTORY)
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", ORG)
     write(root, "orgs/web/projects/site/project.yml",
           f"name: Site\nrepository: {{ path: {site} }}\n")
     write(root, "orgs/web/projects/site/templates/step.yml", TEMPLATE)
+    write(root, "orgs/web/projects/site/templates/strict.yml", STRICT)
+    write(root, "orgs/web/projects/site/templates/give.yml", GIVER)
     for name, text in WORKFLOWS.items():
         write(root, f"orgs/web/projects/site/workflows/{name}.yml", text)
     watcher = ConfigWatcher(root)
@@ -263,6 +310,22 @@ def test_a_handled_failure_lets_the_workflow_succeed(routes: WorkflowRoutes) -> 
     assert states(body) == {"breaks": "failed", "rescue": "succeeded", "never": "not needed"}
     assert body["state"] == "succeeded"
     assert ended(routes, launch(routes, "unhandled"))["state"] == "failed"
+
+
+def test_set_stats_is_handed_on_to_the_steps_after(routes: WorkflowRoutes,
+                                                   tmp_path: Path) -> None:
+    body = ended(routes, launch(routes, "hands"))
+    assert body["state"] == "succeeded", body
+    give = body["steps"]["give"]
+    assert give["stats"] == {"release": "2.5", "hosts_done": ["a", "b"]}
+    # A masked value and Ansible's own variables are never handed on.
+    assert sorted(give["stats_withheld"]) == ["ansible_become", "db_password"]
+    def said(step: str) -> str:
+        return (tmp_path / "runs" / body["steps"][step]["run"] / "events.jsonl").read_text()
+    # Even to a template that lets nothing be changed at launch, and on past the next step.
+    assert "release 2.5" in said("takes") and "release 2.5" in said("later")
+    # A step's own variables win.
+    assert "release mine" in said("own")
 
 
 def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:

@@ -171,8 +171,11 @@ class WorkflowRoutes:
                                   detail=f"run {run_id}")
         return Reply({"run": run_id}, HTTPStatus.ACCEPTED)
 
-    def _launch_step(self, record: WorkflowRecord, step: Any, answers: dict[str, Any]) -> str:
-        """Start one step's run, as the person who launched the workflow."""
+    def _launch_step(self, record: WorkflowRecord, step: Any, answers: dict[str, Any],
+                     handed: dict[str, Any]) -> str:
+        """Start one step's run, as the person who launched the workflow. What earlier steps
+        handed on (set_stats) is laid over the template's variables and under the step's own,
+        whether or not the template lets variables be changed at launch."""
         organization = self.orgs.watcher.config.organizations.get(record.organization)
         project      = organization.projects.get(record.project) if organization else None
         found        = find_template(organization, project, step.target) \
@@ -186,9 +189,13 @@ class WorkflowRoutes:
             raise LaunchRefused(f"{template.name} has no preset “{step.preset}” any more.")
         given_values  = {**(preset.values if preset else {}), **step.values}
         given_answers = {**(preset.answers if preset else {}), **step.answers}
-        values = launch_values(template, fill_workflow(given_values, answers) or None)
+        asked  = fill_workflow(given_values, answers) or None
+        values = launch_values(template, asked)
         if isinstance(values, str):
             raise LaunchRefused(values)
+        if handed:
+            own = (asked or {}).get("vars") or {}
+            values["vars"] = {**template.vars, **handed, **(own if isinstance(own, dict) else {})}
         split = self.launches.check_answers(organization, target_project, template,
                                            fill_workflow(given_answers, answers))
         if isinstance(split, str):

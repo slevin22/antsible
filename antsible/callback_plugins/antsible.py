@@ -212,7 +212,13 @@ class CallbackModule(CallbackBase):
     @never_break_the_playbook
     def v2_playbook_on_stats(self, stats: Any) -> None:
         totals = {host: stats.summarize(host) for host in sorted(stats.processed)}
-        self._emit("stats", totals=totals)
+        # What set_stats gave for the whole run (not per host): a workflow hands it on to the
+        # steps after this one. Masked like everything else written.
+        custom = (getattr(stats, "custom", None) or {}).get("_run") or {}
+        if custom:
+            self._emit("stats", totals=totals, custom=custom)
+        else:
+            self._emit("stats", totals=totals)
         self._finish("finished")
 
     def _open_run(self) -> None:

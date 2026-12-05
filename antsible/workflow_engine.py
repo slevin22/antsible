@@ -4,6 +4,10 @@ steps that can no longer start as not needed, so nothing is left waiting.
 Each workflow run has one thread, which looks at its steps' runs twice a second. A record of
 the workflow run (never its passwords) is kept beside the organization's launch records, and is
 rewritten whenever a step changes. Steps are ordinary runs, tagged with the workflow run.
+
+What a step's playbook gives with ``set_stats`` (for the whole run, not per host) is handed on
+to the run steps after it, as extra variables: over the template's own, under the step's. Only
+what the run's log kept is handed on, so a value masked as a secret never is.
 """
 
 # =============================================================================
@@ -27,6 +31,8 @@ from typing          import Any
 from antsible.conditions       import ConditionFailed, evaluate, is_true
 from antsible.config.model     import Project, Step, Workflow
 from antsible.config.workflows import DEFAULT_CASE
+from antsible.events           import EventReader
+from antsible.redaction        import MASK
 from antsible.projects         import ProjectFiles
 from antsible.running          import CANCELLED, FINISHED, LaunchRefused, Runner
 
@@ -55,6 +61,14 @@ ENDED      = (SUCCEEDED, FAILED, NOT_NEEDED, STOPPED, SKIPPED)
 # Workflow run states.
 INTERRUPTED = "interrupted"
 
+# What set_stats may hand on: plain variable names, never Ansible's own (ansible_ssh_*, say, would
+# change how the next step connects) nor Antsible's; at most this much, as JSON, per step.
+HANDED_NAME   = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,80}$")
+NOT_HANDED    = ("ansible_", "antsible_")
+MAX_HANDED    = 64 * 1024
+# How the run's log marks a value it cut short or masked.
+CUT_SHORT     = "more characters not kept]"
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -75,6 +89,10 @@ class StepState:
     # For an approval: who may answer, what they are asked, and the answer once given
     # (decision approved or denied, who, why, when, and whether they approved their own run).
     approval: dict[str, Any] = field(default_factory=dict)
+    # What its playbook gave with set_stats, handed on to the steps after it, and the names of
+    # what was not (a masked value, a name that is not allowed, too much).
+    stats         : dict[str, Any] = field(default_factory=dict)
+    stats_withheld: list[str]      = field(default_factory=list)
 
 
 @dataclass
@@ -96,9 +114,10 @@ class WorkflowRecord:
     cancelled_by: str = ""
 
 
-# Starts one run step: given the workflow run, the step and the workflow's answers (passwords
-# included), returns the run's id, or raises LaunchRefused saying why it could not start.
-StepLauncher = Callable[[WorkflowRecord, Step, dict[str, Any]], str]
+# Starts one run step: given the workflow run, the step, the workflow's answers (passwords
+# included) and what earlier steps handed on, returns the run's id, or raises LaunchRefused
+# saying why it could not start.
+StepLauncher = Callable[[WorkflowRecord, Step, dict[str, Any], dict[str, Any]], str]
 
 
 # =============================================================================
@@ -121,6 +140,43 @@ def _met(wanted: str, state: str, route: str) -> bool | None:
     if state == SKIPPED or route:
         return wanted in ("finished", route)
     return wanted == "finished" or wanted == state
+
+
+def handed_on(run_dir: Path) -> tuple[dict[str, Any], list[str]]:
+    """What a run's playbook gave with set_stats, as its log kept it: the values to hand on, and
+    the names of those that are not handed on."""
+    custom: Any = {}
+    for event in EventReader(run_dir).read_new():
+        if event.get("type") == "stats":
+            custom = event.get("custom") or {}
+    if not isinstance(custom, dict):
+        return {}, []
+    kept: dict[str, Any] = {}
+    withheld: list[str]  = []
+    room = MAX_HANDED
+    for name, value in custom.items():
+        text = json.dumps(value, ensure_ascii=False)
+        if not isinstance(name, str) or not HANDED_NAME.match(name) \
+                or name.startswith(NOT_HANDED) or MASK in text or CUT_SHORT in text \
+                or len(text) > room:
+            withheld.append(str(name)[:80])
+            continue
+        kept[name] = value
+        room -= len(text)
+    return kept, withheld
+
+
+def upstream(workflow: Workflow, name: str) -> set[str]:
+    """The steps a step waits for, and those they wait for, and so on."""
+    after = {step.name: step.after for step in workflow.steps}
+    found: set[str] = set()
+    todo = list(after.get(name, {}))
+    while todo:
+        current = todo.pop()
+        if current not in found:
+            found.add(current)
+            todo.extend(after.get(current, {}))
+    return found
 
 
 def readiness(step: Step, states: dict[str, str],
@@ -287,7 +343,7 @@ class WorkflowEngine:
                     steps[step.name] = StepState(NOT_NEEDED, ended=_now())
                     changed = True
                 elif ready:
-                    self._begin(record, project, step, answers)
+                    self._begin(record, project, workflow, step, answers)
                     changed = True
                 states = {name: item.state for name, item in steps.items()}
                 routes = {name: item.route for name, item in steps.items()}
@@ -305,7 +361,7 @@ class WorkflowEngine:
                 return
             time.sleep(LOOK_EVERY_S)
 
-    def _begin(self, record: WorkflowRecord, project: Project, step: Step,
+    def _begin(self, record: WorkflowRecord, project: Project, workflow: Workflow, step: Step,
                answers: dict[str, Any]) -> None:
         state = record.steps[step.name]
         state.started = _now()
@@ -353,8 +409,13 @@ class WorkflowEngine:
             state.state, state.message, state.ended = (FAILED if failed else SUCCEEDED, failed,
                                                        _now())
             return
+        # Earlier steps' values, the latest to end laid over the others.
+        given = sorted((record.steps[name].ended, name) for name in upstream(workflow, step.name)
+                       if record.steps[name].stats)
+        handed = {key: value for _, name in given
+                  for key, value in record.steps[name].stats.items()}
         try:
-            state.run   = self._launch(record, step, answers)
+            state.run   = self._launch(record, step, answers, handed)
             state.state = RUNNING
         except LaunchRefused as refused:
             state.state, state.message, state.ended = FAILED, str(refused), _now()
@@ -371,6 +432,12 @@ class WorkflowEngine:
                 STOPPED if run.state == CANCELLED else FAILED
             state.message = run.message
             state.ended   = _now()
+            if state.state != STOPPED:
+                try:
+                    state.stats, state.stats_withheld = handed_on(self._runner.run_dir / state.run)
+                except (OSError, ValueError):
+                    # A run that left no readable log hands nothing on.
+                    state.stats, state.stats_withheld = {}, []
             changed = True
         return changed
 
@@ -426,7 +493,9 @@ class WorkflowEngine:
                 self._runner.cancel(record.organization, state.run, who)
                 state.state, state.ended = STOPPED, _now()
             elif state.state in (WAITING, ASKING):
-                state.state = NOT_NEEDED
+                if state.state == ASKING:
+                    state.message = f"The run was cancelled by {who}."
+                state.state, state.ended = NOT_NEEDED, _now()
         record.state, record.ended_at, record.cancelled_by = STOPPED, _now(), who
         self._save(record)
 
