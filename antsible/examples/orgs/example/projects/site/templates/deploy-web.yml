@@ -24,6 +24,9 @@ inventory: inventories/production.yml
 # Defaults for each run.
 # Hosts or groups, separated by commas; left out means every host. May hold {{ survey.name }}.
 limit: web
+# Every run needs a limit: a launch with none is refused, so nothing runs on every host by
+# slip. Needs the limit above, or asking for it at launch. Default: false.
+# require_limit: true
 tags:
   - deploy
 skip_tags:

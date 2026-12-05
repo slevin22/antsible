@@ -304,6 +304,8 @@ WORKFLOW_FILE = Record(
         "notes"      : MapOf(Text(r"[a-z0-9][a-z0-9_-]{0,40}", "a note's name"), NOTE),
         "notify"     : NOTIFY,
         "webhook"    : WEBHOOK,
+        # Every step that runs a template needs a limit.
+        "require_limit": Flag(),
     },
     required = frozenset({"name"}),
 )
@@ -345,4 +347,5 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
     return Workflow(slug=slug, name=value["name"], description=value.get("description", ""),
                     group=(), layout=layout, notes=notes, steps=steps, survey=survey,
                     presets=presets, file=relative, line=1, notify=dict(value.get("notify", {})),
-                    webhook=dict(value.get("webhook", {})))
+                    webhook=dict(value.get("webhook", {})),
+                    require_limit=bool(value.get("require_limit", False)))

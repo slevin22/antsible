@@ -209,6 +209,11 @@ class Runner:
                                                  launch.template.playbook)
         if unrunnable:
             raise LaunchRefused(unrunnable)
+        # Every way of starting a run ends here (the page, Run again, a schedule, a webhook, a
+        # workflow's step), so a template that needs a limit is held to it for all of them.
+        if launch.template.require_limit and not launch.limit.strip():
+            raise LaunchRefused(f"{launch.template.name} needs a limit: say which hosts or groups "
+                                f"to run on.")
         refused = refused_variables(launch.all_variables(), launch.template.allow_vars)
         if refused:
             raise LaunchRefused(f"These variables change how Ansible connects and cannot be set "

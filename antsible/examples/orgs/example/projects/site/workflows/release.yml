@@ -7,6 +7,10 @@
 name: Release the website
 description: Checks a release, waits for a go-ahead, then deploys it a part at a time
 
+# Every step that runs a template needs a limit (its own, or the template's); a step with none
+# is stopped with a message. Default: false.
+# require_limit: true
+
 # Questions asked when it is launched, as in a template, with a fixed list of options for now.
 # Steps pass the answers on as {{ workflow.name }}.
 survey:
@@ -40,7 +44,8 @@ presets:
       size: canary
 
 # The steps, by name (lowercase letters, digits, - and _). Each does one of: run (a template),
-# sync (the project), switch (choose a branch), approve, email or webhook. At least one.
+# workflow (another workflow, run as one step), sync (the project), switch (choose a branch),
+# approve, email or webhook. At least one.
 steps:
   sync:
     # Fetch the project's repositories first.
@@ -95,6 +100,11 @@ steps:
     answers:
       environment: production
       release: "{{ workflow.release }}"
+  # Another workflow of this project (or project/workflow), run as one step; it ends as that run
+  # ends, and takes its answers like a template's.
+  # tidy:
+  #   workflow: cleanup
+  #   after: everything
   rollback:
     run: deploy-web
     after:

@@ -314,3 +314,17 @@ def test_ssh_keeps_its_connection_sockets_where_the_path_is_short(
     # Room for Ansible's hash and ssh's temporary suffix within a socket path's limit.
     assert folder.startswith("/tmp/antsible-cp-")
     assert len(folder) + len("/afa7c0ec18.OOiHXwDNKLc7voOw") < 100
+
+
+def test_a_template_that_needs_a_limit_is_refused_without_one(setup) -> None:
+    from dataclasses import replace
+    runner, organization, _ = setup
+    project  = organization.projects["site"]
+    template = replace(project.templates["use-token"], require_limit=True)
+    unlimited = Launch("web", project, template, "pam:sam", "", (), (), False, False, 0, {})
+    with pytest.raises(LaunchRefused, match="needs a limit"):
+        runner.launch(unlimited)
+    with pytest.raises(LaunchRefused, match="needs a limit"):
+        runner.launch(replace(unlimited, limit="   "))
+    run_id = runner.launch(replace(unlimited, limit="localhost"))
+    assert wait_for(runner, run_id, ("finished", "failed")) in ("finished", "failed")

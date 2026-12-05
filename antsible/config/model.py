@@ -162,6 +162,9 @@ class Template:
     # How its plays go through their hosts (Ansible's strategy): "" leaves it to Ansible (linear)
     # and to the plays; "free" lets each host go at its own pace.
     strategy   : str                  = ""
+    # Every run needs a limit: a launch with none (the template's own default included) is
+    # refused, so nothing runs on every host by slip.
+    require_limit: bool               = False
     # Which of the settings the server may give a default for (TEMPLATE_DEFAULTABLE) the
     # template's file sets itself, and which it took from the server's template defaults; the
     # rest have Antsible's own.
@@ -233,6 +236,8 @@ class Workflow:
     # Who hears how its runs went: {when, to}.
     notify     : dict[str, Any] = field(default_factory=dict)
     webhook    : dict[str, Any] = field(default_factory=dict)
+    # Every step that runs a template needs a limit: a step with none is refused.
+    require_limit: bool         = False
 
     def step(self, name: str) -> Step | None:
         """The step called ``name``."""

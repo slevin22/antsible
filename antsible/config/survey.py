@@ -467,6 +467,15 @@ TEMPLATE_PRESET = Record(
     required = PRESET.required,
 )
 
+def limit_can_be_given(value: dict[str, Any], path: Path) -> list[Problem]:
+    """A template that needs a limit must have one to run with: its own, or one asked at launch."""
+    if value.get("require_limit") is True and not value.get("limit") \
+            and "limit" not in (value.get("ask") or []):
+        return [Problem((*path, "require_limit"), "A template that needs a limit gives one "
+                        "(limit:) or asks for it at launch (ask: [limit]), or nothing can run.")]
+    return []
+
+
 TEMPLATE_FILE = Record(
     fields   = {
         "name"       : NAME,
@@ -477,6 +486,8 @@ TEMPLATE_FILE = Record(
         "inventory"  : Text(rf"{RELATIVE_PATH}|{SERVER_PATH}",
                             "an inventory's path in the repository, or a path on the server"),
         "limit"      : LIMIT,
+        # Every run needs a limit; a launch with none is refused.
+        "require_limit": Flag(),
         "tags"       : ListOf(TAG),
         "skip_tags"  : ListOf(TAG),
         "check"      : Flag(),
@@ -504,5 +515,6 @@ TEMPLATE_FILE = Record(
                                   "digits, dashes and underscores"), TEMPLATE_PRESET),
     },
     required = frozenset({"name", "playbook"}),
+    checks   = (limit_can_be_given,),
 )
 # Checks across the whole template (survey_fits) run once its pieces are gathered; see folders.py.

@@ -67,6 +67,7 @@ def workflow_view(project: Project, workflow: Workflow, can_launch: bool) -> dic
         "description" : workflow.description, "group": list(workflow.group),
         "also_in"     : [list(group) for group in workflow.also_in],
         "survey"      : [question_view(question) for question in workflow.survey],
+        "require_limit": workflow.require_limit,
         "presets"     : [{"slug": preset.slug, "label": preset.label, "answers": preset.answers,
                           "values": {}} for preset in workflow.presets.values()],
         "steps"       : [{"name": step.name, "action": step.action, "target": step.target,
@@ -275,6 +276,10 @@ class WorkflowRoutes:
         values = fill_values(values, template, target_project, kept, record.who)
         if isinstance(values, str):
             raise LaunchRefused(values)
+        workflow = project.workflows.get(record.workflow) if project is not None else None
+        if workflow is not None and workflow.require_limit and not values["limit"].strip():
+            raise LaunchRefused(f"{workflow.name} needs a limit on every step, and the "
+                                f"{step.name} step has none.")
         launch = Launch(organization.slug, target_project, template, record.who, values["limit"],
                         tuple(values["tags"]), tuple(values["skip_tags"]), values["check"],
                         values["diff"], values["verbosity"], values["vars"], kept, secrets,

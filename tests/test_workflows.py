@@ -155,6 +155,21 @@ steps:
     run: step
     after: breaks
 """,
+    "limited": """\
+name: Limited
+require_limit: true
+steps:
+  only:
+    run: step
+""",
+    "limited-ok": """\
+name: Limited ok
+require_limit: true
+steps:
+  only:
+    run: hosted
+    limit: localhost
+""",
     "unhandled": """\
 name: Unhandled
 steps:
@@ -302,6 +317,9 @@ def routes(tmp_path: Path) -> WorkflowRoutes:
     write(root, "orgs/web/projects/site/project.yml",
           f"name: Site\nrepository: {{ path: {site} }}\n")
     write(root, "orgs/web/projects/site/templates/step.yml", TEMPLATE)
+    write(root, "orgs/web/projects/site/templates/hosted.yml",
+          TEMPLATE.replace("name: Step", "name: Hosted")
+                  .replace("ask: [vars]", "ask: [vars, limit]"))
     write(root, "orgs/web/projects/site/templates/strict.yml", STRICT)
     write(root, "orgs/web/projects/site/templates/give.yml", GIVER)
     write(root, "orgs/web/projects/site/templates/flaky.yml",
@@ -597,3 +615,11 @@ def test_conditions_and_switches_never_read_the_workflows_passwords(routes: Work
     # The switch cannot read the password at all, so it chooses no letter of it.
     assert body["steps"]["guess"]["route"] != "h"
     assert "hunter22-secret" not in json.dumps(body)
+
+
+def test_a_workflow_that_needs_a_limit_stops_a_step_that_has_none(routes: WorkflowRoutes) -> None:
+    body = ended(routes, launch(routes, "limited"))
+    assert states(body) == {"only": "failed"}
+    assert "needs a limit on every step" in body["steps"]["only"]["message"]
+    given = ended(routes, launch(routes, "limited-ok"))
+    assert states(given) == {"only": "succeeded"}

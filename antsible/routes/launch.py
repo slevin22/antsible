@@ -260,6 +260,7 @@ class LaunchRoutes:
                     "inventory"   : template.inventory, "credentials": list(template.credentials),
                     "inventories" : list(template.inventories),
                     "ask"         : list(template.ask),
+                    "require_limit": template.require_limit,
                     "defaults"    : launch_values(template, None),
                     "survey"      : [question_view(question) for question in template.survey],
                     "presets"     : [{"slug": preset.slug, "label": preset.label,

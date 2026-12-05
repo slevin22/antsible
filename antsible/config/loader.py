@@ -304,6 +304,7 @@ def _template(slug: str, relative: str, value: dict[str, Any], repositories: dic
         webhook     = dict(value.get("webhook", {})),
         strategy    = value.get("strategy", TEMPLATE_DEFAULTABLE["strategy"]),
         become      = value.get("become", TEMPLATE_DEFAULTABLE["become"]),
+        require_limit = bool(value.get("require_limit", False)),
         own         = frozenset(name for name in TEMPLATE_DEFAULTABLE if name in value),
         credentials = _as_list(value.get("credentials")),
         vars        = dict(value.get("vars", {})),

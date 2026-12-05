@@ -376,6 +376,7 @@ the defaults below are Antsible's own, used after that.
 | `inventory` | text | one of the two | a path in the repository, or on the server starting with `/` | — | An inventory file. |
 | `inventories` | one or a list | one of the two | inventories' folder names | — | Named inventories of the organization, combined. |
 | `limit` | text | no | hosts or groups separated by commas; may hold `{{ survey.name }}` | every host | The hosts it runs on. |
+| `require_limit` | true or false | no | `true` or `false` | `false` | Every run needs a limit: a launch with none (by hand, Run again, a schedule, a webhook or a workflow step) is refused, so nothing runs on every host by slip. Needs a `limit:` or `ask: [limit]`. |
 | `tags` | one or a list | no | tags (letters, digits, `_ . : -`) | all | Run only tasks with these tags. |
 | `skip_tags` | one or a list | no | tags | none | Skip tasks with these tags. |
 | `check` | true/false | no | | false | Say what would change, and change nothing. |
@@ -506,6 +507,7 @@ other. The file name is how schedules name it; folders under `workflows/` are it
 | `description` | text | no | up to 2000 characters | none | What it does. |
 | `steps` | mapping | yes | a step name (lowercase letters, digits, `_ -`) to a [step](config-reference.md#steps) | — | Its steps, 1 to 100. |
 | `survey` | mapping | no | as a template's, with options written out | none | Questions asked when it is launched, passed to steps as `{{ workflow.name }}`. |
+| `require_limit` | true or false | no | `true` or `false` | `false` | Every step that runs a template needs a limit (its own `limit:`, or the template's): a step with none is stopped with a message. |
 | `presets` | mapping | no | as a template's, answers only | none | Named sets of answers. |
 | `layout` | mapping | no | a step's name to x and y, a list of two whole numbers | laid out by the builder | Where the builder draws each step. Only how it looks. |
 | `notes.<n>.text` | text | yes, for a note | up to 2000 characters | — | A note drawn beside the steps. |
