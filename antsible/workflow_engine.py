@@ -114,12 +114,21 @@ class WorkflowRecord:
     cancelled_by: str = ""
     # The run this one resumed: its steps that went well are kept, the rest run again.
     resumed_from: str = ""
+    # For a workflow run started by a step of another: that run and step, how deep it is, and
+    # what the steps before that step handed on (its run steps get them too).
+    parent      : str = ""
+    parent_step : str = ""
+    depth       : int = 0
+    inherited   : dict[str, Any] = field(default_factory=dict)
 
 
 # Starts one run step: given the workflow run, the step, the workflow's answers (passwords
 # included) and what earlier steps handed on, returns the run's id, or raises LaunchRefused
 # saying why it could not start.
 StepLauncher = Callable[[WorkflowRecord, Step, dict[str, Any], dict[str, Any]], str]
+
+# Starts the workflow a step runs, given the same as StepLauncher; returns the child run's id.
+WorkflowStarter = Callable[[WorkflowRecord, Step, dict[str, Any], dict[str, Any]], str]
 
 
 # =============================================================================
@@ -263,6 +272,8 @@ class WorkflowEngine:
         # server.
         self.call_out: Any = None
         self.on_end  : Any = None
+        # Starts the workflow a step runs (a WorkflowStarter); set by the server.
+        self.start_child: WorkflowStarter | None = None
         self._sweep()
 
     # -- records --------------------------------------------------------------
@@ -320,9 +331,11 @@ class WorkflowEngine:
 
     def start(self, organization: str, project: Project, workflow: Workflow, who: str,
               answers: dict[str, Any], secret_answers: dict[str, Any], preset: str,
-              resuming: WorkflowRecord | None = None) -> str:
+              resuming: WorkflowRecord | None = None, parent: WorkflowRecord | None = None,
+              parent_step: str = "", inherited: dict[str, Any] | None = None) -> str:
         """Start a workflow run and return its id. ``resuming`` an ended run keeps the steps of
-        it that went well (carried_over) and runs the rest."""
+        it that went well (carried_over) and runs the rest. ``parent`` is the run whose step
+        ``parent_step`` starts this one, handing on ``inherited``."""
         stamp  = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
         run_id = f"wf-{stamp}-{workflow.slug[:40]}-{secrets.token_hex(3)}"
         kept   = carried_over(workflow, resuming) if resuming is not None else {}
@@ -330,7 +343,11 @@ class WorkflowEngine:
                                 sorted(secret_answers), preset, RUNNING, _now(),
                                 {step.name: kept.get(step.name) or StepState()
                                  for step in workflow.steps},
-                                resumed_from=resuming.run_id if resuming is not None else "")
+                                resumed_from=resuming.run_id if resuming is not None else "",
+                                parent=parent.run_id if parent is not None else "",
+                                parent_step=parent_step,
+                                depth=parent.depth + 1 if parent is not None else 0,
+                                inherited=dict(inherited or {}))
         self._save(record)
         everything = {**answers, **secret_answers}
         thread = threading.Thread(target=self._follow, args=(record, project, workflow, everything),
@@ -452,8 +469,18 @@ class WorkflowEngine:
         # Earlier steps' values, the latest to end laid over the others.
         given = sorted((record.steps[name].ended, name) for name in upstream(workflow, step.name)
                        if record.steps[name].stats)
-        handed = {key: value for _, name in given
-                  for key, value in record.steps[name].stats.items()}
+        handed = {**record.inherited,
+                  **{key: value for _, name in given
+                     for key, value in record.steps[name].stats.items()}}
+        if step.action == "workflow":
+            try:
+                if self.start_child is None:
+                    raise LaunchRefused("This server cannot run a workflow from a workflow.")
+                state.run   = self.start_child(record, step, answers, handed)
+                state.state = RUNNING
+            except LaunchRefused as refused:
+                state.state, state.message, state.ended = FAILED, str(refused), _now()
+            return
         try:
             state.run   = self._launch(record, step, answers, handed)
             state.state = RUNNING
@@ -464,6 +491,9 @@ class WorkflowEngine:
         changed = False
         for state in record.steps.values():
             if state.state != RUNNING or not state.run:
+                continue
+            if RUN_ID.match(state.run):
+                changed |= self._update_child(record, state)
                 continue
             run = self._runner.record(record.organization, state.run)
             if run is None or run.state in ("queued", "running"):
@@ -480,6 +510,26 @@ class WorkflowEngine:
                     state.stats, state.stats_withheld = {}, []
             changed = True
         return changed
+
+    def _update_child(self, record: WorkflowRecord, state: StepState) -> bool:
+        """A step running another workflow ends as that run ends, handing on what its steps
+        handed on (the latest to end laid over the others)."""
+        child = self.record(record.organization, state.run)
+        if child is not None and child.state == RUNNING:
+            return False
+        if child is None:
+            state.state, state.message = FAILED, "Its workflow run is gone."
+        else:
+            state.state   = SUCCEEDED if child.state == SUCCEEDED else \
+                STOPPED if child.state == STOPPED else FAILED
+            state.message = f"Its workflow run {child.state}."
+            given = sorted((item.ended, name) for name, item in child.steps.items() if item.stats)
+            state.stats = {key: value for _, name in given
+                           for key, value in child.steps[name].stats.items()}
+            state.stats_withheld = sorted({name for item in child.steps.values()
+                                           for name in item.stats_withheld})
+        state.ended = _now()
+        return True
 
     def _update_approvals(self, record: WorkflowRecord) -> bool:
         """Settle approval steps that were answered, or whose time ran out."""
@@ -530,7 +580,10 @@ class WorkflowEngine:
     def _stop_all(self, record: WorkflowRecord, who: str) -> None:
         for state in record.steps.values():
             if state.state == RUNNING and state.run:
-                self._runner.cancel(record.organization, state.run, who)
+                if RUN_ID.match(state.run):
+                    self.cancel(record.organization, state.run, who)
+                else:
+                    self._runner.cancel(record.organization, state.run, who)
                 state.state, state.ended = STOPPED, _now()
             elif state.state in (WAITING, ASKING):
                 if state.state == ASKING:

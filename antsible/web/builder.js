@@ -28,7 +28,7 @@ import { toYaml }                                        from "./yamlout.js";
 // Constants
 // =============================================================================
 
-const DOES     = [["run", "Run a template"], ["sync", "Sync the project"], ["switch", "Choose a branch"],
+const DOES     = [["run", "Run a template"], ["workflow", "Run a workflow"], ["sync", "Sync the project"], ["switch", "Choose a branch"],
                   ["approve", "Wait for approval"], ["email", "Send an email"], ["webhook", "Call a webhook"]];
 const OUTCOMES = [["succeeded", "succeeds"], ["failed", "fails"], ["finished", "finishes either way"]];
 const NAME     = /^[a-z0-9][a-z0-9_-]{0,40}$/;
@@ -99,6 +99,7 @@ export function unusedQuestions(survey, steps) {
 function stepYaml(step) {
   const out = {};
   if (step.action === "run") out.run = step.target;
+  if (step.action === "workflow") out.workflow = step.target;
   if (step.action === "sync") out.sync = "project";
   if (step.action === "switch") {
     out.switch = step.target;
@@ -124,6 +125,7 @@ function stepYaml(step) {
   if (step.join === "any") out.join = "any";
   if (step.when) out.when = step.when;
   if (step.action === "run") Object.assign(out, step.preset ? { preset: step.preset } : {}, step.values, { answers: step.answers });
+  if (step.action === "workflow" && Object.keys(step.answers ?? {}).length) out.answers = step.answers;
   return out;
 }
 
@@ -255,6 +257,14 @@ export function openBuilder(container, organization, workflow, templates, projec
     .sort((a, b) => Number(b.project === draft.project) - Number(a.project === draft.project))
     .map((item) => [item.project === draft.project ? item.slug : `${item.project}/${item.slug}`,
                     `${item.name}${item.project === draft.project ? "" : ` (${item.project_name})`}`]);
+  // The other workflows a step may run, named as the file names them (project/slug elsewhere).
+  const flows = () => templates.filter((item) => item.kind === "workflow" && !(workflow && item.project === workflow.project && item.slug === workflow.slug))
+    .sort((a, b) => Number(b.project === draft.project) - Number(a.project === draft.project))
+    .map((item) => [item.project === draft.project ? item.slug : `${item.project}/${item.slug}`,
+                    `${item.name}${item.project === draft.project ? "" : ` (${item.project_name})`}`]);
+  const flowOf = (target) => templates.find((item) => item.kind === "workflow"
+    && (item.project === draft.project ? item.slug === target || item.name === target
+                                       : `${item.project}/${item.slug}` === target));
   const templateOf = (target) => templates.find((item) => item.kind !== "workflow"
     && (item.project === draft.project ? item.slug === target || item.name === target
                                        : `${item.project}/${item.slug}` === target));
@@ -283,6 +293,7 @@ export function openBuilder(container, organization, workflow, templates, projec
   function stepProblem(step) {
     if (stepWrong(step)) return stepWrong(step);
     if (step.action === "run" && !templateOf(step.target)) return "Choose a template it runs.";
+    if (step.action === "workflow" && !flowOf(step.target)) return "Choose a workflow it runs.";
     if (step.action === "switch" && !step.cases?.length) return "Name the cases it chooses between.";
     if (step.action === "approve" && !step.approvers?.length) return "Name who may approve.";
     if (step.action === "email" && !step.call?.to?.length) return "Name who it emails.";
@@ -557,7 +568,9 @@ export function openBuilder(container, organization, workflow, templates, projec
     const does = choice(DOES, step.action);
     does.addEventListener("change", () => {
       step.action = does.value;
-      step.target = does.value === "run" ? targets()[0]?.[0] ?? "" : does.value === "switch" ? "workflow." : "";
+      step.target = does.value === "run" ? targets()[0]?.[0] ?? "" : does.value === "workflow" ? flows()[0]?.[0] ?? ""
+        : does.value === "switch" ? "workflow." : "";
+      step.answers = {};
       step.cases  = does.value === "switch" ? ["a", "b"] : [];
       if (does.value === "approve") step.approvers ??= [];
       if (does.value === "email" || does.value === "webhook") step.call = {};
@@ -575,6 +588,30 @@ export function openBuilder(container, organization, workflow, templates, projec
       parts.push(labelled("Template", which, "", { required: true }));
       const template = templateOf(step.target);
       if (template) parts.push(...launchParts(step, template));
+    }
+    if (step.action === "workflow") {
+      const found = flows();
+      const which = pickOne({
+        options: found.map(([value]) => value), value: step.target, change: (value) => { step.target = value; step.answers = {}; drawSteps(); },
+        labels: Object.fromEntries(found), placeholder: "Search the workflows", label: "Workflow",
+        none: "No other workflows here yet.",
+      });
+      parts.push(labelled("Workflow", which, "It runs as one step, and this step ends as its run ends", { required: true }));
+      // Its questions, answered here: typed, or passed on from this workflow's as {{ workflow.name }}.
+      for (const question of flowOf(step.target)?.survey ?? []) {
+        step.answers ??= {};
+        const value  = step.answers[question.name];
+        const secret = question.type === "password";
+        const answer = input(Array.isArray(value) ? value.join(", ") : value ?? "",
+                             secret ? "{{ workflow.name }}" : question.default !== undefined && question.default !== null ? String(question.default) : "{{ workflow.name }}");
+        answer.addEventListener("input", () => {
+          if (answer.value) step.answers[question.name] = answer.value;
+          else delete step.answers[question.name];
+        });
+        parts.push(labelled(`Answer: ${question.label || question.name}`, answer,
+                            secret ? "A password: passed on from one of this workflow's password questions, as {{ workflow.name }}" : question.help ?? ""));
+        attachFill(answer, null, workflowNames(secret));
+      }
     }
     if (step.action === "switch") {
       const expression = input(step.target, "workflow.environment");

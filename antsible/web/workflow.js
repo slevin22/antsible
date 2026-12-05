@@ -77,8 +77,10 @@ function headline(run) {
   return `${plural(count("failed"), "step")} failed`;
 }
 
+// A step's run: an ordinary run's page, or, for a step that runs a workflow, that workflow run's.
 function runAddress(run) {
-  return `run.html${inOrganization("", organization)}#${encodeURIComponent(run)}`;
+  const page = run.startsWith("wf-") ? "workflow.html" : "run.html";
+  return `${page}${inOrganization("", organization)}#${encodeURIComponent(run)}`;
 }
 
 
@@ -141,7 +143,7 @@ function draw(run) {
   page.cancel.hidden = !run.can_cancel || run.state !== "running";
   page["delete-run"].hidden = !run.can_delete || ["running", "waiting for approval", "waiting"].includes(run.state);
   // Watch live: the running step's own page, following the workflow on to each next step.
-  const active = Object.values(run.steps).find((step) => step.state === "running" && step.run);
+  const active = Object.values(run.steps).find((step) => step.state === "running" && step.run && !step.run.startsWith("wf-"));
   page.watch.hidden = !active;
   if (active) {
     const address = new URLSearchParams(inOrganization("", organization).slice(1));
@@ -174,6 +176,7 @@ function draw(run) {
   addLink("Workflow", link(run.definition.name, `launch.html${place}#w:${encodeURIComponent(run.project)}/${encodeURIComponent(run.workflow)}`));
   addLink("Project", link(run.definition.project_name, `projects.html${place}#${encodeURIComponent(run.project)}`));
   add("Started by", run.who);
+  if (run.parent) addLink("Run by", link(`${run.parent} (step ${run.parent_step})`, `workflow.html${place}#${encodeURIComponent(run.parent)}`));
   if (run.resumed_from) addLink("Resumed from", link(run.resumed_from, `workflow.html${place}#${encodeURIComponent(run.resumed_from)}`));
   add("Preset", run.preset);
   for (const [name, value] of Object.entries(run.answers)) add(name, Array.isArray(value) ? value.join(", ") : String(value));

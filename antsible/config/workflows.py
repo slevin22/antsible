@@ -1,6 +1,7 @@
-"""Workflows' files: named steps that run templates or sync the project, each saying what it
-waits for. Checked as a whole when loaded: steps named in ``after`` exist, nothing waits on
-itself in a loop, and ``{{ workflow.name }}`` names a question of the workflow's survey.
+"""Workflows' files: named steps that run templates, other workflows or sync the project,
+each saying what it waits for. Checked as a whole when loaded: steps named in ``after`` exist,
+nothing waits on itself in a loop, and ``{{ workflow.name }}`` names a question of the
+workflow's survey.
 
 A workflow is ``workflows/<name>.yml`` or a folder ``workflows/<name>.d/`` holding
 ``workflow.yml`` with ``steps.d/`` (one step per file), ``survey.d/`` and ``presets.d/``.
@@ -31,7 +32,9 @@ from antsible.config.yaml_lines import Path
 
 STEP_NAME   = r"[a-z0-9][a-z0-9_-]{0,40}"
 OUTCOMES    = ("succeeded", "failed", "finished")
-ACTIONS     = ("run", "sync", "switch", "approve", "email", "webhook")
+ACTIONS     = ("run", "workflow", "sync", "switch", "approve", "email", "webhook")
+# How deep workflows may run workflows: a workflow, one it runs, one that runs, and so on.
+MAX_NESTING = 5
 # What an approval that nobody answers in time does.
 WHEN_LATE   = ("deny", "wait")
 DEFAULT_CASE = "default"
@@ -83,12 +86,13 @@ def one_action(value: dict[str, Any], path: Path) -> list[Problem]:
     """A step runs a template, syncs the project, or chooses a branch with ``switch``."""
     actions = [name for name in ACTIONS if name in value]
     if len(actions) != 1:
-        return [Problem(path, "Give a step one of “run” (a template), “sync: project”, "
-                              "“switch” (an expression with “cases”), “approve” (who may "
-                              "approve it), “email” or “webhook”.")]
-    if actions != ["run"] and any(name in value
-                                  for name in (*STEP_VALUES, "answers", "preset")):
-        return [Problem(path, "Only a step that runs a template takes launch values or answers.")]
+        return [Problem(path, "Give a step one of “run” (a template), “workflow” (another "
+                              "workflow), “sync: project”, “switch” (an expression with "
+                              "“cases”), “approve” (who may approve it), “email” or “webhook”.")]
+    if actions != ["run"] and any(name in value for name in (*STEP_VALUES, "preset")):
+        return [Problem(path, "Only a step that runs a template takes launch values or a preset.")]
+    if actions not in (["run"], ["workflow"]) and "answers" in value:
+        return [Problem(path, "Only a step that runs a template or a workflow takes answers.")]
     if (actions == ["switch"]) != ("cases" in value):
         return [Problem(path, "A switch needs “cases”, and only a switch has them.")]
     if actions != ["approve"] and any(name in value for name in ("message", "wait", "when_late")):
@@ -230,6 +234,9 @@ STEP = Record(
     fields = {
         "run"      : Text(r"(?:[a-z0-9][a-z0-9_-]{0,62}/)?[^/\n]{1,120}",
                           "a template in this project, or project/template"),
+        # Another workflow, run as one step: it ends as that workflow run ends.
+        "workflow" : Text(r"(?:[a-z0-9][a-z0-9_-]{0,62}/)?[^/\n]{1,120}",
+                          "a workflow in this project, or project/workflow"),
         "sync"     : Choice(("project",)),
         "switch"   : Text(max_length=500),
         "cases"    : ListOf(Text(r"[A-Za-z0-9_.:-]{1,60}", "a case: letters, digits, . : _ -"),
@@ -312,7 +319,7 @@ def workflow_of(slug: str, relative: str, value: dict[str, Any]) -> Workflow:
     steps = tuple(
         Step(name    = name,
              action  = next(action for action in ACTIONS if action in step),
-             target  = step.get("run", step.get("switch", "")),
+             target  = step.get("run", step.get("workflow", step.get("switch", ""))),
              after   = after_of(step.get("after")),
              join    = step.get("join", "all"),
              values  = {key: step[key] for key in STEP_VALUES if key in step},

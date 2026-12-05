@@ -50,6 +50,25 @@ should_fail: "{{ workflow.should_fail }}" }`, and the template must let that var
 launch (**Template › Defaults › variables that may be set at launch**). An answer no step maps
 goes nowhere; the builder marks such questions "unused" in the Survey fold.
 
+### A workflow as a step
+
+A step can run another workflow, from this project or, written `project/workflow`, another:
+
+```yaml
+release-web:
+  workflow: deploy-web
+  answers: { release: "{{ workflow.release }}" }
+  after: build
+```
+
+It starts a run of that workflow as the person who launched this one, with its answers
+(`{{ workflow.name }}` passes this workflow's, a password only that way), and ends as that run
+ends: succeeded, failed or cancelled. Values the steps before it handed on reach its run steps
+too, and what its own steps hand on comes back to the steps after it. Cancelling this run
+cancels that one. Its run's page says which run started it, and the step links to it.
+Workflows never run each other in a loop, and run each other at most five deep; in the builder
+it is **Run a workflow**.
+
 ### Handing values on with `set_stats`
 
 What a step's playbook gives with `ansible.builtin.set_stats` (for the whole run, the default

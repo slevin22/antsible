@@ -15,10 +15,10 @@ from antsible.activity          import who
 from antsible.auth.identity     import Identity
 from antsible.routes.auth       import Reply, problem
 from antsible.config.model      import Organization, Project, Workflow
-from antsible.config.references import find_template
+from antsible.config.references import find_template, find_workflow
 from antsible.inventories       import credentials_for
 from antsible.config.survey     import answers_problem, with_defaults
-from antsible.config.workflows  import fill_workflow
+from antsible.config.workflows  import MAX_NESTING, fill_workflow
 from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values, \
                                                  question_view
 from antsible.routes.orgs     import NOT_FOUND
@@ -100,6 +100,7 @@ class WorkflowRoutes:
         self.orgs     = launches.orgs
         self.engine   = WorkflowEngine(state_dir, launches.runner, launches.runner.files,
                                        self._launch_step)
+        self.engine.start_child = self._start_child
 
     # -- finding --------------------------------------------------------------
 
@@ -259,6 +260,32 @@ class WorkflowRoutes:
                         values["diff"], values["verbosity"], values["vars"], kept, secrets,
                         step.preset, {"workflow_run": record.run_id, "step": step.name})
         return self.launches.runner.launch(launch)
+
+    def _start_child(self, record: WorkflowRecord, step: Any, answers: dict[str, Any],
+                     handed: dict[str, Any]) -> str:
+        """Start the workflow a step runs, as the person who launched this one, with the step's
+        answers ({{ workflow.name }} filled in from this run's) checked against its survey."""
+        organization = self.orgs.watcher.config.organizations.get(record.organization)
+        project      = organization.projects.get(record.project) if organization else None
+        found        = find_workflow(organization, project, step.target) \
+            if organization is not None and project is not None else None
+        if organization is None or found is None:
+            raise LaunchRefused(f"The workflow “{step.target}” is no longer in the config.")
+        if record.depth + 1 >= MAX_NESTING:
+            raise LaunchRefused(f"Workflows run workflows at most {MAX_NESTING} deep.")
+        child_project, child = found
+        given = fill_workflow(dict(step.answers), answers) or {}
+        given = {name: value for name, value in given.items() if value is not None}
+        full  = with_defaults(child.survey, given)
+        wrong = answers_problem(child.survey, full)
+        if wrong:
+            raise LaunchRefused(f"{child.name}: {wrong}")
+        secret = {name for name in full if (question := child.question(name)) is not None
+                  and question.type == "password"}
+        kept   = {name: value for name, value in full.items() if name not in secret}
+        return self.engine.start(organization.slug, child_project, child, record.who, kept,
+                                 {name: full[name] for name in secret}, "", parent=record,
+                                 parent_step=step.name, inherited=handed)
 
     # -- following ------------------------------------------------------------
 

@@ -244,6 +244,24 @@ steps:
     run: step
     after: breaks
 """,
+    "nested": """\
+name: Nested
+steps:
+  give:
+    run: give
+  inner:
+    workflow: kid
+    after: give
+  tail:
+    run: strict
+    after: inner
+""",
+    "kid": """\
+name: Kid
+steps:
+  takes:
+    run: strict
+""",
     "slow": """\
 name: Slow
 steps:
@@ -392,6 +410,19 @@ def test_a_failed_run_resumes_from_where_it_went_wrong(routes: WorkflowRoutes,
     again = routes.resume(SAM, None, {"org": "web", "run": new["run_id"],
                                       "answers": {"pw": "a long secret 1"}})
     assert again.status == HTTPStatus.CONFLICT
+
+
+def test_a_step_runs_another_workflow(routes: WorkflowRoutes, tmp_path: Path) -> None:
+    body = ended(routes, launch(routes, "nested"))
+    assert body["state"] == "succeeded", body
+    inner = body["steps"]["inner"]
+    child = routes.run_of(SAM, "web", inner["run"]).body
+    assert child["parent"] == body["run_id"] and child["parent_step"] == "inner"
+    assert child["depth"] == 1 and child["state"] == "succeeded"
+    # What the steps before it handed on reaches the child's run steps.
+    takes = child["steps"]["takes"]["run"]
+    assert "release 2.5" in (tmp_path / "runs" / takes / "events.jsonl").read_text()
+    assert body["steps"]["tail"]["state"] == "succeeded"
 
 
 def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:

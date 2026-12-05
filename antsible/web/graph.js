@@ -238,7 +238,7 @@ export function drawGraph(container, steps, states = null, choose = null, picked
     const group = svg("g", { class: `wf-node ${state.replace(" ", "-")}${step.name === picked ? " picked" : ""}`, transform: `translate(${at.x} ${at.y})`,
                              tabindex: choose ? "0" : "-1", role: choose ? "button" : "img" });
     const title = svg("title");
-    const action = { sync: "sync the project", switch: `choose a branch by ${step.target}` }[step.action] ?? `run ${step.target}`;
+    const action = { sync: "sync the project", switch: `choose a branch by ${step.target}`, workflow: `run the workflow ${step.target}` }[step.action] ?? `run ${step.target}`;
     const route  = states?.[step.name]?.route ? `, chose ${states[step.name].route}` : "";
     title.textContent = `${step.name}: ${action}${step.when ? `, only if ${step.when}` : ""}${state ? ` (${STATE_TEXT[state] ?? state}${route})` : ""}`;
     const badgeText = state ? (states[step.name].route ? `→ ${states[step.name].route}` : STATE_TEXT[state] ?? state) : "";
@@ -250,7 +250,7 @@ export function drawGraph(container, steps, states = null, choose = null, picked
     const name = svg("text", { x: "12", y: "22", class: "wf-name" });
     name.textContent = fit(step.name, TEXT_W - (longState ? joinRoom : badgeRoom), NAME_CHAR);
     const what = svg("text", { x: "12", y: "40", class: "wf-what" });
-    const doing = { sync: "Sync the project", switch: `Switch: ${step.target}` }[step.action] ?? step.target;
+    const doing = { sync: "Sync the project", switch: `Switch: ${step.target}`, workflow: `Workflow: ${step.target}` }[step.action] ?? step.target;
     what.textContent = fit(step.when ? `If ${step.when.replace(/^\{\{\s*|\s*\}\}$/g, "")}` : doing,
                            TEXT_W - (longState ? badgeRoom : joinRoom), SMALL_CHAR);
     const box = step.action === "switch"

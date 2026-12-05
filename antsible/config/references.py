@@ -11,7 +11,8 @@ from antsible.config.model     import (CREDENTIAL_KINDS, DEFAULT_ENVIRONMENT, Fi
                                        Project, Template, Workflow)
 from antsible.config.injection import template_problem
 from antsible.config.survey    import answer_problem
-from antsible.config.workflows import is_workflow_reference, references_to_workflow
+from antsible.config.workflows import (MAX_NESTING, is_workflow_reference,
+                                       references_to_workflow)
 
 
 # =============================================================================
@@ -174,12 +175,79 @@ def _schedule_problems(organization: Organization) -> list[FileProblem]:
     return problems
 
 
+def _answer_problems(place: str, owner: Template | Workflow,
+                     answers: dict[str, object]) -> list[str]:
+    """What is wrong with a step's answers to the template or workflow it runs."""
+    found = []
+    for name, value in answers.items():
+        question = owner.question(name)
+        if question is None:
+            message = f"{owner.name} has no question “{name}”."
+        elif question.type == "password":
+            # Only passed on from the workflow's own password question, never typed.
+            message = "" if is_workflow_reference(value) else (
+                f"“{name}” is a password, which is never written in a file; pass "
+                f"one of the workflow's answers instead, as {{{{ workflow.name }}}}.")
+        elif references_to_workflow(value):
+            continue
+        else:
+            message = answer_problem(question, value) or ""
+        if message:
+            found.append(f"{place}: {message}")
+    return found
+
+
+def _nesting_problems(organization: Organization) -> list[FileProblem]:
+    """Workflows that run workflows never run each other in a loop, nor nest too deep."""
+    runs: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    files: dict[tuple[str, str], Workflow] = {}
+    for project in organization.projects.values():
+        for workflow in project.workflows.values():
+            key = (project.slug, workflow.slug)
+            files[key] = workflow
+            runs[key] = [(found[0].slug, found[1].slug) for step in workflow.steps
+                         if step.action == "workflow"
+                         and (found := find_workflow(organization, project, step.target))]
+    depth: dict[tuple[str, str], int] = {}
+    problems: list[FileProblem] = []
+
+    def deepest(key: tuple[str, str], trail: list[tuple[str, str]]) -> int:
+        if key in trail:
+            loop = [files[item].name for item in [*trail[trail.index(key):], key]]
+            raise ValueError(" → ".join(loop))
+        if key not in depth:
+            depth[key] = 1 + max((deepest(other, [*trail, key]) for other in runs[key]),
+                                 default=0)
+        return depth[key]
+
+    for key, workflow in files.items():
+        try:
+            if deepest(key, []) > MAX_NESTING:
+                problems.append(FileProblem(workflow.file, workflow.line,
+                    f"Workflows run workflows more than {MAX_NESTING} deep from here."))
+        except ValueError as loop:
+            problems.append(FileProblem(workflow.file, workflow.line,
+                                        f"These workflows run each other in a loop: {loop}."))
+            break
+    return problems
+
+
 def _step_problems(organization: Organization) -> list[FileProblem]:
-    """Each step runs a template that exists, with only what that template lets change."""
+    """Each step runs a template (or workflow) that exists, with only what it lets change."""
     problems = []
     for project in organization.projects.values():
         for workflow in project.workflows.values():
             for step in workflow.steps:
+                if step.action == "workflow":
+                    place = f"Step “{step.name}”"
+                    child = find_workflow(organization, project, step.target)
+                    if child is None:
+                        problems.append(FileProblem(workflow.file, workflow.line,
+                            f"{place} runs “{step.target}”, which is not a workflow here."))
+                        continue
+                    problems += [FileProblem(workflow.file, workflow.line, message)
+                                 for message in _answer_problems(place, child[1], step.answers)]
+                    continue
                 if step.action != "run":
                     continue
                 place   = f"Step “{step.name}”"
@@ -196,23 +264,9 @@ def _step_problems(organization: Organization) -> list[FileProblem]:
                 if step.preset and step.preset not in template.presets:
                     problems.append(FileProblem(workflow.file, workflow.line,
                         f"{place}: {template.name} has no preset “{step.preset}”."))
-                for name, value in step.answers.items():
-                    question = template.question(name)
-                    if question is None:
-                        message = f"{template.name} has no question “{name}”."
-                    elif question.type == "password":
-                        # Only passed on from the workflow's own password question, never typed.
-                        message = "" if is_workflow_reference(value) else (
-                            f"“{name}” is a password, which is never written in a file; pass "
-                            f"one of the workflow's answers instead, as {{{{ workflow.name }}}}.")
-                    elif references_to_workflow(value):
-                        continue
-                    else:
-                        message = answer_problem(question, value) or ""
-                    if message:
-                        problems.append(FileProblem(workflow.file, workflow.line,
-                                                    f"{place}: {message}"))
-    return problems
+                problems += [FileProblem(workflow.file, workflow.line, message)
+                             for message in _answer_problems(place, template, step.answers)]
+    return problems + _nesting_problems(organization)
 
 
 def _manager_problems(organization: Organization) -> list[FileProblem]:

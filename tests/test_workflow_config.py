@@ -150,3 +150,31 @@ def test_a_step_passes_a_password_only_from_the_workflow_and_names_real_presets(
     found = messages(load_config(root))
     assert any("has no preset “nope”" in message for message in found)
     assert any("never written in a file" in message for message in found)
+
+
+def test_a_step_runs_another_workflow_never_in_a_loop(tmp_path: Path) -> None:
+    outer = ("name: Outer\nsteps:\n  inner:\n    workflow: release\n"
+             "    answers: { release: v2 }\n")
+    config = load(tmp_path, outer, "workflows/outer.yml")
+    write(tmp_path / "antsible.d", "orgs/web/projects/site/workflows/release.yml", WORKFLOW)
+    config = load_config(tmp_path / "antsible.d")
+    assert messages(config) == []
+    step = config.organizations["web"].projects["site"].workflows["outer"].steps[0]
+    assert (step.action, step.target, step.answers) == ("workflow", "release", {"release": "v2"})
+    # A workflow that is not there, an answer it does not ask, launch values it cannot take.
+    missing = load(tmp_path, "name: Lost\nsteps:\n  inner: { workflow: nowhere }\n",
+                   "workflows/lost.yml")
+    assert any("not a workflow here" in message for message in messages(missing))
+    wrong = load(tmp_path, "name: Odd\nsteps:\n  inner: { workflow: outer, answers: { x: 1 } }\n",
+                 "workflows/odd.yml")
+    assert any("Outer has no question “x”" in message for message in messages(wrong))
+    values = load(tmp_path, "name: Odd\nsteps:\n  inner: { workflow: outer, limit: web }\n",
+                  "workflows/odd.yml")
+    assert any("launch values" in message for message in messages(values))
+    # Two workflows that run each other.
+    looped = load(tmp_path, "name: Back\nsteps:\n  again: { workflow: outer }\n",
+                  "workflows/back.yml")
+    write(tmp_path / "antsible.d", "orgs/web/projects/site/workflows/outer.yml",
+          "name: Outer\nsteps:\n  inner: { workflow: back }\n")
+    looped = load_config(tmp_path / "antsible.d")
+    assert any("run each other in a loop" in message for message in messages(looped))

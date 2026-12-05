@@ -519,11 +519,12 @@ step per file), `survey.d/` and `presets.d/`.
 
 ### Steps
 
-Each step does one of: `run`, `sync`, `switch`, `approve`, `email` or `webhook`.
+Each step does one of: `run`, `workflow`, `sync`, `switch`, `approve`, `email` or `webhook`.
 
 | Setting | Type | Required | Values | Default | What it does |
 |---|---|---|---|---|---|
 | `run` | text | one action | a template's file name or name in this project, or `project/template` | — | Runs a template. |
+| `workflow` | text | one action | a workflow's file name or name in this project, or `project/workflow` | — | Runs another workflow as one step, which ends as its run ends; takes `answers` to its survey, no launch values. At most five deep, never in a loop. |
 | `sync` | text | one action | `project` | — | Syncs the workflow's project. |
 | `switch` | text | one action | an expression, up to 500 characters, such as `"{{ workflow.size }}"` | — | Chooses a branch by value. |
 | `cases` | list | with `switch` | values (letters, digits, `_ . : -`); not `default` | — | The values the steps after it may wait for; `default` (any other value) and `finished` always exist. |
