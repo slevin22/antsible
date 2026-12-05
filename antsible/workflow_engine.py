@@ -112,6 +112,8 @@ class WorkflowRecord:
     steps       : dict[str, StepState] = field(default_factory=dict)
     ended_at    : str = ""
     cancelled_by: str = ""
+    # The run this one resumed: its steps that went well are kept, the rest run again.
+    resumed_from: str = ""
 
 
 # Starts one run step: given the workflow run, the step, the workflow's answers (passwords
@@ -177,6 +179,39 @@ def upstream(workflow: Workflow, name: str) -> set[str]:
             found.add(current)
             todo.extend(after.get(current, {}))
     return found
+
+
+def carried_over(workflow: Workflow, old: WorkflowRecord) -> dict[str, StepState]:
+    """The steps of an ended run that a resumed run keeps: each that succeeded, when every step
+    it waits for is kept too and it would still start after them. A step that ran because
+    another failed (a rescue) is not kept, so it runs again only if that step fails again."""
+    by_name = {step.name: step for step in workflow.steps}
+    kept: dict[str, StepState] = {}
+    left: set[str] = set()
+    pending = [step for step in workflow.steps]
+    while pending:
+        progress = False
+        for step in list(pending):
+            if any(name in left for name in step.after) or step.name not in old.steps \
+                    or old.steps[step.name].state != SUCCEEDED \
+                    or any(name not in by_name for name in step.after):
+                left.add(step.name)
+            elif all(name in kept for name in step.after):
+                states = {name: kept[name].state for name in step.after}
+                routes = {name: kept[name].route for name in step.after}
+                if step.after and readiness(step, states, routes) is not True:
+                    left.add(step.name)
+                else:
+                    before = old.steps[step.name]
+                    kept[step.name] = StepState(**{**asdict(before),
+                                                   "message": f"Kept from {old.run_id}."})
+            else:
+                continue
+            pending.remove(step)
+            progress = True
+        if not progress:
+            break
+    return kept
 
 
 def readiness(step: Step, states: dict[str, str],
@@ -284,13 +319,18 @@ class WorkflowEngine:
     # -- running --------------------------------------------------------------
 
     def start(self, organization: str, project: Project, workflow: Workflow, who: str,
-              answers: dict[str, Any], secret_answers: dict[str, Any], preset: str) -> str:
-        """Start a workflow run and return its id."""
+              answers: dict[str, Any], secret_answers: dict[str, Any], preset: str,
+              resuming: WorkflowRecord | None = None) -> str:
+        """Start a workflow run and return its id. ``resuming`` an ended run keeps the steps of
+        it that went well (carried_over) and runs the rest."""
         stamp  = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
         run_id = f"wf-{stamp}-{workflow.slug[:40]}-{secrets.token_hex(3)}"
+        kept   = carried_over(workflow, resuming) if resuming is not None else {}
         record = WorkflowRecord(run_id, organization, project.slug, workflow.slug, who, answers,
                                 sorted(secret_answers), preset, RUNNING, _now(),
-                                {step.name: StepState() for step in workflow.steps})
+                                {step.name: kept.get(step.name) or StepState()
+                                 for step in workflow.steps},
+                                resumed_from=resuming.run_id if resuming is not None else "")
         self._save(record)
         everything = {**answers, **secret_answers}
         thread = threading.Thread(target=self._follow, args=(record, project, workflow, everything),

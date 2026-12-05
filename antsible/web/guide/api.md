@@ -202,6 +202,7 @@ are for people in the pages, so they are not listed here: an API token is refuse
 | GET | `/api/workflow-run` | `org`, `run` | One workflow run, with its workflow's steps so the page can draw the graph. |
 | GET | `/api/workflow-runs` | `org` | The organization's workflow runs the person may see, newest first. |
 | POST | `/api/workflow-runs/cancel` | `org`, `run` | Stop a workflow run and its running steps. |
+| POST | `/api/workflow-runs/resume` | `org`, `run`, `answers` | Start an ended workflow run again from where it went wrong: steps that went well are kept, the rest run. `answers` gives its password answers again (they are never kept); its other answers are reused. |
 | POST | `/api/workflow-runs/delete` | `org`, `run` | Remove a finished workflow run's record. A run of a workflow no longer in the config needs run.delete on the whole organization. |
 | POST | `/api/workflow/launch` | `org`, `project`, `workflow`, `answers`, `preset` | Start a workflow run. |
 | GET | `/api/workflows` | `org` | Every workflow a person may see in an organization. |
@@ -212,8 +213,8 @@ are for people in the pages, so they are not listed here: an API token is refuse
 |---|---|---|---|
 | GET | `/api/artifacts` | `org` | Every project a person may see, with its artifacts and their versions. |
 | POST | `/api/artifacts/delete` | `name`, `org`, `project`, `version` | Remove one version. |
-| POST | `/api/artifacts/new-link` | `org`, `name`, `version` | Give a public artifact's version a new link; the old one stops working at once. |
 | POST | `/api/artifacts/make-public` | `org`, `project`, `name`, `version`, `public_name` (optional) | Copy a project's version into the public artifacts, which gives the copy a link; refused when that public name and version exist. Needs view on the project and upload on the whole organization. |
+| POST | `/api/artifacts/new-link` | `org`, `name`, `version` | Give a public artifact's version a new link; the old one stops working at once. |
 | GET | `/api/groups` | `org` | Every group folder of the projects a person may see, empty ones too: each project's templates/ and workflows/ folders, by path. Links and split items' .d folders are not groups. |
 | GET | `/api/playbook` | `org`, `project`, `repository`, `path` | One playbook's text and plays, and the templates that run it. Only playbooks the project's scan found can be read, so no request can name another file. |
 | GET | `/api/playbook/tags` | `org`, `project`, `repository`, `path` | The tags a playbook offers, read from its files without an inventory (plays, blocks, roles in the repository, imported task files): `tags` and `complete`, false when something it pulls in could not be followed. |

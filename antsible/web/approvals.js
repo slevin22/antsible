@@ -120,6 +120,9 @@ const COLUMNS = [
   { key: "message", label: "Message", value: (item) => item.message || `${item.step} needs approval.` },
   { key: "project", label: "Project", shown: false, value: (item) => item.project },
   { key: "who", label: "Asked by", value: (item) => `${item.who}${item.own ? " (you)" : ""}`, className: "small" },
+  // Tells apart two runs of one workflow waiting at the same step.
+  { key: "started", label: "Run started", searched: false, value: (item) => item.started ?? "",
+    render: (item) => timeNode(item.started, { never: "—" }), className: "small" },
   { key: "since", label: "Waiting since", searched: false, value: (item) => item.asked_at,
     render: (item) => timeNode(item.asked_at, { text: ago(Date.now() / 1000 - item.asked_at) }) },
   { key: "late", label: "Late at", searched: false, value: (item) => lateAt(item) ?? Number.MAX_SAFE_INTEGER, render: lateCell },

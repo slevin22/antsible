@@ -67,6 +67,22 @@ GIVES = """\
           ansible_become: true
 """
 
+# Fails while a marker file is there, so a run can fail and then be resumed.
+FLAKY = """\
+- name: Flaky
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Look for the marker
+      ansible.builtin.stat:
+        path: "{{ marker }}"
+      register: found
+    - name: Fail while it is there
+      ansible.builtin.fail:
+        msg: the marker is there
+      when: found.stat.exists
+"""
+
 # A template that lets nothing be changed at launch.
 STRICT = """\
 name: Strict
@@ -211,6 +227,23 @@ steps:
     after: give
     vars: { release: mine }
 """,
+    "flaky": """\
+name: Flaky
+survey:
+  pw: { type: password }
+steps:
+  first:
+    run: step
+  breaks:
+    run: flaky
+    after: first
+  rescue:
+    run: step
+    after: { breaks: failed }
+  second:
+    run: step
+    after: breaks
+""",
     "slow": """\
 name: Slow
 steps:
@@ -237,6 +270,7 @@ def routes(tmp_path: Path) -> WorkflowRoutes:
     site = tmp_path / "site"
     write(site, "site.yml", PLAYBOOK)
     write(site, "give.yml", GIVES)
+    write(site, "flaky.yml", FLAKY)
     write(site, "inventory.ini", INVENTORY)
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", ORG)
@@ -245,6 +279,9 @@ def routes(tmp_path: Path) -> WorkflowRoutes:
     write(root, "orgs/web/projects/site/templates/step.yml", TEMPLATE)
     write(root, "orgs/web/projects/site/templates/strict.yml", STRICT)
     write(root, "orgs/web/projects/site/templates/give.yml", GIVER)
+    write(root, "orgs/web/projects/site/templates/flaky.yml",
+          f"name: Flaky\nplaybook: flaky.yml\ninventory: inventory.ini\n"
+          f"vars: {{ marker: {tmp_path / 'marker'} }}\n")
     for name, text in WORKFLOWS.items():
         write(root, f"orgs/web/projects/site/workflows/{name}.yml", text)
     watcher = ConfigWatcher(root)
@@ -326,6 +363,35 @@ def test_set_stats_is_handed_on_to_the_steps_after(routes: WorkflowRoutes,
     assert "release 2.5" in said("takes") and "release 2.5" in said("later")
     # A step's own variables win.
     assert "release mine" in said("own")
+
+
+def test_a_failed_run_resumes_from_where_it_went_wrong(routes: WorkflowRoutes,
+                                                       tmp_path: Path) -> None:
+    (tmp_path / "marker").write_text("")
+    old = ended(routes, launch(routes, "flaky", {"pw": "a long secret 1"}))
+    assert states(old) == {"first": "succeeded", "breaks": "failed", "rescue": "succeeded",
+                           "second": "not needed"}
+    view = routes.run_of(SAM, "web", old["run_id"]).body
+    assert view["can_resume"] and view["asks_again"] == ["pw"]
+    body = {"org": "web", "run": old["run_id"]}
+    # Its passwords were never kept, so they are given again.
+    assert routes.resume(SAM, None, body).status == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert routes.resume(VIEWER, None, {**body, "answers": {"pw": "x" * 12}}).status == \
+        HTTPStatus.NOT_FOUND
+    (tmp_path / "marker").unlink()
+    reply = routes.resume(SAM, None, {**body, "answers": {"pw": "a long secret 1"}})
+    assert reply.status == HTTPStatus.ACCEPTED, reply.body
+    new = ended(routes, str(reply.body["run"]))
+    assert new["resumed_from"] == old["run_id"] and new["state"] == "succeeded"
+    # The step that went well is kept, run and all; the rescue ran only because of the failure.
+    assert new["steps"]["first"]["run"] == old["steps"]["first"]["run"]
+    assert "Kept from" in new["steps"]["first"]["message"]
+    assert states(new) == {"first": "succeeded", "breaks": "succeeded", "rescue": "not needed",
+                           "second": "succeeded"}
+    # A run that went well has nothing to resume.
+    again = routes.resume(SAM, None, {"org": "web", "run": new["run_id"],
+                                      "answers": {"pw": "a long secret 1"}})
+    assert again.status == HTTPStatus.CONFLICT
 
 
 def test_a_workflow_run_can_be_cancelled(routes: WorkflowRoutes) -> None:

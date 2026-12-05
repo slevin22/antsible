@@ -91,6 +91,16 @@ skipped, not needed or cancelled) as done. A step's row also lists the variables
 handed on to the steps after it with `set_stats` ("Handed on: release = 1.0"), and the names
 held back because they looked secret or were not allowed ("Not handed on").
 
+### Resuming a run
+
+A run that failed, was cancelled or was interrupted, or one where a step failed even though a
+later step handled it, has **Resume**. It starts a new run of the same workflow with the same
+answers and preset, and keeps the steps that went well: their runs, the answers given to their
+approvals and the values they handed on. The rest run again. A step is kept only when every
+step it waits for is kept too and it would still start after them, so a rescue step that ran
+because another failed is not kept: it runs again only if that step fails again. The run's
+passwords were never kept, so Resume asks for them. The new run says which run it resumed.
+
 ## Approvals
 
 A step can wait for someone to approve the run before it goes on:
@@ -106,7 +116,9 @@ go-ahead:
   after: check
 ```
 
-The **Approvals** page lists the approvals waiting in the organization's running workflows.
+The **Approvals** page lists the approvals waiting in the organization's running workflows,
+each with when its run started (to tell two runs of one workflow apart). A waiting approval
+can also be answered on the workflow run's own page, beside the step.
 Those named may **Approve** or **Deny**, with a reason kept in the activity log; a denied
 approval fails its step, so the steps after it do not run. Tick several approvals to **Approve**
 or **Deny** them together with one reason. Nobody approves a run they started,

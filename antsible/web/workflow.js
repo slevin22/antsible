@@ -31,7 +31,7 @@ const STATE_TEXT = { running: "Running", succeeded: "Succeeded", failed: "Failed
 const SHAPE      = { running: "running", succeeded: "ok", failed: "failed", cancelled: "skipped",
                      "not needed": "skipped", skipped: "skipped", waiting: null, interrupted: "failed" };
 
-const page = pageParts(["all-runs", "run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "problem", "steps",
+const page = pageParts(["all-runs", "run-state", "elapsed", "workflow-name", "headline", "cancel", "delete-run", "watch", "again", "resume", "problem", "steps",
    "asked", "workflow-runs", "graph"]);
 
 // How a run's state is grouped for the State buttons: a failed or interrupted run is Failed, one
@@ -42,6 +42,10 @@ const groupOf    = (state) => (state === "running" ? "running" : state.startsWit
 
 let organization = "";
 let drawnKey     = "";
+// What the steps list was last drawn from.
+let stepsKey     = "";
+// The run last drawn: what Resume asks for again.
+let lastRun      = null;
 // The table of every workflow run, and what it was last drawn from (a key of the rows).
 let runsTable    = null;
 let runsKey      = "";
@@ -82,19 +86,51 @@ function runAddress(run) {
 // Drawing
 // =============================================================================
 
-function stepRow(name, step) {
+// Approve or deny a waiting approval here, as on the Approvals page; denying asks for a reason.
+async function answer(name, approve) {
+  let reason = "";
+  if (!approve) {
+    const box = element("textarea", "field");
+    box.rows = 3;
+    box.placeholder = "Why (optional): shown on the step and kept in the activity log";
+    const detail = element("div");
+    detail.append(box);
+    if (!await confirmAction(`Deny ${name}?`, detail, "Deny", "Keep waiting")) return;
+    reason = box.value.trim();
+  }
+  const result = await send("api/approvals/decide", { org: organization, run: runId(), step: name, approve, reason });
+  page.problem.hidden = result.ok;
+  if (!result.ok) sayProblem(page.problem, result.body, "The answer was not taken.");
+  else refresh();
+}
+
+function stepRow(name, step, asking = null) {
   const row  = element(step.run ? "a" : "div", "home-run file-row");
   if (step.run) row.href = runAddress(step.run);
   const text = element("span", "home-run-text");
   text.append(element("span", "home-run-name", name),
               element("span", "small muted", [step.state, step.message].filter(Boolean).join(" · ")),
               ...handedOnLines(step).map((line) => element("span", "small muted", line)));
+  // A waiting approval this person may answer: answered here, without going to Approvals.
+  if (asking?.may) {
+    const buttons = element("span", "form-actions compact");
+    const yes = element("button", "button-primary", "Approve");
+    const no  = element("button", "button", "Deny");
+    yes.type = no.type = "button";
+    yes.addEventListener("click", () => answer(name, true));
+    no.addEventListener("click", () => answer(name, false));
+    buttons.append(yes, no);
+    text.append(buttons);
+  } else if (asking?.own) {
+    text.append(element("span", "small muted", "You started this run, so someone else approves it."));
+  }
   row.append(statusShape(SHAPE[step.state] ?? null), text,
              element("span", "small muted", step.started ? seconds(step.started, step.ended) : ""));
   return row;
 }
 
 function draw(run) {
+  lastRun = run;
   setText(page["run-state"], STATE_TEXT[run.state] ?? run.state);
   page["run-state"].className = run.state;
   setText(page.elapsed, seconds(run.started_at, run.ended_at));
@@ -113,8 +149,18 @@ function draw(run) {
     page.watch.href = `run.html?${address}#${encodeURIComponent(active.run)}`;
   }
   page.again.hidden  = run.state === "running";
+  page.resume.hidden = !run.can_resume;
   page.again.href    = `launch.html${inOrganization("", organization)}#w:${run.project}/${run.workflow}`;
-  page.steps.replaceChildren(...run.definition.steps.map((step) => stepRow(step.name, run.steps[step.name])));
+  // Drawn again only when a step changed: redrawn on every look, its buttons (Approve, Deny)
+  // would be replaced under the pointer and a click lost.
+  // A running step's time moves on every few seconds, unless there are buttons to keep still.
+  const ticking  = Object.values(run.steps).some((step) => step.state === "running")
+    && !Object.values(run.can_answer ?? {}).some((asked) => asked.may);
+  const stepsNow = JSON.stringify([run.steps, run.can_answer]) + (ticking ? Math.floor(Date.now() / 5000) : "");
+  if (stepsNow !== stepsKey) {
+    stepsKey = stepsNow;
+    page.steps.replaceChildren(...run.definition.steps.map((step) => stepRow(step.name, run.steps[step.name], run.can_answer?.[step.name])));
+  }
   const asked = page.asked;
   asked.replaceChildren();
   const add = (term, value) => value && asked.append(element("dt", "", term), element("dd", "", value));
@@ -128,6 +174,7 @@ function draw(run) {
   addLink("Workflow", link(run.definition.name, `launch.html${place}#w:${encodeURIComponent(run.project)}/${encodeURIComponent(run.workflow)}`));
   addLink("Project", link(run.definition.project_name, `projects.html${place}#${encodeURIComponent(run.project)}`));
   add("Started by", run.who);
+  if (run.resumed_from) addLink("Resumed from", link(run.resumed_from, `workflow.html${place}#${encodeURIComponent(run.resumed_from)}`));
   add("Preset", run.preset);
   for (const [name, value] of Object.entries(run.answers)) add(name, Array.isArray(value) ? value.join(", ") : String(value));
   for (const name of run.secret_names) add(name, "given, never kept");
@@ -300,6 +347,30 @@ async function start() {
     if (!result.ok) sayProblem(page.problem, result.body, "It could not be cancelled.");
     else setText(page.cancel, "Cancelling…");
   });
+  // Resuming keeps what went well; the run's passwords were never kept, so they are asked again.
+  page.resume.addEventListener("click", async () => {
+    const run   = lastRun;
+    const boxes = new Map();
+    const detail = element("div");
+    detail.append(element("p", "small muted", "The steps that went well are kept, with their runs, approvals and handed-on values; the rest run again with the same answers."));
+    for (const name of run?.asks_again ?? []) {
+      const box = element("input", "field");
+      box.type = "password";
+      box.autocomplete = "off";
+      const label = element("label", "form-field");
+      label.append(element("span", "name", name), box);
+      detail.append(label);
+      boxes.set(name, box);
+    }
+    if (!await confirmAction("Resume this workflow run?", detail, "Resume", "Cancel", false)) return;
+    page.resume.disabled = true;
+    const answers = Object.fromEntries([...boxes].map(([name, box]) => [name, box.value]));
+    const result  = await send("api/workflow-runs/resume", { org: organization, run: runId(), answers });
+    page.resume.disabled = false;
+    page.problem.hidden  = result.ok;
+    if (!result.ok) sayProblem(page.problem, result.body, "It could not be resumed.");
+    else location.hash = encodeURIComponent(result.body.run);
+  });
   // Deleting asks once more on the button itself, then goes to the Runs page.
   page["delete-run"].addEventListener("click", async () => {
     if (!page["delete-run"].dataset.sure) {
@@ -320,6 +391,7 @@ async function start() {
   drawRuns(null);
   addEventListener("hashchange", () => {
     drawnKey = "";
+    stepsKey = "";
     runsKey  = "";
     refresh();
   });

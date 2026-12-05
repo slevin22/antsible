@@ -138,7 +138,8 @@ PLAIN_HTTP_ANSWER = (b"HTTP/1.0 400 Bad Request\r\nContent-Type: text/plain; cha
 LAUNCHES_PER_WINDOW     = 30
 VAULT_WRITES_PER_WINDOW = 20
 LIMIT_WINDOW_S          = 10 * 60
-LAUNCH_ROUTES = ("/api/launch", "/api/runs/again", "/api/workflow/launch")
+LAUNCH_ROUTES = ("/api/launch", "/api/runs/again", "/api/workflow/launch",
+                 "/api/workflow-runs/resume")
 VAULT_ROUTES  = ("/api/credentials/set", "/api/credentials/remove", "/api/webhooks/secret",
                  "/api/tokens/create")
 # Asking Ansible (or 1Password) without a run: a selection check, a survey question's options,
@@ -188,6 +189,7 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/schedules/pause"      : ("schedules", ScheduleRoutes.set_paused, "edit"),
     "/api/schedules/preview"    : ("schedules", ScheduleRoutes.preview, "person"),
     "/api/workflow-runs/cancel" : ("workflows", WorkflowRoutes.cancel, "run"),
+    "/api/workflow-runs/resume" : ("workflows", WorkflowRoutes.resume, "run"),
     "/api/workflow-runs/delete" : ("workflows", WorkflowRoutes.delete, "edit"),
     "/api/orgs/delete"          : ("org_removal", OrgRemoval.delete, "server"),
     "/api/tokens/create"        : ("token_routes", TokenRoutes.create, "view"),
@@ -198,9 +200,9 @@ CHANGES : dict[str, tuple[str, Change, str]] = {
     "/api/library/install"      : ("library", LibraryRoutes.install, "admin"),
     "/api/artifacts/delete"     : ("artifacts", ArtifactRoutes.delete, "edit"),
     "/api/artifacts/new-link"   : ("artifacts", ArtifactRoutes.new_link, "edit"),
+    "/api/artifacts/make-public": ("artifacts", ArtifactRoutes.make_public, "edit"),
     "/api/inventories/sync"     : ("inventories", InventoryRoutes.sync, "run"),
     "/api/inventory/source-file/check": ("inventories", InventoryRoutes.check_source_file,
-    "/api/artifacts/make-public": ("artifacts", ArtifactRoutes.make_public, "edit"),
                                          "edit"),
     "/api/inventory/source-file/save" : ("inventories", InventoryRoutes.save_source_file,
                                          "edit"),

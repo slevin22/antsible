@@ -23,11 +23,21 @@ from antsible.routes.launch     import LaunchRoutes, fill_values, launch_values,
                                                  question_view
 from antsible.routes.orgs     import NOT_FOUND
 from antsible.running         import Launch, LaunchRefused
-from antsible.workflow_engine import (ASKING, RUNNING, WorkflowEngine, WorkflowRecord,
-                                      record_view)
+from antsible.workflow_engine import (ASKING, FAILED, INTERRUPTED, RUNNING, STOPPED,
+                                      WorkflowEngine, WorkflowRecord, carried_over, record_view)
 
 # How many answered approvals the approvals list carries.
 MAX_DECIDED = 50
+# The ended runs that can be resumed, besides one with a failed step that later steps handled.
+RESUMABLE   = (FAILED, STOPPED, INTERRUPTED)
+
+
+def resumable(record: WorkflowRecord, workflow: Workflow) -> bool:
+    """Whether an ended run has something to run again: it failed, was stopped, or a step of
+    it failed or was cancelled (even one a rescue step handled), and not every step is kept."""
+    went_wrong = record.state in RESUMABLE or (record.state != RUNNING and any(
+        step.state in (FAILED, STOPPED) for step in record.steps.values()))
+    return went_wrong and len(carried_over(workflow, record)) < len(workflow.steps)
 
 
 # =============================================================================
@@ -137,11 +147,17 @@ class WorkflowRoutes:
         if not isinstance(given, dict) or any(workflow.question(name) is None for name in given):
             return problem("These answers do not fit this workflow's survey.",
                            HTTPStatus.UNPROCESSABLE_ENTITY)
+        return self._start(person, organization, project, workflow, given,
+                           body.get("preset") or "")
+
+    def _start(self, person: Identity | None, organization: Organization, project: Project,
+               workflow: Workflow, given: dict[str, Any], preset: Any,
+               resuming: WorkflowRecord | None = None) -> Reply:
+        """Check a workflow run's answers and start it, or resume an ended one."""
         answers = with_defaults(workflow.survey, given)
         wrong   = answers_problem(workflow.survey, answers)
         if wrong:
             return problem(wrong, HTTPStatus.UNPROCESSABLE_ENTITY)
-        preset = body.get("preset") or ""
         if preset and preset not in workflow.presets:
             return problem("There is no such preset.", HTTPStatus.UNPROCESSABLE_ENTITY)
         secrets = {name: value for name, value in answers.items()
@@ -165,11 +181,45 @@ class WorkflowRoutes:
         if refused is not None:
             return refused
         run_id  = self.engine.start(organization.slug, project, workflow, who(person), kept,
-                                    secrets, preset)
+                                    secrets, preset, resuming)
+        detail  = f"run {run_id}" + (f", resuming {resuming.run_id}" if resuming else "")
         self.orgs.activity.record(organization.slug, who(person), "workflow.launch",
                                   thing=f"workflow:{project.name}/{workflow.name}",
-                                  detail=f"run {run_id}")
+                                  detail=detail)
         return Reply({"run": run_id}, HTTPStatus.ACCEPTED)
+
+    def resume(self, person: Identity | None, _age: float | None, body: dict[str, Any]) -> Reply:
+        """Start an ended workflow run again from where it went wrong: the steps that went well
+        are kept (with their runs, answers to approvals and values handed on), the rest run.
+        Its answers are kept too, but never its passwords: those are given again."""
+        organization = self._organization(person, body.get("org"))
+        run_id       = body.get("run")
+        record = (self.engine.record(organization.slug, run_id)
+                  if organization and isinstance(run_id, str) else None)
+        if organization is None or record is None:
+            return problem(NOT_FOUND, HTTPStatus.NOT_FOUND)
+        found = self._workflow(person, {"org": organization.slug, "project": record.project,
+                                        "workflow": record.workflow}, "workflow.launch")
+        if isinstance(found, Reply):
+            return found
+        _, project, workflow = found
+        if not resumable(record, workflow):
+            return problem("Only a run that has ended with a step that failed or was cancelled "
+                           "can be resumed.", HTTPStatus.CONFLICT)
+        typed = body.get("answers") or {}
+        asked = [name for name in record.secret_names if workflow.question(name) is not None]
+        if not isinstance(typed, dict) or set(typed) - set(asked):
+            return problem("Only the run's password answers are given again.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        missing = [name for name in asked if not typed.get(name)]
+        if missing:
+            return problem(f"Give the password answers again: {', '.join(missing)}.",
+                           HTTPStatus.UNPROCESSABLE_ENTITY)
+        # Answers to questions the workflow no longer asks are left behind.
+        given = {name: value for name, value in record.answers.items()
+                 if workflow.question(name) is not None}
+        return self._start(person, organization, project, workflow, {**given, **typed},
+                           record.preset, resuming=record)
 
     def _launch_step(self, record: WorkflowRecord, step: Any, answers: dict[str, Any],
                      handed: dict[str, Any]) -> str:
@@ -244,8 +294,21 @@ class WorkflowRoutes:
             return found
         _, project, workflow = found
         thing = thing_of(project, workflow)
+        # For each approval still waiting: whether this person may answer it here, and whether
+        # it is their own run (which someone else must approve).
+        answers = {}
+        for name, state in record.steps.items():
+            if state.state == ASKING:
+                may, own = self._may_answer(organization, person, record, name)
+                answers[name] = {"may": may, "own": own}
         return Reply({**record_view(record),
                       "definition": workflow_view(project, workflow, False),
+                      "can_answer": answers,
+                      "can_resume": resumable(record, workflow) and self.orgs.allows(
+                                        organization, person, "workflow.launch", thing),
+                      # The password questions resuming asks again.
+                      "asks_again": [name for name in record.secret_names
+                                     if workflow.question(name) is not None],
                       "can_cancel": self.orgs.allows(organization, person, "run.cancel", thing),
                       "can_delete": self.orgs.allows(organization, person, "run.delete", thing)})
 
@@ -336,6 +399,8 @@ class WorkflowRoutes:
             may, own = self._may_answer(organization, person, record, step)
             listed.append({"run": record.run_id, "step": step, "workflow": workflow.name,
                            "project": project.name, "who": record.who,
+                           # Tells apart two runs of one workflow waiting at the same step.
+                           "started": record.started_at,
                            "message": asked.get("message", ""), "by": asked.get("by", []),
                            "asked_at": asked.get("asked_at"), "wait": asked.get("wait"),
                            "when_late": asked.get("when_late"), "can_answer": may,
