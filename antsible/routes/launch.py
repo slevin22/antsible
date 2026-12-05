@@ -325,7 +325,14 @@ class LaunchRoutes:
                    body: dict[str, Any], with_answers: bool = True,
                    only_hosts: str = "") -> Launch | Reply:
         organization, project, template = found
-        values = launch_values(template, body.get("values"))
+        # Someone who may edit the template could open variables to launch in its file anyway,
+        # so they may give extra variables at launch even where it does not; Ansible's own
+        # connection variables are still refused (Runner.launch).
+        opened = template
+        if "vars" not in template.ask and (self.orgs.is_admin(person) or self.orgs.allows(
+                organization, person, "config.edit", thing_of(project, template))):
+            opened = replace(template, ask=(*template.ask, "vars"))
+        values = launch_values(opened, body.get("values"))
         if isinstance(values, str):
             return problem(values, HTTPStatus.UNPROCESSABLE_ENTITY)
         preset = body.get("preset") or ""

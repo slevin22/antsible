@@ -97,7 +97,10 @@ function keepView() {
 }
 
 const showProblem = (text) => setText(page.count, text);
-const valuesOf    = (template) => readValues(page["launch-form"], template.ask);
+// What may be changed at launch: what the template asks, and extra variables for someone who
+// may edit it (they could open them in its file anyway; the server checks the same).
+const launchAsks  = (template) => (template.can_edit && !template.ask.includes("vars") ? [...template.ask, "vars"] : template.ask);
+const valuesOf    = (template) => readValues(page["launch-form"], launchAsks(template));
 
 function runLabel(template) {
   if (isWorkflow(template)) return `Run ${template.name}, ${template.steps.length} steps`;
@@ -220,7 +223,7 @@ function fillFromRun(template) {
   refill = null;
   history.replaceState(history.state, "", `launch.html${inOrganization("", organization)}${location.hash}`);
   const values = askedValues(asked);
-  for (const name of template.ask) {
+  for (const name of launchAsks(template)) {
     if (values[name] !== undefined) replaceField(page["launch-fields"], name, values[name]);
   }
   const chip = [...page.presets.children][template.presets.findIndex((item) => item.slug === asked.preset)];
@@ -381,13 +384,16 @@ function drawTemplate() {
     return;
   }
   drawFacts(template);
-  page["launch-fields"].replaceChildren(...template.ask.map((name) => field(name, template.defaults[name])));
+  page["launch-fields"].replaceChildren(...launchAsks(template).map((name) => field(name, template.defaults[name])));
+  if (!template.ask.includes("vars") && template.can_edit) {
+    page["launch-fields"].append(element("p", "small muted", "Extra variables are offered to you because you may edit this template; others launching it cannot set them."));
+  }
   for (const name of ["limit", "tags", "skip_tags"]) {
     const box = page["launch-fields"].querySelector(`[name="${name}"]`);
     if (box) attachFill(box, () => ({ org: organization, project: template.project, template: template.slug,
                                       answers: plainAnswers(template) }));
   }
-  page["values-section"].hidden = !template.ask.length;
+  page["values-section"].hidden = !launchAsks(template).length;
   drawPresets(template, template.can_edit);
   const refilling = refill && refill.key === keyOf(template) ? refill : null;
   drawSurveyFor(template, refilling?.asked.answers ?? {});

@@ -52,8 +52,11 @@ ansible_python_interpreter=/usr/local/bin/python3
 
 ORG = """\
 name: Web
-members: [pam:sam, pam:viewer]
+members: [pam:sam, pam:viewer, pam:editor]
 grants:
+  - to: pam:editor
+    can: edit
+    on: projects
   - to: pam:sam
     can: run
     on: projects
@@ -71,6 +74,7 @@ ask: [limit, vars]
 """
 
 SAM    = Identity("pam", "sam")
+EDITOR = Identity("pam", "editor")
 VIEWER = Identity("pam", "viewer")
 BODY   = {"org": "web", "project": "site", "template": "hello"}
 
@@ -89,6 +93,8 @@ def routes(tmp_path: Path) -> LaunchRoutes:
     write(root, "orgs/web/projects/site/project.yml",
           f"name: Site\nrepository: {{ path: {site} }}\n")
     write(root, "orgs/web/projects/site/templates/hello.yml", TEMPLATE)
+    write(root, "orgs/web/projects/site/templates/closed.yml",
+          "name: Closed\nplaybook: site.yml\ninventory: inventory.ini\n")
     watcher = ConfigWatcher(root)
     assert watcher.config.problems == []
     auth: Any = FakeAuth()
@@ -135,6 +141,17 @@ def test_launching_needs_run_and_is_recorded(routes: LaunchRoutes, tmp_path: Pat
     assert finished(routes, run_id) == "finished"
     actions = [entry["action"] for entry in ActivityLog(tmp_path / "state").latest("web")]
     assert actions[:2] == ["template.launch", "refused"]
+
+
+def test_an_editor_may_give_extra_variables_where_others_may_not(routes: LaunchRoutes) -> None:
+    body = {**BODY, "template": "closed", "values": {"vars": {"release": "v2"}}}
+    refused = routes.launch(SAM, None, body)
+    assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY and "does not let" in \
+        refused.body["error"]
+    assert routes.launch(EDITOR, None, body).status == HTTPStatus.ACCEPTED
+    # Ansible's own connection variables stay refused, editor or not.
+    sneaky = {**body, "values": {"vars": {"ansible_ssh_common_args": "-o ProxyCommand=x"}}}
+    assert routes.launch(EDITOR, None, sneaky).status == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 def test_running_again_repeats_what_was_asked(routes: LaunchRoutes) -> None:

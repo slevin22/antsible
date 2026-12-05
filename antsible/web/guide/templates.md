@@ -18,6 +18,11 @@ A template runs one playbook on one or more inventories, with credentials, defau
    launch; each answer becomes a variable.
 5. **Presets:** named sets of answers and launch values, chosen with one click.
 
+Someone who may edit a template also gets an **Extra variables** box when launching it, even
+where the template does not let others change variables: they could open them in its file
+anyway. Ansible's own connection variables (`ansible_…`) stay refused unless the template
+allows them.
+
 ### Settings left empty follow the server
 
 Forks, strategy, time limit, verbosity, check mode, diff and become may be left empty. An empty
