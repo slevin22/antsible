@@ -58,9 +58,14 @@ def _known_of(organization: Organization, person: Identity | None,
     if accounts is not None:
         for rule in found:
             method, _, name = rule.partition(":")
-            if method == "local" and name not in names and (account := accounts.get(name)):
+            if method == "local" and name not in names and (account := accounts.get(name)) \
+                    and not account.disabled:
                 names[name] = account.name
-    return [{"id": rule, "label": _label(rule, names)} for rule in dict.fromkeys(found)]
+    # A disabled account named in a rule stays out: nothing of it is suggested, not even its id.
+    off = {account.username for account in accounts.accounts() if account.disabled} \
+        if accounts is not None else set()
+    return [{"id": rule, "label": _label(rule, names)} for rule in dict.fromkeys(found)
+            if rule.partition(":")[0] != "local" or rule.partition(":")[2] not in off]
 
 
 # =============================================================================

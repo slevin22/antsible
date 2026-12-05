@@ -178,8 +178,40 @@ def test_taking_a_credential_away_and_what_is_left_alone(edits: ConfigEdits) -> 
     assert [item["path"] for item in body["files"]] == [f"{SITE}/templates/check.yml"]
     assert "credentials" not in body["files"][0]["text"]
     assert body["unchanged"] == ["Deploy"]
-    assert body["refused"] == [{"name": "Deploy", "error": "not yours to change"}]
-    assert body["missing"] == ["gone"]
+    # A template the person may not even view is not named: it is answered as not found.
+    assert body["refused"] == []
+    assert body["missing"] == ["far", "gone"]
+
+
+def test_what_may_be_seen_but_not_changed_is_refused_and_the_rest_is_not_named(
+        edits: ConfigEdits) -> None:
+    far = [{"kind": "template", "project": "other", "slug": "far"}]
+    assert change(edits, far).body["missing"] == ["far"]
+    rival = [{"kind": "workflow", "project": "other", "slug": "release"}]
+    (edits.root / f"{OTHER}/workflows").mkdir()
+    (edits.root / f"{OTHER}/workflows/release.yml").write_text(
+        "name: Release\nsteps:\n  one: { run: far }\n")
+    edits.orgs.watcher.check()
+    hidden = change(edits, rival).body
+    assert hidden == {"files": [], "changed": [], "unchanged": [], "refused": [],
+                      "missing": ["release"]}
+    org = edits.root / "orgs/web/org.yml"
+    org.write_text(ORG + "  - to: pam:editor\n    can: view\n    on: project:Other\n")
+    edits.orgs.watcher.check()
+    seen = change(edits, [*far, *rival]).body
+    assert seen["refused"] == [{"name": "Deploy", "error": "not yours to change"}]
+    assert seen["missing"] == []
+
+
+def test_a_file_changed_after_the_bulk_change_is_not_written_back(edits: ConfigEdits) -> None:
+    reply = change(edits, DEPLOY_ONLY)
+    file  = reply.body["files"][0]
+    assert file["base"] == fingerprint(DEPLOY)
+    path = edits.root / file["path"]
+    path.write_text(DEPLOY.replace("forks: 5", "forks: 9"))
+    saved = edits.save_many(EDITOR, None, {"files": [file]})
+    assert saved.status == HTTPStatus.CONFLICT
+    assert "forks: 9" in path.read_text()
 
 
 def test_only_a_credential_of_the_organization(edits: ConfigEdits) -> None:

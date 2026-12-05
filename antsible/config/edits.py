@@ -41,7 +41,8 @@ from antsible.config.yaml_lines  import MAX_FILE_BYTES
 from antsible.routes.orgs        import NOT_FOUND, OrgRoutes
 from antsible.probes             import PAUSED, REFUSED, ProbeGuard, matches_secret
 from antsible.reach              import refusals
-from antsible.routes.workflows   import workflow_view
+from antsible.routes.launch      import thing_of as template_thing
+from antsible.routes.workflows   import thing_of as workflow_thing, workflow_view
 
 
 # =============================================================================
@@ -709,17 +710,22 @@ class ConfigEdits:
                 continue
             if item.get("kind") == "workflow":
                 workflow = project.workflows.get(slug)
-                if workflow is None:
+                # A workflow the person may not view is answered as if it were not there.
+                if workflow is None or not self.orgs.allows(
+                        organization, person, "workflow.view", workflow_thing(project, workflow)):
                     missing.append(slug)
                     continue
                 for step in workflow.steps:
                     found = find_template(organization, project, step.target) \
                         if step.action == "run" else None
+                    if found is not None and not self._may_view(organization, person, *found):
+                        found = None
                     if found is not None:
                         entry = chosen.setdefault(found[1].file, (found[0].name, found[1], []))
                         if workflow.name not in entry[2]:
                             entry[2].append(workflow.name)
-            elif (template := project.templates.get(slug)) is not None:
+            elif (template := project.templates.get(slug)) is not None \
+                    and self._may_view(organization, person, project, template):
                 chosen.setdefault(template.file, (project.name, template, []))
                 ticked.add(template.file)
             else:
@@ -744,12 +750,18 @@ class ConfigEdits:
             if text == before:
                 unchanged.append(template.name)
                 continue
-            files.append({"path": path, "text": text})
+            files.append({"path": path, "text": text, "base": fingerprint(before)})
             # "Through a workflow" only for a template that was not ticked itself.
             changed.append({"name": template.name, "project_name": project_name,
                             "via": [] if path in ticked else via})
         return Reply({"files": files, "changed": changed, "unchanged": unchanged,
                       "refused": refused, "missing": missing})
+
+    def _may_view(self, organization: Organization, person: Identity | None, project: Any,
+                  template: Template) -> bool:
+        """Whether the person may see the template at all (else it is never named to them)."""
+        return self.orgs.allows(organization, person, "template.view",
+                                template_thing(project, template))
 
     def _bulk_setting(self, organization: Organization, person: Identity | None,
                       body: dict[str, Any]) -> Reply | tuple[str, str, Any]:

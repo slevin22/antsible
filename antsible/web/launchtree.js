@@ -429,7 +429,7 @@ function bulkActions(bulk) {
     const current = new Map();
     for (const file of files) {
       const found = await readFile(organization, file.path);
-      read.set(file.path, found?.base ?? "");
+      read.set(file.path, file.base ?? "");
       current.set(file.path, found?.text ?? "");
     }
     const list = element("ul", "small removal-list");

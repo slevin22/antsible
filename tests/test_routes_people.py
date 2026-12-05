@@ -124,6 +124,16 @@ def test_known_people_leave_out_accounts_no_member_rule_admits(tmp_path: Path) -
     assert [item["id"] for item in known] == ["pam:root", "local:pat"]
 
 
+def test_known_people_leave_out_disabled_accounts_even_when_a_rule_names_them(
+        tmp_path: Path) -> None:
+    accounts = FakeAccounts(Account("off", name="Gone Person", disabled=True), Account("pat"))
+    org = ("name: Web\nmembers: [local:*]\n"
+           "grants:\n  - to: local:off\n    can: view\n    on: all\n")
+    known = known_of(tmp_path, org, accounts, Identity("pam", "root"))
+    assert [item["id"] for item in known] == ["pam:root", "local:pat"]
+    assert "Gone Person" not in str(known)
+
+
 def test_known_people_are_only_sent_to_those_who_may_see_people(tmp_path: Path) -> None:
     root = tmp_path / "antsible.d"
     write(root, "orgs/web/org.yml", "name: Web\nmembers: [local:*]\n")
