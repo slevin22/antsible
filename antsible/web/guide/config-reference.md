@@ -419,9 +419,9 @@ a link to a file in the organization's `shared/` folder, so that many templates 
 |---|---|---|---|---|---|
 | `label` | text | no | one line, up to 120 characters | the variable's name | The question as the form shows it. |
 | `help` | text | no | up to 2000 characters | none | A word of help beside it. |
-| `type` | text | yes | `text`, `long text`, `password`, `list`, `choice`, `multiple choice`, `whole number`, `decimal` | — | What it asks for. A password is never stored with the run and is masked in the log. |
-| `default` | any | no | a valid answer; never for a password | none | The answer when none is given. |
-| `required` | true/false | no | | false | It must be answered. |
+| `type` | text | yes | `text`, `long text`, `password`, `list`, `choice`, `multiple choice`, `whole number`, `decimal`, `yes or no` | — | What it asks for. A password is never stored with the run and is masked in the log. |
+| `default` | any | no | a valid answer; never for a password; `true` or `false` for yes or no | none (yes or no: `false`) | The answer when none is given. |
+| `required` | true/false | no | | false | It must be answered. Not for yes or no, which always has an answer. |
 | `required_when` | mapping | no | another question's name to an answer | none | It must be answered when that question has that answer (or, for a list, includes it). |
 | `min` | number | no | | none | Text: shortest length. List and multiple choice: fewest items. Numbers: smallest value. |
 | `max` | number | no | | none | The same, largest. |

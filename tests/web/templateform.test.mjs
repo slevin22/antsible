@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test   from "node:test";
 
 import { defaultWords, leaveOutDefaults, numberProblem, readValue, showValue, templateYaml } from "../../antsible/web/templateform.js";
-import { questionYaml, surveyProblem }        from "../../antsible/web/surveyeditor.js";
+import { questionYaml, surveyProblem, TYPES }        from "../../antsible/web/surveyeditor.js";
 import { presetsProblem, tagFits }            from "../../antsible/web/preseteditor.js";
 
 const BASE = {
@@ -120,4 +120,13 @@ test("a template's own no time limit reads back as none and is written as none",
   assert.equal(draft.time_limit, "none");
   assert.match(templateYaml(draft), /^time_limit: none$/m);
   assert.equal(leaveOutDefaults({ ...structuredClone(BASE), time_limit: null }, []).time_limit, null);
+});
+
+test("a yes or no question is written with its default only when it has one", () => {
+  const base = { name: "go", label: "go", help: "", type: "yes or no", required: false, required_when: {}, min: null, max: null, pattern: "", options: null, source: null };
+  assert.deepEqual(questionYaml({ ...base, default: null }), { type: "yes or no" });
+  assert.deepEqual(questionYaml({ ...base, default: true }), { type: "yes or no", default: true });
+  assert.deepEqual(questionYaml({ ...base, default: false }), { type: "yes or no", default: false });
+  assert.equal(surveyProblem([base]), "");
+  assert.ok(TYPES.some(([type]) => type === "yes or no"));
 });

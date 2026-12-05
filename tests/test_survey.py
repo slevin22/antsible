@@ -17,7 +17,7 @@ import pytest
 from antsible.activity       import ActivityLog
 from antsible.auth.identity  import Identity
 from antsible.config.loader  import load_config
-from antsible.config.survey  import answers_problem, fill_references, with_defaults
+from antsible.config.survey  import answers_problem, fill_references, questions_of, with_defaults
 from antsible.config.watcher import ConfigWatcher
 from antsible.routes.launch  import LaunchRoutes
 from antsible.routes.orgs    import OrgRoutes
@@ -188,6 +188,10 @@ def test_a_survey_and_its_presets_load_in_order(tmp_path: Path) -> None:
     ("  pick:\n    type: choice\n    options: { inventory: hosts, git: tags }\n",
      "where they come from"),
     ("  word:\n    type: text\n    pattern: '('\n", "not valid"),
+    ("  flag:\n    type: yes or no\n    default: 'true'\n", "yes or no"),
+    ("  flag:\n    type: yes or no\n    options: [a, b]\n", "Only a choice"),
+    ("  flag:\n    type: yes or no\n    required: true\n", "cannot be required"),
+    ("  flag:\n    type: yes or no\n    min: 1\n", "no limits"),
 ])
 def test_survey_mistakes_are_reported(tmp_path: Path, change: str, message: str) -> None:
     head = "name: Deploy\nplaybook: site.yml\ninventory: inventory.ini\nsurvey:\n"
@@ -322,3 +326,13 @@ def test_a_password_answer_must_be_long_enough_to_hide() -> None:
                         options=None, source=None)
     assert "4 characters" in (answer_problem(question, "abc") or "")
     assert answer_problem(question, "abcd") is None
+
+
+def test_a_yes_or_no_answer_is_a_real_boolean() -> None:
+    survey = questions_of({"flag": {"type": "yes or no"},
+                           "on": {"type": "yes or no", "default": True}})
+    assert with_defaults(survey, {}) == {"flag": False, "on": True}
+    assert with_defaults(survey, {"on": False}) == {"flag": False, "on": False}
+    assert answers_problem(survey, {"flag": True, "on": False}) is None
+    for wrong in ("true", "no", 1, 0, [True]):
+        assert "yes or no" in str(answers_problem(survey, {"flag": wrong}))

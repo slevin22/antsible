@@ -33,7 +33,8 @@ TEXT_TYPES   = ("text", "long text", "password")
 CHOICE_TYPES = ("choice", "multiple choice")
 NUMBER_TYPES = ("whole number", "decimal")
 LIST_TYPE    = "list"
-TYPES        = (*TEXT_TYPES, LIST_TYPE, *CHOICE_TYPES, *NUMBER_TYPES)
+BOOLEAN_TYPE = "yes or no"
+TYPES        = (*TEXT_TYPES, LIST_TYPE, *CHOICE_TYPES, *NUMBER_TYPES, BOOLEAN_TYPE)
 
 # A list answer is any number of one-line items, each following the question's pattern.
 MAX_LIST_ITEMS  = 200
@@ -194,6 +195,13 @@ def _number_problem(question: Question, value: Any) -> str | None:
     return _within(question, value, "")
 
 
+def _boolean_problem(question: Question, value: Any) -> str | None:
+    # Only a real true or false: a "true" in text, or a 1, is more likely a mistake than a choice.
+    if not isinstance(value, bool):
+        return f"{question.label} should be yes or no (true or false)."
+    return None
+
+
 def answer_problem(question: Question, value: Any) -> str | None:
     """Why a given (non-empty) answer breaks the question's own rules, or ``None``."""
     if question.type in TEXT_TYPES:
@@ -202,6 +210,8 @@ def answer_problem(question: Question, value: Any) -> str | None:
         return _choice_problem(question, value)
     if question.type == LIST_TYPE:
         return _list_problem(question, value)
+    if question.type == BOOLEAN_TYPE:
+        return _boolean_problem(question, value)
     return _number_problem(question, value)
 
 
@@ -237,10 +247,13 @@ def answers_problem(survey: tuple[Question, ...], answers: Any) -> str | None:
 
 
 def with_defaults(survey: tuple[Question, ...], answers: dict[str, Any]) -> dict[str, Any]:
-    """Answers with each unanswered question's default filled in, and empty answers left out."""
+    """Answers with each unanswered question's default filled in, and empty answers left out.
+    A yes or no question left unanswered with no default is no."""
     filled: dict[str, Any] = {}
     for question in survey:
         value = answers.get(question.name, question.default)
+        if value is None and question.type == BOOLEAN_TYPE:
+            value = False
         if not _empty(value):
             filled[question.name] = value
     return filled
@@ -284,6 +297,12 @@ def _question_problems(name: str, value: dict[str, Any], path: Path) -> list[Pro
                 re.compile(value["pattern"])
             except re.error as error:
                 problems.append(Problem((*path, "pattern"), f"This pattern is not valid: {error}."))
+    if kind == BOOLEAN_TYPE:
+        problems += [Problem((*path, side), "A yes or no question has no limits.")
+                     for side in ("min", "max") if side in value]
+        problems += [Problem((*path, key), "A yes or no question always has an answer, so it "
+                                           "cannot be required.")
+                     for key in ("required", "required_when") if value.get(key)]
     if kind == "whole number":
         problems += [Problem((*path, side), "This should be a whole number.")
                      for side in ("min", "max")

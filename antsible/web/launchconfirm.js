@@ -33,6 +33,14 @@ function valueText(name, value) {
 }
 
 
+// A survey answer as the confirmation shows it.
+export function answerText(question, value) {
+  if (question.type === "password") return "Given (not shown, never kept)";
+  if (question.type === "yes or no") return value ? "yes" : "no";
+  return Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+
 // The warning for survey questions no step reads.
 export function unusedText(names) {
   return names.length === 1
@@ -94,8 +102,7 @@ export function launchSummary(item, values, context) {
   for (const question of item.survey ?? []) {
     if (!(question.name in context.answers)) continue;
     const value = context.answers[question.name];
-    add(question.label, question.type === "password" ? "Given (not shown, never kept)"
-      : Array.isArray(value) ? value.join(", ") : String(value));
+    add(question.label, answerText(question, value));
   }
   add("Preset", item.presets.find((entry) => entry.slug === context.preset)?.label);
   holder.append(facts);

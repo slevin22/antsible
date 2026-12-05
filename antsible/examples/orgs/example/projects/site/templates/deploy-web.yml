@@ -94,7 +94,7 @@ survey:
     # The question as the form shows it. Default: its name.
     label: Which environment?
     help: Staging first, then production
-    # text, long text, password, list, choice, multiple choice, whole number or decimal.
+    # text, long text, password, list, choice, multiple choice, whole number, decimal or yes or no (a real true or false).
     # Required.
     type: choice
     # A choice's options, written out, or where they come from (below).

@@ -44,6 +44,7 @@ code editor at once with a complete example template, with whatever the form hol
 | list | several values |
 | choice, multiple choice | one or more of a list of options |
 | whole number, decimal | a number, with optional limits |
+| yes or no | a tick box; the playbook gets a real `true` or `false` (no default means `false`), so `when: should_fail` and `| bool` need no conversion. Never required, no limits; API, schedule and preset answers must be `true` or `false`, not text |
 
 Options may be written out as a list, or worked out at launch from a source named in
 `options:`:

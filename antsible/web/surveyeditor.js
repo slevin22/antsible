@@ -16,7 +16,7 @@ import { pickMany } from "./pickmany.js";
 
 export const TYPES = [["text", "Text"], ["long text", "Long text"], ["password", "Password"],
                       ["list", "List"], ["choice", "Choice"], ["multiple choice", "Multiple choice"],
-                      ["whole number", "Whole number"], ["decimal", "Decimal"]];
+                      ["whole number", "Whole number"], ["decimal", "Decimal"], ["yes or no", "Yes or no"]];
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const CHOOSING = new Set(["choice", "multiple choice"]);
 const NUMBERS  = new Set(["whole number", "decimal"]);
@@ -115,7 +115,19 @@ export function drawSurveyEditor(container, questions) {
     const type = element("select", "field");
     fillOptions(type, TYPES);
     type.value = question.type;
-    type.addEventListener("change", () => { question.type = type.value; draw(); });
+    type.addEventListener("change", () => {
+      question.type = type.value;
+      if (question.type === "yes or no") {
+        // Its box is always ticked or not: it cannot be required, has no limits, and its default is yes or no.
+        question.required = false;
+        question.required_when = {};
+        question.min = question.max = null;
+        question.pattern = "";
+        question.options = question.source = null;
+        if (typeof question.default !== "boolean") question.default = null;
+      } else if (typeof question.default === "boolean") question.default = null;
+      draw();
+    });
     const help = input(question.help, "A hint shown under the field");
     help.addEventListener("input", () => { question.help = help.value; });
     const fields = [labelled("Variable", name, "The answer's name in the playbook", { required: true }), labelled("Question", label),
@@ -148,7 +160,13 @@ export function drawSurveyEditor(container, questions) {
     if (question.type !== "password") {
       const given = question.default;
       let fallback;
-      if (question.type === "multiple choice" || question.type === "list") {
+      if (question.type === "yes or no") {
+        fallback = element("select", "field");
+        fillOptions(fallback, [["no", "No (not ticked)"], ["yes", "Yes (ticked)"]]);
+        fallback.value = given === true ? "yes" : "no";
+        fallback.setAttribute("aria-label", "Default");
+        fallback.addEventListener("change", () => { question.default = fallback.value === "yes" ? true : null; });
+      } else if (question.type === "multiple choice" || question.type === "list") {
         // Several answers: chips; a multiple choice's come from its options, a list's are typed.
         fallback = pickMany({
           options: question.type === "multiple choice" ? question.options ?? [] : [], chosen: Array.isArray(given) ? given : given ? [given] : [],
@@ -167,11 +185,12 @@ export function drawSurveyEditor(container, questions) {
     }
     const required = element("input");
     required.type = "checkbox";
+    required.disabled = question.type === "yes or no";
     required.checked = Boolean(question.required);
     required.addEventListener("change", () => { question.required = required.checked; });
     const requiredLabel = element("label", "form-field bool");
     requiredLabel.append(required, element("span", "name", "Required"), element("span", "help", ""));
-    fields.push(requiredLabel);
+    if (question.type !== "yes or no") fields.push(requiredLabel);
 
     const moves = element("div", "survey-moves");
     const up = element("button", "button", "Up");

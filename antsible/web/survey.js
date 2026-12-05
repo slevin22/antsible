@@ -46,6 +46,17 @@ function helpText(question) {
   return parts.filter(Boolean).join(" ");
 }
 
+// A yes or no question is one checkbox: unticked is no, which is also what no default means.
+function tickBox(question, value) {
+  const label = element("label", "choice");
+  const box   = element("input");
+  box.type    = "checkbox";
+  box.checked = value === true;
+  box.dataset.answer = question.name;
+  label.append(box, element("span", "", "Yes"));
+  return label;
+}
+
 function checkboxList(question, options, chosen) {
   const list = element("div", "choice-list");
   list.dataset.answer = question.name;
@@ -104,6 +115,7 @@ function withFilter(control, count) {
 function inputFor(question, value, options) {
   const { type } = question;
   if (type === "multiple choice") return withFilter(checkboxList(question, options ?? [], value ?? []), (options ?? []).length);
+  if (type === "yes or no")       return tickBox(question, value);
   if (type === "choice")          return withFilter(select(question, options ?? [], value ?? ""), (options ?? []).length);
   let input;
   if (type === "long text" || type === "list") {
@@ -167,7 +179,9 @@ export function drawSurvey(container, place, survey, answers) {
     for (const question of survey) {
       const node = container.querySelector(`[data-answer="${question.name}"]`);
       if (!node || (question.worked_out && !worked.get(question.name)?.options.length)) continue;
-      if (question.type === "multiple choice") {
+      if (question.type === "yes or no") {
+        found[question.name] = node.checked;
+      } else if (question.type === "multiple choice") {
         found[question.name] = [...node.querySelectorAll("input:checked")].map((box) => box.value);
       } else if (question.type === "list") {
         found[question.name] = node.value.split("\n").map((line) => line.trim()).filter(Boolean);
