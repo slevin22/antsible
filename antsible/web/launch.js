@@ -19,7 +19,8 @@ import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, mat
 import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { openEditor }                                        from "./editor.js";
-import { editReadme, readmeBlock }                           from "./readme.js";
+import { editReadme }                                         from "./readme.js";
+import { readmePanel }                                        from "./launchreadme.js";
 import { backBar }                                           from "./forms.js";
 import { drawNavbar }                                        from "./navbar.js";
 import { wireNewMenu }                                       from "./newmenu.js";
@@ -42,7 +43,7 @@ const page = pageParts(["count", "templates", "template-name", "template-project
    "selection-error", "launch-problem", "refilled", "run", "cannot-launch", "find", "presets-row", "presets",
    "survey-section", "survey", "values-section", "kinds", "workflow-graph", "selection",
    "views", "tree-hint", "templates-table", "back-to-table",
-   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "edit-playbook", "template-readme", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
+   "new-open", "new-menu", "new-workflow", "edit-workflow", "new-template", "edit-template", "edit-playbook", "readme-panel", "delete-thing", "save-preset", "builder", "new-group", "group-form", "group-project", "group-name"]);
 
 // The list panel's two views: the tree, or a table in the main panel (kept in this browser).
 const VIEW_STORAGE = "antsible-launch-view";
@@ -359,7 +360,7 @@ function drawTemplate() {
     setText(page["template-project"], view === "table" ? "Choose one to run it." : "");
     setText(page["template-about"], "");
     page["template-facts"].replaceChildren();
-    page["template-readme"].hidden = true;
+    readme.hide();
     readmeFor = "";
     page["workflow-graph"].hidden = true;
     return;
@@ -415,11 +416,11 @@ function drawTemplate() {
 function closeBuilder() {
   page.builder.hidden = true;
   page.builder.replaceChildren();
-  for (const id of ["template-about", "template-facts", "template-readme", "launch-form", "templates-table"]) page[id].classList.remove("away");
+  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.remove("away");
 }
 
 function openAway(title) {
-  for (const id of ["template-about", "template-facts", "template-readme", "launch-form", "templates-table"]) page[id].classList.add("away");
+  for (const id of ["template-about", "template-facts", "launch-form", "templates-table"]) page[id].classList.add("away");
   page["back-to-table"].hidden = true;
   page["workflow-graph"].hidden = true;
   page.builder.hidden = false;
@@ -467,29 +468,26 @@ function editTemplate(template, options = {}) {
 
 // The playbook a template runs, in the editor, where it can be written here: a project whose
 // files are a folder on this server. Otherwise, why not, with the way to its project.
-// The playbook's readme under the template's facts, short until opened. Only the latest template
-// drawn gets its readme, however the answers arrive.
+// The playbook's readme in its panel beside the template. Only the latest template drawn gets
+// its readme, however the answers arrive.
 let readmeFor = "";
+const readme = readmePanel(page["readme-panel"]);
 async function drawReadme(template) {
-  const holder = page["template-readme"];
   const key = isWorkflow(template) ? "" : `${template.project}/${template.slug}`;
   readmeFor = key;
-  holder.hidden = true;
-  holder.replaceChildren();
+  readme.hide();
   if (!key) return;
   const ask   = { project: template.project, repository: template.repository, path: template.playbook };
   const found = await fetchJson(inOrganization(`api/playbook?${new URLSearchParams(ask)}`, organization));
   if (readmeFor !== key) return;
-  const block = readmeBlock(found.readme, () => {
+  readme.show(found?.readme, () => {
+    readme.hide();
     openAway(`Readme of ${template.playbook}`);
     editReadme(page.builder, organization, ask, found.readme, (saved) => {
       drawTemplate();
       if (saved) say(page.refilled, `Saved ${found.readme.path}.`);
     });
   });
-  if (!block) return;
-  holder.replaceChildren(block);
-  holder.hidden = false;
 }
 
 async function editPlaybook(template) {
