@@ -33,6 +33,14 @@ function valueText(name, value) {
 }
 
 
+// The warning for survey questions no step reads.
+export function unusedText(names) {
+  return names.length === 1
+    ? `“${names[0]}” is not used by any step, so its answer goes nowhere.`
+    : `${names.map((name) => `“${name}”`).join(", ")} are not used by any step, so their answers go nowhere.`;
+}
+
+
 // Whether a launch value differs from the template's default (empty and missing alike).
 export function changedFrom(fallback, value, name) {
   const plain = (item) => {
@@ -56,6 +64,7 @@ export function launchSummary(item, values, context) {
   const holder = element("div", "launch-summary");
   const facts  = element("dl", "facts");
   const add = (term, value) => addFact(facts, term, value);
+  if (item.problem) add("Problem", element("span", "failed", `${item.problem} The server will refuse to run it.`));
   if (!context.workflow) {
     const { selected } = context;
     if (selected.ok) {

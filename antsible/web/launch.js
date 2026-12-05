@@ -9,12 +9,12 @@
 
 import { regexToggle } from "./search.js";
 import { drawBackdrops }                                     from "./backdrop.js";
-import { openBuilder }                                       from "./builder.js";
+import { openBuilder, unusedQuestions }                     from "./builder.js";
 import { addFact, element, fillOptions, pageParts, say, setText, sayProblem, emptyState } from "./dom.js";
 import { attachFill }                                        from "./fillpreview.js";
 import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
-import { confirmLaunch }                                     from "./launchconfirm.js";
+import { confirmLaunch, unusedText }                         from "./launchconfirm.js";
 import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
 import { FIELDS, askedValues, field, readValues, replaceField, setChoices, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
@@ -251,6 +251,9 @@ function drawPresets(item, editable) {
 function drawWorkflow(workflow) {
   fact(page["template-facts"], "Steps", workflow.steps.map((step) => step.name).join(", "));
   webhookFact(page["template-facts"], organization, workflow, true);
+  // A survey question no step reads (a workflow file edited by hand can leave one): its answer goes nowhere.
+  const unused = unusedQuestions(workflow.survey ?? [], workflow.steps);
+  if (unused.length) fact(page["template-facts"], "Note", element("span", "failed", unusedText(unused)));
   drawGraph(page["workflow-graph"], workflow.steps, null, null, null, { layout: workflow.layout, notes: workflow.notes });
   page["launch-fields"].replaceChildren();
   page["values-section"].hidden = true;
@@ -261,6 +264,11 @@ function drawWorkflow(workflow) {
 
 function drawFacts(template) {
   const facts = page["template-facts"];
+  // A playbook that cannot be read: the server refuses to launch it, and says why.
+  if (template.problem) {
+    const pointer = template.can_edit ? " Edit playbook opens it, to fix it." : "";
+    fact(facts, "Problem", element("span", "failed", `${template.problem}${pointer}`));
+  }
   fact(facts, "Playbook", template.repository ? `${template.repository} / ${template.playbook}` : template.playbook);
   if (template.inventories?.length) {
     const holder = element("dd");

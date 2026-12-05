@@ -16,3 +16,9 @@ test("only values that really differ are marked", () => {
   assert.equal(changedFrom(0, 2, "verbosity"), true);
   assert.equal(changedFrom({ a: 1, b: 2 }, { b: 2, a: 1 }, "vars"), false);
 });
+
+test("unused survey questions are named, singular and plural", async () => {
+  const { unusedText } = await import("../../antsible/web/launchconfirm.js");
+  assert.equal(unusedText(["a"]), "“a” is not used by any step, so its answer goes nowhere.");
+  assert.equal(unusedText(["a", "b"]), "“a”, “b” are not used by any step, so their answers go nowhere.");
+});

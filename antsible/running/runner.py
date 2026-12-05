@@ -202,6 +202,13 @@ class Runner:
 
     def launch(self, launch: Launch) -> str:
         """Queue a run and return its id. It starts as soon as there is room."""
+        # A playbook that is missing or does not read is refused here, so whoever launched it
+        # is told at once; _start_and_wait looks again, for a run that waited its turn.
+        unrunnable = self.files.playbook_problem(launch.organization, launch.project,
+                                                 launch.template.repository,
+                                                 launch.template.playbook)
+        if unrunnable:
+            raise LaunchRefused(unrunnable)
         refused = refused_variables(launch.all_variables(), launch.template.allow_vars)
         if refused:
             raise LaunchRefused(f"These variables change how Ansible connects and cannot be set "

@@ -231,18 +231,14 @@ def test_a_run_that_cannot_start_for_any_reason_fails_rather_than_waits(setup, m
     assert wait_for(runner, run_id, ("failed",), seconds=10) == "failed"
 
 
-def test_a_playbook_that_does_not_read_fails_saying_why(setup) -> None:
+def test_a_playbook_that_does_not_read_is_refused_saying_why(setup) -> None:
     runner, organization, tmp_path = setup
     (tmp_path / "site" / "site.yml").write_text("- name: x\n  tasks:\n    - debug: msg=a: b\n")
-    run_id = runner.launch(launch(organization))
-    assert wait_for(runner, run_id, ("failed",), seconds=10) == "failed"
-    record = runner.record("web", run_id)
-    assert record is not None and "site.yml could not be read: line 3" in record.message
+    with pytest.raises(LaunchRefused, match=r"site\.yml could not be read: line 3"):
+        runner.launch(launch(organization))
     (tmp_path / "site" / "site.yml").unlink()
-    run_id = runner.launch(launch(organization))
-    assert wait_for(runner, run_id, ("failed",), seconds=10) == "failed"
-    record = runner.record("web", run_id)
-    assert record is not None and "is not in the project's files" in record.message
+    with pytest.raises(LaunchRefused, match="is not in the project's files"):
+        runner.launch(launch(organization))
 
 
 def test_runs_a_stopped_server_left_going_are_marked_interrupted(setup) -> None:

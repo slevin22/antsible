@@ -253,6 +253,10 @@ class LaunchRoutes:
                     "also_in"     : [list(group) for group in template.also_in],
                     "file"        : template.file,
                     "playbook"    : template.playbook, "repository": template.repository,
+                    # Why its playbook cannot run (missing, or YAML that does not read), or "".
+                    "problem"     : self.runner.files.playbook_problem(
+                                        organization.slug, project, template.repository,
+                                        template.playbook),
                     "inventory"   : template.inventory, "credentials": list(template.credentials),
                     "inventories" : list(template.inventories),
                     "ask"         : list(template.ask),
