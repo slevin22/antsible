@@ -158,3 +158,14 @@ def test_changes_are_reported_by_version() -> None:
     script.run("b", ("one", 1))
     changed = [cell.host for cell in script.model.cells.values() if cell.version > before]
     assert changed == ["b"]
+
+
+def test_a_play_keeps_the_strategy_its_hosts_go_through_it_by() -> None:
+    from antsible.routes.runs import play_view
+    free = RunModel()
+    free.apply({"type": "play_start", "t": 1, "uuid": "p", "name": "play", "hosts": ["a"],
+                "strategy": "free"})
+    assert free.plays[0].strategy == "free" and play_view(free.plays[0])["strategy"] == "free"
+    # A run recorded before the strategy was kept says nothing, which the page reads as linear.
+    old = Script("a").model
+    assert old.plays[0].strategy == "" and play_view(old.plays[0])["strategy"] == ""

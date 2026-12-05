@@ -41,7 +41,8 @@ function readHosts() {
   const short = shortHosts(play?.hosts ?? []);
   return (play?.hosts ?? []).map((host) => {
     const cells = cellsOfHost(host).filter((cell) => cell.play === play.id);
-    return { name: short.get(host), host, short: short.get(host), cells, ...hostActivity(cellsOfHost(host), state.run),
+    return { name: short.get(host), host, short: short.get(host), cells,
+             ...hostActivity(cellsOfHost(host), state.run, { play, now: serverNow(), cellsOfHost }),
              ...hostProgress(cells, play.order) };
   });
 }

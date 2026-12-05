@@ -84,8 +84,40 @@ export function attentionItems(cells, context) {
     .sort((a, b) => ATTENTION_RANK[a.kind] - ATTENTION_RANK[b.kind] || byStart(a.cell, b.cell));
 }
 
-// What a host is doing at this moment: {state, cell}.
-export function hostActivity(hostCells, run) {
+// How long a host must have had nothing new to do before it counts as finished: between two
+// tasks the next one starts at once, so a shorter pause is only the gap between them.
+const SETTLE_SECONDS = 3;
+const INDEPENDENT    = ["free", "host_pinned"];
+
+// Whether a host has a finished result for every task its play has shown so far.
+function finishedKnownTasks(hostCells, play) {
+  if (!play?.order?.length) return false;
+  const finished = new Set(hostCells.filter((cell) => cell.play === play.id && cell.ended !== null)
+    .map((cell) => cell.task));
+  return play.order.every((task) => finished.has(task));
+}
+
+// What a host is doing at this moment: {state, cell}. ``context`` ({play, now, cellsOfHost}),
+// when given, lets a host that has finished all the tasks its play has shown, with nothing new
+// for a few seconds, count as done before the run ends: a host of a free play goes through the
+// tasks by itself; those of a linear play are done when every host that has not stopped is.
+export function hostActivity(hostCells, run, context = null) {
+  const base = baseActivity(hostCells, run);
+  if (base.state !== "waiting" || run.outcome !== "running" || !context?.play) return base;
+  const { play, now, cellsOfHost } = context;
+  if (!finishedKnownTasks(hostCells, play)) return base;
+  const ended = Math.max(...hostCells.filter((cell) => cell.play === play.id).map((cell) => cell.ended ?? 0));
+  if (now - ended < SETTLE_SECONDS) return base;
+  const alone = INDEPENDENT.includes(play.strategy);
+  const blocked = !alone && play.hosts.some((host) => {
+    const others = cellsOfHost(host);
+    const seen = baseActivity(others, run).state;
+    return seen === "running" || (seen !== "stopped" && !finishedKnownTasks(others, play));
+  });
+  return blocked ? base : { state: "done", cell: null };
+}
+
+function baseActivity(hostCells, run) {
   const last = [...hostCells].sort(byStart).at(-1);
   if (!last) return { state: run.outcome === "running" ? "waiting" : "done", cell: null };
 

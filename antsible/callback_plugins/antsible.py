@@ -199,7 +199,11 @@ class CallbackModule(CallbackBase):
         self._learn_secrets(play)
 
         hosts = self._inventory_order(play)
-        self._emit("play_start", uuid=play._uuid, name=play.get_name().strip(), hosts=hosts)
+        # How the play's hosts go through its tasks (linear, free, host_pinned): the page tells a
+        # host that has finished its tasks from one that waits for the others by it.
+        strategy = getattr(play, "strategy", "") or "linear"
+        self._emit("play_start", uuid=play._uuid, name=play.get_name().strip(), hosts=hosts,
+                   strategy=str(strategy))
 
     @never_break_the_playbook
     def v2_playbook_on_no_hosts_matched(self) -> None:

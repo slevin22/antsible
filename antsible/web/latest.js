@@ -17,7 +17,8 @@ import { cellsOfHost, currentPlay, hostMatches, passesFilters, serverNow, state,
 // =============================================================================
 
 function nowText(host) {
-  const { state: doing, cell } = hostActivity(cellsOfHost(host), state.run);
+  const { state: doing, cell } = hostActivity(cellsOfHost(host), state.run,
+                                              { play: currentPlay(), now: serverNow(), cellsOfHost });
   if (doing === "running") return taskName(cell);
   return doing === "done" ? "finished" : doing;
 }

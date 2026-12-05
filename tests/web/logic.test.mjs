@@ -79,6 +79,32 @@ test("slow means long in absolute terms and compared with other hosts", () => {
   assert.equal(isSlow(running, [running], 100),              false);
 });
 
+// A host that has finished every task its play has shown is done, not waiting, even before the
+// run's summary. A free play lets each host go by itself; a linear one is done when all are.
+test("a host that has finished all its tasks is done before the run ends", () => {
+  const cells = [cell("a", "t1", "ok", 1, 2), cell("a", "t2", "ok", 2, 3),
+                 cell("b", "t1", "ok", 1, 2), cell("b", "t2", "running", 2)];
+  const of = (host) => cells.filter((item) => item.host === host);
+  const play = (strategy) => ({ id: "p0", order: ["t1", "t2"], hosts: ["a", "b"], strategy });
+  const ask = (strategy, now) => hostActivity(of("a"), RUNNING, { play: play(strategy), now, cellsOfHost: of }).state;
+  // Free: a is done once nothing new has come for a few seconds; the pause between two tasks is not.
+  assert.equal(ask("free", 4),        "waiting");
+  assert.equal(ask("free", 10),       "done");
+  assert.equal(ask("host_pinned", 10), "done");
+  // Linear: a waits for b, which is still on the last task...
+  assert.equal(ask("linear", 10),     "waiting");
+  assert.equal(ask("",       10),     "waiting");
+  // ...and is done when b is too, or has stopped.
+  cells[3] = cell("b", "t2", "ok", 2, 4);
+  assert.equal(ask("linear", 10),     "done");
+  cells[3] = cell("b", "t2", "failed", 2, 4);
+  assert.equal(hostActivity(of("a"), { ...RUNNING, totals: { b: { failures: 1 } } },
+                            { play: play("linear"), now: 10, cellsOfHost: of }).state, "done");
+  // A task the host has not done yet keeps it waiting; a finished run is done as before.
+  assert.equal(hostActivity(of("a"), RUNNING, { play: { ...play("free"), order: ["t1", "t2", "t3"] },
+                                               now: 10, cellsOfHost: of }).state, "waiting");
+});
+
 test("activity says what each host is doing", () => {
   assert.equal(hostActivity([], RUNNING).state,                                     "waiting");
   assert.equal(hostActivity([cell("a", "t", "running", 1)], RUNNING).state,         "running");

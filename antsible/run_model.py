@@ -79,6 +79,9 @@ class Play:
     name      : str
     hosts     : list[str]
     version   : int                   = 0
+    # How its hosts go through its tasks: linear, free or host_pinned ("" for a run recorded
+    # before this was kept, which is read as linear).
+    strategy  : str                   = ""
     notices   : list[str]             = field(default_factory=list)
     tasks     : dict[str, TaskGroup]  = field(default_factory=dict)
     order     : TaskOrder             = field(default_factory=TaskOrder)
@@ -196,6 +199,7 @@ class RunModel:
             name    = event.get("name", ""),
             hosts   = event.get("hosts", []),
             version = self.version,
+            strategy = str(event.get("strategy", "")),
         ))
 
     def _on_notice(self, event: dict[str, Any]) -> None:

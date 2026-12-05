@@ -34,6 +34,7 @@ def play_view(play: Play) -> dict[str, Any]:
         "id"     : play.id,
         "name"   : play.name,
         "hosts"  : play.hosts,
+        "strategy": play.strategy,
         "notices": play.notices,
         "order"  : play.order.sorted(),
     }
