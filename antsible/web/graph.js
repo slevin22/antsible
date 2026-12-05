@@ -18,7 +18,12 @@ const BOX_H   = 56;
 const GAP_X   = 32;
 const GAP_Y   = 44;
 const PAD     = 12;
-const MAX_TEXT = 24;
+// What a box's text may take: its width inside the padding, and about how wide a character is
+// (the name is 13px mono, the rest 11px sans). A long state goes on the second line.
+const TEXT_W   = BOX_W - 24;
+const NAME_CHAR = 8;
+const SMALL_CHAR = 6;
+const LONG_STATE = 9;
 const SNAP     = 8;
 const WAYPOINT_W = 24;
 const ARROW    = 8;
@@ -51,8 +56,10 @@ function capture(node, event) {
   }
 }
 
-function cut(text) {
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
+// Text cut to about ``room`` pixels of ``char``-wide characters, ending in … when cut.
+function fit(text, room, char) {
+  const most = Math.max(1, Math.floor(room / char));
+  return text.length > most ? `${text.slice(0, most - 1)}…` : text;
 }
 
 // Rows: a step goes one row below the lowest step it waits for.
@@ -234,11 +241,18 @@ export function drawGraph(container, steps, states = null, choose = null, picked
     const action = { sync: "sync the project", switch: `choose a branch by ${step.target}` }[step.action] ?? `run ${step.target}`;
     const route  = states?.[step.name]?.route ? `, chose ${states[step.name].route}` : "";
     title.textContent = `${step.name}: ${action}${step.when ? `, only if ${step.when}` : ""}${state ? ` (${STATE_TEXT[state] ?? state}${route})` : ""}`;
+    const badgeText = state ? (states[step.name].route ? `→ ${states[step.name].route}` : STATE_TEXT[state] ?? state) : "";
+    const joins  = Object.keys(step.after).length > 1;
+    // A long state ("Waiting for approval") takes the second line, so the name keeps the first.
+    const longState = badgeText.length > LONG_STATE;
+    const badgeRoom = badgeText.length * SMALL_CHAR + 8;
+    const joinRoom  = joins ? 4 * SMALL_CHAR : 0;
     const name = svg("text", { x: "12", y: "22", class: "wf-name" });
-    name.textContent = cut(step.name);
+    name.textContent = fit(step.name, TEXT_W - (longState ? joinRoom : badgeRoom), NAME_CHAR);
     const what = svg("text", { x: "12", y: "40", class: "wf-what" });
     const doing = { sync: "Sync the project", switch: `Switch: ${step.target}` }[step.action] ?? step.target;
-    what.textContent = cut(step.when ? `If ${step.when.replace(/^\{\{\s*|\s*\}\}$/g, "")}` : doing);
+    what.textContent = fit(step.when ? `If ${step.when.replace(/^\{\{\s*|\s*\}\}$/g, "")}` : doing,
+                           TEXT_W - (longState ? badgeRoom : joinRoom), SMALL_CHAR);
     const box = step.action === "switch"
       ? svg("rect", { width: BOX_W, height: BOX_H, rx: "26", class: "wf-box switch" })
       : svg("rect", { width: BOX_W, height: BOX_H, rx: "8", class: "wf-box" });
@@ -246,13 +260,12 @@ export function drawGraph(container, steps, states = null, choose = null, picked
     group.setAttribute("data-step", step.name);
     markNode(group, extras.marks?.[step.name]);
     if (state) {
-      const badge = svg("text", { x: String(BOX_W - 12), y: "22", class: "wf-state", "text-anchor": "end" });
-      const route = states?.[step.name]?.route;
-      badge.textContent = route ? `→ ${route}` : STATE_TEXT[state] ?? state;
+      const badge = svg("text", { x: String(BOX_W - 12), y: longState ? "40" : "22", class: "wf-state", "text-anchor": "end" });
+      badge.textContent = badgeText;
       group.append(badge);
     }
-    if (Object.keys(step.after).length > 1) {
-      const join = svg("text", { x: String(BOX_W - 12), y: "40", class: "wf-what", "text-anchor": "end" });
+    if (joins) {
+      const join = svg("text", { x: String(BOX_W - 12), y: longState ? "22" : "40", class: "wf-what", "text-anchor": "end" });
       join.textContent = step.join === "any" ? "any" : "all";
       group.append(join);
     }

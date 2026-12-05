@@ -45,6 +45,31 @@ can only be passed on this way, from one of the workflow's own password question
 written in the file. The template's own `{{ survey.* }}` limit is then filled in from the
 step's answers, as at launch.
 
+A workflow's survey answer reaches a step only where the step maps it, such as `vars: {
+should_fail: "{{ workflow.should_fail }}" }`, and the template must let that variable be set at
+launch (**Template › Defaults › variables that may be set at launch**). An answer no step maps
+goes nowhere; the builder marks such questions "unused" in the Survey fold.
+
+### Handing values on with `set_stats`
+
+What a step's playbook gives with `ansible.builtin.set_stats` (for the whole run, the default
+`per_host: false`) is handed on to every run step after it, however far down, as extra
+variables. They are laid over the template's own variables and under the step's, and they reach
+the step even when its template lets nothing be changed at launch. When two earlier steps give
+the same name, the one that ended last wins.
+
+```yaml
+- ansible.builtin.set_stats:
+    data:
+      release: "{{ version }}"
+```
+
+Some values are never handed on, and the step's row names them under "Not handed on":
+- a value the run's log masked as a secret (pass secrets with credentials instead);
+- Ansible's and Antsible's own variables (names starting `ansible_` or `antsible_`), which could
+  change how the next step connects;
+- anything past 64 KB for one step.
+
 ## The builder
 
 **New…, Workflow** and **Edit workflow** open the builder: steps drawn as a graph, with their
@@ -52,12 +77,19 @@ settings beside it. Drag from a step's port to another to connect them; select a
 and press Delete to remove it. Drag steps to place them (positions are saved), add notes, and
 use **Tidy up** to lay the graph out again. The survey and presets are in folds below.
 
+Removing a step that others wait for asks first, naming each of them and what it will lose
+(a step that waited only for the removed one starts at once). The dialog can instead make them
+wait for what the removed step waited for.
+
 ## Watching one run
 
 A workflow run's page shows the graph with each step's state, and follows the step that is
 running; its runs open as ordinary run pages, each linking back to the workflow run. In the table
 of workflow runs, tick rows to **Cancel** those still running or **Delete** finished ones, with
-one confirmation for all.
+one confirmation for all. The headline counts every step that is over (succeeded, failed,
+skipped, not needed or cancelled) as done. A step's row also lists the variables its playbook
+handed on to the steps after it with `set_stats` ("Handed on: release = 1.0"), and the names
+held back because they looked secret or were not allowed ("Not handed on").
 
 ## Approvals
 

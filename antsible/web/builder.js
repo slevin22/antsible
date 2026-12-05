@@ -8,6 +8,7 @@
 
 import { element, setText, emptyState }                  from "./dom.js";
 import { backBar, choice, folderFollows, folderName, input, labelled, numberField, numberIn, pointAt, radios }  from "./forms.js";
+import { confirmAction }                                  from "./confirm.js";
 import { openEditor }                                    from "./editor.js";
 import { openExample }                                   from "./examples.js";
 import { pieceName, piecesIn, reviewFiles }              from "./filereview.js";
@@ -42,6 +43,40 @@ const WAIT     = { min: 1, max: 43200 };
 export const caseFits = (text) => (text === "default" ? "“default” is always a case; leave it out"
   : CASE.test(text) || "Letters, digits and . : _ - only, up to 60");
 export const stepTagFits = (text) => (ANSWER.test(text) ? true : tagFits(text));
+
+// What a step waiting on another is waiting for, in words ("to fail"); a switch's case is a route.
+const WAITS_FOR = { succeeded: "to succeed", failed: "to fail", finished: "to finish" };
+const waitsFor  = (wanted) => WAITS_FOR[wanted] ?? `to choose “${wanted}”`;
+
+// The steps that wait on step ``name``, each with what it waits for and what else it waits on.
+export function dependentsOf(steps, name) {
+  return steps.filter((item) => item.name !== name && name in item.after)
+    .map((item) => ({ name: item.name, wanted: item.after[name], others: Object.keys(item.after).filter((key) => key !== name) }));
+}
+
+// The steps without ``name``. Those that waited on it stop doing so; with ``passOn`` they wait on
+// what it waited on instead (its entries as they are, never over one of their own), and a step
+// that had only it takes its convergence too.
+export function withoutStep(steps, name, passOn = false) {
+  const gone = steps.find((item) => item.name === name);
+  const rest = steps.filter((item) => item !== gone);
+  for (const item of rest) {
+    if (!(name in item.after)) continue;
+    const only = Object.keys(item.after).length === 1;
+    delete item.after[name];
+    if (!passOn || !gone) continue;
+    for (const [before, wanted] of Object.entries(gone.after)) item.after[before] ??= wanted;
+    if (only) item.join = gone.join;
+  }
+  return rest;
+}
+
+// The survey questions no step reads, as ``workflow.name``: they ask something that goes nowhere.
+export function unusedQuestions(survey, steps) {
+  const text = JSON.stringify(steps.map(({ name, after, ...rest }) => rest));
+  return survey.filter((question) => question.name && !new RegExp(`workflow\\.${question.name}(?![A-Za-z0-9_])`).test(text))
+    .map((question) => question.name);
+}
 
 
 // =============================================================================
@@ -162,15 +197,30 @@ export function openBuilder(container, organization, workflow, templates, projec
     const part = element("details", "builder-fold");
     const summary = element("summary", "section-title", `${title} (${count})`);
     const holder = element("div");
-    part.append(summary, holder);
+    const hint   = element("p", "small failed");
+    hint.hidden  = true;
+    part.append(summary, hint, holder);
     part.addEventListener("toggle", () => { if (part.open && !holder.childElementCount) fill(holder); }, { once: false });
-    return part;
+    return Object.assign(part, { hint, summary, holder });
   };
   draft.survey = draft.survey.map((question) => ({ ...question, label: question.label === question.name ? "" : question.label }));
-  extras.append(fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey)),
+  const surveyFold = fold("Survey", draft.survey.length, (holder) => drawSurveyEditor(holder, draft.survey));
+  extras.append(surveyFold,
                 fold("Presets", draft.presets.length, (holder) => drawPresetEditor(holder, draft.presets, draft.survey)),
                 fold("Launch by webhook", draft.webhook?.provider ? "on" : "off", (holder) => holder.replaceChildren(webhookFields(draft))));
   container.replaceChildren(backBar(() => done(false), "Leave without saving", workflow ? `‹ ${workflow.name}` : "‹ Launch"), head, body, extras, note, actions);
+  // Questions no step reads are said in the survey's heading and under it: an answer only reaches
+  // a step that maps it ({{ workflow.name }} in a launch value).
+  function hintSurvey() {
+    const unused = unusedQuestions(draft.survey, draft.steps);
+    surveyFold.hint.hidden = !unused.length;
+    setText(surveyFold.hint, unused.length === 1
+      ? `“${unused[0]}” is not used by any step, so its answer goes nowhere. Pass it to a step with {{ workflow.${unused[0]} }} in a launch value.`
+      : `${unused.map((name) => `“${name}”`).join(", ")} are not used by any step, so their answers go nowhere. Pass one to a step with {{ workflow.name }} in a launch value.`);
+    setText(surveyFold.summary, `Survey (${draft.survey.length}${unused.length ? `, ${unused.length} unused` : ""})`);
+  }
+  for (const kind of ["input", "change", "click"]) surveyFold.holder.addEventListener(kind, () => setTimeout(hintSurvey));
+
   const finished = () => ({ ...draft, survey: draft.survey.map((question) => ({ ...question, label: question.label || question.name })) });
   // What is wrong in a step's number boxes while the draft holds nothing for it, by step: the
   // problem checks then refuse to save, and the step is marked.
@@ -241,6 +291,7 @@ export function openBuilder(container, organization, workflow, templates, projec
 
   // ``keepForm``: the step's form stays as it is, for a change made while typing in it.
   function drawSteps(keepForm = false) {
+    hintSurvey();
     if (!draft.steps.length && !draft.notes.length) {
       graph.replaceChildren(emptyState("No steps yet. Add a step to start; each new step waits for the one chosen before it.", "workflows/steps", "empty builder-empty"));
       drawForm();
@@ -436,7 +487,16 @@ export function openBuilder(container, organization, workflow, templates, projec
                           secret ? "A password: passed on from one of the workflow's password questions, as {{ workflow.name }}" : question.help ?? ""));
       attachFill(answer, null, workflowNames(secret));
     }
-    if (parts.length === 1) parts.push(element("p", "small muted", "The template lets nothing be changed at launch and asks nothing."));
+    // A workflow's answer reaches a step only where the step maps it; say how, and where to allow it.
+    const example = `{{ workflow.${draft.survey.find((question) => question.name)?.name ?? "name"} }}`;
+    if (parts.length === 1) {
+      parts.push(element("p", "small muted", "The template lets nothing be changed at launch and asks nothing, so no workflow answer can reach it. "
+        + "To pass one, allow a variable in the template: Template › Defaults › variables that may be set at launch. "
+        + `Then give it ${example} here as an extra variable.`));
+    } else {
+      parts.push(element("p", "small muted", `A workflow answer reaches this step only where you map it: write ${example} in a launch value above `
+        + "(an extra variable, say). The template must allow that value at launch."));
+    }
     return parts;
   }
 
@@ -600,9 +660,32 @@ export function openBuilder(container, organization, workflow, templates, projec
     parts.push(labelled("Only if", when, "Skipped when false. Leave empty to always run."));
 
     const remove = element("button", "button", "Remove this step");
-    remove.addEventListener("click", () => {
-      draft.steps = draft.steps.filter((item) => item !== step);
-      for (const other of draft.steps) delete other.after[step.name];
+    remove.addEventListener("click", async () => {
+      // Steps waiting on this one would change what they wait for: say how, and offer to pass
+      // on what this step waited for.
+      const waiting = dependentsOf(draft.steps, step.name);
+      let passOn = false;
+      if (waiting.length) {
+        const detail = element("div");
+        const list = element("ul", "small removal-list");
+        list.append(...waiting.map((item) => element("li", "", `${item.name} waits for ${step.name} ${waitsFor(item.wanted)}; `
+          + (item.others.length ? `it will wait only for ${item.others.join(", ")} instead.` : "it will start at once instead."))));
+        detail.append(list);
+        const before = Object.entries(step.after);
+        let inherit = null;
+        if (before.length) {
+          inherit = element("input");
+          inherit.type = "checkbox";
+          inherit.checked = true;
+          const label = element("label", "small");
+          label.append(inherit, ` Make ${waiting.length === 1 ? "it" : "them"} wait for what ${step.name} waited for instead: `
+            + before.map(([name, wanted]) => `${name} ${waitsFor(wanted)}`).join(", "));
+          detail.append(label);
+        }
+        if (!await confirmAction(`Remove ${step.name}?`, detail, "Remove the step", "Keep it")) return;
+        passOn = Boolean(inherit?.checked);
+      }
+      draft.steps = withoutStep(draft.steps, step.name, passOn);
       delete draft.layout[step.name];
       chosen = draft.steps[0]?.name ?? null;
       drawSteps();

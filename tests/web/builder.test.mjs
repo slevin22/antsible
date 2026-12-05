@@ -6,7 +6,7 @@ import test   from "node:test";
 
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { documentElement: {}, getElementById: () => null, addEventListener() {} };
-const { caseFits, stepTagFits, workflowYaml } = await import("../../antsible/web/builder.js");
+const { caseFits, dependentsOf, stepTagFits, unusedQuestions, withoutStep, workflowYaml } = await import("../../antsible/web/builder.js");
 
 const step = (name, action, extra = {}) => ({ name, action, target: "", after: {}, join: "all", when: "",
                                                cases: [], values: {}, answers: {}, ...extra });
@@ -40,4 +40,27 @@ test("a step's tag may be a tag or one of the workflow's answers", () => {
   assert.equal(stepTagFits("deploy"), true);
   assert.equal(stepTagFits("{{ workflow.tag }}"), true);
   assert.equal(typeof stepTagFits("{{ steps.a.state }}"), "string");
+});
+
+test("removing a step names its dependents and can pass on what it waited for", () => {
+  const steps = () => [step("pull", "sync"), step("db", "run", { after: { pull: "succeeded" } }),
+                       step("cleanup", "run", { after: { db: "failed" } }),
+                       step("tell", "run", { after: { db: "succeeded", pull: "finished" } })];
+  assert.deepEqual(dependentsOf(steps(), "db"), [
+    { name: "cleanup", wanted: "failed", others: [] },
+    { name: "tell", wanted: "succeeded", others: ["pull"] },
+  ]);
+  const plain = withoutStep(steps(), "db");
+  assert.deepEqual(plain.map((item) => item.after), [{}, {}, { pull: "finished" }]);
+  const passed = withoutStep(steps(), "db", true);
+  assert.deepEqual(passed.find((item) => item.name === "cleanup").after, { pull: "succeeded" });
+  // A step's own wait for the same step is kept, not replaced.
+  assert.deepEqual(passed.find((item) => item.name === "tell").after, { pull: "finished" });
+});
+
+test("a survey question no step reads is unused", () => {
+  const survey = [{ name: "should_fail" }, { name: "env" }, { name: "note" }, { name: "" }];
+  const steps = [step("a", "run", { values: { vars: { should_fail: "{{ workflow.should_fail }}" } } }),
+                 step("b", "switch", { target: "workflow.env" }), step("c", "run", { answers: { x: "{{ workflow.note_long }}" } })];
+  assert.deepEqual(unusedQuestions(survey, steps), ["note"]);
 });

@@ -15,6 +15,9 @@ const DECIDING_SECONDS = 2;
 const SLOW_SECONDS     = 30;
 const SLOW_MULTIPLE    = 3;
 const TEN              = 10;
+// A workflow step's states that mean it is over, and how much of a handed-on value to show.
+const ENDED_STEPS      = new Set(["succeeded", "failed", "skipped", "not needed", "cancelled", "interrupted"]);
+const STAT_CHARS       = 40;
 const ATTENTION_RANK   = { unreachable: 0, failed: 0, interrupted: 0, slow: 1, continued: 2,
                            ignored: 3 };
 
@@ -275,4 +278,25 @@ export function longestTasks(tasks, cellsOfTask, now, count) {
 export function longest(cells, now) {
   return Math.max(0, ...cells.filter((cell) => cell.status !== "skipped")
     .map((cell) => (cell.ended ?? now) - cell.started));
+}
+
+
+// How many of a workflow's steps are over, however they ended (not only the ones that went well).
+export function endedSteps(states) {
+  return states.filter((state) => ENDED_STEPS.has(state)).length;
+}
+
+// What a workflow step handed on (``stats``) and held back (``stats_withheld``), as the two lines
+// shown in its details; records from before these fields have neither, and say nothing.
+export function handedOnLines(step) {
+  const shown = (value) => {
+    const text = typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+    return text.length > STAT_CHARS ? `${text.slice(0, STAT_CHARS - 1)}…` : text;
+  };
+  const lines = [];
+  const stats = Object.entries(step?.stats ?? {});
+  if (stats.length) lines.push(`Handed on: ${stats.map(([name, value]) => `${name} = ${shown(value)}`).join(", ")}`);
+  const withheld = step?.stats_withheld ?? [];
+  if (withheld.length) lines.push(`Not handed on: ${withheld.join(", ")}`);
+  return lines;
 }

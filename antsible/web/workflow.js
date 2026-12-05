@@ -10,6 +10,7 @@ import { confirmAction }                                         from "./confirm
 import { dataTable }                                             from "./datatable.js";
 import { element, formatSeconds, setText, pageParts, linkTo, sayProblem }    from "./dom.js";
 import { drawGraph }                                             from "./graph.js";
+import { endedSteps, handedOnLines }                             from "./logic.js";
 import { drawNavbar }                                            from "./navbar.js";
 import { chosenOrganization, inOrganization, readOrganizations } from "./orgs.js";
 import { startPanels }                                           from "./panels.js";
@@ -61,7 +62,7 @@ function seconds(from, to) {
 function headline(run) {
   const states = Object.values(run.steps).map((step) => step.state);
   const count  = (state) => states.filter((item) => item === state).length;
-  if (run.state === "running") return `${count("running")} running, ${count("succeeded")} of ${states.length} done`;
+  if (run.state === "running") return `${count("running")} running, ${endedSteps(states)} of ${states.length} done`;
   if (run.state === "succeeded") {
     const failed = count("failed");
     return failed ? `Succeeded: ${failed} failed step${failed === 1 ? " was" : "s were"} handled by later steps`
@@ -86,7 +87,8 @@ function stepRow(name, step) {
   if (step.run) row.href = runAddress(step.run);
   const text = element("span", "home-run-text");
   text.append(element("span", "home-run-name", name),
-              element("span", "small muted", [step.state, step.message].filter(Boolean).join(" · ")));
+              element("span", "small muted", [step.state, step.message].filter(Boolean).join(" · ")),
+              ...handedOnLines(step).map((line) => element("span", "small muted", line)));
   row.append(statusShape(SHAPE[step.state] ?? null), text,
              element("span", "small muted", step.started ? seconds(step.started, step.ended) : ""));
   return row;

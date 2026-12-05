@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test   from "node:test";
 
-import { antPlaces, attentionItems, countStatuses, groupActivities, hasOnlySkips, headline, hostActivity,
+import { antPlaces, attentionItems, countStatuses, endedSteps, handedOnLines, groupActivities, hasOnlySkips, headline, hostActivity,
          hostContinued, hostProgress, isQuiet, isSkippedEverywhere, isSlow, latestOutput,
          longestTasks, mapKind, mapLayout, markers, ringParts, shortHosts, shownStatus, splitHeading,
          splitLine, startsFolded, taskProgress } from "../../antsible/web/logic.js";
@@ -235,4 +235,17 @@ test("the map stays at the side while the log has room, and where it is put when
   assert.deepEqual(mapLayout(8,  1400, "top",  sizes), { place: "top", kind: "wide" });
   assert.deepEqual(mapLayout(3,  1400, "top",  sizes), { place: "top", kind: "wide" });
   assert.deepEqual(mapLayout(80, 800,  "side", sizes), { place: "side", kind: "bars" });
+});
+
+test("a workflow's done count includes every way a step can end", () => {
+  assert.equal(endedSteps(["succeeded", "failed", "not needed", "running", "waiting", "waiting for approval"]), 3);
+  assert.equal(endedSteps(["cancelled", "skipped", "interrupted"]), 3);
+});
+
+test("handed-on variables are shown compactly, and nothing when there are none", () => {
+  assert.deepEqual(handedOnLines({}), []);
+  assert.deepEqual(handedOnLines({ stats: {}, stats_withheld: [] }), []);
+  assert.deepEqual(handedOnLines({ stats: { release: "1.0", count: 3, on: true, long: "x".repeat(80) }, stats_withheld: ["token"] }),
+                   [`Handed on: release = 1.0, count = 3, on = true, long = ${"x".repeat(39)}…`, "Not handed on: token"]);
+  assert.deepEqual(handedOnLines({ stats_withheld: ["a", "b"] }), ["Not handed on: a, b"]);
 });
