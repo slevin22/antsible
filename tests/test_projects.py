@@ -345,3 +345,58 @@ def test_a_templates_playbook_that_does_not_read_or_is_gone_is_said(tmp_path: Pa
     assert "line 6" in files.playbook_problem("web-team", local, "main", "prepare.yml")
     gone = files.playbook_problem("web-team", local, "main", "gone.yml")
     assert "not in the project's files" in gone
+
+
+def test_a_playbooks_readme_is_shown_made_and_changed_only_safely(tmp_path: Path) -> None:
+    from antsible.activity        import ActivityLog
+    from antsible.auth.identity   import Identity
+    from antsible.config.watcher  import ConfigWatcher
+    from antsible.repo_files      import readme_problem
+    from antsible.routes.orgs     import OrgRoutes
+    from antsible.routes.projects import ProjectRoutes
+    from test_config      import write as write_file
+    from test_routes_orgs import FakeAuth
+    folder = tmp_path / "site"
+    (folder / "playbooks").mkdir(parents=True)
+    (folder / "site.yml").write_text("- hosts: all\n  tasks: []\n")
+    (folder / "playbooks" / "web.yml").write_text("- hosts: web\n  tasks: []\n")
+    (folder / "playbooks" / "README.md").write_text("# Deploys\n")
+    root = tmp_path / "antsible.d"
+    write_file(root, "orgs/web/org.yml", "name: Web\nmembers: [pam:root, pam:sam]\ngrants:\n"
+                                         "  - { to: pam:root, can: admin, on: all }\n"
+                                         "  - { to: pam:sam, can: run, on: all }\n")
+    write_file(root, "orgs/web/projects/site/project.yml",
+               f"name: Site\nrepository: {{ path: {folder} }}\n")
+    orgs   = OrgRoutes(ConfigWatcher(root), ActivityLog(tmp_path / "activity"), FakeAuth())
+    routes = ProjectRoutes(orgs, ProjectFiles(tmp_path / "state"))
+    admin, sam = Identity("pam", "root"), Identity("pam", "sam")
+
+    def readme(person: Identity, path: str) -> dict[str, Any]:
+        return routes.playbook(person, "web", "site", "main", path).body["readme"]
+    # None yet: writing makes the playbook's own, beside it with its name.
+    new = readme(admin, "site.yml")
+    assert (new["kind"], new["path"], new["writable"]) == ("new", "site.md", True)
+    assert not readme(sam, "site.yml")["writable"]
+    ask = {"org": "web", "project": "site", "repository": "main", "path": "site.yml"}
+    assert routes.save_readme(sam, None, {**ask, "text": "x", "base": ""}).status == 409
+    assert routes.save_readme(admin, None, {**ask, "text": "# Site\n", "base": ""}).body == \
+        {"saved": True, "path": "site.md"}
+    own = readme(admin, "site.yml")
+    assert (own["kind"], own["text"]) == ("own", "# Site\n")
+    assert oct((folder / "site.md").stat().st_mode & 0o111) == "0o0"
+    stale = routes.save_readme(admin, None, {**ask, "text": "y", "base": "old"})
+    assert stale.status == 409 and "changed since" in stale.body["error"]
+    # Without one of its own, the folder's README.md, which writing changes.
+    shown = readme(admin, "playbooks/web.yml")
+    assert (shown["kind"], shown["path"], shown["text"]) == ("folder", "playbooks/README.md",
+                                                             "# Deploys\n")
+    # A readme that is a link out of the repository is never read, nor written through.
+    (folder / "playbooks" / "web.md").symlink_to(tmp_path / "secret.txt")
+    (tmp_path / "secret.txt").write_text("secret")
+    assert readme(admin, "playbooks/web.yml")["text"] == "# Deploys\n"
+    assert readme_problem(folder, folder / "playbooks" / "web.md") != ""
+    assert readme_problem(folder, folder / "notes.txt") == "A readme is a Markdown (.md) file."
+    assert readme_problem(folder, tmp_path / "elsewhere.md") != ""
+    # A playbook the scan did not find has no readme to change.
+    assert routes.save_readme(admin, None, {**ask, "path": "../x.yml", "text": "z",
+                                            "base": ""}).status == 404

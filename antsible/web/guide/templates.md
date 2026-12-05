@@ -137,6 +137,11 @@ empty, and a limit that fills in to nothing is refused rather than reaching ever
 and it cannot build anything huge: at most 10,000 characters of text or 1,000 items of a list.
 
 
+## The playbook's readme
+
+A template's page on Launch shows its playbook's readme under its facts, when it has one (see
+[Projects, Readmes](projects.md#readmes)), with **Edit readme** where it may be changed.
+
 ## Editing the playbook
 
 **Edit playbook** on the Launch page opens the playbook a template runs in the editor, checked

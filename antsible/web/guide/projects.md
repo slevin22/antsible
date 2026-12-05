@@ -31,6 +31,18 @@ On the Projects table, tick several and choose **Sync**, **Clone** or **Delete**
 copies only `project.yml`, not the templates, workflows or schedules. Deleting removes each
 project with its templates, workflows and schedules; repositories are not touched.
 
+## Readmes
+
+A playbook can have a readme: a Markdown file beside it with the same name (`site.yml` →
+`site.md`). One without its own shows the `README.md` of the folder it is in, labelled as the
+folder's. The readme shows on the playbook's page here and on its templates' pages on Launch,
+short until **Show all** is chosen, rendered as the Guide is (no HTML; links only to the web or
+within the readme).
+
+**Edit readme** (or **Add a readme**, which writes `site.md` beside the playbook) changes it in
+the editor, where the project's files are a folder on the server, for those who may change the
+project. In a project from Git it is read only: change it in the repository, then sync.
+
 ## Auto interpret
 
 **Auto interpret** on a project's page (for those who may edit it) makes many templates and

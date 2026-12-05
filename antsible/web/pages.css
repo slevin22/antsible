@@ -1115,3 +1115,18 @@ a.history-day:hover, a.history-day:focus-visible { outline: 2px solid var(--text
 /* Antsible's version, quietly at the foot of Home's overview. */
 .home-version        { margin: auto 0 0; padding-top: 12px; font-size: 0.75rem; opacity: .7; }
 
+/* A playbook's readme, on its page in Projects and its template's on Launch: short until opened. */
+.playbook-readme     { display: grid; gap: 6px; margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--line);
+                       border-radius: calc(8px * var(--smooth)); }
+.playbook-readme-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.playbook-readme-head .section-title { margin: 0; }
+.playbook-readme-body { font-size: 0.875rem; overflow-wrap: anywhere; }
+.playbook-readme-body.folded { max-height: 9.5em; overflow: hidden;
+                       -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.playbook-readme-body > :first-child { margin-top: 0; }
+.playbook-readme-more { justify-self: start; }
+
+/* A readme's headings sit under the page's own, so they are kept small. */
+.playbook-readme-body h1 { font-size: 1.125rem; margin: 4px 0; }
+.playbook-readme-body h2 { font-size: 1rem; margin: 10px 0 4px; }
+.playbook-readme-body h3, .playbook-readme-body h4 { font-size: 0.9375rem; margin: 8px 0 4px; }

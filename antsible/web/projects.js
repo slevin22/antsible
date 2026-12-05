@@ -24,6 +24,7 @@ import { colourLines }                                       from "./editor.js";
 import { plural, timeNode }                                  from "./format.js";
 import { popup }                                             from "./popup.js";
 import { openAutoInterpret }                                 from "./autointerpret.js";
+import { editReadme, readmeBlock }                           from "./readme.js";
 
 
 // =============================================================================
@@ -516,7 +517,16 @@ async function showPlaybook(slug, book) {
     return row;
   }));
   if (found.cut) code.append(element("p", "small muted", "The playbook is longer than shown here."));
-  view.replaceChildren(back, element("h3", "mono", found.path), facts, actions, code);
+  // Its readme, short until opened, with a way to write or change it in the pop-up.
+  const readme = readmeBlock(found.readme, () => {
+    openBox(`Readme of ${book.path}`);
+    editReadme(page["project-form"], organization, { project: slug, repository: book.repository, path: book.path },
+               found.readme, (saved) => {
+                 closeForm();
+                 if (saved) showPlaybook(slug, book).catch(() => {});
+               });
+  });
+  view.replaceChildren(back, element("h3", "mono", found.path), facts, actions, ...(readme ? [readme] : []), code);
 }
 
 async function showChosen() {

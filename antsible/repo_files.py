@@ -68,3 +68,49 @@ def replace_text(path: Path, text: str) -> None:
     except OSError:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+
+# =============================================================================
+# Readmes beside playbooks
+# =============================================================================
+
+# A playbook's readme: Markdown beside it with its name (site.yml → site.md), or else the
+# README.md of the folder it is in, which then reads as that folder's.
+FOLDER_READMES = ("README.md", "Readme.md", "readme.md")
+MAX_README_BYTES = 256 * 1024
+
+
+def readme_paths(playbook: str) -> tuple[str, list[str]]:
+    """A playbook's own readme's path, and its folder's readme's possible paths, all relative to
+    the repository, from the playbook's path alone (so no request names another file)."""
+    path   = Path(playbook)
+    folder = path.parent
+    return (str(path.with_suffix(".md")),
+            [str(folder / name) if str(folder) != "." else name for name in FOLDER_READMES])
+
+
+def readme_problem(root: Path, path: Path, new: bool = False) -> str:
+    """Why a readme cannot be read or written here, or "": Markdown, inside its repository's
+    folder, reached through no link, and (unless ``new``) a file already there."""
+    if path.suffix.lower() != ".md":
+        return "A readme is a Markdown (.md) file."
+    try:
+        inside = path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        inside = False
+    if not inside or link_in(root, path.parent if new else path) is not None:
+        return "The readme is outside the project's folder, or reached through a link."
+    if new:
+        there = path.exists() or path.is_symlink()
+        return "A file of that name is there." if there else ""
+    return "" if path.is_file() else "The readme is not there."
+
+
+def create_text(path: Path, text: str) -> None:
+    """Write a new file all at once, readable and never runnable, refusing one that appeared or
+    a link in its place."""
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o644)
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        stream.write(text)
+
