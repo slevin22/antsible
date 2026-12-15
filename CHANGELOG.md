@@ -25,6 +25,8 @@ All notable changes to Antsible are recorded here.
   ran straight past its curve.
 - The page bar is a little wider, so every label keeps clear of its tile's edges: Inventory,
   Oversight and Resources ran to the edge of the highlight or past it.
+- On a short window, an inventory's hosts table keeps room for its filters and a few rows, and
+  the panel scrolls, instead of shrinking to its header with no hosts showing.
 
 ## [0.10.0] - 2026-12-04
 
