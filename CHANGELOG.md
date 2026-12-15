@@ -8,6 +8,8 @@ All notable changes to Antsible are recorded here.
 
 - An inventory opened from the Inventories table shows its hosts table again; it stayed hidden.
 - An inventory's read output starts folded, so it no longer pushes the hosts out of view.
+- The hosts editor lines each host's and group's name up with its first line of groups, not
+  centred against the groups and the search box below them.
 
 ## [0.10.0] - 2026-12-04
 

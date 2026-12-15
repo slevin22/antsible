@@ -598,10 +598,12 @@ th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
 .group-item > summary { display: flex; gap: 12px; align-items: baseline; cursor: pointer; padding: 2px 0; }
 .group-item > .facts, .group-item > p { margin: 4px 0 8px 20px; }
 .edit-hosts, .edit-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* A host's or group's row lines up on its first line of text: the name with its first chips,
+   not centred against the chips and the search box together. */
 .edit-host > summary { display: grid; grid-template-columns: 12px minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px;
-                       align-items: center; cursor: pointer; }
+                       align-items: baseline; cursor: pointer; }
 .edit-host > .edit-vars { padding: 8px 0 8px 24px; }
-.edit-group-head     { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px; align-items: center; }
+.edit-group-head     { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 1fr) auto auto; gap: 8px; align-items: baseline; }
 .var-rows            { display: grid; gap: 6px; margin-bottom: 6px; }
 .var-row-line        { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .edit-vars > .button { justify-self: start; }
