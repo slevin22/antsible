@@ -457,6 +457,17 @@ body[data-full] .log-line { font-size: .8125rem; }
 .time-line          { display: grid; grid-template-columns: 7ch 1fr; gap: 8px; width: 100%;
                       min-height: 24px; padding-inline: 4px; align-items: center; font-size: 0.75rem; }
 .time-line:hover    { background: var(--raised); }
+/* A line and its shape, lit together: the line gets a mark on its edge, the shape flashes once
+   and the other shapes fade. */
+.time-line.lit      { background: var(--raised); box-shadow: inset 3px 0 var(--brand); }
+.time-shape         { cursor: pointer; transition: opacity .15s; }
+.has-lit .time-shape:not(.lit) { opacity: .3; }
+.time-shape.lit:not(.steady)   { animation: shape-flash .5s ease-out; }
+@keyframes shape-flash { 35% { filter: brightness(1.6) drop-shadow(0 0 4px currentColor); } }
+@media (prefers-reduced-motion: reduce) {
+  .time-shape         { transition: none; }
+  .time-shape.lit     { animation: none; }
+}
 .time-line .mono    { text-align: right; }
 
 

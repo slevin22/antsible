@@ -141,21 +141,25 @@ export function timeDrawing(seconds) {
   const parts  = [svg("path", { d: `M0 ${baseline}H${width}`, class: "stroke edge" })];
   let left     = 18;
 
+  // Each shape is one group, numbered by its place in the list beside it, so the two can be
+  // lit together.
   radius.forEach((size, index) => {
     const x = left + size;
     const y = baseline - size;
+    let shape;
     if (index === 0) {
-      parts.push(svg("path",   { d: `M${x - size * 0.95} ${baseline + 8}L${x + size * 0.35} 4L${x + size} ${baseline + 8}`, class: "stroke edge" }),
-                 svg("circle", { cx: x, cy: y, r: size, class: "fill text faint" }),
-                 svg("circle", { cx: x, cy: y, r: size, class: "stroke text" }),
-                 svg("circle", { cx: x, cy: y, r: size * 0.4, class: "fill text" }));
+      shape = [svg("path",   { d: `M${x - size * 0.95} ${baseline + 8}L${x + size * 0.35} 4L${x + size} ${baseline + 8}`, class: "stroke edge" }),
+               svg("circle", { cx: x, cy: y, r: size, class: "fill text faint" }),
+               svg("circle", { cx: x, cy: y, r: size, class: "stroke text" }),
+               svg("circle", { cx: x, cy: y, r: size * 0.4, class: "fill text" })];
     } else if (index < 3) {
-      parts.push(svg("circle", { cx: x, cy: y, r: size, class: index === 1 ? "fill brand blend" : "fill edge blend" }));
+      shape = [svg("circle", { cx: x, cy: y, r: size, class: index === 1 ? "fill brand blend" : "fill edge blend" })];
     } else if (index === 3) {
-      parts.push(svg("path", { d: `M${x - size} ${baseline}A${size} ${size} 0 0 1 ${x + size} ${baseline}Z`, class: "fill brand" }));
+      shape = [svg("path", { d: `M${x - size} ${baseline}A${size} ${size} 0 0 1 ${x + size} ${baseline}Z`, class: "fill brand" })];
     } else {
-      parts.push(svg("path", { d: `M${x - size} ${baseline}L${x} ${baseline - size * 2}L${x + size} ${baseline}Z`, class: "fill muted" }));
+      shape = [svg("path", { d: `M${x - size} ${baseline}L${x} ${baseline - size * 2}L${x + size} ${baseline}Z`, class: "fill muted" })];
     }
+    parts.push(svg("g", { class: "time-shape", "data-shape": index }, ...shape));
     left = x + size + (index === 1 ? -size * 0.35 : 10);
   });
 

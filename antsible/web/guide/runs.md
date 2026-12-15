@@ -23,7 +23,9 @@ Results open where they happened. Secrets are masked before anything is written.
 
 At the right, a grid of tasks by host shows the whole run at a glance: a column per host for a
 few hosts, and for more a row per task with a box per host, the map widening to hold them.
-Below it, **Where the time went** shows the slowest tasks. The map goes above the log instead
+Below it, **Where the time went** shows the slowest tasks, as shapes sized by time and as a
+list. Pointing at a task in the list lights its shape and fades the others, and pointing at a
+shape lights its task in the list; choosing either shows that task in the log. The map goes above the log instead
 when there is not room for both side by side; there, when even the whole width cannot hold a
 box per host, each task is a bar. **Auto**,
 **Top** and **Right**, at the top of the map, choose its place: Top and Right keep it there,

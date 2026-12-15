@@ -9,6 +9,9 @@ All notable changes to Antsible are recorded here.
 - The Inventory page's host panel edits the chosen host: its name, groups and own variables,
   with Save and Review the change as in Edit hosts. Saving reads the source again, so the panel
   shows the change at once.
+- Where the time went, on a run, links its list and its shapes: pointing at a task lights its
+  shape, which flashes once while the others fade, and pointing at a shape marks its task. A
+  shape can be chosen too, to show its task in the log.
 
 ### Fixed
 

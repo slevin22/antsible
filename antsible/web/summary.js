@@ -295,14 +295,56 @@ function createTimeLine() {
   return line;
 }
 
+// Light the shape and the line at ``index`` in the list (null: none). The others fade, so the
+// pair stands out by more than colour. ``flash`` brightens the shape once as it lights; a
+// redraw of a running task's time passes false, so the light stays on without flashing again.
+function lightTime(container, index, flash = true) {
+  const [art, list] = container.children;
+  container.dataset.lit = index ?? "";
+  art.firstElementChild?.classList.toggle("has-lit", index !== null);
+  for (const shape of art.querySelectorAll(".time-shape")) {
+    const lit = shape.dataset.shape === String(index);
+    shape.classList.toggle("lit", lit);
+    shape.classList.toggle("steady", lit && !flash);
+  }
+  [...list.children].forEach((line, place) => line.classList.toggle("lit", place === index));
+}
+
+// Pointing at a line lights its shape, and pointing at a shape lights its line; a line with
+// the keyboard's focus is lit too. Set up once, on the panel, so redraws keep it.
+function linkTime(container) {
+  if (container.dataset.linked !== undefined) return;
+  container.dataset.linked = "";
+  const placeOf = (target) => {
+    const shape = target.closest(".time-shape");
+    if (shape) return Number(shape.dataset.shape);
+    const line = target.closest(".time-line");
+    return line ? [...line.parentElement.children].indexOf(line) : null;
+  };
+  const show = (event) => {
+    const index = placeOf(event.target);
+    if (String(index ?? "") !== container.dataset.lit) lightTime(container, index);
+  };
+  container.addEventListener("pointerover", show);
+  container.addEventListener("focusin", show);
+  container.addEventListener("pointerleave", () => lightTime(container, null));
+  container.addEventListener("focusout", () => lightTime(container, null));
+}
+
 export function renderTime(container) {
   const found = longestTasks([...state.tasks.values()], cellsOfTask, serverNow(), LONGEST_SHOWN);
   const [art, list] = container.children;
+  linkTime(container);
   container.parentElement.hidden = !found.length;
   const key = found.map(({ seconds }) => seconds.toFixed(1)).join();
   if (found.length && art.dataset.drawn !== key) {
     art.dataset.drawn = key;
     art.replaceChildren(timeDrawing(found.map(({ seconds }) => seconds)));
+    if (container.dataset.lit) lightTime(container, Number(container.dataset.lit), false);
+  }
+  // A shape is chosen like its line: it shows that task.
+  for (const shape of art.querySelectorAll(".time-shape")) {
+    shape.dataset.jump = found[Number(shape.dataset.shape)].task.id;
   }
   const byTask = new Map(found.map((item) => [item.task.id, item]));
   syncChildren(list, [...byTask.keys()], createTimeLine, (line, id) => {
