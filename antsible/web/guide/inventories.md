@@ -72,6 +72,14 @@ each. Hosts and groups are kept in `hosts.yml`; variables you add go in `group_v
 and `host_vars/<host>.yml`, and variables already written in `hosts.yml` stay there. **Add
 several** takes one host per line, or a range such as `web[01:20]`.
 
+To change one host, choose it in the hosts table and press **Edit** beside the inventory in the
+host panel: its name, its groups (type a new name to make a group) and its own variables, saved
+to the same files as Edit hosts. Renaming it moves its `host_vars/` file too. Saving reads that
+source again at once, so the panel shows the host as changed. **Edit** is there for a host from
+a folder of the inventory's own, for those who may edit the inventory. A host a dynamic source
+in that folder finds keeps its name and groups from the source; only its own variables can
+change, in `host_vars/<host>.yml`, and saving never lists it in `hosts.yml`.
+
 ## Changing a source's file
 
 **Edit file** beside a source opens the file it reads. A file of the inventory's own (a dynamic

@@ -4,12 +4,20 @@ All notable changes to Antsible are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- The Inventory page's host panel edits the chosen host: its name, groups and own variables,
+  with Save and Review the change as in Edit hosts. Saving reads the source again, so the panel
+  shows the change at once.
+
 ### Fixed
 
 - An inventory opened from the Inventories table shows its hosts table again; it stayed hidden.
 - An inventory's read output starts folded, so it no longer pushes the hosts out of view.
 - The hosts editor lines each host's and group's name up with its first line of groups, not
   centred against the groups and the search box below them.
+- Saving in Edit hosts no longer lists a dynamic source's host in `hosts.yml` when it only had
+  a `host_vars/` file; that made a static copy of a host the source already finds.
 - On a phone, the inventory's hosts table keeps its rows' height instead of being squeezed to
   nothing under the inventory's details.
 

@@ -562,6 +562,12 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .host-in             { display: grid; gap: 8px; }
 .host-part           { display: grid; gap: 8px; margin-top: 16px; }
 .host-in h3          { margin: 0; }
+.host-in-head        { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+/* The host panel's form is narrow: each variable's name above its value, Remove beside the value. */
+.host-form           { display: grid; gap: 12px; }
+.host-form .var-row-line { grid-template-columns: minmax(0, 1fr) auto; }
+.host-form .var-row-line > :first-child { grid-column: 1 / -1; }
+.host-form .pick-many { max-width: none; }
 .var-list            { font-size: 0.8125rem; }
 .var-list dd         { overflow-wrap: anywhere; }
 .host-table-holder   { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }

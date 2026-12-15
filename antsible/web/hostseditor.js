@@ -25,8 +25,8 @@ import { plural }                           from "./format.js";
 // Constants
 // =============================================================================
 
-const NAME   = /^[A-Za-z0-9_][A-Za-z0-9_.:[\]-]{0,120}$/;
-const GROUP  = /^[A-Za-z_][A-Za-z0-9_]{0,120}$/;
+export const NAME   = /^[A-Za-z0-9_][A-Za-z0-9_.:[\]-]{0,120}$/;
+export const GROUP  = /^[A-Za-z_][A-Za-z0-9_]{0,120}$/;
 const SOURCE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 
@@ -35,7 +35,7 @@ const SOURCE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 // =============================================================================
 
 // What a typed group name must look like to be added as a chip.
-const fitsGroup = (text) => GROUP.test(text) || "Letters, digits and _, not starting with a digit";
+export const fitsGroup = (text) => GROUP.test(text) || "Letters, digits and _, not starting with a digit";
 
 // hosts.yml as plain data → every group with its hosts, children and inline variables, and
 // every host with its inline variables. Groups nested under children are flattened.
@@ -93,7 +93,8 @@ export function hostsYaml(hosts, groups, header = [], inline = () => ({})) {
   return `${top}${toYaml({ all })}\n`;
 }
 
-function variableRows(container, vars, changed) {
+// Rows of name and value for ``vars``, changed in place; ``changed()`` follows every edit.
+export function variableRows(container, vars, changed) {
   const rows = Object.entries(vars).map(([name, value]) => ({ name, value: showValue(value) }));
   const list = element("div", "var-rows");
   const add  = element("button", "button small-button", "Add a variable");
@@ -127,32 +128,71 @@ function variableRows(container, vars, changed) {
 
 // ``inventory`` is the inventory's view (an inventory of its own files).
 // ``folderSource`` names another folder of the inventory's own to edit; by default its hosts/.
-export async function openHostsEditor(container, organization, inventory, done, folderSource = "") {
-  const which = folderSource ? `&source=${encodeURIComponent(folderSource)}` : "";
-  const response = await fetch(inOrganization(`api/inventory/files?slug=${encodeURIComponent(inventory.slug)}${which}`, organization));
-  if (!response.ok) {
-    container.replaceChildren(element("p", "failed", "This inventory's files could not be read."));
-    return;
-  }
-  const files = await response.json();
-  if (!files.readable) {
-    container.replaceChildren(element("p", "failed", "hosts.yml could not be read as YAML. Fix it as text first."));
-    return;
-  }
+// The hosts, groups and variables of one folder, as the editors change them, from the files API's
+// answer. Variables stay where they were written: ``inline`` names those in hosts.yml, and the
+// rest live in group_vars/ and host_vars/. ``listed`` says a host is in hosts.yml, not only in
+// host_vars/ (a dynamic source's host, say).
+export function hostsModel(files) {
   const parsed = readHosts(files.hosts);
-  // Variables stay where they were written: inline in hosts.yml, or in their own files.
   const groups = [...parsed.groups].filter(([name]) => name !== "all" && name !== "ungrouped").map(([name, group]) => ({
     name, children: group.children.filter((child) => child !== "ungrouped"),
     vars: { ...group.vars, ...(files.group_vars[name] ?? {}) }, inline: new Set(Object.keys(group.vars)),
   }));
   const allVars = { ...(parsed.groups.get("all")?.vars ?? {}), ...(files.group_vars.all ?? {}) };
   const hosts = [...parsed.hosts].map(([name, vars]) => ({
-    name, vars: { ...vars, ...(files.host_vars[name] ?? {}) }, inline: new Set(Object.keys(vars)),
+    name, vars: { ...vars, ...(files.host_vars[name] ?? {}) }, inline: new Set(Object.keys(vars)), listed: true,
     groups: groups.filter((group) => parsed.groups.get(group.name)?.hosts.includes(name)).map((group) => group.name),
   }));
   for (const name of Object.keys(files.host_vars)) {
-    if (!hosts.some((host) => host.name === name)) hosts.push({ name, vars: { ...files.host_vars[name] }, groups: [] });
+    if (!hosts.some((host) => host.name === name)) hosts.push({ name, vars: { ...files.host_vars[name] }, groups: [], listed: false });
   }
+  return { files, hosts, groups, allVars };
+}
+
+// Fetch one folder of an inventory's own (its hosts/ unless ``folderSource`` names another) and
+// return its model, or ``{ why }`` saying why it cannot be edited in a form.
+export async function loadHostsModel(organization, inventory, folderSource = "") {
+  const which = folderSource ? `&source=${encodeURIComponent(folderSource)}` : "";
+  const response = await fetch(inOrganization(`api/inventory/files?slug=${encodeURIComponent(inventory.slug)}${which}`, organization));
+  if (!response.ok) return { why: "This inventory's files could not be read." };
+  const files = await response.json();
+  if (!files.readable) return { why: "hosts.yml could not be read as YAML. Fix it as text first." };
+  return hostsModel(files);
+}
+
+// What saving a model writes: ``wanted`` (path → text) and ``removed`` (variable files left
+// empty, or whose host or group is gone), as reviewFiles takes them.
+export function changedFiles({ files, hosts, groups, allVars }) {
+  const folder = files.folder;
+  const split = (item, inFile) => Object.fromEntries(Object.entries(item.vars)
+    .filter(([name]) => (item.inline?.has(name) ?? false) !== inFile));
+  // A host known only from host_vars/ (a dynamic source's) stays out of hosts.yml unless it is
+  // given groups: listing it there would make a static copy of a host the source already finds.
+  const written = hosts.filter((host) => host.listed !== false || host.groups.length);
+  const wanted = new Map([[files.hosts_file, hostsYaml(written, groups, files.header, (item) => split(item, false))]]);
+  const varsFile = (kind, name, vars) => {
+    const path = `${folder}/${kind}/${name}.yml`;
+    const existed = name in files[kind];
+    if (Object.keys(vars).length) wanted.set(path, `${toYaml(vars)}\n`);
+    return existed && !Object.keys(vars).length ? path : null;
+  };
+  const removed = [
+    ...groups.map((group) => varsFile("group_vars", group.name, split(group, true))),
+    varsFile("group_vars", "all", allVars),
+    ...hosts.map((host) => varsFile("host_vars", host.name, split(host, true))),
+    ...Object.keys(files.group_vars).filter((name) => name !== "all" && !groups.some((group) => group.name === name)).map((name) => `${folder}/group_vars/${name}.yml`),
+    ...Object.keys(files.host_vars).filter((name) => !hosts.some((host) => host.name === name)).map((name) => `${folder}/host_vars/${name}.yml`),
+  ].filter(Boolean);
+  return { wanted, removed };
+}
+
+export async function openHostsEditor(container, organization, inventory, done, folderSource = "") {
+  const model = await loadHostsModel(organization, inventory, folderSource);
+  if (model.why) {
+    container.replaceChildren(element("p", "failed", model.why));
+    return;
+  }
+  const { files, hosts, groups, allVars } = model;
 
   const hostList  = element("div", "edit-hosts");
   const groupList = element("div", "edit-groups");
@@ -320,23 +360,7 @@ export async function openHostsEditor(container, organization, inventory, done, 
       setText(note, found);
       return;
     }
-    const folder = files.folder;
-    const split = (item, inFile) => Object.fromEntries(Object.entries(item.vars)
-      .filter(([name]) => (item.inline?.has(name) ?? false) !== inFile));
-    const wanted = new Map([[files.hosts_file, hostsYaml(hosts, groups, files.header, (item) => split(item, false))]]);
-    const varsFile = (kind, name, vars) => {
-      const path = `${folder}/${kind}/${name}.yml`;
-      const existed = name in files[kind];
-      if (Object.keys(vars).length) wanted.set(path, `${toYaml(vars)}\n`);
-      return existed && !Object.keys(vars).length ? path : null;
-    };
-    const removed = [
-      ...groups.map((group) => varsFile("group_vars", group.name, split(group, true))),
-      varsFile("group_vars", "all", allVars),
-      ...hosts.map((host) => varsFile("host_vars", host.name, split(host, true))),
-      ...Object.keys(files.group_vars).filter((name) => name !== "all" && !groups.some((group) => group.name === name)).map((name) => `${folder}/group_vars/${name}.yml`),
-      ...Object.keys(files.host_vars).filter((name) => !hosts.some((host) => host.name === name)).map((name) => `${folder}/host_vars/${name}.yml`),
-    ].filter(Boolean);
+    const { wanted, removed } = changedFiles(model);
     await reviewFiles(container, organization, {
       wanted, removed, focus: files.hosts_file, done: (saved) => done(saved, inventory.slug),
       back: () => openHostsEditor(container, organization, inventory, done, folderSource),

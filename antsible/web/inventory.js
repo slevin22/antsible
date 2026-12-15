@@ -18,6 +18,7 @@ import { drawTree, treeOf }                                  from "./tree.js";
 import { drawHostTable, varsList }                           from "./hosttable.js";
 import { openInventoryForm }                                 from "./inventoryform.js";
 import { openHostsEditor }                                   from "./hostseditor.js";
+import { editableSource, openHostForm }                     from "./hostform.js";
 import { openGroupsEditor }                                  from "./groupseditor.js";
 import { openEditor }                                        from "./editor.js";
 import { backBar }                                           from "./forms.js";
@@ -67,6 +68,8 @@ let outputTimer  = null;
 let reads        = [];
 // The landing view's table of inventories, kept so its filters and columns survive redraws.
 let inventoryTable = null;
+// The host whose form is open in the host panel ({ host, slug }), or null.
+let editing        = null;
 
 
 // =============================================================================
@@ -295,6 +298,9 @@ function drawList() {
 
 function drawHost() {
   const { host } = address();
+  // An open form is kept while the page redraws; choosing another host leaves it.
+  if (editing?.host === host) return;
+  editing = null;
   if (!host) {
     setText(page["host-name"], "Choose a host");
     page["host-detail"].replaceChildren(element("p", "small muted", "Choose a host in the table to see its groups and variables in each inventory."));
@@ -316,14 +322,48 @@ function drawHost() {
     const block = element("section", "host-in");
     const head  = element("h3", "small");
     head.append(inventoryLink(place.slug));
+    const top    = element("div", "host-in-head");
+    const source = editableSource(place, listing.inventories);
+    top.append(head);
+    if (source) top.append(editHostButton(block, place, source, host));
     const groups = element("div", "chips");
     groups.append(...place.groups.map((name) => element("span", "chip", name)));
     const from = (place.sources ?? []).length && (listing.inventories.find((item) => item.slug === place.slug)?.sources ?? []).length > 1
       ? [element("p", "small muted", `From ${place.sources.join(", ")}.`)] : [];
-    block.append(head, ...from, place.groups.length ? groups : element("p", "small muted", "In no group."), varsList(place.vars));
+    block.append(top, ...from, place.groups.length ? groups : element("p", "small muted", "In no group."), varsList(place.vars));
     parts.push(block);
   }
   page["host-detail"].replaceChildren(...parts);
+}
+
+function editHostButton(block, place, source, host) {
+  const inventory = listing.inventories.find((item) => item.slug === place.slug);
+  const edit = element("button", "button small-button host-edit", "Edit");
+  edit.type  = "button";
+  edit.title = `Change ${host}'s name, groups and variables in ${inventory.name}`;
+  edit.addEventListener("click", () => editHost(block, inventory, source, host));
+  return edit;
+}
+
+// The host's form in place of what its block shows for one inventory. Saving reads that source
+// again at once, as the Groups editor does, so the panel shows the host as changed.
+function editHost(block, inventory, source, host) {
+  editing = { host, slug: inventory.slug };
+  for (const other of page["host-detail"].querySelectorAll(".host-edit")) other.disabled = true;
+  const form = element("div", "host-form");
+  block.replaceChildren(element("h3", "small", `${host} in ${inventory.name}`), form);
+  openHostForm(form, organization, inventory, source, host, async (saved, name) => {
+    editing = null;
+    if (saved) {
+      go(address().inventory, name);
+      if (inventory.can_sync) await send("api/inventories/sync", { org: organization, inventory: inventory.slug, source: source.name });
+    }
+    await refresh();
+  }).catch((error) => {
+    editing = null;
+    sayProblem(page.status, { error: error.message }, "The host's files could not be read.");
+    drawHost();
+  });
 }
 
 function drawGroups(groups) {
@@ -485,7 +525,7 @@ async function drawMain() {
 
 // Ask again while a read goes on; never while a form is open, which a redraw would close.
 function pollRead() {
-  if (!formBox?.isOpen()) refresh().catch(() => {});
+  if (!formBox?.isOpen() && !editing) refresh().catch(() => {});
   else poller = setTimeout(pollRead, POLL_MS);
 }
 
