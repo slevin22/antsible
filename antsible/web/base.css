@@ -194,8 +194,11 @@ select.field   { background: var(--panel); }
                                   background: var(--edge) padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 
-/* A bar ends where its panel's corner begins to curve. Panels set these to their own corners. */
-::-webkit-scrollbar-track       { margin-block: var(--bar-start, 4px) var(--bar-end, 4px); }
+/* A bar ends where its panel's corner begins to curve. Panels set these to their own corners,
+   beside their border-radius; every element starts from the default, so a scrolling box inside
+   a curved panel does not take the panel's insets on its own short bar. */
+*                               { --bar-start: 4px; --bar-end: 4px; }
+::-webkit-scrollbar-track       { margin-block: var(--bar-start) var(--bar-end); }
 ::-webkit-scrollbar-track:horizontal { margin-block: 0; margin-inline: 6px; }
 pre                             { --bar-start: calc(8px * var(--smooth));  --bar-end: calc(8px * var(--smooth)); }
 .color-menu                     { --bar-start: calc(12px * var(--smooth)); --bar-end: calc(12px * var(--smooth)); }
@@ -513,7 +516,8 @@ body.moving-panel    { cursor: grabbing; user-select: none; }
 .popup               { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px);
                        max-height: calc(100dvh - 32px); overflow: auto;
                        padding: 20px 24px; border: 1px solid var(--edge); color: var(--text); background: var(--panel);
-                       border-radius: calc(12px * var(--smooth)) calc(32px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth)); }
+                       border-radius: calc(12px * var(--smooth)) calc(32px * var(--smooth)) calc(12px * var(--smooth)) calc(12px * var(--smooth));
+                       --bar-start: calc(32px * var(--smooth)); --bar-end: calc(12px * var(--smooth)); }
 .popup::backdrop     { background: color-mix(in oklab, var(--page) 70%, transparent); }
 .popup-close         { position: sticky; top: 0; float: right; z-index: 2; width: 28px; height: 28px; margin: -8px -12px 0 8px;
                        display: grid; place-items: center; padding: 0; text-align: center;

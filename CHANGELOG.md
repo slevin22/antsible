@@ -20,6 +20,9 @@ All notable changes to Antsible are recorded here.
   a `host_vars/` file; that made a static copy of a host the source already finds.
 - On a phone, the inventory's hosts table keeps its rows' height instead of being squeezed to
   nothing under the inventory's details.
+- Scrollbars stay inside their panel's curved corner: pop-ups, the main and side panels on
+  Inventory, Config, Guide and the other pages with a large curve. Before, a scrolling panel's bar
+  ran straight past its curve.
 
 ## [0.10.0] - 2026-12-04
 
