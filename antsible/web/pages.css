@@ -565,6 +565,11 @@ button.code-problem  { width: 100%; text-align: left; cursor: pointer; }
 .var-list            { font-size: 0.8125rem; }
 .var-list dd         { overflow-wrap: anywhere; }
 .host-table-holder   { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+/* Where panels are tabs, the panel scrolls as a whole: the table keeps its rows' height rather
+   than being squeezed to nothing by the facts and sources above it. */
+@media (max-width: 56.19em) {
+  .host-table-holder { flex: none; }
+}
 .host-filters        { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .host-filters .field { width: auto; min-width: 10rem; flex: 1 1 12rem; }
 .host-filters .tick  { flex: none; }
