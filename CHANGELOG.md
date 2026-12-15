@@ -4,6 +4,11 @@ All notable changes to Antsible are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- An inventory opened from the Inventories table shows its hosts table again; it stayed hidden.
+- An inventory's read output starts folded, so it no longer pushes the hosts out of view.
+
 ## [0.10.0] - 2026-12-04
 
 An alpha: things will still change and break between releases.

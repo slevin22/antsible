@@ -449,6 +449,8 @@ async function drawMain() {
     return;
   }
   page["landing-views"].hidden = page["inventories-table"].hidden = true;
+  // The landing views hide this table for the table of inventories; one inventory always shows its hosts.
+  page.table.hidden = false;
   document.body.classList.remove("listing-inventories");
   shown = await fetchJson(inOrganization(`api/inventory?slug=${encodeURIComponent(inventory)}`, organization));
   setText(page["main-title"], shown.name);
