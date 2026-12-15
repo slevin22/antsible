@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test   from "node:test";
 
 import { countIn, treeOf }                           from "../../antsible/web/tree.js";
-import { askedValues, parseVariables, showVariables } from "../../antsible/web/launchvalues.js";
+import { askedValues, showVariables }                from "../../antsible/web/launchvalues.js";
 import { groupsByProject }                            from "../../antsible/web/launchtree.js";
 
 test("things go in folders by their path, with empty folders and folder data", () => {
@@ -25,10 +25,11 @@ test("a thing can sit in several folders", () => {
   assert.equal(root.folders.get("two").items[0].linked, true);
 });
 
-test("variables keep numbers and booleans, and bad lines say where", () => {
-  assert.deepEqual(parseVariables("a = 1\nb = true\n\nc = text = more"), { a: 1, b: true, c: "text = more" });
-  assert.throws(() => parseVariables("ok = 1\nnope"), /Line 2/);
-  assert.equal(showVariables({ a: 1, b: "x" }), "a = 1\nb = x");
+test("variables show as YAML, with empty ones spelled out rather than left out", () => {
+  assert.equal(showVariables({ a: 1, b: "x", on: true }), "a: 1\nb: x\non: true");
+  assert.equal(showVariables({ list: ["p", "q"], deep: { k: "v" } }), "list:\n  - p\n  - q\ndeep: { k: v }");
+  assert.equal(showVariables({ text: "", none: null, items: [], map: {} }), 'text: ""\nnone: null\nitems: []\nmap: {}');
+  assert.equal(showVariables({ version: "1.0", answer: "yes" }), 'version: "1.0"\nanswer: "yes"');
 });
 
 test("a run's asked values map onto the form's names", () => {
@@ -76,7 +77,12 @@ test("an environment's file keeps its fields and takes changes", () => {
 import { secretLookingNames } from "../../antsible/web/launchvalues.js";
 
 test("launch variables named like secrets are noticed, as the redactor reads names", () => {
-  assert.deepEqual(secretLookingNames("api_token = abc\nport = 22\ndbPassword = x\npassword_file = /f"),
+  assert.deepEqual(secretLookingNames("api_token: abc\nport: 22\ndbPassword: x\npassword_file: /f"),
                    ["api_token", "dbPassword"]);
-  assert.deepEqual(secretLookingNames("release = v7"), []);
+  assert.deepEqual(secretLookingNames("release: v7"), []);
+});
+
+test("only top-level names count: not nested keys, list items or comments", () => {
+  assert.deepEqual(secretLookingNames("app:\n  password: x\n- token\n# secret: old\n\"db_password\": y"),
+                   ["db_password"]);
 });

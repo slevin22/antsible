@@ -25,6 +25,7 @@ from antsible.config.kinds        import TAG, VARIABLE
 from antsible.config.model        import Organization, Project, Question, Template
 from antsible.config.schema       import Plain
 from antsible.config.survey       import answers_problem, references_in, with_defaults
+from antsible.config.yaml_lines   import YamlProblem, read_yaml
 from antsible.routes.orgs         import NOT_FOUND, OrgRoutes
 from antsible.probes              import PAUSED, REFUSED, TOO_MANY, ProbeGuard, matches_secret
 from antsible.running.ansible_cfg import read_project_config
@@ -98,6 +99,20 @@ def value_problem(name: str, value: Any) -> str | None:
     return None
 
 
+def variables_from_yaml(text: str) -> dict[str, Any] | str:
+    """Variables typed as YAML, as the launch form sends them, or why they cannot be read.
+    They are read as config is (no tags, anchors or merges); value_problem checks them after."""
+    if len(text.encode("utf-8")) > MAX_VARIABLES_BYTES:
+        return "Variables are larger than 32 KiB."
+    try:
+        value = read_yaml(text).value
+    except YamlProblem as unreadable:
+        return f"Variables, line {unreadable.line}: {unreadable.message}"
+    if not isinstance(value, dict):
+        return "Variables should be YAML names and values, one per line, as name: value."
+    return value
+
+
 def question_view(question: Question) -> dict[str, Any]:
     """A survey question as the launch form draws it."""
     return {"name": question.name, "label": question.label, "help": question.help,
@@ -124,6 +139,10 @@ def launch_values(template: Template, asked: Any) -> dict[str, Any] | str:
     for name, value in asked.items():
         if name not in values:
             return f"There is no launch value “{name}”."
+        if name == "vars" and isinstance(value, str):
+            value = variables_from_yaml(value)
+            if isinstance(value, str):
+                return value
         if value == values[name]:
             continue
         if name not in template.ask:

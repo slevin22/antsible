@@ -126,6 +126,24 @@ def test_only_values_the_template_asks_for_may_change(routes: LaunchRoutes) -> N
     assert launch_values(template, {"check": False})["check"] is False  # type: ignore[index]
 
 
+def test_variables_typed_as_yaml_are_read_as_config_is(routes: LaunchRoutes) -> None:
+    template = routes.orgs.watcher.config.organizations["web"].projects["site"].templates["hello"]
+    typed  = "release: v1\nforce: true\nports:\n  - 80\n  - 443\n"
+    values = launch_values(template, {"vars": typed})
+    assert isinstance(values, dict)
+    assert values["vars"]["release"] == "v1"
+    assert values["vars"]["force"] is True
+    assert values["vars"]["ports"] == [80, 443]
+    # YAML 1.2 booleans, as config reads them: "yes" stays text.
+    assert launch_values(template, {"vars": "answer: yes"})["vars"]["answer"] == "yes"  # type: ignore[index]
+    assert "line 2" in str(launch_values(template, {"vars": "ok: 1\nnope: [unclosed"}))
+    assert "name: value" in str(launch_values(template, {"vars": "- just\n- a list"}))
+    assert "not allowed" in str(launch_values(template, {"vars": "x: !!python/name:os.system ''"}))
+    assert "plain" in str(launch_values(template, {"vars": "bad name: 1"}))
+    # Empty text changes nothing.
+    assert launch_values(template, {"vars": ""})["vars"] == dict(template.vars)  # type: ignore[index]
+
+
 def test_the_selection_check_lists_the_hosts_a_launch_would_target(routes: LaunchRoutes) -> None:
     reply = routes.preview(SAM, None, {**BODY, "values": {"limit": "web2,web3"}})
     assert sorted(reply.body["hosts"]) == ["web2", "web3"]

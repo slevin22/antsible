@@ -54,7 +54,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 ```
 
 `values` holds only what the template lets change (its `ask`); leave one out to take the
-template's default. `answers` answer its survey, passwords included (they are never kept).
+template's default. Its `vars` may be a mapping or YAML text, as the Launch page sends it; text
+that cannot be read is refused with the line at fault. `answers` answer its survey, passwords included (they are never kept).
 `POST /api/launch/preview` with the same body says which hosts it would reach, without running.
 
 ### Follow a run, then read its log
