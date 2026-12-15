@@ -144,6 +144,31 @@ def test_variables_typed_as_yaml_are_read_as_config_is(routes: LaunchRoutes) -> 
     assert launch_values(template, {"vars": ""})["vars"] == dict(template.vars)  # type: ignore[index]
 
 
+def test_variables_are_checked_as_typed_with_the_line_at_fault(routes: LaunchRoutes) -> None:
+    def check(text: str) -> dict[str, Any]:
+        reply = routes.check_variables(SAM, None, {**BODY, "text": text})
+        assert reply.status == HTTPStatus.OK
+        return reply.body  # type: ignore[return-value]
+
+    assert check("release: v1\nports: [80, 443]") == {"problem": "", "line": None}
+    assert check("") == {"problem": "", "line": None}
+    unreadable = check("ok: 1\nnope: [unclosed")
+    assert unreadable["line"] == 2
+    assert unreadable["problem"].startswith("Line 2: This is not valid YAML")
+    assert check("- a list")["problem"].startswith("Variables should be YAML names")
+    plain = "Variables need plain names and plain values."
+    assert check("ok: 1\nbad name: 2") == {"problem": f"Line 2: {plain}", "line": 2}
+    refused = check("release: v1\nansible_ssh_common_args: -o ProxyCommand=x")
+    assert refused["line"] == 2
+    assert refused["problem"].startswith("Line 2: These change how Ansible connects")
+    assert "ansible_ssh_common_args" in refused["problem"]
+
+
+def test_checking_variables_needs_the_right_to_launch(routes: LaunchRoutes) -> None:
+    reply = routes.check_variables(VIEWER, None, {**BODY, "text": "a: 1"})
+    assert reply.status in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND)
+
+
 def test_the_selection_check_lists_the_hosts_a_launch_would_target(routes: LaunchRoutes) -> None:
     reply = routes.preview(SAM, None, {**BODY, "values": {"limit": "web2,web3"}})
     assert sorted(reply.body["hosts"]) == ["web2", "web3"]

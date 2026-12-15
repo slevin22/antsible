@@ -16,7 +16,7 @@ import { drawGraph }                                         from "./graph.js";
 import { selectionCheck }                                    from "./launchcheck.js";
 import { confirmLaunch, unusedText }                         from "./launchconfirm.js";
 import { buildTemplateTable, groupsByProject, groupsFact, isWorkflow, keyOf, matches, templateTree } from "./launchtree.js";
-import { FIELDS, askedValues, field, readValues, replaceField, setChoices, setLimitRequired, showVariables } from "./launchvalues.js";
+import { FIELDS, askedValues, field, readValues, replaceField, setChoices, setLimitRequired, setVariablesCheck, showVariables } from "./launchvalues.js";
 import { markCurrent }                                       from "./listrow.js";
 import { openEditor }                                        from "./editor.js";
 import { editReadme }                                         from "./readme.js";
@@ -393,6 +393,11 @@ function drawTemplate() {
   drawFacts(template);
   drawReadme(template).catch(() => {});
   setLimitRequired(template.require_limit);
+  setVariablesCheck(async (text) => {
+    const reply = await send("api/launch/check-vars", { org: organization, project: template.project,
+                                                         template: template.slug, text });
+    return reply.ok ? reply.body : null;
+  });
   page["launch-fields"].replaceChildren(...launchAsks(template).map((name) => field(name, template.defaults[name])));
   if (!template.ask.includes("vars") && template.can_edit) {
     page["launch-fields"].append(element("p", "small muted", "Extra variables are offered to you because you may edit this template; others launching it cannot set them."));

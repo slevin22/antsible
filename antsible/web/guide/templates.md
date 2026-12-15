@@ -23,6 +23,11 @@ where the template does not let others change variables: they could open them in
 anyway. Ansible's own connection variables (`ansible_…`) stay refused unless the template
 allows them.
 
+Variables at launch are YAML, `name: value` a line, with lists and nested values as in a
+playbook. The box checks them as you type, as a launch would, and says under itself what is
+wrong and on which line: YAML that does not read, a name that is not a plain variable name, or
+an `ansible_…` variable the template does not allow.
+
 ### Settings left empty follow the server
 
 Forks, strategy, time limit, verbosity, check mode, diff and become may be left empty. An empty

@@ -183,6 +183,7 @@ are for people in the pages, so they are not listed here: an API token is refuse
 | POST | `/api/launch` | `org`, `project`, `template`, `values`, `answers`, `preset` | Start a run of a template. |
 | GET | `/api/launch-of` | `org`, `run` | What was asked of a run Antsible started, and whether the person may cancel or rerun it; before Ansible starts, `phase` says what it is doing: `inventory` (reading its inventories first), `starting`, or empty (waiting its turn). |
 | POST | `/api/launch/preview` | `org`, `project`, `template`, `values`, `answers` | Which hosts a launch would run on, and the playbook's tags. |
+| POST | `/api/launch/check-vars` | `org`, `project`, `template`, `text` | Whether Variables typed as YAML would be taken at launch: `problem` (empty when they would) and its `line`. |
 | GET | `/api/queue` | `org` | The organization's runs waiting to start that a person may see: each with its place in the whole line, and why it waits. |
 | POST | `/api/queue/next` | `org`, `run` | Move a waiting run forward: server administrators to the front of the line, an organization's administrators ahead of that organization's other waiting runs. |
 | POST | `/api/runs/again` | `org`, `run`, `failed` | Run a template again with exactly what was asked last time; with `failed: true`, on only the hosts that failed or could not be reached in that run (whether or not the template lets its limit be changed). |

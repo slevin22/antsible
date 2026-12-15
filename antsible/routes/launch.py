@@ -31,6 +31,7 @@ from antsible.probes              import PAUSED, REFUSED, TOO_MANY, ProbeGuard, 
 from antsible.running.ansible_cfg import read_project_config
 from antsible.templating          import ConditionFailed, launch_context, names_of, render
 from antsible.running             import Launch, LaunchRefused, Runner
+from antsible.running.launches    import refused_variables
 from antsible.runs                import failed_hosts
 from antsible.survey_options      import SurveyOptions
 
@@ -97,6 +98,11 @@ def value_problem(name: str, value: Any) -> str | None:
     if wrong or Plain().check(value, ()):
         return "Variables need plain names and plain values."
     return None
+
+
+def placed(message: str, line: int | None) -> Reply:
+    """A problem with typed variables, led by its line when it has one."""
+    return Reply({"problem": f"Line {line}: {message}" if line else message, "line": line})
 
 
 def variables_from_yaml(text: str) -> dict[str, Any] | str:
@@ -341,18 +347,23 @@ class LaunchRoutes:
         secrets = {name: value for name, value in answers.items() if name not in kept}
         return kept, secrets
 
+    def _opened(self, person: Identity | None,
+                found: tuple[Organization, Project, Template]) -> Template:
+        """The template as this person may launch it. Someone who may edit it could open
+        variables to launch in its file anyway, so they may give extra variables at launch even
+        where it does not; Ansible's own connection variables are still refused
+        (Runner.launch)."""
+        organization, project, template = found
+        if "vars" not in template.ask and (self.orgs.is_admin(person) or self.orgs.allows(
+                organization, person, "config.edit", thing_of(project, template))):
+            return replace(template, ask=(*template.ask, "vars"))
+        return template
+
     def _launch_of(self, person: Identity | None, found: tuple[Organization, Project, Template],
                    body: dict[str, Any], with_answers: bool = True,
                    only_hosts: str = "") -> Launch | Reply:
         organization, project, template = found
-        # Someone who may edit the template could open variables to launch in its file anyway,
-        # so they may give extra variables at launch even where it does not; Ansible's own
-        # connection variables are still refused (Runner.launch).
-        opened = template
-        if "vars" not in template.ask and (self.orgs.is_admin(person) or self.orgs.allows(
-                organization, person, "config.edit", thing_of(project, template))):
-            opened = replace(template, ask=(*template.ask, "vars"))
-        values = launch_values(opened, body.get("values"))
+        values = launch_values(self._opened(person, found), body.get("values"))
         if isinstance(values, str):
             return problem(values, HTTPStatus.UNPROCESSABLE_ENTITY)
         preset = body.get("preset") or ""
@@ -475,6 +486,36 @@ class LaunchRoutes:
                 return found
         launch = self._launch_of(person, found, body, with_answers=False)
         return launch if isinstance(launch, Reply) else Reply(self.runner.preview(launch))
+
+    def check_variables(self, person: Identity | None, _age: float | None,
+                        body: dict[str, Any]) -> Reply:
+        """Whether the Variables typed on the Launch page would be taken, checked as a launch
+        checks them, so the box can say what is wrong while they are typed: the problem and
+        its line (null when it has none), or an empty problem."""
+        found = self._template(person, body, "template.launch")
+        if isinstance(found, Reply):
+            return found
+        text = body.get("text")
+        if not isinstance(text, str):
+            return problem("text should be the variables typed.", HTTPStatus.UNPROCESSABLE_ENTITY)
+        if len(text.encode("utf-8")) > MAX_VARIABLES_BYTES:
+            return Reply({"problem": "Variables are larger than 32 KiB.", "line": None})
+        try:
+            located = read_yaml(text)
+        except YamlProblem as unreadable:
+            return placed(unreadable.message, unreadable.line)
+        opened = self._opened(person, found)
+        values = launch_values(opened, {"vars": text})
+        if isinstance(values, str):
+            # A name that is not a plain variable name is the usual cause: point at its line.
+            names = located.value if isinstance(located.value, dict) else {}
+            bad   = next((name for name in names if VARIABLE.check(name, ())), None)
+            return placed(values, located.line_of((bad,)) if bad is not None else None)
+        refused = refused_variables(located.value, opened.allow_vars)
+        if refused:
+            return placed(f"These change how Ansible connects and cannot be set at launch: "
+                          f"{', '.join(refused)}.", located.line_of((refused[0],)))
+        return Reply({"problem": "", "line": None})
 
     def survey_options(self, person: Identity | None, _age: float | None,
                        body: dict[str, Any]) -> Reply:

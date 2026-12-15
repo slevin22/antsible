@@ -115,6 +115,7 @@ def body_for(route: str, person: str) -> dict[str, Any] | None:
         "/api/projects/sync"      : {"project": "site"},
         "/api/launch"             : {"project": "site", "template": "hello"},
         "/api/launch/preview"     : {"project": "site", "template": "hello"},
+        "/api/launch/check-vars"  : {"project": "site", "template": "hello", "text": "a: 1"},
         "/api/fill/preview"       : {"project": "site", "template": "hello", "text": "{{ 1 }}"},
         "/api/queue/next"         : {"run": "none"},
         "/api/workflow/launch"    : {"project": "site", "workflow": "flow"},

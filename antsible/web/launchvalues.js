@@ -40,6 +40,15 @@ export function setLimitRequired(on) {
   limitRequired = Boolean(on);
 }
 
+// How the Variables box checks what is typed, set by the page for the template it shows: the
+// text to a promise of { problem, line } from the server, which reads YAML as a launch does,
+// or of null when it could not say. Checked after a pause in typing, not on every key.
+let checkVariables = null;
+const CHECK_PAUSE_MS = 400;
+export function setVariablesCheck(check) {
+  checkVariables = check;
+}
+
 
 // =============================================================================
 // Helpers
@@ -144,8 +153,36 @@ export function field(name, value) {
         + "Ask for it with a survey password question, or keep it in a credential. " : "");
       if (found.length) warning.append(helpLink("templates/surveys", "Survey password questions, in the Guide"));
     };
-    input.addEventListener("input", check);
-    label.append(element("span", "name", about.label), input, element("span", "help", about.help), warning);
+    // What the server says is wrong with the text, kept until a later check says otherwise.
+    const problem = element("span", "help failed");
+    problem.id     = "vars-problem";
+    problem.hidden = true;
+    problem.setAttribute("aria-live", "polite");
+    input.setAttribute("aria-describedby", problem.id);
+    const show = (text) => {
+      problem.hidden = !text;
+      problem.textContent = text;
+      input.classList.toggle("field-problem", Boolean(text));
+      if (text) input.setAttribute("aria-invalid", "true");
+      else      input.removeAttribute("aria-invalid");
+    };
+    let timer = 0;
+    let latest = 0;
+    const checkSoon = () => {
+      clearTimeout(timer);
+      const ask = checkVariables;
+      if (!ask) return;
+      timer = setTimeout(async () => {
+        const mine = ++latest;
+        const text = input.value;
+        const found = await ask(text);
+        // An answer for older text, or none at all, changes nothing.
+        if (!found || mine !== latest || text !== input.value) return;
+        show(found.problem ?? "");
+      }, CHECK_PAUSE_MS);
+    };
+    input.addEventListener("input", () => { check(); checkSoon(); });
+    label.append(element("span", "name", about.label), input, problem, element("span", "help", about.help), warning);
     input.name = name;
     input.spellcheck = false;
     check();

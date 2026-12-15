@@ -18,6 +18,8 @@ All notable changes to Antsible are recorded here.
 - Launch values' Variables are YAML, `name: value` a line, with lists and nested values as in a
   playbook, instead of `name = value` lines of text. The server reads them as it reads config
   and names the line it cannot read. `vars` in `POST /api/launch` may be that text too.
+  The box checks them as you type (`POST /api/launch/check-vars`), saying under itself what
+  is wrong and on which line.
 - Launch values' check boxes (Check run, Show changes) come before their labels, as elsewhere,
   so they line up.
 
