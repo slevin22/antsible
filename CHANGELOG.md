@@ -23,8 +23,10 @@ All notable changes to Antsible are recorded here.
 - Scrollbars stay inside their panel's curved corner: pop-ups, the main and side panels on
   Inventory, Config, Guide and the other pages with a large curve. Before, a scrolling panel's bar
   ran straight past its curve.
-- The page bar is a little wider, so every label keeps clear of its tile's edges: Inventory,
-  Oversight and Resources ran to the edge of the highlight or past it.
+- The page bar marks the page shown with a line on its edge, the page's icon in the accent and
+  its label bold, instead of filling the entry: Inventory, Oversight and Resources ran to the
+  edge of the fill or past it. Across the top the page is underlined; on a phone the line is on
+  the bar's top edge.
 - On a short window, an inventory's hosts table keeps room for its filters and a few rows, and
   the panel scrolls, instead of shrinking to its header with no hosts showing.
 
