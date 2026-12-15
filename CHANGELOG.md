@@ -13,6 +13,11 @@ All notable changes to Antsible are recorded here.
   shape, which flashes once while the others fade, and pointing at a shape marks its task. A
   shape can be chosen too, to show its task in the log.
 
+### Changed
+
+- Launch values' check boxes (Check run, Show changes) come before their labels, as elsewhere,
+  so they line up.
+
 ### Fixed
 
 - An inventory opened from the Inventories table shows its hosts table again; it stayed hidden.

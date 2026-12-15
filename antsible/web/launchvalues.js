@@ -119,9 +119,14 @@ export function field(name, value) {
     return holder;
   }
   if (name === "check" || name === "diff") {
+    // Box first, as every check box field has it (forms.js checkField), so the boxes line up
+    // whatever their labels' lengths.
     input = element("input");
     input.type    = "checkbox";
     input.checked = value;
+    input.name    = name;
+    label.append(input, element("span", "name", about.label), element("span", "help", about.help));
+    return label;
   } else if (name === "verbosity") {
     input = element("select", "field");
     input.append(...[0, 1, 2, 3, 4].map((level) => {
